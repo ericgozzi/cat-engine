@@ -1,0 +1,21 @@
+/* The editor's look: the app's storybook palette (cream, navy, red, yellow). */
+:root {
+  --bg: #FAF5EC; --panel: #FFFFFF; --panel-2: #F4ECDD; --ink: #1F2433; --ink-2: #5B6070; --line: #E6DCC8;
+  --accent: #24459A; --accent-soft: #E7ECF8; --red: #D33A2C; --yellow: #F0BE1E; --good: #2E7D4F;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.4 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.panel { background: var(--panel); overflow: auto; }
+h2 { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin: 0; padding: 12px 12px 6px; }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 5px 10px; font-weight: 600; cursor: pointer; }
+.btn:hover:not(:disabled) { border-color: var(--accent); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.btn.danger:hover { border-color: var(--red); color: var(--red); }
+input[type=text], input[type=number], select, textarea { width: 100%; border: 1px solid var(--line); border-radius: 7px; padding: 4px 7px; background: #FFF; min-width: 0; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+input[type=color] { width: 100%; height: 28px; border: 1px solid var(--line); border-radius: 7px; padding: 2px; background: #FFF; }
+.hint { color: var(--ink-2); font-size: 12px; }
+kbd { font: 11px ui-monospace, Consolas, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: #FFF; }
+code { font: 12px ui-monospace, Consolas, monospace; background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }

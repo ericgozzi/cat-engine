@@ -1,0 +1,55 @@
+<script setup>
+// The asset library, to place things: pick one, then click in the view where it goes (Esc stops).
+import { computed, ref } from "vue";
+import { state } from "../store.js";
+import { LIBRARY } from "@engine/index.js";
+
+const find = ref("");
+const GROUPS = { nature: "🌳 Nature", furniture: "🪑 Furniture", home: "🏠 Home", lights: "💡 Lights", people: "🙂 People", made: "🧩 Made" };
+const groups = computed(() => {
+  const g = {};
+  for (const a of LIBRARY) {
+    if (a.wear) continue;
+    if (find.value && !`${a.label} ${a.id}`.toLowerCase().includes(find.value.toLowerCase())) continue;
+    (g[a.group || "made"] ||= []).push(a);
+  }
+  return g;
+});
+const pick = (id) => { state.placing = state.placing === id ? null : id; };
+</script>
+
+<template>
+  <section class="panel library">
+    <div class="head">
+      <h2>Library</h2>
+      <input v-model="find" type="text" placeholder="Find a thing…" aria-label="Find in the library">
+      <span class="hint">Pick one, then click where it goes · made in the 🧩 asset workshop</span>
+    </div>
+    <div class="groups">
+      <div v-for="(list, g) in groups" :key="g" class="group">
+        <div class="glabel">{{ GROUPS[g] || g }}</div>
+        <div class="tiles">
+          <button v-for="a in list" :key="a.id" class="tile" :class="{ on: state.placing === a.id }" :title="a.label" @click="pick(a.id)">
+            <span class="em">{{ a.emoji }}</span><small>{{ a.label }}</small>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.library { border-top: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.head { display: flex; align-items: center; gap: 10px; padding-right: 12px; }
+.head h2 { padding-bottom: 12px; }
+.head input { width: 180px; }
+.groups { display: flex; gap: 14px; overflow-x: auto; padding: 0 12px 10px; flex: 1; min-height: 0; }
+.group { flex: none; }
+.glabel { font-size: 11px; font-weight: 700; color: var(--ink-2); margin-bottom: 4px; }
+.tiles { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, 48px); gap: 4px; }
+.tile { width: 64px; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; cursor: pointer; display: grid; place-items: center; padding: 2px; }
+.tile:hover { border-color: var(--accent); }
+.tile.on { border-color: var(--accent); background: var(--accent-soft); }
+.em { font-size: 18px; line-height: 1; }
+.tile small { font-size: 10px; max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+</style>

@@ -1,0 +1,125 @@
+// What the editor knows: the project, its scenes, the scene being edited (a working copy of its file), what's
+// selected, and the undo / redo lists. Every change goes through change(): it's undoable and saved at once (only the
+// top-level settings that changed), and the viewport rebuilds from the new copy.
+import { reactive, markRaw, toRaw } from "vue";
+import * as api from "./api.js";
+
+export const state = reactive({
+  config: null,
+  scenes: [],
+  file: null,          // the scene's file ("scenes/house.json")
+  scene: null,         // its working copy (plain JSON)
+  version: 0,          // bumped on every change (the viewport rebuilds)
+  sel: null,           // { kind: "item", i } | { kind: "place", name }
+  placing: null,       // an asset id while placing one (click in the viewport)
+  status: { ok: true, text: "Loading…" },
+  error: null,         // a problem with the file (from the server's check), or a failed save
+  undo: [], redo: [],  // what each step was ("moved sofa"): the scenes themselves are kept outside (U, R)
+  show: { paths: true, spots: true, places: false, grid: true },
+});
+const MAX_UNDO = 100;
+const U = [], R = [];   // the scene before each step (plain copies: not reactive, so they cost nothing)
+let lastSaved = "";   // the file as we last wrote it (the watcher's echo of our own save is ignored)
+
+const clone = (x) => structuredClone(toRaw(x));
+const say = (text, ok = true) => { state.status = { ok, text }; };
+
+export async function start() {
+  state.config = markRaw(await api.getConfig());
+  await refreshScenes();
+  api.listen({
+    onChange: onFileChanged,
+    onHello: () => say("Connected"),
+    onDown: () => say("The server stopped: run npm run editor again", false),
+  });
+  const wanted = new URLSearchParams(location.search).get("scene") || localStorage.getItem("editor-scene");
+  const first = state.scenes.find((s) => s.file === wanted) || state.scenes.find((s) => s.id === "house") || state.scenes[0];
+  if (first) await open(first.file);
+}
+export async function refreshScenes() {
+  const list = await api.getScenes();
+  // the scenes/ folder's own first (the house), then the islands
+  state.scenes = list.sort((a, b) => a.file.split("/").length - b.file.split("/").length || a.label.localeCompare(b.label));
+}
+
+export async function open(file) {
+  const json = await api.readFile(file);
+  state.file = file;
+  state.scene = json;
+  lastSaved = JSON.stringify(json);
+  state.sel = null;
+  state.placing = null;
+  state.undo = []; state.redo = []; U.length = 0; R.length = 0;
+  state.error = null;
+  state.version++;
+  try { localStorage.setItem("editor-scene", file); } catch {}
+  history.replaceState(null, "", `?scene=${encodeURIComponent(file)}`);
+  say(`Opened ${file}`);
+}
+
+/**
+ * Change the scene: fn(scene) changes the working copy; what = for the status line and the undo list.
+ * → the save's promise.
+ */
+export function change(what, fn) {
+  const before = clone(state.scene);
+  fn(state.scene);
+  if (JSON.stringify(before) === JSON.stringify(state.scene)) return Promise.resolve();
+  U.push(before); state.undo.push(what);
+  if (U.length > MAX_UNDO) { U.shift(); state.undo.shift(); }
+  R.length = 0; state.redo = [];
+  state.version++;
+  return write(before, state.scene, what);
+}
+export function undo() { return step([U, state.undo], [R, state.redo], "Undone"); }
+export function redo() { return step([R, state.redo], [U, state.undo], "Redone"); }
+function step([fromScenes, fromWhat], [toScenes, toWhat], word) {
+  const scene = fromScenes.pop(), what = fromWhat.pop();
+  if (!scene) return Promise.resolve();
+  toScenes.push(clone(state.scene)); toWhat.push(what);
+  const before = clone(state.scene);
+  state.scene = scene;
+  if (state.sel?.kind === "item" && !state.scene.layout?.[state.sel.i]) state.sel = null;
+  state.version++;
+  return write(before, clone(state.scene), `${word}: ${what}`);
+}
+
+// save the top-level settings that differ between a and b (taken out: null)
+async function write(a, b, what) {
+  const props = {};
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) props[k] = b[k] === undefined ? null : b[k];
+  }
+  if (!Object.keys(props).length) return;
+  const file = state.file;
+  lastSaved = JSON.stringify(b);
+  say(`Saving… ${what}`);
+  try {
+    await api.save(file, props);
+    if (state.file === file) { say(`Saved · ${what}`); state.error = null; }
+  } catch (e) {
+    say("Not saved", false);
+    state.error = `Couldn't save ${file}: ${e.message}`;
+  }
+}
+
+// a file was saved (by us, or in a text editor): the scene on screen follows it; a mistake shows
+async function onFileChanged({ file, error }) {
+  if (file === state.file) {
+    if (error) { state.error = error; say("The file has a mistake", false); return; }
+    const json = await api.readFile(file).catch(() => null);
+    if (!json) return;
+    state.error = null;
+    if (JSON.stringify(json) === lastSaved) return;   // our own save, coming back
+    lastSaved = JSON.stringify(json);
+    state.scene = json;
+    if (state.sel?.kind === "item" && !json.layout?.[state.sel.i]) state.sel = null;
+    state.version++;
+    say(`Reloaded: ${file} changed`);
+  } else if (/\.json$/.test(file) && state.config?.scenes.some((d) => file.startsWith(`${d}/`))) {
+    refreshScenes();
+  }
+}
+
+export const select = (sel) => { state.sel = sel; state.placing = null; };
+export const status = say;

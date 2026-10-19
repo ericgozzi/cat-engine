@@ -1,0 +1,24 @@
+// The editor's link to the dev server (engine/workshops/api.mjs, inside Vite): the project's settings, its scene
+// files, saving, and the live link (a file saved elsewhere, or a mistake in it).
+
+const json = async (r) => {
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || `${r.status} ${r.statusText}`);
+  return d;
+};
+export const getConfig = () => fetch("/__config").then(json);
+/** [{ file, id, emoji, label }] */
+export const getScenes = () => fetch("/__scenes").then(json);
+/** A scene file, as it is on disk now. */
+export const readFile = (file) => fetch(`/__file?path=${encodeURIComponent(file)}`, { cache: "no-store" }).then(json);
+/** Change top-level settings of a data file: { key: value | null (taken out) }. */
+export const save = (file, props) => fetch("/__set", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ file, props }) }).then(json);
+
+/** Listen to the server: onChange({ file, error }) after a file was saved (checked), onHello() when it (re)starts. */
+export function listen({ onChange, onHello, onDown }) {
+  const es = new EventSource("/__events");
+  es.addEventListener("hello", (e) => onHello?.(JSON.parse(e.data)));
+  es.addEventListener("change", (e) => onChange?.(JSON.parse(e.data)));
+  es.onerror = () => onDown?.();
+  return () => es.close();
+}

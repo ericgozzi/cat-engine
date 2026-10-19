@@ -55,7 +55,8 @@ three.js comes from an import map (the engine is tested with 0.186.1):
 | `scene/view.js` | `createSceneView(el, { scenes })` → `show(id, kinds, looks)`: one scene at a time on a stage, day and night |
 | `docs/scene-format.md` | the scene file format |
 | `content/` | the starter pack |
-| `workshops/`, `server.mjs` | the workshops and their server (only on your computer) |
+| `editor/` | **the scene editor** (Vite + Vue): build any scene with the mouse ([its guide](editor/README.md)) |
+| `workshops/`, `server.mjs` | the workshops and their server (only on your computer); `workshops/api.mjs` is what both save with |
 
 ## The starter pack: content/
 
@@ -117,6 +118,13 @@ register({
 ```
 
 Scenes aren't registered: you give them to the view, `createSceneView(el, { scenes: { park, … } })`, or to `loadScene`.
+
+## The editor
+
+`npm run editor` (the first time `npm run editor:install`) opens the scene editor: pick a scene, move and turn things
+with a gizmo, change their settings, place new ones from the library, undo. It saves into the scene files like the
+workshops do (same API) and follows what you save elsewhere. Guide: [editor/README.md](editor/README.md). It's the
+start of one editor for everything; the workshops below do the rest for now.
 
 ## The workshops
 

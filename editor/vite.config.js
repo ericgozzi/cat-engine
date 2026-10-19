@@ -1,0 +1,44 @@
+// The editor's dev server (npm run editor in the project's folder). Vite serves the editor (this folder) and, through
+// the aliases, the engine (@engine), the project's own setup module (@setup) and three.js. The workshops' API
+// (engine/workshops/api.mjs: the project's settings, its scene files, saving, the live link) answers /__… requests.
+import { defineConfig } from "vite";
+import vue from "@vitejs/plugin-vue";
+import { fileURLToPath } from "node:url";
+import { dirname, join, resolve } from "node:path";
+import { readFileSync, existsSync } from "node:fs";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ENGINE = resolve(HERE, "..");
+// the project: where npm was started (npm run editor), else the folder engine/ is in
+const PROJECT = resolve(process.env.ENGINE_PROJECT || (existsSync(join(process.env.INIT_CWD || "", "engine.config.json")) ? process.env.INIT_CWD : resolve(ENGINE, "..")));
+process.env.ENGINE_PROJECT = PROJECT;
+const config = (() => { try { return JSON.parse(readFileSync(join(PROJECT, "engine.config.json"), "utf8")); } catch { return {}; } })();
+const THREE = join(HERE, "node_modules", "three");
+
+/** The workshops' API inside Vite's server. */
+function workshopsApi() {
+  return {
+    name: "workshops-api",
+    async configureServer(server) {
+      const { handle, describe } = await import("../workshops/api.mjs");
+      server.middlewares.use(async (req, res, next) => { if (!(await handle(req, res))) next(); });
+      server.httpServer?.once("listening", () => console.log(`  🎬 Scene editor for ${PROJECT}\n     ${describe()}\n`));
+    },
+  };
+}
+
+export default defineConfig({
+  root: HERE,
+  plugins: [vue(), workshopsApi()],
+  resolve: {
+    alias: [
+      { find: /^three$/, replacement: join(THREE, "build", "three.module.js") },
+      { find: /^three\/addons\/(.*)$/, replacement: join(THREE, "examples", "jsm", "$1") },
+      { find: /^@engine\/(.*)$/, replacement: join(ENGINE, "$1") },
+      { find: /^@setup$/, replacement: config.setup ? join(PROJECT, config.setup) : join(ENGINE, "content", "index.js") },
+    ],
+  },
+  // (EDITOR_NO_OPEN=1: don't open the browser)
+  server: { port: 5174, open: !process.env.EDITOR_NO_OPEN, fs: { allow: [PROJECT, ENGINE] } },
+  clearScreen: false,
+});

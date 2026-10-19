@@ -1,0 +1,47 @@
+# 🎬 The scene editor
+
+One place to build scenes (the house, the islands, any scene file): see it in 3D, pick things, move and turn them,
+change their settings, place new ones from the asset library. Everything is saved into the scene's file as you go,
+with undo. Vite + Vue, only on your computer; the engine itself stays plain modules.
+
+```sh
+npm run editor:install   # the first time (Vite, Vue, three.js, in engine/editor/node_modules)
+npm run editor           # opens it in your browser (EDITOR_NO_OPEN=1 not to; npm run editor -- --port 5190)
+```
+
+It reads `engine.config.json` like the workshops: where the scenes are (`scenes`), the project's setup module (its
+own content, its cast), and saves through the same API (`../workshops/api.mjs`). A file saved elsewhere (by hand, or
+in an old workshop) shows at once; a mistake in it shows at the bottom of the view.
+
+## Using it
+
+| | |
+|---|---|
+| pick a scene | the menu at the top |
+| look around | drag to turn, right-drag (or Shift-drag) to move, wheel to zoom, **F** frames it (or what's picked) |
+| pick a thing | click it in the view, or in the list on the left |
+| move / turn it | drag the arrows (the green one lifts it), **R** for the turning ring, **W** back; snaps to 5 cm and 15°, **Shift** for free; or type its numbers on the right |
+| change it | its settings on the right: colours, size, text… or swap it for another thing |
+| place a new one | pick it in the library at the bottom, click where it goes (**Esc** stops) |
+| copy / delete | **Ctrl D** / **Del** (a thing that carries spots or places can't go: people and the app use them) |
+| undo / redo | **Ctrl Z** / **Ctrl Y** (also in the top bar) |
+| the scene's settings | click nothing (or the scene's name at the top of the list) |
+
+**Paths, Spots, Places** (top of the view) draw the walking network (navy), where people sit and stand (green
+arrows) and the app's named places (yellow).
+
+## What's next
+
+The editor grows into all the workshops (until then they're still there: `npm run dev`):
+a scene's own parts and its locals, moving places and spots, the wall tool (draw rooms and walls), then the assets'
+shapes, characters and animation as modes, and a timeline.
+
+## Inside
+
+| File | What |
+|---|---|
+| `vite.config.js` | the dev server: aliases (`@engine`, `@setup`, three.js) and the workshops' API |
+| `src/store.js` | the scene being edited, the selection, undo / redo, saving (only the settings that changed) |
+| `src/actions.js` | what you can do to a scene (place, move, copy, delete, settings) |
+| `src/viewport.js` | the 3D view (the engine's `loadScene`, the camera, picking, the gizmo, overlays) |
+| `src/components/` | the panels: `TopBar`, `Outliner` (the list), `Viewport`, `Properties`, `AssetBrowser` |
