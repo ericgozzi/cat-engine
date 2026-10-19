@@ -1,14 +1,14 @@
-// A floating island with characters on it, doing what the island says: lengths in the pool, treadmill → weights →
-// bag at the gym, up the trail to the summit and back… Each island is plain data (a ground, its things, its locals,
-// the cast's steps: made in the island workshop, guide: engine/README.md) or code (build, routine). This shows one at
-// a time, runs the routines and the locals, day and night (lamps, windows and screens light up after dark), and the
-// things they carry. Islands are built at character scale (≈ 4 units across).
+// A scene on a little stage: one at a time (a floating island bobs, with a soft shadow under it), with whoever is
+// there following its steps, the locals doing their thing, day and night from the real sun (lamps, windows and
+// screens light up after dark), and the things people carry. The scenes are files (engine/docs/scene-format.md),
+// built by loadScene (build.js) the first time they're shown. Islands are built at character scale (≈ 4 units across).
 import * as THREE from "three";
 import { group } from "../core/kit.js";
 import { buildCharacter, disposeCharacter } from "../characters/character.js";
 import { makeWalker, startWalker, stepWalker, addProps } from "../characters/walker.js";
 import { normalizeLook, lookKey } from "../looks.js";
-import { KIT, tickLocals, buildGround, buildScene, buildLayout, routineOf } from "./kit.js";
+import { routineOf } from "./kit.js";
+import { loadScene } from "./build.js";
 import { createStage } from "../core/stage.js";
 import { sunAt } from "../core/sun.js";
 
@@ -18,11 +18,12 @@ const PI = Math.PI;
 const seedOf = (kind) => { let h = 7; for (const ch of String(kind)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return (h % 1000) / 1000; };
 
 /**
- * createIslandView(el, { islands: { id: island }, latitude, onTap, seeds: { kind: 0 … 1 } }) →
- * { show(islandId, kinds, looks) (null = none; kinds: who's there, ["cat"] / ["bunny", "cat"]…; looks: { kind: look }),
+ * createSceneView(el, { scenes: { id: scene }, latitude, onTap, seeds: { kind: 0 … 1 } }) →
+ * { show(id, kinds, looks) (null = none; kinds: who's there, ["cat"] / ["bunny", "cat"]…; looks: { kind: look }),
  *   setTime(date|null), setPaused, reset, stage, island(), dispose }
+ * (createIslandView(el, { islands, … }): the same, as the islands called it.)
  */
-export function createIslandView(container, { islands = {}, latitude = 47.4, onTap, seeds = {} } = {}) {
+export function createSceneView(container, { scenes = {}, latitude = 47.4, onTap, seeds = {} } = {}) {
   const stage = createStage(container, { fit: [5.8, 6.2], target: [0, 0.45, 0] });
   const root = group(stage.scene, 0, 0, 0);
   root.userData.tap = () => onTap?.();
@@ -30,33 +31,15 @@ export function createIslandView(container, { islands = {}, latitude = 47.4, onT
   shadow.rotation.x = -PI / 2; shadow.position.y = -1.9; shadow.receiveShadow = true;
   root.add(shadow);
 
-  const built = {}; // island id → { outer, g, def, ticks, lights, glows, who }
+  const built = {}; // scene id → { id, def, outer, g, scene, who }
   function island(id) {
     if (built[id]) return built[id];
-    const def = islands[id];
+    const def = scenes[id];
     const outer = group(root, 0, 0, 0);
-    const g = group(outer, 0, 0, 0);
-    const isl = { id, def, outer, g, ticks: [], lights: [], glows: [], who: {} };
-    const ctx = {
-      tick: (fn) => isl.ticks.push(fn),
-      light(x, y, z, color, intensity, distance) {
-        const l = new THREE.PointLight(color, 0, distance, 1.4);
-        l.position.set(x, y, z);
-        l.userData = { max: intensity, flicker: 1 };
-        g.add(l);
-        isl.lights.push(l);
-        return l;
-      },
-      glow: (m, day, night) => isl.glows.push({ m, day, night }),
-    };
-    // an island: its ground (if it has one), its own code (if any), its own things (parts, locals), then what the
-    // builder placed (layout)
-    if (def.ground) buildGround(g, def.ground);
-    def.build?.({ g, ctx }, KIT);
-    buildScene(g, ctx, def);
-    buildLayout(g, ctx, def.layout);
+    const scene = loadScene(def);
+    outer.add(scene.root);
     outer.visible = false;
-    return (built[id] = isl);
+    return (built[id] = { id, def, outer, g: scene.root, scene, who: {} });
   }
 
   // whoever has been on an island (made the first time they're there)
@@ -83,8 +66,7 @@ export function createIslandView(container, { islands = {}, latitude = 47.4, onT
     stage.hemi.color.set(day > 0.4 ? "#FFFFFF" : "#7F8CC4");
     if (!current) return;
     current.outer.position.y = Math.sin(t * 0.8) * 0.05;
-    for (const l of current.lights) l.intensity = night * l.userData.max * l.userData.flicker;
-    for (const gl of current.glows) gl.m.emissiveIntensity = gl.day + (gl.night - gl.day) * night;
+    current.scene.light(night);
     current.who.swing = false;
     const def = current.def;
     for (const p of Object.values(people)) {
@@ -94,8 +76,7 @@ export function createIslandView(container, { islands = {}, latitude = 47.4, onT
       const st = stepWalker(p, t, dt, { props: def.props });
       if (st.act === "swing") current.who.swing = true;
     }
-    tickLocals(current.g, t, dt);
-    for (const fn of current.ticks) fn(t, night > 0.5, current.who);
+    current.scene.tick(t, dt, { dark: night > 0.5, who: current.who });
   });
 
   const api = {
@@ -132,10 +113,13 @@ export function createIslandView(container, { islands = {}, latitude = 47.4, onT
     setPaused: stage.setPaused,
     reset: stage.reset,
     stage,
-    /** the island on screen (for the workshop): { id, g (its group), def (its file's object) }, or null */
-    island: () => current && { id: current.id, g: current.g, def: current.def },
+    /** the scene on screen (for the workshop): { id, g (its group), def (its file's object), scene (loadScene's) }, or null */
+    island: () => current && { id: current.id, g: current.g, def: current.def, scene: current.scene },
     /** stop and free everything (the workshop rebuilds after each save) */
     dispose() { clearInterval(envTimer); stage.dispose(); },
   };
   return api;
 }
+
+/** The islands' name for it: createIslandView(el, { islands, … }) = createSceneView(el, { scenes: islands, … }). */
+export const createIslandView = (container, { islands = {}, ...o } = {}) => createSceneView(container, { scenes: islands, ...o });

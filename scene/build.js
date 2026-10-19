@@ -1,0 +1,107 @@
+// loadScene(json): a scene file (engine/docs/scene-format.md) → 3D. Its ground (an island) or its rooms and walls (an
+// interior), its own things (parts, locals, motions), and what its layout places from the asset library, each in
+// its own group named after its line. Then: find things by name, the walking network, day and night.
+import * as THREE from "three";
+import { group } from "../core/kit.js";
+import { LIBRARY_BY_ID } from "../registry.js";
+import { KIT, buildGround, buildScene, buildAsset, paramsOf, tickLocals } from "./kit.js";
+import { buildRooms } from "./rooms.js";
+import { resolveScene, walkGraph, roomAt, upgradeScene } from "./data.js";
+
+/**
+ * loadScene(json, { lights, assets }) → { root, data, find, rooms, spots, places, roomAt, route, lights, glows,
+ *   light(night), tick(t, dt, { dark, who }), faceCamera(dir, dt), floors, catcher, glass, dispose }
+ * lights: "night" (default: the scene's lamps are off by day, on at night: light(night) sets them) or "on" (the
+ *   layout's lamps are plain lights, left on; the app switches them by name, as the apartment does).
+ * assets: { id: asset } found before the scene's own and the library.
+ */
+export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
+  const json = upgradeScene(input);
+  const data = resolveScene(json);
+  const root = new THREE.Group();
+  root.name = json.id || "";
+  const lamps = [], glows = [], ticks = [];
+  const ctx = {
+    tick: (fn) => ticks.push(fn),
+    light(x, y, z, color, intensity, distance) {
+      const l = new THREE.PointLight(color, 0, distance, 1.4);
+      l.position.set(x, y, z);
+      l.userData = { max: intensity, flicker: 1 };
+      root.add(l);
+      lamps.push(l);
+      return l;
+    },
+    glow: (m, day, night) => glows.push({ m, day, night }),
+  };
+
+  // what's there: the ground or the rooms, its own code (a code island), its own things, then the layout
+  if (json.ground) buildGround(root, json.ground);
+  const interior = json.rooms || json.walls ? buildRooms(root, json, data.rooms, data.center) : null;
+  json.build?.({ g: root, ctx }, KIT);
+  buildScene(root, ctx, json);
+  const assetOf = (id) => assets[id] || json.assets?.[id] || LIBRARY_BY_ID[id];
+  (json.layout || []).forEach((item, i) => {
+    const asset = assetOf(item.asset);
+    if (!asset || asset.wear) return console.warn(`${json.id}: no such asset: ${item.asset}`);
+    const a = group(root, item.x || 0, item.y || 0, item.z || 0);
+    a.rotation.y = item.turn || 0;
+    a.name = item.name || "";
+    a.userData.item = a.userData.layoutItem = i;
+    a.userData.localsIn = root;
+    a.updateMatrix();
+    let actx;
+    if (mode === "on") {
+      // a lamp of the scene, on; whoever shows it switches it (by its name)
+      actx = {
+        light: (x, y, z, color, power, reach, part) => {
+          const l = new THREE.PointLight(color, power, reach, part?.decay ?? 2);
+          l.position.set(x, y, z);
+          l.name = part?.name || "";
+          a.add(l);
+          return l;
+        },
+        glow: () => {}, tick: () => {}, on: () => {},
+      };
+    } else {
+      // lights go in the scene's group (switched with the evening): where the thing is
+      const at = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(a.matrix);
+      actx = { ...ctx, light: (x, y, z, ...rest) => { const v = at(x, y, z); return ctx.light(v.x, v.y, v.z, ...rest); } };
+    }
+    buildAsset(a, actx, asset, paramsOf(asset, item));
+  });
+
+  const graph = walkGraph(data.nodes, data.edges);
+  /** A thing by name: "sofa" (a layout item, else anything called that), "tv/screen" (the part screen of the item tv). */
+  function find(path) {
+    const [first, ...rest] = path.split("/");
+    let o = root.children.find((c) => c.name === first && c.userData.item !== undefined) || root.getObjectByName(first);
+    for (const name of rest) o = o?.getObjectByName(name);
+    return o || null;
+  }
+  return {
+    root, data, find,
+    rooms: data.rooms, spots: data.spots, places: data.places, nodes: data.nodes,
+    roomAt: (x, z) => roomAt(data.rooms, x, z),
+    /** A walk from (x, z) to a spot (by name, or a spot): [[x, z], …] along the paths. */
+    route(x, z, to) {
+      const s = typeof to === "string" ? data.spots[to] : to;
+      if (!s?.node) return [[s?.x ?? x, s?.z ?? z]];
+      return [...graph.route(graph.nearest(x, z), s.node).map((n) => data.nodes[n]), [s.x, s.z]];
+    },
+    graph,
+    lights: lamps, glows, ticks,
+    /** night: 0 (day) … 1: the scene's lamps and glows. */
+    light(night) {
+      for (const l of lamps) l.intensity = night * l.userData.max * l.userData.flicker;
+      for (const gl of glows) gl.m.emissiveIntensity = gl.day + (gl.night - gl.day) * night;
+    },
+    /** Every frame: the locals (breathing, acting, walking their routes) and what moves on its own. */
+    tick(t, dt, { dark = false, who = {} } = {}) {
+      tickLocals(root, t, dt);
+      for (const fn of ticks) fn(t, dark, who);
+    },
+    faceCamera: interior ? interior.faceCamera : () => {},
+    floors: interior?.floors || {}, catcher: interior?.catcher || null, glass: interior?.glass || null,
+    dispose() { root.parent?.remove(root); root.traverse((o) => o.geometry?.dispose()); },
+  };
+}

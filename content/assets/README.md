@@ -2,7 +2,7 @@
 
 Every thing that's placed in the 3D world, one file each: trees, rocks, benches, the sofa, the bed, the kitchen, the
 fridge, chairs, rugs, lamps, a flower crown… You make and change them with the mouse in the **asset workshop**. Then
-you place them in the **house** (the house workshop's build mode, js/house/layout.json) or on any island (the island
+you place them in the **house** (the house workshop's build mode, scenes/house.json) or on any island (the island
 builder), or the characters **wear** them (they're in the wardrobe, with the hats or the extras,
 everywhere a look is chosen, the app's own character editor too).
 
@@ -170,7 +170,7 @@ JSON is strict: names in `"quotes"`, no comma after the last item, no comments (
 - **`group`**: where the palettes put it (`home`, `nature`, `furniture`, `build`…).
 - In the house, a few things are found **by name** to light them at night or animate them (the TV `screen`, the
   lamps' `shade` and `light`, the fridge's notes): keep those part names. A part's **`tap`** (`"fridge"`, `"tv"`,
-  `"lamp"`) is what tapping it opens in the app. See [js/house/README.md](../../../js/house/README.md), "Hooks".
+  `"lamp"`) is what tapping it opens in the app. See [scenes/README.md](../../../scenes/README.md), "Hooks".
 - **`wear`** (optional): where a character wears it (above). `color: "topColor"`, `"pantsColor"` or `"fur"` then
   take the wearer's colours.
 - A **new asset by hand**: copy a file, change `id` (letters and numbers, the same as the file's name), `emoji`,
@@ -192,7 +192,7 @@ JSON is strict: names in `"quotes"`, no comma after the last item, no comments (
 ## How it works
 
 [engine/core/parts.js](../../core/parts.js) turns `parts` into 3D (`buildParts(g, asset, settings)`; each shape is
-made 1 × 1 × 1 and stretched to its `size`); the islands' `buildAsset` (engine/islands/kit.js) builds either kind, and
+made 1 × 1 × 1 and stretched to its `size`); the islands' `buildAsset` (engine/scene/kit.js) builds either kind, and
 gives the shape ones Size (and Wider / Taller / Deeper); the wardrobe's ([engine/content/wardrobe/index.js](../wardrobe/index.js)) adds the worn ones to the hats and the extras
 (`wearGroup` in parts.js puts them in the right place). *Make it editable* is
 [engine/workshops/convert.js](../../workshops/convert.js). The workshop saves through the dev server (`POST /__set`, like the island builder and the house editor;

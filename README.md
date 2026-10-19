@@ -48,8 +48,12 @@ three.js comes from an import map (the engine is tested with 0.186.1):
 | `characters/character.js` | `buildCharacter(parent, kind, look)`, poses (`basePose`, `poseFor`, `walkPose`, `blendPose`, `applyPose`), animations as data (`playMove`) and as code (`codePose`, `CODE_ACTS`) |
 | `characters/walker.js` | someone following a routine of steps (`makeWalker`, `startWalker`, `stepWalker`), and the things they carry (`addProps`) |
 | `characters/wardrobe-kit.js` | the toolkit a wardrobe item's code gets |
-| `islands/kit.js` | an island from its file: ground, parts, layout (assets placed), locals, steps, motions (`islandKit`) |
-| `islands/view.js` | `createIslandView(el, { islands })` → `show(id, kinds, looks)`: one island at a time, day and night |
+| `scene/data.js` | a scene file as data (no three.js): `resolveScene` (rooms, spots, places, paths), `walkGraph`, `validateScene` |
+| `scene/build.js` | `loadScene(json)`: a scene file → 3D, with `find(name)`, `route()`, day and night |
+| `scene/rooms.js` | an interior's floors and walls (they fold down when they face the camera) |
+| `scene/kit.js` | what a scene's things are built with: ground, parts, assets, locals, steps, motions (`sceneKit`, also `islandKit`) |
+| `scene/view.js` | `createSceneView(el, { scenes })` → `show(id, kinds, looks)`: one scene at a time on a stage, day and night |
+| `docs/scene-format.md` | the scene file format |
 | `content/` | the starter pack |
 | `workshops/`, `server.mjs` | the workshops and their server (only on your computer) |
 
@@ -64,6 +68,32 @@ All of it plain files, each with a guide:
 - [`content/assets/`](content/assets/README.md): things made of shapes (`.json`): trees, benches, lamps, furniture,
   things worn (a flower crown)…; `assets/meshes/` the shapes several assets share.
 - [`content/islands/`](content/islands/README.md): one island to start from, the park, and the guide to islands.
+
+## Scenes
+
+A scene is one JSON file: a floating island, a flat, any little world. Its ground (an island) or its rooms and walls,
+the things placed from the asset library (`layout`), its own shapes (`parts`), the people who live there (`locals`),
+what the visitors do (`steps`), the walking network (`paths`), named places for your app's own things, what moves.
+The format, field by field: [docs/scene-format.md](docs/scene-format.md).
+
+```js
+import { loadScene, createSceneView } from "./engine/index.js";
+import park from "./engine/content/islands/park.json" with { type: "json" };
+
+// shown on a stage, with whoever is there, day and night
+const view = createSceneView(document.querySelector("#stage"), { scenes: { park } });
+view.show("park", ["cat", "fox"]);
+
+// or just built, for your own renderer
+const s = loadScene(park);
+myScene.add(s.root);
+s.find("bench");                  // a thing by name ("tv/screen": a part of a thing)
+s.places.fountain;                // a named place: { x, y, z, turn, points }
+s.route(0, 0, "sofa0");           // a walk along the paths to a spot: [[x, z], …]
+```
+
+`resolveScene(json)` (in `scene/data.js`, no three.js) gives the rooms, spots and places without building anything,
+and `validateScene(json)` lists what doesn't add up (the dev server checks every scene file on save).
 
 ## Your own content
 
@@ -86,7 +116,7 @@ register({
 });
 ```
 
-Islands aren't registered: you give them to the view, `createIslandView(el, { islands: { park, … } })`.
+Scenes aren't registered: you give them to the view, `createSceneView(el, { scenes: { park, … } })`, or to `loadScene`.
 
 ## The workshops
 
@@ -104,7 +134,7 @@ What's where in your project goes in **`engine.config.json`**, next to `engine/`
 {
   "setup": "js/my-setup.js",
   "content": { "wardrobe": "engine/content/wardrobe", "moves": "engine/content/moves", "assets": "engine/content/assets",
-               "meshes": "engine/content/assets/meshes", "islands": "js/islands" },
+               "meshes": "engine/content/assets/meshes", "islands": "scenes/islands" },
   "workshops": [{ "emoji": "🏠", "label": "House", "page": "dev/house.html", "edits": ["js/house"] }],
   "watch": ["engine", "js", "dev"],
   "cast": [{ "id": "hero", "emoji": "🐼", "label": "The hero" }, { "id": "friend", "emoji": "🦊", "label": "The friend", "look": { "animal": "fox" } }]
@@ -115,6 +145,7 @@ What's where in your project goes in **`engine.config.json`**, next to `engine/`
 |---|---|
 | `setup` | a module loaded with the engine, in the workshops too: where you `register(…)` your own content and cast |
 | `content` | the folders the workshops show and save in (default: the starter pack's). The islands' folder has an `index.js` with `ISLAND_LIST` and `ISLANDS` (and `shownFor(id)` if you like) |
+| `scenes` | folders with scene files: the server checks them on every save (default: the islands' folder and `scenes/`) |
 | `workshops` | your own workshop pages, in the menu (they can use `workshops/common.js`); `edits`: folders they may save in |
 | `watch` | where a save rebuilds the workshops (default: `engine/` and the content folders) |
 | `cast` | the two people the island workshop puts on an island (an island's `steps` and `steps2`) |
@@ -125,6 +156,7 @@ The server only saves in the content folders (and `edits`). It's for your comput
 ## How this app uses it
 
 `js/engine-setup.js` registers the starter pack and the Cat & the Bunny (their looks from the drawings);
-`js/looks.js` is the engine's looks with that setup. The app's own scenes (the apartment, the laundry room, the stops,
-the party) are in `js/apartment/` and are built with the engine; `js/islands/` are the app's islands, picked from the
-calendar; `dev/house.html` is its own workshop. All in `engine.config.json` at the repo's root.
+`js/looks.js` is the engine's looks with that setup. Its scenes are in `scenes/`: the flat (`house.json`, loaded by
+`js/apartment/scene.js` with `loadScene`, the app's things at its named places) and the islands (`scenes/islands/`,
+picked from the calendar). The other dioramas (the laundry room, the stops, the unboxing) are code in `js/apartment/`,
+built with the engine's shapes. `dev/house.html` is its own workshop. All in `engine.config.json` at the repo's root.

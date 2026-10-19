@@ -5,7 +5,7 @@
 // one (mesh: "@leaf" → engine/content/assets/meshes/leaf.json); flip: true = mirrored.
 // A "text" part is a board with words painted on it (text, color = the board, fg = the letters; it glows a little in
 // the evening). A "character" part is someone (a local: look, act, pose, shirt), standing with their feet at `at`.
-// A "picture" part is a picture on a board (src: a .png, e.g. "js/islands/pictures/menu.png").
+// A "picture" part is a picture on a board (src: a .png, e.g. "scenes/islands/pictures/menu.png").
 // Any of a part's settings can be one of the asset's settings: { "param": "act" } (a colour: just its name).
 // Groups: parts with in: "wheel" sit in the asset's groups.wheel ({ at, rot, scale, in }) and move with it (a motion).
 // Guide: engine/content/assets/README.md

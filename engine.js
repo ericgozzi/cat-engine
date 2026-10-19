@@ -8,8 +8,12 @@ export * from "./core/parts.js";
 export * from "./core/sun.js";
 export * from "./characters/character.js";
 export * from "./characters/walker.js";
-export { createIslandView } from "./islands/view.js";
-export { buildAsset, buildLayout, buildGround, buildScene, paramsOf, paramsDef, routineOf, tickLocals, motions, npc } from "./islands/kit.js";
+export { createSceneView, createIslandView } from "./scene/view.js";
+export { loadScene } from "./scene/build.js";
+export { buildRooms, WALL_STYLE } from "./scene/rooms.js";
+export { FORMAT as SCENE_FORMAT, resolveScene, validateScene, upgradeScene, walkGraph, roomAt, placer } from "./scene/data.js";
+export { buildAsset, buildLayout, buildGround, buildScene, paramsOf, paramsDef, routineOf, tickLocals, motions, npc } from "./scene/kit.js";
 // the toolkits the content's code gets as `kit` (a wardrobe item's, an island's / asset's)
 export * as wardrobeKit from "./characters/wardrobe-kit.js";
-export * as islandKit from "./islands/kit.js";
+export * as islandKit from "./scene/kit.js";
+export * as sceneKit from "./scene/kit.js";

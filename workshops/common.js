@@ -1,7 +1,7 @@
 // Shared by the workshops (engine/workshops/*.html, and a project's own, like this app's dev/house.html): the
 // project's settings (engine.config.json), the engine loaded fresh, the menu at the top, the live link to
 // engine/server.mjs, the status pill and error box, and "which line made this?": every object added to the scene
-// remembers the first line of code in the watched folders that led to it (userData.src = "js/islands/swim.json:23"),
+// remembers the first line of code in the watched folders that led to it (userData.src = "scenes/islands/swim.json:23"),
 // so a click can open exactly that line.
 
 const $ = (s) => document.querySelector(s);
@@ -34,7 +34,7 @@ export async function loadEngine(v) {
   const [E] = await Promise.all([import(`/__v${v}/${config.engine}/index.js`), config.setup ? import(`/__v${v}/${config.setup}`) : null]);
   return E;
 }
-/** A module of the project, fresh (version v): "js/islands/index.js" → its exports */
+/** A module of the project, fresh (version v): "scenes/islands/index.js" → its exports */
 export const loadFile = (v, file) => import(`/__v${v}/${file}`);
 
 // ── The menu at the top: the engine's workshops, then the project's own (engine.config.json "workshops") ──

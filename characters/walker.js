@@ -1,6 +1,6 @@
 // Following a routine: a list of steps, go(x, z, act) = walk / swim / ride there, stay(secs, x, z, act, face, pose)
-// = do something on the spot (see engine/islands/kit.js), played in a loop. Shared by the two of us on an outing
-// (engine/islands/view.js) and by the islands' locals that have a routine (npc(…, { routine }) in engine/islands/kit.js).
+// = do something on the spot (see engine/scene/kit.js), played in a loop. Shared by the two of us on an outing
+// (engine/scene/view.js) and by the islands' locals that have a routine (npc(…, { routine }) in engine/scene/kit.js).
 // Also the things a character can carry on an outing (a bike, a beer, a racket…).
 import * as THREE from "three";
 import { box, cyl, rod, group, mat } from "../core/kit.js";

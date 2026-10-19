@@ -1,13 +1,13 @@
 # Scene format: spec (draft for review)
 
-Status: **agreed 2026-10-19, not built yet.** Step 1 of the editor plan: one file format for every scene (an island, the
+Status: **built (2026-10-19).** What differs from the first draft is noted in "As built" at the end. Step 1 of the editor plan: one file format for every scene (an island, the
 house, anything later) and one function that turns it into 3D, `loadScene()`. The editor (Vite + Vue, step 2) will
 read and write these files; Cat & Bunny and other web apps load them.
 
 ## Goals
 
 1. **One format** for islands and the house. Today they are two: islands are already data
-   (`js/islands/*.json`), the house is code (`js/house/plan.js` rooms and walls, `paths.js`, `js/apartment/scene.js`
+   (`scenes/islands/*.json`), the house is code (`js/house/plan.js` rooms and walls, `paths.js`, `js/apartment/scene.js`
    building it) plus data (`layout.json`).
 2. **Islands keep working as they are.** Their files are already very close to the format: they only gain a
    `"format": 1` line (and move to `scenes/islands/`).
@@ -102,7 +102,7 @@ In the engine (`engine/scene/`), no three.js knowledge needed by the caller:
 
 ```js
 import { loadScene, createSceneView } from "./engine/index.js";
-import pottery from "./js/islands/pottery.json" with { type: "json" };
+import pottery from "./scenes/islands/pottery.json" with { type: "json" };
 
 // just the 3D (an app with its own renderer, like the apartment)
 const s = loadScene(pottery);          // s.root: a THREE.Group, scene metres
@@ -208,3 +208,20 @@ schema library.
 1. All scenes in `scenes/` (`scenes/house.json`, `scenes/islands/`).
 2. The hard-coded coordinates move into the scene in step 1.
 3. Scenes can carry their own `assets` from step 1.
+
+## As built
+
+- **Places** can also be `{ "at": […], "turn": … }` (turned) and `{ "points": [[x, y, z] | { "at", …extra }] }` (a few
+  points: strings of lights, candles); the same name on several things adds their points up. `resolveScene` gives
+  every place as `{ x, y, z, turn, points: [{ x, y, z, … }], …extra }`. Spots keep any extra fields (`act`, `chair`…).
+- **`view`** is `{ center, size }` for an interior (`size`: the footprint, [w, d]); an island's view comes from the
+  stage for now.
+- **`wallStyle`** also has `slab` (the slab's colour); a slab can have its own `color`.
+- **The view**: `createSceneView(el, { scenes, latitude, onTap, seeds })` → `show(id, kinds, looks)` (no separate
+  `cast()`: `show` says who's there). `createIslandView(el, { islands })` is the same.
+- **`loadScene`** returns `light(night)` and `tick(t, dt, { dark, who })` separately (the view sets the lights, moves
+  the visitors, then ticks the scene), plus `graph` (`route`, `nearest` on node names).
+- **Checked**: every apartment situation (moments, decorations, parties, weather, reminders, from the front and the
+  back) and every island by day and at night render the same meshes in the same places as before (world positions
+  within 1 cm; what differs is random blinks and bubbles). `tests/scenes.mjs` validates every scene and checks that
+  every place and spot the app asks for exists.

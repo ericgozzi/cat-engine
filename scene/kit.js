@@ -1,6 +1,6 @@
-// The toolkit every island gets as `kit` (js/islands/README.md lists it all): the shapes from
+// The toolkit every island gets as `kit` (scenes/islands/README.md lists it all): the shapes from
 // engine/core/kit.js, ready-made scenery (trees, chairs, lamps, signs, paths…), locals (npc) and the steps
-// of a routine (go, stay). Island files never import this: engine/islands/view.js passes it in.
+// of a routine (go, stay). Island files never import this: engine/scene/view.js passes it in.
 import * as THREE from "three";
 import { box, cyl, sphere, rod, group, mat, ownMat, floorTexture } from "../core/kit.js";
 import { buildCharacter, poseFor, blendPose, applyPose } from "../characters/character.js";

@@ -1,4 +1,4 @@
-// The island workshop (npm run dev → engine/workshops/islands.html). Runs the real engine (engine/islands/view.js) on
+// The island workshop (npm run dev → engine/workshops/islands.html). Runs the real engine (engine/scene/view.js) on
 // the island you pick, and after every save loads it all again fresh (engine/server.mjs serves /__v<n>/…), keeping
 // the island, who's there, the time and the camera. Click a piece → the exact line that made it (common.js).
 // The islands are the project's (engine.config.json content.islands: an index.js with ISLAND_LIST and ISLANDS, and
@@ -269,7 +269,7 @@ function showPick(hit) {
   el.innerHTML = `<button class="x" aria-label="Close">×</button>
     ${src ? `<b>${esc(file.replace(IN_ISL, ""))}, line ${line}</b> · <a href="${vscode(server.root, file, line)}">open in VS Code</a>`
       : isCast(who) ? `<b>${esc(castOf(who).label)}</b>: where they go is the island's steps (or its <code>routine()</code>)`
-      : `<b>Made by the engine</b> (${esc(config.engine)}/islands/view.js), not by the island`}<br>
+      : `<b>Made by the engine</b> (${esc(config.engine)}/scene/view.js), not by the island`}<br>
     <span class="hint">On the island you clicked at x <code>${f(onIsland.x)}</code>, z <code>${f(onIsland.z)}</code>, height y <code>${f(onIsland.y)}</code>
     (the numbers build() and routine() use).</span>`;
   el.hidden = false;

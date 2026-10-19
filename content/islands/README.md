@@ -4,12 +4,12 @@ A little floating island with characters on it, doing something: lengths in the 
 **Each island is one `.json` file**: plain data, like the assets. Nothing in it is code.
 
 - The starter pack has one, the park (`park.json` here). A project keeps its own in its own folder
-  (`engine.config.json` → `content.islands`: this app's are in `js/islands/`, with a
-  [TUTORIAL](../../../js/islands/TUTORIAL.md) that walks through one of them, the pottery).
+  (`engine.config.json` → `content.islands`: this app's are in `scenes/islands/`, with a
+  [TUTORIAL](../../../scenes/islands/TUTORIAL.md) that walks through one of them, the pottery).
 - That folder's `index.js` lists them (`ISLAND_LIST`, `ISLANDS`), and may say what each is shown for (`shownFor(id)`,
   the island workshop shows it).
-- [`../../islands/kit.js`](../../islands/kit.js) builds an island from its file: the ground, its things, its locals,
-  the cast's steps, what moves. [`../../islands/view.js`](../../islands/view.js) shows one and runs it (walking, day
+- [`../../scene/kit.js`](../../scene/kit.js) builds an island from its file: the ground, its things, its locals,
+  the cast's steps, what moves. [`../../scene/view.js`](../../scene/view.js) shows one and runs it (walking, day
   and night, what they carry):
 
 ```js
@@ -161,7 +161,7 @@ Also: `phase` (when it starts), `step` (in a list, each next one that much later
 1. **＋ New island** in the island workshop (or by hand: a new `.json` file and its line in `index.js`:
    `import picnic from "./picnic.json" with { type: "json" };` and its name in `ISLAND_LIST`).
 2. **Show it** in your project: `view.show("picnic", kinds)` (this app picks the island from the calendar: see
-   [js/islands/README.md](../../../js/islands/README.md)).
+   [scenes/islands/README.md](../../../scenes/islands/README.md)).
 3. Look at it in the workshop with one person and with both, by day and at night.
 
 ## Good to know
@@ -171,4 +171,4 @@ Also: `phase` (when it starts), `step` (in a list, each next one that much later
   the number and where they stand: moving them changes who they are.
 - **Performance:** islands are small scenes, but every local is a whole character. A dozen is fine.
 - **Code islands**: an island can also be a `.js` file with a `build({ g, ctx }, kit)` and a `routine({ n, solo }, kit)`
-  (this app's were, until 2026-10-15); `engine/islands/kit.js` still runs them.
+  (this app's were, until 2026-10-15); `engine/scene/kit.js` still runs them.

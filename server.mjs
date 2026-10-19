@@ -7,11 +7,12 @@
 // Only on your computer. Options: PORT=5180 npm run dev, npm run dev -- --no-open.
 import { createServer } from "node:http";
 import { readFile, writeFile, unlink } from "node:fs/promises";
-import { watch, existsSync, readFileSync } from "node:fs";
+import { watch, existsSync, readFileSync, readdirSync } from "node:fs";
 import { execFile, exec } from "node:child_process";
 import { join, extname, normalize, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setJson, writeJson } from "./workshops/jsonfile.mjs";
+import { validateScene } from "./scene/data.js";
 
 // the project (the folder you run this in) and where the engine is in it
 const ROOT = normalize(process.cwd() + sep);
@@ -21,7 +22,8 @@ const ENGINE = relative(ROOT, fileURLToPath(new URL(".", import.meta.url))).spli
  *   content: { wardrobe, moves, assets, meshes, islands }: the folders the workshops edit,
  *   workshops: [{ emoji, label, page, edits: [folders] }]: the project's own workshops (in the menu; they can edit those),
  *   watch: [folders]: saving there rebuilds the workshops (default: the engine and the content folders),
- *   cast: [{ id, emoji, label, look? }]: the two people the island workshop puts on an island }
+ *   cast: [{ id, emoji, label, look? }]: the two people the island workshop puts on an island,
+ *   scenes: [folders]: where scene files are (checked on every save; default: the islands' folder and scenes/) }
  */
 const CONFIG = (() => {
   let c = {};
@@ -33,7 +35,8 @@ const CONFIG = (() => {
   const watch = c.watch || [ENGINE, ...edits];
   // the island workshop's two people (an island's steps and steps2): who they are, and their look if their kind has none
   const cast = c.cast || [{ id: "one", emoji: "🔵", label: "The first one" }, { id: "two", emoji: "🩷", label: "The second one", look: { animal: "fox", topColor: "#D2453A" } }];
-  return { engine: ENGINE, setup: c.setup || null, content, workshops, edits, watch, cast };
+  const scenes = c.scenes || [content.islands, "scenes"];
+  return { engine: ENGINE, setup: c.setup || null, content, workshops, edits, watch, cast, scenes };
 })();
 const PAGE = `/${ENGINE}/workshops/characters.html`;
 // pages (a save there reloads the page): the engine's workshops and the project's own
@@ -207,7 +210,7 @@ async function setProps(req, res) {
 const KINDS = {
   island: {
     dir: CONFIG.content.islands, list: "ISLAND_LIST", a: "an island", emoji: "🏝️",
-    json: { ground: { shape: "disc", color: "#8FBF6A" }, layout: [] },
+    json: { format: 1, ground: { shape: "disc", color: "#8FBF6A" }, layout: [] },
   },
   asset: {
     dir: CONFIG.content.assets, list: "LIBRARY", a: "an asset", emoji: "🧩",
@@ -231,7 +234,7 @@ async function newItem(req, res) {
   const ext = K.json ? "json" : "js", file = join(ROOT, K.dir, `${id}.${ext}`), index = join(ROOT, K.dir, "index.js");
   if (await exists(join(ROOT, K.dir, `${id}.js`)) || await exists(join(ROOT, K.dir, `${id}.json`))) return answer(res, 409, { error: `there's already ${K.a} called ${id}` });
   const one = (s) => String(s).replace(/[\r\n]/g, " ").slice(0, 60);
-  if (K.json) await writeJson(file, { id, emoji: one(emoji), label: one(label), ...K.json });
+  if (K.json) await writeJson(file, { ...(K.json.format ? { format: K.json.format } : {}), id, emoji: one(emoji), label: one(label), ...K.json });
   else await writeFile(file, [
     `// ${one(emoji)} ${one(label)}: ${K.head}`,
     "export default {",
@@ -277,6 +280,19 @@ async function toJson(req, res) {
   answer(res, 200, { ok: true, file: `${A}/${m[1]}.json` });
 }
 
+// A scene file (engine.config.json "scenes"): its problems → an error for the page (null if none; warnings: here only)
+const isScene = (rel) => CONFIG.scenes.some((d) => rel.startsWith(`${d}/`));
+function assetIds() {
+  try { return new Set(readdirSync(join(ROOT, CONFIG.content.assets)).filter((f) => /\.(json|js)$/.test(f) && f !== "index.js").map((f) => f.replace(/\.\w+$/, ""))); }
+  catch { return null; }
+}
+function checkScene(rel, json) {
+  const problems = validateScene(json, { assetIds: assetIds() });
+  for (const p of problems.filter((x) => x.warn)) console.log(`  ⚠ ${rel}: ${p.path}: ${p.message}`);
+  const errors = problems.filter((x) => !x.warn);
+  return errors.length ? `${rel} isn't a valid scene:\n${errors.map((p) => `  ${p.path || "(the file)"}: ${p.message}`).join("\n")}` : null;
+}
+
 // Watch the engine, the content and the workshops (engine.config.json "watch"): a burst of saves → one message per file.
 const timers = new Map();
 function changed(dir, name) {
@@ -286,10 +302,11 @@ function changed(dir, name) {
   timers.set(rel, setTimeout(() => {
     timers.delete(rel);
     if (PAGES.some((p) => rel === p || (p.endsWith("/") && rel.startsWith(p)))) return send("page", { file: rel });
-    if (rel.endsWith(".json")) {   // data: does it read?
+    if (rel.endsWith(".json")) {   // data: does it read? (a scene: does it make sense?)
       return readFile(full, "utf8").then((t) => {
-        let error = null;
-        try { JSON.parse(t); } catch (e) { error = `${rel}: ${e.message}`; }
+        let error = null, json = null;
+        try { json = JSON.parse(t); } catch (e) { error = `${rel}: ${e.message}`; }
+        if (json && isScene(rel)) error = checkScene(rel, json);
         console.log(error ? `✗ ${error}` : `↻ ${rel}`);
         send("change", { file: rel, error });
       }, () => send("change", { file: rel, error: null }));   // (deleted)
