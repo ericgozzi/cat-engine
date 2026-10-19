@@ -3,7 +3,8 @@
 // and turns clicks into picking, moving and placing.
 import { ref, onMounted, onBeforeUnmount, watch } from "vue";
 import { state, select, clone } from "../store.js";
-import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal, addPart, moveGroup, moveWall, moveWallEnd, moveRoom, addWall, addRoom } from "../actions.js";
+import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal, addPart, moveGroup, moveStep, moveWall, moveWallEnd, moveRoom, addWall, addRoom } from "../actions.js";
+import { defaultLook } from "@engine/index.js";
 import { createViewport } from "../viewport.js";
 
 const el = ref(null);
@@ -24,6 +25,7 @@ onMounted(() => {
       if (sel.kind === "item") moveItem(sel.i, c);
       else if (sel.kind === "part") movePart(sel.i, c);
       else if (sel.kind === "group") moveGroup(sel.name, c);
+      else if (sel.kind === "route") moveStep(sel.key, sel.j, c);
       else if (sel.kind === "local") moveLocal(sel.i, c);
       else if (sel.kind === "place") movePlace(sel.name, c);
       else if (sel.kind === "spot") moveSpot(sel.name, c);
@@ -69,11 +71,24 @@ watch(() => state.mode, (m) => {
 });
 watch(() => [state.tool, state.draft], ([t, d]) => vp?.setTool(t, d ? [...d] : null), { deep: true });
 const tool = (t) => { state.draft = null; state.tool = state.tool === t ? null : t; };
-// ▶ Play: the locals and what moves on its own run; stopped, everything goes back to its first pose
+// ▶ Play: the locals and what moves on its own run, and the cast walk their steps; stopped, everything goes back to
+// its first pose
 watch(() => state.playing, (on) => {
+  if (vp && state.scene) { vp.show(on ? withCast(clone(state.scene)) : clone(state.scene), { keepCamera: true }); vp.select(state.sel); }
   vp?.setPlaying(on);
-  if (!on && state.scene) { vp.show(clone(state.scene), { keepCamera: true }); vp.select(state.sel); }
 });
+// the cast (engine.config.json), as the app shows them: the second one with steps2, else the first's from halfway
+function withCast(json) {
+  const cast = state.config?.cast || [];
+  if (!json.steps?.length || !cast.length) return json;
+  const h = json.steps.length > 2 ? Math.floor(json.steps.length / 2) : 0;
+  const routes = [json.steps, json.steps2?.length ? json.steps2 : [...json.steps.slice(h), ...json.steps.slice(0, h)]];
+  cast.slice(0, 2).forEach((c, n) => {
+    const first = routes[n][0], [x, z] = first.go || first.at;
+    (json.locals ??= []).push({ look: defaultLook(c.id), at: first.y ? [x, z, first.y] : [x, z], steps: routes[n], ...(json.props ? { props: json.props } : {}) });
+  });
+  return json;
+}
 defineExpose({ frame });
 </script>
 

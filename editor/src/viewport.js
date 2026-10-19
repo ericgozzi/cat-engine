@@ -3,6 +3,7 @@
 // something to pick it: a placed thing, one of the scene's own parts, a local, a spot or a place. The gizmo: drag to
 // move, R to turn, S to size (a part); snaps to 5 cm and 15°, Shift for free. While placing, click where it goes.
 // The scene stands still while you edit; ▶ Play runs it (locals, what moves on its own).
+// A route picked: its steps joined in order, a dot each (a stay: a ring, with the way they face); drag the picked one.
 // Walls mode: the plan instead (walls stand up, a wall or a room's floor can be picked, a wall's ends dragged; the
 // drawing tools: a wall click by click, a room corner to corner; snaps to 5 cm and to the walls' ends).
 import * as THREE from "three";
@@ -24,6 +25,7 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
  *   group it's in) · place / spot: { x, y, z, turn } (scene numbers)
  *   · wall: { dx, dz } (moved whole) or, with sel.end ("a" | "b"), { x, z } · room: { x, z } (its middle)
  * In walls mode sel can also be { kind: "wall", i, end?, opening? } | { kind: "room", id }.
+ * A route's step: { kind: "route", key: "steps" | "steps2" | "solo" | "local:3", j } → change { x, y, z, turn }.
  */
 export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -65,6 +67,9 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
   const marks = new THREE.Group();      // walls mode: the picked wall's ends, an opening, what's being drawn
   marks.userData.overlay = true;
   world.add(marks);
+  const route = new THREE.Group();      // the picked route's steps
+  route.userData.overlay = true;
+  world.add(route);
   const box = new THREE.BoxHelper(new THREE.Object3D(), NAVY);
   box.userData.overlay = true;
   box.visible = false;
@@ -182,6 +187,44 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
     }
   }
 
+  // ── a route: its steps in order, back to the first (it loops) ──
+  const stepsOf = (key) => (key.startsWith("local:") ? current?.json.locals?.[Number(key.slice(6))]?.steps : current?.json[key]) || null;
+  function clearRoute() {
+    for (const o of [...route.children]) { route.remove(o); o.traverse((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
+  }
+  function drawRoute(key) {
+    const list = stepsOf(key);
+    if (!list?.length) return;
+    const pt = (st) => { const [x, z] = st.go || st.at || [0, 0]; return new THREE.Vector3(x, (st.y || 0) + 0.035, z); };
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([...list.map(pt), pt(list[0])]), new THREE.LineDashedMaterial({ color: NAVY, dashSize: 0.08, gapSize: 0.05, depthTest: false }));
+    line.computeLineDistances();
+    line.renderOrder = 7;
+    route.add(line);
+    list.forEach((st, j) => {
+      const holder = new THREE.Group();
+      holder.position.copy(pt(st));
+      const dot = st.go
+        ? new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 8), flat(NAVY))
+        : new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.025, 8, 24), flat(GREEN));
+      if (!st.go) dot.rotation.x = Math.PI / 2;
+      dot.renderOrder = 8;
+      dot.userData.pick = { kind: "route", key, j };
+      holder.add(dot);
+      if (st.face !== undefined && st.face !== null) {   // the way they face
+        const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 3), flat(st.go ? NAVY : GREEN));
+        arrow.rotation.x = Math.PI / 2;
+        arrow.position.z = 0.17;
+        arrow.renderOrder = 8;
+        arrow.userData.pick = { kind: "route", key, j };
+        const turn = new THREE.Group();
+        turn.rotation.y = st.face;
+        turn.add(arrow);
+        holder.add(turn);
+      }
+      route.add(holder);
+    });
+  }
+
   // ── walls mode: the picked wall's two ends (drag one: the corner moves), its picked door / window, what's drawn ──
   function clearMarks() {
     for (const o of [...marks.children]) { marks.remove(o); o.traverse((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
@@ -291,9 +334,21 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
     sel = next;
     handle.visible = false;
     clearMarks();
+    clearRoute();
     box.visible = false;
     mover.detach();
     if (!sel || !current) return;
+    if (sel.kind === "route") {
+      drawRoute(sel.key);
+      const st = stepsOf(sel.key)?.[sel.j];
+      if (!st) return;
+      const [x, z] = st.go || st.at;
+      handle.position.set(x, st.y || 0, z);
+      handle.rotation.set(0, st.face ?? 0, 0);
+      handle.visible = true;
+      mover.attach(handle, { move: true, lift: true, turn: true });
+      return;
+    }
     if (sel.kind === "place" || sel.kind === "spot") {
       const p = sel.kind === "place" ? current.data.places[sel.name] : current.data.spots[sel.name];
       if (!p) return;
@@ -347,6 +402,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
     if (!placing) {   // a spot or a place first (they're drawn on top)
       const end = ray.intersectObject(marks, true).find((h) => h.object.userData.pick);
       if (end) return onPick({ kind: "wall", i: end.object.userData.pick.i, end: end.object.userData.pick.end });
+      const step = ray.intersectObject(route, true).find((h) => h.object.userData.pick);
+      if (step) return onPick({ ...step.object.userData.pick });
       const mark = mode === "things" && ray.intersectObject(overlay, true).find((h) => h.object.userData.pick);
       if (mark) return onPick({ ...mark.object.userData.pick });
     }

@@ -5,7 +5,7 @@
 import { computed, ref } from "vue";
 import { state, select } from "../store.js";
 import { LIBRARY_BY_ID } from "@engine/index.js";
-import { wallLength, addGroup } from "../actions.js";
+import { wallLength, addGroup, addRoute, CAST_ROUTES } from "../actions.js";
 
 const filter = ref("");
 const has = (text) => !filter.value || String(text).toLowerCase().includes(filter.value.toLowerCase());
@@ -50,8 +50,20 @@ const places = computed(() => {
   for (const it of s.value.layout || []) for (const name of Object.keys(it.places || {})) out.push({ name, on: it.name });
   return out.filter((p) => has(p.name));
 });
+// routes: the cast's (a scene they're shown in: not an interior, where the app walks them) and the locals'
+const routes = computed(() => {
+  const out = [], cast = state.config?.cast || [];
+  if (!s.value.rooms) for (const key of Object.keys(CAST_ROUTES)) {
+    const c = key === "steps2" ? cast[1] : cast[0], n = s.value[key]?.length || 0;
+    const label = `${c?.label || "the cast"}${key === "solo" ? ", alone" : ""}`;
+    const none = key === "steps2" ? "the first one's, from halfway" : key === "solo" ? "the same as with two" : "stands in the middle";
+    out.push({ key, emoji: c?.emoji || "🙂", label, n, none });
+  }
+  (s.value.locals || []).forEach((l, i) => { if (l.steps?.length) out.push({ key: `local:${i}`, emoji: "🙂", label: l.name || `local ${i + 1}`, n: l.steps.length }); });
+  return out.filter((r) => has(`${r.label} ${r.key} route`));
+});
 const isSel = (kind, key) => state.sel?.kind === kind && (state.sel.i === key || state.sel.name === key);
-const open = ref({ plan: false, layout: true, parts: false, locals: true, spots: false, places: false });
+const open = ref({ plan: false, layout: true, parts: false, locals: true, routes: false, spots: false, places: false });
 // a wall or a room: picked in walls mode
 const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel)); };
 </script>
@@ -115,6 +127,20 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
       </template>
     </template>
 
+    <template v-if="routes.length">
+      <h2 class="toggle" @click="open.routes = !open.routes">{{ open.routes ? "▾" : "▸" }} Routes · {{ routes.filter((r) => r.n).length }}</h2>
+      <template v-if="open.routes">
+        <template v-for="r in routes" :key="r.key">
+          <button v-if="r.n" class="row" :class="{ on: state.sel?.kind === 'route' && state.sel.key === r.key }" @click="select({ kind: 'route', key: r.key, j: 0 })">
+            <span class="ic">{{ r.emoji }}</span> {{ r.label }} <small>{{ r.n }} steps</small>
+          </button>
+          <button v-else class="row ghost" :title="`None yet: ${r.none}. Click to give them their own.`" @click="addRoute(r.key)">
+            <span class="ic">{{ r.emoji }}</span> {{ r.label }} <small>＋ own steps</small>
+          </button>
+        </template>
+      </template>
+    </template>
+
     <template v-if="spots.length">
       <h2 class="toggle" @click="open.spots = !open.spots">{{ open.spots ? "▾" : "▸" }} Spots · {{ spots.length }}</h2>
       <template v-if="open.spots">
@@ -150,6 +176,7 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
 .room { font-size: 11px; font-weight: 700; color: var(--ink-2); padding: 6px 12px 2px; }
 .toggle { cursor: pointer; user-select: none; }
 .grp { font-weight: 600; }
+.row.ghost { color: var(--ink-2); font-style: italic; }
 .btn.small { padding: 2px 9px; font-size: 12px; margin-top: 4px; }
 .pad { padding: 4px 12px; margin: 0; }
 </style>

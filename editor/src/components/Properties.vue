@@ -7,6 +7,7 @@ import { state, select } from "../store.js";
 import * as A from "../actions.js";
 import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, CODE_ACTS, paramsDef, paramsOf, validateScene } from "@engine/index.js";
 import PlanProps from "./PlanProps.vue";
+import RouteProps from "./RouteProps.vue";
 
 const sel = computed(() => state.sel);
 const item = computed(() => (sel.value?.kind === "item" ? state.scene?.layout?.[sel.value.i] : null));
@@ -266,12 +267,17 @@ const resolved = computed(() => {
         <label>y</label><input type="number" step="0.05" :value="local.at?.[2] || 0" @change="setAt(2, $event)">
         <label>turn °</label><input type="number" step="15" :value="toDeg(local.turn)" @change="A.setLocal(i(), { turn: toRad($event) || undefined })">
       </div>
-      <p v-if="local.steps" class="hint pad">They walk a route of {{ local.steps.length }} steps (▶ Play to see it): this is where it starts.</p>
+      <p v-if="local.steps" class="hint pad">They walk a route of {{ local.steps.length }} steps (▶ Play to see it): this is where they stand while you edit.</p>
       <div class="actions">
+        <button v-if="local.steps" class="btn" @click="select({ kind: 'route', key: `local:${sel.i}`, j: 0 })">🚶 Their route</button>
+        <button v-else class="btn" title="Somewhere to go, round and round" @click="A.addRoute(`local:${sel.i}`)">＋ 🚶 A route</button>
         <button class="btn" title="Ctrl D" @click="A.copyLocal(i())">⧉ Copy</button>
         <button class="btn danger" title="Del" @click="A.removeLocal(i())">🗑 Delete</button>
       </div>
     </template>
+
+    <!-- a route (the cast's, a local's) -->
+    <RouteProps v-else-if="sel?.kind === 'route'" />
 
     <!-- a wall or a room (walls mode) -->
     <PlanProps v-else-if="sel?.kind === 'wall' || sel?.kind === 'room'" />

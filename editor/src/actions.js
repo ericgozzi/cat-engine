@@ -460,6 +460,77 @@ export function removeRoom(id) {
   });
 }
 
+// ── Routes: what someone does, step by step, on a loop (engine/scene/kit.js toStep) ──
+// { go: [x, z], act?, y?, face? } walk (or run, swim… as act says) there · { stay: seconds, at: [x, z], act?, face?, pose?, y?, props? }
+// A route's key: "steps" (the cast's first one), "steps2" (the second; else the first's, from halfway), "solo" (one
+// there alone; else steps), "local:3" (locals[3]'s).
+export const CAST_ROUTES = { steps: "the first one", steps2: "the second one", solo: "one alone" };
+export function routeOf(s, key) {
+  if (key?.startsWith("local:")) return s.locals?.[Number(key.slice(6))]?.steps;
+  return CAST_ROUTES[key] ? s[key] : undefined;
+}
+const routeLabel = (key) => (key.startsWith("local:") ? `${localLabel(state.scene.locals[Number(key.slice(6))], Number(key.slice(6)))}'s route` : `the cast's ${key}`);
+/** Where a step is: [x, z, y]. */
+export const stepPoint = (st) => [...(st.go || st.at || [0, 0]), st.y || 0];
+function setRoute(s, key, list) {
+  if (key.startsWith("local:")) { const l = s.locals[Number(key.slice(6))]; if (list) l.steps = list; else delete l.steps; }
+  else if (list) s[key] = list; else delete s[key];
+}
+/** A new route: the cast's starts standing in the middle (steps2: a copy of steps), a local's from where they stand. */
+export function addRoute(key) {
+  const s0 = state.scene;
+  let list;
+  if (key.startsWith("local:")) {
+    const l = s0.locals[Number(key.slice(6))], [x, z] = l.at || [0, 0], x2 = r3(x + 0.6);
+    list = [{ stay: 5, at: [x, z], ...(l.turn ? { face: l.turn } : {}) }, { go: [x2, z] }, { stay: 5, at: [x2, z] }, { go: [x, z] }];
+  } else list = key !== "steps" && s0.steps?.length ? clone(s0.steps) : [{ stay: 9, at: [key === "steps2" ? 0.35 : -0.35, 0.5], face: 3.142 }];
+  change(`a route: ${routeLabel(key)}`, (s) => setRoute(s, key, list));
+  select({ kind: "route", key, j: 0 });
+}
+export function removeRoute(key) {
+  select(null);
+  change(`took out ${routeLabel(key)}`, (s) => setRoute(s, key, null));
+}
+const changeStep = (key, what, fn) => change(`${routeLabel(key)}: ${what}`, (s) => fn(routeOf(s, key)));
+/** Moved (or turned: its face) with the gizmo: { x, y, z, turn } in the scene's numbers. */
+export function moveStep(key, j, { x, y, z, turn }) {
+  changeStep(key, `moved step ${j + 1}`, (list) => {
+    const st = list[j];
+    if (st.go) st.go = [r3(x), r3(z)]; else st.at = [r3(x), r3(z)];
+    if (y > 0.005) st.y = r3(y); else delete st.y;
+    if (turn !== undefined && (st.face !== undefined || Math.abs(turn) > 1e-3)) st.face = r3(turn);
+  });
+}
+/** Some of a step's settings (undefined / "" = taken out; type: "go" | "stay" turns one into the other). */
+export function setStep(key, j, patch) {
+  changeStep(key, `step ${j + 1}`, (list) => {
+    const st = list[j];
+    if (patch.type === "go" && !st.go) { st.go = st.at; delete st.at; delete st.stay; delete st.pose; delete st.props; }
+    if (patch.type === "stay" && st.go) { list[j] = { stay: 5, at: st.go, ...(st.face !== undefined ? { face: st.face } : {}), ...(st.y ? { y: st.y } : {}) }; return; }
+    for (const [k, v] of Object.entries(patch)) { if (k === "type") continue; if (v === undefined || v === "" || v === null) delete st[k]; else st[k] = v; }
+  });
+}
+/** A new step after step j (or at the end): a walk a little further, or a stay where the last one ended. */
+export function addStep(key, type, j = null) {
+  const list = routeOf(state.scene, key) || [], at = j ?? list.length - 1, from = list[at] ? stepPoint(list[at]) : [0, 0];
+  const st = type === "go" ? { go: [r3(from[0] + 0.5), from[1]] } : { stay: 5, at: [from[0], from[1]] };
+  if (from[2]) st.y = from[2];
+  changeStep(key, `a new step`, (l) => l.splice(at + 1, 0, st));
+  select({ kind: "route", key, j: at + 1 });
+}
+export function removeStep(key, j) {
+  if ((routeOf(state.scene, key) || []).length <= 1) return status("A route has one step at least: take the route out instead", false);
+  changeStep(key, `took out step ${j + 1}`, (l) => l.splice(j, 1));
+  select({ kind: "route", key, j: Math.max(0, j - 1) });
+}
+/** Step j one earlier (by = -1) or later (+1). */
+export function shiftStep(key, j, by) {
+  const n = (routeOf(state.scene, key) || []).length, k = j + by;
+  if (k < 0 || k >= n) return;
+  changeStep(key, `moved step ${j + 1} ${by < 0 ? "up" : "down"}`, (l) => { [l[j], l[k]] = [l[k], l[j]]; });
+  select({ kind: "route", key, j: k });
+}
+
 /** A top-level setting of the scene (label, emoji, about…). */
 export function setSceneProp(key, value) {
   change(`scene ${key}`, (s) => { if (value === "" || value === undefined) delete s[key]; else s[key] = value; });

@@ -148,6 +148,12 @@ export function validateScene(json, { assetIds = null } = {}) {
   const held = (json.locals || []).flatMap((l) => [...Object.keys(l.groups || {}), ...(l.parts || []).map((p) => p.name)]);
   const known = new Set([...Object.keys(groups), ...(json.parts || []).map((p) => p.name), ...(json.locals || []).map((l) => l.name), ...held, ...(json.layout || []).map((it) => it.name)].filter(Boolean));
   (json.motions || []).forEach((m, i) => { for (const n of [].concat(m.what ?? [])) if (!known.has(n)) warn(`motions[${i}].what`, `nothing called ${n}`); });
+  // routes: { go: [x, z] } or { stay: seconds, at: [x, z] }
+  const checkSteps = (list, path) => (Array.isArray(list) ? list : []).forEach((st, j) => {
+    if (st.go !== undefined ? !isPt(st.go) : !isNum(st.stay) || !isPt(st.at)) err(`${path}[${j}]`, "a step is { go: [x, z] } or { stay: seconds, at: [x, z] }");
+  });
+  for (const k of ["steps", "steps2", "solo"]) checkSteps(json[k], k);
+  (json.locals || []).forEach((l, i) => checkSteps(l.steps, `locals[${i}].steps`));
   const names = (json.layout || []).map((it) => it.name).filter(Boolean);
   names.forEach((n, i) => { if (names.indexOf(n) !== i) warn(`layout`, `two things called ${n}`); });
   if (data) {

@@ -10,7 +10,7 @@ export const state = reactive({
   file: null,          // the scene's file ("scenes/house.json")
   scene: null,         // its working copy (plain JSON)
   version: 0,          // bumped on every change (the viewport rebuilds)
-  sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot" | "group", name } | { kind: "room", id }
+  sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot" | "group", name } | { kind: "room", id } | { kind: "route", key, j }
   placing: null,       // an asset id while placing one (click in the viewport); "@local": a new local; "@shape:box": a new part
   placeInto: null,     // a new part goes in this group
   playing: false,      // ▶ the scene runs (locals, motions); stopped while editing
@@ -137,6 +137,11 @@ function stillThere(sel, s) {
   if (sel.kind === "wall") return !!s.walls?.[sel.i];
   if (sel.kind === "room") return !!s.rooms?.[sel.id];
   if (sel.kind === "group") return !!s.groups?.[sel.name];
+  if (sel.kind === "route") {
+    const list = sel.key.startsWith("local:") ? s.locals?.[Number(sel.key.slice(6))]?.steps : s[sel.key];
+    if (list && sel.j >= list.length) sel.j = list.length - 1;
+    return !!list?.length;
+  }
   return true;
 }
 export const select = (sel) => { state.sel = sel; state.placing = null; state.placeInto = null; };
