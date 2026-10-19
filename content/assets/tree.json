@@ -1,0 +1,12 @@
+{
+  "id": "tree",
+  "emoji": "🌳",
+  "label": "Tree",
+  "group": "nature",
+  "params": { "leaves": { "label": "Leaves", "type": "color", "default": "#6BA368" } },
+  "parts": [
+    { "shape": "cylinder", "top": 0.778, "sides": 8, "size": [0.18, 0.6, 0.18], "at": [0, 0.3, 0], "color": "#7A5A3A" },
+    { "shape": "ball", "sides": 12, "size": [0.76, 0.76, 0.76], "at": [0, 0.83, 0], "color": "leaves" },
+    { "shape": "ball", "sides": 10, "size": [0.52, 0.52, 0.52], "at": [0.15, 1.11, -0.05], "color": "#5E9E5A" }
+  ]
+}

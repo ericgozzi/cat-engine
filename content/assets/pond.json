@@ -1,0 +1,11 @@
+{
+  "id": "pond",
+  "emoji": "💧",
+  "label": "Pond",
+  "group": "nature",
+  "params": {},
+  "stretch": true,
+  "parts": [
+    { "shape": "cylinder", "sides": 32, "size": [1.2, 0.02, 0.9], "at": [0, 0.012, 0], "color": "#5FB6D9", "rough": 0.1, "shadow": false }
+  ]
+}

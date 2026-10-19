@@ -1,0 +1,12 @@
+{
+  "id": "pottedPlant",
+  "emoji": "🪴",
+  "label": "Potted plant",
+  "params": { "pot": { "label": "Pot", "type": "color", "default": "#C96F4A" } },
+  "parts": [
+    { "shape": "cylinder", "size": [0.3, 0.3, 0.3], "at": [0, 0.15, 0], "color": "pot", "top": 1, "sides": 20 },
+    { "shape": "ring", "size": [0.34, 0.05, 0.34], "at": [0, 0.29, 0], "color": "pot" },
+    { "shape": "ball", "size": [0.4, 0.34, 0.4], "at": [0, 0.45, 0], "color": "#5E9E5A" },
+    { "shape": "ball", "size": [0.26, 0.24, 0.26], "at": [0.08, 0.64, -0.04], "color": "#6BA368" }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "tv",
+  "emoji": "📺",
+  "label": "TV",
+  "group": "home",
+  "params": {},
+  "parts": [
+    { "shape": "box", "round": 0.019, "size": [0.3, 0.04, 0.12], "at": [0, 0.02, 0.02], "color": "#2B2B30" },
+    { "shape": "box", "size": [0.04, 0.1, 0.04], "at": [0, 0.09, 0], "color": "#2B2B30" },
+    { "shape": "box", "round": 0.02, "size": [1.14, 0.64, 0.05], "at": [0, 0.43, 0], "color": "#1C1D22", "rough": 0.3, "tap": "tv", "name": "screen" }
+  ]
+}

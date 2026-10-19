@@ -1,0 +1,13 @@
+{
+  "id": "housePlant",
+  "emoji": "🪴",
+  "label": "House plant",
+  "group": "home",
+  "params": { "pot": { "label": "Pot", "type": "color", "default": "#D98E64" } },
+  "parts": [
+    { "shape": "cylinder", "top": 0.75, "sides": 20, "size": [0.32, 0.3, 0.32], "at": [0, 0.15, 0], "rot": [180, 0, 0], "color": "pot" },
+    { "shape": "ball", "sides": 8, "size": [0.4, 0.4, 0.4], "at": [0, 0.52, 0], "color": "#5E9E5A" },
+    { "shape": "ball", "sides": 8, "size": [0.32, 0.32, 0.32], "at": [0.1, 0.66, 0.05], "color": "#4C8A4B" },
+    { "shape": "ball", "sides": 8, "size": [0.28, 0.28, 0.28], "at": [-0.08, 0.76, -0.05], "color": "#5E9E5A" }
+  ]
+}

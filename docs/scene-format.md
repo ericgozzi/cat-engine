@@ -1,0 +1,210 @@
+# Scene format: spec (draft for review)
+
+Status: **agreed 2026-10-19, not built yet.** Step 1 of the editor plan: one file format for every scene (an island, the
+house, anything later) and one function that turns it into 3D, `loadScene()`. The editor (Vite + Vue, step 2) will
+read and write these files; Cat & Bunny and other web apps load them.
+
+## Goals
+
+1. **One format** for islands and the house. Today they are two: islands are already data
+   (`js/islands/*.json`), the house is code (`js/house/plan.js` rooms and walls, `paths.js`, `js/apartment/scene.js`
+   building it) plus data (`layout.json`).
+2. **Islands keep working as they are.** Their files are already very close to the format: they only gain a
+   `"format": 1` line (and move to `scenes/islands/`).
+3. **The house becomes one file**, `scenes/house.json`, replacing `plan.js`, `paths.js` and `layout.json`,
+   with rooms and walls as data, ready for a wall-drawing tool.
+4. **All scenes in one folder**, `scenes/` at the repo's root: `scenes/house.json`, `scenes/islands/*.json` (+ their
+   `index.js`, pictures, README and tutorial), so the editor lists them in one place.
+5. **The app keeps its behaviour as code on top.** A scene is what's there (walls, things, people, paths, lights);
+   what the app does with it (the fridge notes, the to-do reminders, the party, the moods) stays app code that finds
+   things in the scene **by name**.
+6. **Looks the same.** After the switch, the apartment and every island render pixel-for-pixel like before
+   (checked with screenshots at fixed times, animations paused).
+
+Out of scope here: the editor itself, wall drawing, scene timelines (only reserved below), image/video renders.
+
+## A scene file
+
+Plain JSON, one file per scene. Every field is optional except `format` and `id`. Positions are metres, **y is up**,
+angles: `turn` / `face` in radians around the vertical (0 faces +z), a part's `rot` in degrees (as now).
+
+```json
+{
+  "format": 1,
+  "id": "pottery", "emoji": "🏺", "label": "Pottery", "about": "a clay studio…",
+
+  "view":    { "fit": [5.8, 6.2], "target": [0, 0.45, 0], "center": [0, 0], "float": true },
+
+  "ground":  { "shape": "square", "color": "#D8C7B0", "size": [3.6, 3.6], "planks": true },
+  "rooms":   { "kitchen": { "label": "Kitchen", "rect": [1.4, 4.25, 2.6, 4.05], "floor": "#E9E4DA", "tiles": true } },
+  "slabs":   [ { "rect": [0, 0.9, 4.65, 1.45] } ],
+  "walls":   [ { "a": [0.15, 2.4], "b": [4.75, 2.4], "kind": "ext", "openings": [{ "from": 0.25, "to": 1.2, "type": "door" }] } ],
+  "wallStyle": { "color": "#F3EEE6", "cap": "#4A4440", "extH": 2.6, "intH": 1.15, "rimH": 0.28, "doorH": 2.1 },
+
+  "layout":  [ { "asset": "sofa", "name": "sofa", "room": "living", "x": 6.65, "z": 6.75, "turn": 1.571,
+                 "spots": { "sofa0": { "at": [0.52, 0.03], "face": 0, "pose": "sofa", "node": "sofaF0" } },
+                 "nodes": { "sofaF0": [0.52, 0.8] }, "places": { "fishbowl": [0.8, 0.45, -0.01] } } ],
+  "groups":  { "g1": { "at": [-0.25, 0.38, 0.2] } },
+  "parts":   [ { "shape": "box", "size": [1.5, 0.04, 0.3], "at": [-0.75, 0.57, -1.55], "color": "#8C6E54", "name": "shelf" } ],
+  "meshes":  { },
+  "assets":  { },
+
+  "locals":  [ { "look": 61, "at": [0.25, 1.45], "turn": 2.742, "act": "read", "pose": "chair" } ],
+  "steps":   [ { "stay": 12, "at": [-0.25, 0.8], "act": "type", "face": 3.142, "pose": "chair" }, { "go": [-0.15, 1.15] } ],
+  "steps2":  [ ],
+  "solo":    [ ],
+  "props":   [ "cup" ],
+
+  "paths":   { "nodes": { "hall": [2.5, 3.1] }, "edges": [["door", "hall"]], "spots": { "mat0": { "x": 9.2, "z": 5.45, "rot": 0, "pose": "stand", "node": "yoga0" } } },
+  "places":  { "ourPlant": [6.25, 7.85] },
+
+  "motions": [ { "what": "g1", "spin": "y", "speed": 6 } ],
+
+  "timeline": null
+}
+```
+
+### The fields
+
+| Field | What | Today |
+|---|---|---|
+| `format` | the format's version (1). `upgradeScene()` brings an older file up to date when the format changes | new |
+| `id`, `emoji`, `label`, `about` | its name | islands: same |
+| `view` | how it's shown by default: `fit` [w, d] (what must fit on screen), `target` [x, y, z], `center` [x, z] (the point the camera turns round: the house's isn't the middle of its rectangle), `float: true` (an island bobs, with a soft shadow under it) | islands: in outings.js; house: `CENTER` in plan.js, camera in scene.js |
+| `ground` | an island's ground: `shape` disc / hex / blob / square / long, `color`, `size`, `tiles` / `planks` | islands: same |
+| `rooms` | `{ id: { label, rect: [x, z, w, d], floor: colour, tiles } }`: a floor each, and what a tap / `roomAt(x, z)` finds | plan.js `ROOMS` (x, z, w, d as separate keys) |
+| `slabs` | floors that aren't rooms (the stair landing): `{ rect, color }` | plan.js `LANDING` |
+| `walls` | `{ a, b, kind: "ext" \| "int", openings: [{ from, to, type: "door" \| "window", sill, top }] }`. `ext` = full height, folds down when it faces the camera; exterior walls go round clockwise (outside on the left of a → b) | plan.js `WALLS`, built in scene.js |
+| `wallStyle` | the walls' colours and heights | constants in scene.js |
+| `layout` | things from the asset library, placed: `asset`, `name`, `x, y, z`, `turn`, `p` (settings), `room`; and what comes with the thing, in its own numbers so it moves with it: `spots`, `nodes`, `places` | house layout.json; islands `layout` (same) |
+| `groups`, `parts`, `meshes` | the scene's own things, made of shapes, exactly like an asset's | islands: same |
+| `assets` | asset definitions only this scene uses (`{ id: asset }`), found before the library: makes a scene file self-contained | new |
+| `locals` | people who live there (a look or a look number, `at`, `turn`, `act`, `pose`, `props`, `steps`, held `parts`) | islands: same |
+| `steps`, `steps2`, `solo`, `props` | what the cast (the two people a scene is shown with) do there, on a loop | islands: same |
+| `paths` | the walking network: `nodes` `{ name: [x, z] }`, `edges` `[[a, b]]`, and `spots` that aren't on a thing | house paths.js |
+| `places` | named points the app uses (`[x, z]` or `[x, y, z]`) that aren't on a thing | plan.js `PLACES` |
+| `motions` | what moves on its own | islands: same |
+| `timeline` | **reserved** for authored sequences (step 4): `null` for now | new |
+
+Unknown fields are kept when the editor saves, and the validator warns about them (`cycle.json` has a stray `PATH`,
+`hike.json` an `M`: leftovers of the code islands, to delete).
+
+### Names are the hooks
+
+Anything with a `name` (a layout item, a part, a group, a light, a local) can be found by the app:
+`scene.find("tv/screen")` = the part `screen` of the layout item `tv`. That's how the app talks to a scene, and it
+replaces `hooksOf()` in `js/apartment/furniture.js`. A part's `tap` (already in the asset format: `"tap": "fridge"`)
+marks what a tap on it means; the app decides what happens.
+
+## Loading one: `loadScene()`
+
+In the engine (`engine/scene/`), no three.js knowledge needed by the caller:
+
+```js
+import { loadScene, createSceneView } from "./engine/index.js";
+import pottery from "./js/islands/pottery.json" with { type: "json" };
+
+// just the 3D (an app with its own renderer, like the apartment)
+const s = loadScene(pottery);          // s.root: a THREE.Group, scene metres
+myScene.add(s.root);
+
+// or shown: a stage with the camera from `view`, the sun, day and night
+const view = createSceneView(el, pottery, { latitude: 47.4 });
+view.cast(["cat", "bunny"], looks);    // who's there (they follow steps / steps2)
+view.setTime(date);
+```
+
+`loadScene(json, options)` returns:
+
+| | |
+|---|---|
+| `root` | everything, in a group (scene metres; the view centres it) |
+| `find(path)` | a thing by name: `"sofa"`, `"tv/screen"`, `"pendant/light"` |
+| `rooms`, `roomAt(x, z)` | the rooms, and which one a point is in |
+| `spots`, `places` | gathered from `paths`, `places` and every layout item (moved and turned with it) |
+| `route(from, to)` | a walk along the paths network: `[[x, z], …]` from a point to a spot (Dijkstra, now in residents.js) |
+| `cast(kinds, looks)` | puts people on it, following `steps` / `steps2` / `solo` |
+| `tick(t, dt, { night })` | locals, motions, the cast, lights and glows (`night` 0 … 1) |
+| `faceCamera(dir)` | the exterior walls that face the camera fold down |
+| `dispose()` | frees it |
+
+Options: `{ assets }` (extra asset definitions), `{ castSeeds }`, `{ shadows }`.
+
+`createSceneView` = `createStage` + `loadScene` + the sun from `sunAt` + day / night for lights and glows. That's what
+`createIslandView` does today, so it becomes `createSceneView` with a scene per island (`createIslandView` stays as
+a thin alias while the app moves over).
+
+## The house as a scene
+
+`scenes/house.json`, made **once by a script** from today's files, then edited by the house workshop (and
+later the wall tool):
+
+| From | To |
+|---|---|
+| `plan.js` `ROOMS` (`x, z, w, d` keys) | `rooms` (`rect`) |
+| `plan.js` `LANDING` | `slabs` |
+| `plan.js` `WALLS` | `walls` (same shape) |
+| `plan.js` `CENTER`, `SIZE` | `view.center`, `view.fit` |
+| `plan.js` `PLACES` | `places` |
+| `paths.js` `NODES`, `EDGES`, `SPOTS` | `paths` |
+| `layout.json` | `layout` (same) |
+| scene.js constants (wall colours and heights) | `wallStyle` |
+
+Those three files go. `js/house/index.js` becomes a thin reader of the scene file for what other app modules
+import (`ROOMS`, `SPOTS`, `BUSHES`…), so they don't all change at once.
+
+`js/apartment/scene.js` keeps its renderer, camera tweens, moments-driven lighting, sky colours and taps, but the
+**building** moves to the engine: the slab under the flat, the floors, the walls (with the fold-down), the
+furniture (`furniture.js` goes), the walking network. It calls `loadScene(house)` and uses `find()` for its hooks.
+`residents.js` keeps deciding who goes where (breakfast at the table, movie on the sofa…) but walks with
+`scene.route()`.
+
+## What stays app code, and a known gap
+
+These stay in `js/apartment/` and work on top of the loaded scene: `moments.js` (breakfast plates, laptops…),
+`decor.js` (seasonal decorations), `party3d.js`, `reminders.js`, `weather3d.js`, `people.js`, `plant.js`, `fish.js`,
+the mood lamp, the parcels.
+
+**Decided: fixed in step 1.** They place things at hard-coded coordinates (about 200 lines of them in `decor.js`, `moments.js`, `party3d.js`,
+`reminders.js`: the party's seats, the Christmas tree, the plates on the table). Today that's fine because the house
+never moves. Once walls and furniture can be edited, those would end up in the wrong place. The fix is to move them
+into the scene as named `places` / `spots`, ideally on the layout item they belong to (the plates as places of the
+dining table, so they move with it). All of them move in step 1, each onto the layout item it belongs to
+(else into the scene's `places` / `paths.spots`), and the app modules read them from the scene by name.
+
+## The timeline (reserved)
+
+`"timeline": null` for now. Step 4 fills it: `{ length, loop, tracks: [{ target: "door", prop: "rotation.y",
+keys: [[0, 0], [1.2, 1.4]] }, { target: "cast:0", clips: [{ at: 2, walk: "sofa0" }, { at: 6, act: "read", for: 10 }] },
+{ target: "camera", keys: […] }] }`. A scene without a timeline is a living one (routines loop forever); with one,
+its tracks play on top (and `loop: false` = a sequence with a beginning and an end).
+
+## Validation
+
+`validateScene(json)` → `[{ path: "walls[3].openings[0]", message: "to is before from" }]`, used by the dev server
+on save (as it already checks JSON), by the editor, and by a test that loads every scene in the repo. Plain JS, no
+schema library.
+
+## Steps to build it
+
+0. **Commit `engine-extract`** (the engine split, still uncommitted on its branch) and merge it, so this starts
+   from there.
+1. `engine/scene/`: `loadScene` (ground, rooms, slabs, walls with fold-down, layout, parts, locals, motions, paths,
+   spots, places, `find`, `route`), `validateScene`, `upgradeScene`. Mostly moved code: islands kit, `scene.js`'s
+   walls and floors, `house/index.js`'s `placer`, `residents.js`'s `route`.
+2. `createSceneView`; `createIslandView` becomes an alias for it. Islands: add `"format": 1`, delete the stray keys.
+3. The house: the conversion script → `house.scene.json`; `scene.js`, `furniture.js`, `residents.js`,
+   `house/index.js` switch to the scene; `plan.js`, `paths.js`, `layout.json` go.
+4. Workshops: the island and house workshops save into the scene files; the server validates them.
+5. The app's hard-coded coordinates (`decor.js`, `moments.js`, `party3d.js`, `reminders.js`, `people.js`, the
+   mood lamp and parcels in `scene.js`) move into `scenes/house.json` as named places and spots.
+6. Islands move to `scenes/islands/` (with `index.js`, `pictures/`, README, TUTORIAL; picture `src` paths updated);
+   `engine.config.json` points there; `sw.js` caches `scenes/`.
+7. **Check:** screenshots of the apartment (demo mode, fixed times: morning, evening, night, a party) and of every
+   island, before vs after, must match; the smoke test; the old/new character comparison.
+
+## Decided (2026-10-19)
+
+1. All scenes in `scenes/` (`scenes/house.json`, `scenes/islands/`).
+2. The hard-coded coordinates move into the scene in step 1.
+3. Scenes can carry their own `assets` from step 1.

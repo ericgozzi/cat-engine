@@ -1,0 +1,29 @@
+{
+  "id": "kitchenRun",
+  "emoji": "🍳",
+  "label": "Kitchen run (cabinets, sink, hob)",
+  "group": "home",
+  "params": {
+    "cabinets": { "label": "Cabinets", "type": "color", "default": "#F7F5F0" },
+    "worktop": { "label": "Worktop", "type": "color", "default": "#C79A6B" }
+  },
+  "parts": [
+    { "shape": "box", "round": 0.03, "size": [3.15, 0.88, 0.6], "at": [0, 0.44, 0.3], "color": "cabinets" },
+    { "shape": "box", "round": 0.01, "size": [3.17, 0.05, 0.64], "at": [0.01, 0.905, 0.32], "color": "worktop" },
+    { "shape": "box", "size": [0.01, 0.8, 0.01], "at": [-0.955, 0.44, 0.605], "color": "#DCD6CC" },
+    { "shape": "box", "size": [0.01, 0.8, 0.01], "at": [-0.325, 0.44, 0.605], "color": "#DCD6CC" },
+    { "shape": "box", "size": [0.01, 0.8, 0.01], "at": [0.325, 0.44, 0.605], "color": "#DCD6CC" },
+    { "shape": "box", "size": [0.01, 0.8, 0.01], "at": [0.925, 0.44, 0.605], "color": "#DCD6CC" },
+    { "shape": "box", "round": 0.009, "size": [0.5, 0.02, 0.38], "at": [1.125, 0.935, 0.3], "color": "#9AA5AD" },
+    { "shape": "cylinder", "sides": 10, "size": [0.03, 0.25, 0.03], "at": [1.125, 1.055, 0.08], "color": "#B8C2C8" },
+    { "shape": "cylinder", "sides": 10, "size": [0.03, 0.161, 0.03], "at": [1.125, 1.17, 0.16], "rot": [97.1, 0, 0], "color": "#B8C2C8" },
+    { "shape": "box", "round": 0.009, "size": [0.58, 0.02, 0.5], "at": [-0.025, 0.94, 0.32], "color": "#2E2E33" },
+    { "shape": "cylinder", "sides": 20, "size": [0.14, 0.008, 0.14], "at": [-0.165, 0.954, 0.21], "color": "#55555C" },
+    { "shape": "cylinder", "sides": 20, "size": [0.14, 0.008, 0.14], "at": [0.115, 0.954, 0.21], "color": "#55555C" },
+    { "shape": "cylinder", "sides": 20, "size": [0.14, 0.008, 0.14], "at": [-0.165, 0.954, 0.44], "color": "#55555C" },
+    { "shape": "cylinder", "sides": 20, "size": [0.14, 0.008, 0.14], "at": [0.115, 0.954, 0.44], "color": "#55555C" },
+    { "shape": "box", "round": 0.02, "size": [0.62, 0.12, 0.4], "at": [-0.025, 1.68, 0.2], "color": "#B8C2C8" },
+    { "shape": "box", "round": 0.03, "size": [1, 0.6, 0.34], "at": [-1.025, 1.8, 0.17], "color": "cabinets" },
+    { "shape": "box", "round": 0.03, "size": [0.9, 0.6, 0.34], "at": [1.025, 1.8, 0.17], "color": "cabinets" }
+  ]
+}

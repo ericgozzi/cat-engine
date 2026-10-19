@@ -1,0 +1,12 @@
+{
+  "id": "vanity",
+  "emoji": "🚰",
+  "label": "Washbasin",
+  "group": "home",
+  "params": { "wood": { "label": "Wood", "type": "color", "default": "#C79A6B" } },
+  "parts": [
+    { "shape": "box", "round": 0.03, "size": [0.6, 0.78, 0.45], "at": [0, 0.39, 0], "color": "wood" },
+    { "shape": "box", "round": 0.029, "size": [0.5, 0.06, 0.38], "at": [0, 0.81, 0.02], "color": "#F7F5F0" },
+    { "shape": "cylinder", "sides": 10, "size": [0.024, 0.184, 0.024], "at": [0, 0.91, -0.09], "rot": [40.6, -90, 0], "color": "#B8C2C8" }
+  ]
+}

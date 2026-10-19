@@ -1,0 +1,124 @@
+// A small engine for the extra dioramas in the Home carousel (laundry room, stops): renderer,
+// orthographic camera at the same angle as the apartment, a gentle orbit, taps and a frame loop.
+// Tap targets: set userData.tap = () => … on any object (or a parent of it).
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const POLAR = 0.96; // same view angle as the apartment
+
+export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], azRange = 0.75 } = {}) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.localClippingEnabled = true;
+  container.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
+  const AZ = Math.PI / 4, DIST = 40;
+  camera.position.set(Math.sin(POLAR) * Math.sin(AZ) * DIST + target[0], Math.cos(POLAR) * DIST + target[1], Math.sin(POLAR) * Math.cos(AZ) * DIST + target[2]);
+
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.target.set(...target);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.enablePan = false;
+  controls.minPolarAngle = POLAR - 0.25;
+  controls.maxPolarAngle = POLAR + 0.12;
+  controls.minAzimuthAngle = AZ - azRange; // the dioramas are only built to be seen from the front
+  controls.maxAzimuthAngle = AZ + azRange;
+  controls.minZoom = 0.75;
+  controls.maxZoom = 3;
+  controls.rotateSpeed = 0.7;
+  controls.update();
+  controls.saveState();
+
+  const hemi = new THREE.HemisphereLight("#FFFFFF", "#D9CBB8", 1.5);
+  const sun = new THREE.DirectionalLight("#FFF1DC", 2.4);
+  sun.position.set(-8, 18, 10);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 60 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
+  scene.add(hemi, sun, sun.target);
+
+  function resize() {
+    const w = container.clientWidth || 1, h = container.clientHeight || 1;
+    const aspect = w / h, viewH = Math.max(fit[0], fit[1] / aspect);
+    Object.assign(camera, { left: (-viewH * aspect) / 2, right: (viewH * aspect) / 2, top: viewH / 2, bottom: -viewH / 2 });
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+  }
+  const ro = new ResizeObserver(resize);
+  ro.observe(container);
+  resize();
+
+  // taps (not drags)
+  const ray = new THREE.Raycaster();
+  let down = null;
+  renderer.domElement.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
+  renderer.domElement.addEventListener("pointerup", (e) => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
+    const r = renderer.domElement.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    for (const hit of ray.intersectObjects(scene.children, true)) {
+      if (!hit.object.visible) continue;
+      for (let o = hit.object; o; o = o.parent) if (o.userData.tap) { o.userData.tap(); return; }
+    }
+  });
+
+  const frames = [];
+  const timer = new THREE.Timer();
+  let visible = true, paused = false;
+  const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0 });
+  io.observe(container);
+  renderer.setAnimationLoop(() => {
+    timer.update();
+    const dt = Math.min(timer.getDelta(), 0.05), t = timer.getElapsed();
+    if (paused || !visible || document.hidden) return;
+    controls.update();
+    for (const fn of frames) fn(t, dt);
+    renderer.render(scene, camera);
+  });
+
+  return {
+    scene, camera, renderer, controls, sun, hemi,
+    onFrame(fn) { frames.push(fn); },
+    setPaused(p) { paused = p; },
+    reset() { controls.reset(); },
+    /** stop drawing, free the GPU and remove the canvas */
+    dispose() {
+      renderer.setAnimationLoop(null);
+      ro.disconnect(); io.disconnect(); controls.dispose();
+      scene.traverse((o) => o.geometry?.dispose());
+      renderer.dispose(); renderer.forceContextLoss();
+      renderer.domElement.remove();
+    },
+  };
+}
+
+/** A canvas-backed sprite you redraw with draw(ctx, w, h). Returns { sprite, redraw }. */
+export function canvasSprite(w, h, draw) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+  const redraw = (...args) => {
+    const x = c.getContext("2d");
+    x.clearRect(0, 0, w, h);
+    draw(x, w, h, ...args);
+    tex.needsUpdate = true;
+  };
+  redraw();
+  return { sprite, redraw };
+}
+
+export const EMOJI_FONT = "'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
+export const UI_FONT = "'Plus Jakarta Sans', system-ui, sans-serif";

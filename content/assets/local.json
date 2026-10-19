@@ -1,0 +1,24 @@
+{
+  "id": "local",
+  "emoji": "🙂",
+  "label": "Local",
+  "group": "people",
+  "params": {
+    "act": {
+      "label": "Doing",
+      "type": "select",
+      "default": "idle",
+      "options": [
+        "idle", "dance", "read", "wave", "toast", "sip", "play", "present", "stretch", "yoga", "eat", "type", "throw",
+        "punch"
+      ]
+    },
+    "pose": { "label": "Pose", "type": "select", "default": "stand", "options": ["stand", "chair", "sofa"] },
+    "look": { "label": "Look (try numbers)", "type": "number", "default": 1, "min": 0, "max": 99, "step": 1 },
+    "shirt": { "label": "Shirt", "type": "color", "default": "#3D7DCA" },
+    "ownShirt": { "label": "Use this shirt colour", "type": "bool", "default": false }
+  },
+  "parts": [
+    { "shape": "character", "size": [0.5, 1.1, 0.4], "at": [0, 0, 0], "look": { "param": "look" }, "act": { "param": "act" }, "pose": { "param": "pose" }, "shirt": "shirt", "ownShirt": { "param": "ownShirt" } }
+  ]
+}

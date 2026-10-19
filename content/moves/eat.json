@@ -1,0 +1,8 @@
+{
+  "id": "eat",
+  "emoji": "🕺",
+  "label": "Eat",
+  "pose": "stand",
+  "loop": 4.55,
+  "keys": [{ "at": 1, "arm": [31.5, 31.5], "elbow": [57.3, 57.3], "nod": 8.6 }]
+}

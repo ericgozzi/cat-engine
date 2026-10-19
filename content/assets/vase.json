@@ -1,0 +1,10 @@
+{
+  "id": "vase",
+  "emoji": "🏺",
+  "label": "Vase",
+  "group": "home",
+  "params": { "color": { "label": "Colour", "type": "color", "default": "#7E6BC4" } },
+  "parts": [
+    { "shape": "cylinder", "top": 0.833, "sides": 16, "size": [0.24, 0.22, 0.24], "at": [0, 0.11, 0], "color": "color" }
+  ]
+}

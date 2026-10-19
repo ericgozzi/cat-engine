@@ -1,0 +1,16 @@
+{
+  "id": "sign",
+  "emoji": "🪧",
+  "label": "Sign",
+  "group": "lights",
+  "params": {
+    "text": { "label": "Text", "type": "text", "default": "Hello!" },
+    "bg": { "label": "Background", "type": "color", "default": "#3D7DCA" },
+    "fg": { "label": "Text colour", "type": "color", "default": "#FFFFFF" }
+  },
+  "stretch": true,
+  "parts": [
+    { "shape": "cylinder", "sides": 6, "size": [0.04, 0.9, 0.04], "at": [0, 0.45, -0.02], "color": "#7D868E" },
+    { "shape": "text", "size": [0.8, 0.28, 0.01], "at": [0, 1.044, 0], "text": { "param": "text" }, "color": "bg", "fg": "fg" }
+  ]
+}

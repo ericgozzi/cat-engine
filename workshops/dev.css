@@ -1,0 +1,55 @@
+/* The workshops' look (dev/*.html). */
+:root { --bg: #FBF6EA; --panel: #FFFFFF; --ink: #1F2433; --ink-2: #5B6070; --line: #E8DFCD; --accent: #24459A; --bad: #C2362B; --good: #2E7D4F; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+body { display: grid; grid-template-columns: 320px 1fr; overflow: hidden; }
+aside { overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 14px 14px 30px; display: grid; gap: 14px; align-content: start; }
+h1 { font-size: 17px; margin: 0; }
+h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--ink-2); margin-top: 2px; }
+.seg { display: flex; background: #F1E8D8; border-radius: 10px; padding: 3px; gap: 3px; }
+.seg button { flex: 1; border: 0; background: transparent; padding: 6px 4px; border-radius: 8px; font: inherit; font-weight: 600; color: var(--ink-2); cursor: pointer; }
+.seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 7px; }
+legend { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); margin-bottom: 4px; }
+.field { display: grid; grid-template-columns: 78px 26px 1fr 26px; gap: 4px; align-items: center; }
+.field label { font-weight: 600; font-size: 13px; }
+.field.color { grid-template-columns: 78px 1fr; }
+select, input[type=color] { width: 100%; font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 8px; background: #FFF; color: var(--ink); min-width: 0; }
+input[type=color] { height: 30px; padding: 2px; }
+.step { border: 1px solid var(--line); background: #FFF; border-radius: 8px; height: 28px; cursor: pointer; font-size: 12px; color: var(--ink-2); }
+.row { display: flex; gap: 6px; flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: #FFF; border-radius: 999px; padding: 6px 12px; font: inherit; font-weight: 600; cursor: pointer; color: var(--ink); }
+.btn.on { border-color: var(--accent); background: #E7ECF8; }
+.check { display: flex; gap: 6px; align-items: center; font-weight: 600; font-size: 13px; }
+.hint { font-size: 12px; color: var(--ink-2); margin: 0; }
+kbd { font: 11px ui-monospace, Consolas, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: #FFF; }
+main { position: relative; overflow: hidden; }
+canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+#labels { position: absolute; inset: 0; pointer-events: none; }
+#labels span { position: absolute; transform: translate(-50%, -100%); font-size: 12px; font-weight: 700; background: rgba(255,255,255,.85); padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+#labels span.on { background: var(--accent); color: #FFF; }
+#status { position: absolute; top: 12px; left: 12px; font-weight: 600; font-size: 12px; background: var(--panel); padding: 5px 10px; border-radius: 999px; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+#status.ok::before { content: "● "; color: var(--good); }
+#status.off::before { content: "● "; color: var(--bad); }
+#error { position: absolute; left: 12px; right: 12px; bottom: 12px; max-height: 45%; overflow: auto; margin: 0; padding: 12px 14px; background: #FFF1EF; color: var(--bad);
+  border: 2px solid var(--bad); border-radius: 12px; font: 12px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+#error b { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; font-size: 13px; display: block; margin-bottom: 4px; }
+#pick { position: absolute; top: 12px; right: 12px; width: min(340px, 45%); background: var(--panel); border-radius: 12px; padding: 10px 12px; box-shadow: 0 2px 10px rgba(0,0,0,.15); font-size: 13px; }
+#pick b { font-size: 14px; }
+#pick code { font: 12px ui-monospace, Consolas, monospace; background: #F1E8D8; padding: 1px 5px; border-radius: 4px; }
+#pick a { color: var(--accent); font-weight: 700; }
+#pick .x { position: absolute; top: 6px; right: 8px; border: 0; background: none; font-size: 16px; cursor: pointer; color: var(--ink-2); }
+nav { display: flex; gap: 4px; margin: -4px 0 2px; flex-wrap: wrap; }
+nav a { font-size: 12px; font-weight: 700; color: var(--ink-2); text-decoration: none; padding: 3px 9px; border-radius: 999px; background: #F1E8D8; }
+nav a.on { background: var(--accent); color: #FFF; }
+input[type=range] { width: 100%; }
+[hidden] { display: none !important; }
+/* the island builder's palette and settings */
+#palette button { display: grid; justify-items: center; gap: 1px; padding: 5px 2px; border: 1px solid var(--line); border-radius: 9px; background: #FFF; cursor: pointer; font: inherit; }
+#palette button span { font-size: 20px; line-height: 1.1; }
+#palette button small { font-size: 10px; font-weight: 700; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#palette button.on { border-color: var(--accent); background: #E7ECF8; }
+.prm { display: grid; grid-template-columns: 96px 1fr 44px; gap: 6px; align-items: center; font-size: 12px; }
+.prm label { font-weight: 600; }
+.prm output { font: 11px ui-monospace, Consolas, monospace; color: var(--ink-2); text-align: right; }
+.prm input[type=text] { width: 100%; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 7px; }

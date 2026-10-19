@@ -1,0 +1,9 @@
+{
+  "id": "wall",
+  "emoji": "🧱",
+  "label": "Wall",
+  "group": "furniture",
+  "params": { "color": { "label": "Colour", "type": "color", "default": "#F3EEE6" } },
+  "stretch": true,
+  "parts": [{ "shape": "box", "round": 0.01, "size": [2, 1.5, 0.12], "at": [0, 0.75, 0], "color": "color" }]
+}

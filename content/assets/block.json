@@ -1,0 +1,9 @@
+{
+  "id": "block",
+  "emoji": "🟫",
+  "label": "Block",
+  "group": "furniture",
+  "params": { "color": { "label": "Colour", "type": "color", "default": "#D9C7A8" } },
+  "stretch": true,
+  "parts": [{ "shape": "box", "round": 0.03, "size": [0.6, 0.5, 0.4], "at": [0, 0.25, 0], "color": "color" }]
+}

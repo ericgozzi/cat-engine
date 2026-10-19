@@ -1,0 +1,18 @@
+{
+  "id": "hallCupboards",
+  "emoji": "🗄️",
+  "label": "Hall cupboards and pillar",
+  "group": "home",
+  "params": { "color": { "label": "Cupboards", "type": "color", "default": "#EFE8DC" } },
+  "parts": [
+    { "shape": "box", "round": 0.03, "size": [1.78, 1.1, 0.55], "at": [-0.84, 0.55, 0], "color": "color" },
+    { "shape": "box", "size": [0.01, 1, 0.01], "at": [-1.28, 0.55, -0.278], "color": "#CFC6B6" },
+    { "shape": "box", "size": [0.01, 1, 0.01], "at": [-0.83, 0.55, -0.278], "color": "#CFC6B6" },
+    { "shape": "box", "size": [0.01, 1, 0.01], "at": [-0.38, 0.55, -0.278], "color": "#CFC6B6" },
+    { "shape": "box", "round": 0.03, "size": [1.42, 1.1, 0.55], "at": [0.91, 0.55, 0], "color": "color" },
+    { "shape": "box", "size": [0.01, 1, 0.01], "at": [0.65, 0.55, -0.278], "color": "#CFC6B6" },
+    { "shape": "box", "size": [0.01, 1, 0.01], "at": [1.1, 0.55, -0.278], "color": "#CFC6B6" },
+    { "shape": "box", "size": [0.18, 1.15, 0.36], "at": [2.91, 0.575, 0.02], "color": "#F3EEE6" },
+    { "shape": "box", "size": [0.18, 0.02, 0.36], "at": [2.91, 1.16, 0.02], "color": "#4A4440" }
+  ]
+}

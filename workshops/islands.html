@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Island workshop</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎭%3C/text%3E%3C/svg%3E">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+  }
+}
+</script>
+<link rel="stylesheet" href="dev.css">
+</head>
+<body>
+<aside>
+  <nav></nav>
+  <h1>🏝️ Island workshop <small>Edit an island in <code data-dir="islands"></code> and save: it rebuilds here. Guide: <code data-dir="islands" data-file="README.md"></code></small></h1>
+  <fieldset>
+    <legend>Island</legend>
+    <div class="field" style="grid-template-columns: 26px 1fr 26px">
+      <button class="step" data-step="-1">◀</button><select id="island"></select><button class="step" data-step="1">▶</button>
+    </div>
+    <p class="hint" id="islandInfo"></p>
+  </fieldset>
+  <fieldset>
+    <legend>🧱 Build</legend>
+    <div class="row"><button class="btn" id="newIsland">＋ New island</button></div>
+    <label class="check"><input type="checkbox" id="build"> Build mode: place things, click one to move or change it</label>
+    <div id="buildBox" hidden style="display:grid;gap:8px">
+      <div id="groundBox"></div>
+      <div id="palette" style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px"></div>
+      <p class="hint" id="buildHint">Pick something above, then click the island to put it there.</p>
+      <div id="itemBox" hidden style="display:grid;gap:6px;border:1px solid var(--line);border-radius:10px;padding:8px"></div>
+      <div class="seg" id="buildMode"><button data-mode="translate">↔ Move <kbd>W</kbd></button><button data-mode="rotate">⟳ Turn <kbd>R</kbd></button></div>
+      <label class="check"><input type="checkbox" id="buildSnap"> Snap to 5 cm and 15° (<kbd>Shift</kbd> = free)</label>
+      <div class="row"><button class="btn" id="buildUndo" disabled>↶ Undo <kbd>Ctrl Z</kbd></button></div>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>🚶 Our steps</legend>
+    <label class="check"><input type="checkbox" id="stepsEdit"> Edit our steps: click a dot, drag it, or turn it to change where they look</label>
+    <div id="stepsBox" hidden style="display:grid;gap:6px">
+      <div id="stepsInfo" class="hint"></div>
+      <div class="seg" id="stepsWho"><button data-who2="0">🔵 The first one</button><button data-who2="1">🩷 The second one</button></div>
+      <ol id="stepsList" style="margin:0;padding-left:22px;display:grid;gap:3px;font-size:13px"></ol>
+      <div class="row"><button class="btn" id="addGo">＋ Go here</button><button class="btn" id="addStay">＋ Stay here</button></div>
+      <p class="hint" id="stepsHint">They go through the steps in order, then start again.</p>
+    </div>
+  </fieldset>
+  <fieldset>
+    <legend>Who's there</legend>
+    <div class="seg" id="who">
+      <button data-who="cat">🐱 Cat</button><button data-who="bunny">🐰 Bunny</button><button data-who="both">Both</button><button data-who="none">Nobody</button>
+    </div>
+    <p class="hint">They follow the island's routine(), in a loop. The locals stand where build() puts them.</p>
+  </fieldset>
+  <fieldset>
+    <legend>Routes</legend>
+    <label class="check"><input type="checkbox" id="routes"> Show each routine</label>
+    <p class="hint">Lines = where they go, big dots = where they stay (the short line shows which way they look).
+      <b style="color:#3D6FC4">Blue</b> = the first person, <b style="color:#C95C93">pink</b> = the second, <b style="color:#E0473A">red</b> = this move runs into something.</p>
+    <label class="check"><input type="checkbox" id="stepNames"> Step names (what they do, how long)</label>
+    <ul id="blocked" hidden style="margin:0;padding-left:18px;font-size:12px;color:var(--bad)"></ul>
+    <p class="hint">Click a dot for its step and the exact go(…) / stay(…) line.</p>
+  </fieldset>
+  <fieldset>
+    <legend>Time of day · <span id="clock"></span></legend>
+    <input type="range" id="hour" min="0" max="24" step="0.25">
+    <label class="check"><input type="checkbox" id="now"> The real time now</label>
+  </fieldset>
+  <fieldset>
+    <legend>View</legend>
+    <label class="check"><input type="checkbox" id="free"> Free camera (turn all the way round, right-drag to move)</label>
+    <label class="check"><input type="checkbox" id="grid"> Grid (10 cm squares, 1 m lines) and axes</label>
+    <label class="check"><input type="checkbox" id="pause"> Pause</label>
+    <div class="row"><button class="btn" id="resetCam">↺ Reset the camera</button></div>
+  </fieldset>
+  <p class="hint">Click anything on the island to see the exact line of code that made it, and its coordinates
+    on the island. Drag to turn, wheel to zoom. <kbd>←</kbd> <kbd>→</kbd> previous / next island.</p>
+</aside>
+<main>
+  <div id="stage" style="position:absolute;inset:0"></div>
+  <div id="labels"></div>
+  <div id="status" class="off">Starting…</div>
+  <div id="pick" hidden></div>
+  <pre id="error" hidden></pre>
+</main>
+<script type="module" src="islands.js"></script>
+</body>
+</html>

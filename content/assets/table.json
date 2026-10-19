@@ -1,0 +1,13 @@
+{
+  "id": "table",
+  "emoji": "🍽️",
+  "label": "Round table",
+  "group": "furniture",
+  "params": { "color": { "label": "Wood", "type": "color", "default": "#C79A6B" } },
+  "stretch": true,
+  "parts": [
+    { "shape": "cylinder", "sides": 28, "size": [0.9, 0.04, 0.9], "at": [0, 0.75, 0], "color": "color" },
+    { "shape": "cylinder", "sides": 8, "size": [0.1, 0.73, 0.1], "at": [0, 0.365, 0], "color": "#5A3E2B" },
+    { "shape": "cylinder", "top": 0.917, "sides": 14, "size": [0.48, 0.03, 0.48], "at": [0, 0.015, 0], "color": "#5A3E2B" }
+  ]
+}

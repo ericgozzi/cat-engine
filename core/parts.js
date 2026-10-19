@@ -1,0 +1,213 @@
+// Assets from the library (engine/content/assets/, made in the asset workshop): a list of shapes as plain data → 3D.
+// Every shape is the size of its box: size [w, h, d] in metres, at [x, y, z] = its middle, rot [x, y, z] in degrees.
+// A "light" part is a lamp's light (on at night on the islands). name: "bulb" → the mesh's name (code can find it).
+// A "mesh" part is one of the asset's meshes (made in the mesh editor: mesh: "vase" → its meshes.vase) or a shared
+// one (mesh: "@leaf" → engine/content/assets/meshes/leaf.json); flip: true = mirrored.
+// A "text" part is a board with words painted on it (text, color = the board, fg = the letters; it glows a little in
+// the evening). A "character" part is someone (a local: look, act, pose, shirt), standing with their feet at `at`.
+// A "picture" part is a picture on a board (src: a .png, e.g. "js/islands/pictures/menu.png").
+// Any of a part's settings can be one of the asset's settings: { "param": "act" } (a colour: just its name).
+// Groups: parts with in: "wheel" sit in the asset's groups.wheel ({ at, rot, scale, in }) and move with it (a motion).
+// Guide: engine/content/assets/README.md
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { mat, ownMat } from "./kit.js";
+import { meshGeometry } from "./mesh.js";
+import { MESHES, SETTINGS } from "../registry.js";
+export { MESHES };
+
+// What the workshop's palette offers: a shape and how a new one starts.
+export const SHAPES = [
+  { id: "box", emoji: "🟫", label: "Box", part: { shape: "box", size: [0.3, 0.3, 0.3], round: 0.02 } },
+  { id: "plank", emoji: "➖", label: "Plank", part: { shape: "box", size: [0.6, 0.04, 0.3], round: 0.01 } },
+  { id: "cylinder", emoji: "🛢️", label: "Cylinder", part: { shape: "cylinder", size: [0.3, 0.3, 0.3] } },
+  { id: "stick", emoji: "🥢", label: "Stick", part: { shape: "cylinder", size: [0.04, 0.45, 0.04], sides: 10 } },
+  { id: "cone", emoji: "🔺", label: "Cone", part: { shape: "cylinder", size: [0.3, 0.3, 0.3], top: 0 } },
+  { id: "hex", emoji: "⬢", label: "Hexagon", part: { shape: "cylinder", size: [0.3, 0.1, 0.3], sides: 6 } },
+  { id: "ball", emoji: "⚪", label: "Ball", part: { shape: "ball", size: [0.3, 0.3, 0.3] } },
+  { id: "dome", emoji: "◓", label: "Dome", part: { shape: "dome", size: [0.3, 0.15, 0.3] } },
+  { id: "ring", emoji: "⭕", label: "Ring", part: { shape: "ring", size: [0.3, 0.05, 0.3] } },
+  { id: "wedge", emoji: "📐", label: "Wedge", part: { shape: "wedge", size: [0.3, 0.3, 0.3] } },
+  { id: "light", emoji: "💡", label: "Light", part: { shape: "light", size: [0.08, 0.08, 0.08], color: "#FFD9A0", power: 2, reach: 3.5 } },
+  { id: "text", emoji: "🔤", label: "Text", part: { shape: "text", size: [0.5, 0.18, 0.01], text: "Hello!", color: "#3D7DCA", fg: "#FFFFFF" } },
+  { id: "character", emoji: "🙂", label: "Someone", part: { shape: "character", size: [0.5, 1.1, 0.4], look: 1, act: "idle", pose: "stand" } },
+];
+export const FINISHES = ["matte", "shiny", "metal", "glass", "glow"];
+
+const D = THREE.MathUtils.degToRad;
+// the shape, as a geometry that fills -0.5 … 0.5 on each side (stretched to `size` by the mesh's scale)
+function unitGeometry(p) {
+  if (p.shape === "cylinder") return new THREE.CylinderGeometry(0.5 * (p.top ?? 1), 0.5, 1, p.sides || 24);
+  if (p.shape === "ball") return new THREE.SphereGeometry(0.5, p.sides || 24, p.sides ? Math.max(8, p.sides * 0.75) : 16);
+  if (p.shape === "dome") return new THREE.SphereGeometry(0.5, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1).translate(0, -0.5, 0);
+  if (p.shape === "ring") {
+    const t = 0.25 * (p.thick ?? 0.4);                       // the tube's radius
+    return new THREE.TorusGeometry(0.5 - t, t, 10, 32).rotateX(Math.PI / 2).scale(1, 0.5 / t, 1);
+  }
+  if (p.shape === "wedge") {                                 // high at the back, sloping down to the front (+z)
+    const s = new THREE.Shape([new THREE.Vector2(-0.5, -0.5), new THREE.Vector2(0.5, -0.5), new THREE.Vector2(-0.5, 0.5)]);
+    return new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5).rotateY(-Math.PI / 2);
+  }
+  return new THREE.BoxGeometry(1, 1, 1);
+}
+/** A mesh part's mesh: one of the asset's (model.meshes) or a shared one ("@name"; shared: newer copies, the workshop's). */
+export const meshOf = (model, name, shared) =>
+  typeof name !== "string" ? null : name.startsWith("@") ? shared?.[name.slice(1)] ?? MESHES[name.slice(1)] ?? null : model.meshes?.[name] ?? null;
+/**
+ * One part → a mesh. color: the colour to use (already worked out); glow(m): a glowing material to switch at night.
+ * mesh: a mesh part's mesh data (meshOf).
+ */
+export function partMesh(p, color, glow, mesh) {
+  const [w, h, d] = p.size || [0.3, 0.3, 0.3];
+  const f = p.finish || "matte";
+  // the finish, unless the part says exactly how rough / metal / see-through it is (assets turned from code do)
+  const o = { shiny: { roughness: 0.35 }, metal: { roughness: 0.3, metalness: 0.7 }, glass: { roughness: 0.1, transparent: true, opacity: 0.45 } }[f] || {};
+  if (p.rough != null) o.roughness = p.rough;
+  if (p.metal != null) o.metalness = p.metal;
+  if (p.opacity != null) Object.assign(o, { transparent: true, opacity: p.opacity });
+  if (p.opacity === 0) o.depthWrite = false;   // (an invisible target, to make something easy to tap)
+  if (p.shape === "mesh" && mesh?.double) Object.assign(o, { side: THREE.DoubleSide, shadowSide: THREE.BackSide });   // (an open vase: its inside shows; no stripes of its own shadow)
+  // a named part gets its own material: code may change it (the TV screen lights up, a lamp shade glows)
+  const m = f === "glow" ? ownMat(color, { emissive: p.emissive || color, emissiveIntensity: 0.6, ...o }) : p.name ? ownMat(color, { roughness: 0.82, ...o }) : mat(color, o);
+  if (f === "glow") glow?.(m, p);   // (p.bright: [by day, at night], how much it glows)
+  const r = p.shape === "box" ? Math.min(p.round || 0, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001) : 0;
+  const geo = p.shape === "mesh" ? meshGeometry(mesh, !!p.flip) : r > 0.004 ? new RoundedBoxGeometry(w, h, d, 2, r) : unitGeometry(p);
+  const out = new THREE.Mesh(geo, m);
+  if (!(r > 0.004)) out.scale.set(w, h, d);
+  if (p.shape === "mesh") out.userData.fit = geo.userData.fit;   // (where the mesh's own box was: the editor needs it)
+  out.position.set(...(p.at || [0, h / 2, 0]));
+  if (p.rot) out.rotation.set(D(p.rot[0]), D(p.rot[1]), D(p.rot[2]));
+  out.castShadow = p.shadow ?? (f !== "glass" && f !== "glow");
+  out.receiveShadow = true;
+  if (p.name) out.name = p.name;
+  if (p.tap) out.userData[p.tap] = true;   // what a tap on it opens in the app (fridge, tv, lamp…)
+  return out;
+}
+// ── Worn by a character: wear says where (0, 0, 0 of the asset = that point; +z = their front) ──
+export const WEAR = {
+  head: "🎩 On the head (a hat)", face: "👓 On the face", chest: "👔 On the chest", back: "🎒 On the back",
+  hand: "✋ In the hand", waist: "👖 At the waist",
+};
+/** A group on character c where an asset worn there goes (head: on top of the skull, like the hats). */
+export function wearGroup(c, wear) {
+  const g = new THREE.Group();
+  const [parent, x, y, z] = {
+    head: [c.head, 0, c.hatY ?? 0.3, 0], face: [c.head, 0, c.eyeAt?.[1] ?? 0.16, c.eyeAt?.[2] ?? 0.15],
+    chest: [c.torso, 0, 0.28, 0.11], back: [c.torso, 0, 0.2, -0.11], hand: [c.arms[1].hand, 0, 0, 0], waist: [c.torso, 0, 0, 0],
+  }[wear] || [c.torso, 0, 0, 0];
+  g.position.set(x, y, z);
+  parent.add(g);
+  return g;
+}
+/** The colours a worn asset can take from the look: color: "topColor" | "pantsColor" | "fur". */
+export const lookColors = (L) => ({ topColor: L.topColor, pantsColor: L.pantsColor, fur: L.fur });
+export const LOOK_COLORS = { topColor: "👕 Their top's colour", pantsColor: "👖 Their trousers' colour", fur: "🐾 Their fur" };
+
+/** A part's colour: a colour (#…) or the name of one of the asset's colour settings (p, else its default). */
+export const colorOf = (model, part, p = {}, key = "color") => (typeof part[key] !== "string" ? "#C8B8A0" : part[key].startsWith("#") ? part[key] : p[part[key]] ?? model.params?.[part[key]]?.default ?? "#C8B8A0");
+/** A part's setting: as it is, or { param: "name" } → that setting of the asset (p, else its default). */
+export const valueOf = (model, v, p = {}) => (v && typeof v === "object" && !Array.isArray(v) && "param" in v ? p[v.param] ?? model.params?.[v.param]?.default : v);
+
+// words painted on a board (a canvas as its picture), w × h metres; looks the same however it's stretched (sx, sy)
+// (px: the picture's width in pixels, font: the letters' size in those pixels; else they fill the board)
+function textMesh(part, text, bg, fg, glow, sx = 1, sy = 1) {
+  const [w, h] = part.size || [0.5, 0.18];
+  const c = document.createElement("canvas");
+  c.width = part.px || 256;
+  c.height = Math.max(8, Math.min(2048, Math.round((c.width * h * sy) / (w * sx))));
+  const x = c.getContext("2d");
+  x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = fg; x.font = `800 ${part.font || Math.round(Math.min(c.height * 0.6, 64))}px 'Plus Jakarta Sans', system-ui, sans-serif`;
+  x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(text ?? ""), c.width / 2, c.height / 2 + 4, c.width - 20);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, emissive: "#FFFFFF", emissiveMap: tex, emissiveIntensity: 0 });
+  glow?.(m, { ...part, bright: part.bright || [0, 0.6] });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
+  mesh.scale.set(w, h, 1);
+  return mesh;
+}
+// a picture (a .png in the project: src from its root, engine/registry.js SETTINGS) on a board; it glows a little in the evening, like a sign
+const pictures = new Map();
+function pictureMesh(part, glow) {
+  const [w, h] = part.size || [0.5, 0.5];
+  if (!pictures.has(part.src)) {
+    const tex = new THREE.TextureLoader().load(new URL(part.src, SETTINGS.root).href);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    pictures.set(part.src, tex);
+  }
+  const tex = pictures.get(part.src);
+  const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, emissive: "#FFFFFF", emissiveMap: tex, emissiveIntensity: 0 });
+  glow?.(m, { ...part, bright: part.bright || [0, 0.6] });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
+  mesh.scale.set(w, h, 1);
+  return mesh;
+}
+/**
+ * buildParts(g, model, p, { glow, light, scale, markers }) builds an asset of the library in g (0, 0, 0 = where it
+ * stands, +z its front). p = its settings (colours by name), scale = bigger or smaller (or [x, y, z]: stretched).
+ * light(at, part) makes a "light" part's light (at: in g's numbers; the islands switch theirs with the evening);
+ * without it, a plain PointLight. markers: a light part also gets a little bulb to click (the workshop).
+ * shared: { name: mesh data } used instead of engine/content/assets/meshes/ (the workshop's copies, before they're saved).
+ * character(g, at, rot, { look, act, pose, shirt }): makes a "character" part's someone in g (the islands' npc);
+ * without it, there's no one.
+ * → per part, what was made (the mesh; for a light, its marker or the light; for someone, them), userData.part = which part
+ */
+export function buildParts(g, model, p = {}, { glow, light, scale = 1, markers = false, shared, character } = {}) {
+  const s = Array.isArray(scale) ? scale : [scale, scale, scale];
+  let into = g;
+  if (s.some((v) => v !== 1)) { into = new THREE.Group(); into.scale.set(...s); g.add(into); }
+  // the groups (made when a part is in one): named, so a motion can find them
+  const made = {};
+  const groupOf = (name) => {
+    const d = name && model.groups?.[name];
+    if (!d) return into;
+    if (made[name]) return made[name];
+    const o = (made[name] = new THREE.Group());
+    o.name = name;
+    o.position.set(...(d.at || [0, 0, 0]));
+    if (d.rot) o.rotation.set(D(d.rot[0]), D(d.rot[1]), D(d.rot[2]));
+    if (d.scale) o.scale.set(...d.scale);
+    groupOf(d.in === name ? null : d.in).add(o);
+    return o;
+  };
+  for (const name of Object.keys(model.groups || {})) groupOf(name);
+  return (model.parts || []).map((part, i) => {
+    const into = groupOf(part.in);
+    if (part.shape === "light") {
+      const color = colorOf(model, part, p), at = part.at || [0, 1, 0];
+      let made = light?.(at.map((v, k) => v * s[k]), { ...part, color });
+      if (!light) { made = new THREE.PointLight(color, part.power ?? 2, part.reach ?? 3.5, part.decay ?? 2); made.position.set(...at); into.add(made); }
+      if (made?.isLight && part.name) made.name = part.name;
+      if (markers) {
+        made = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 8), new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75 }));
+        made.scale.set(...(part.size || [0.08, 0.08, 0.08]));
+        made.position.set(...at);
+        into.add(made);
+      }
+      if (made) made.userData.part = i;
+      return made;
+    }
+    if (part.shape === "character") {
+      if (!character) return null;
+      const v = (k) => valueOf(model, part[k], p), at = part.at || [0, 0, 0];
+      const own = part.ownShirt === undefined || v("ownShirt");
+      const who = character(into, at, D(part.rot?.[1] || 0), { look: Number(v("look")) || 0, act: v("act") || "idle", pose: v("pose") || "stand", shirt: own && part.shirt ? colorOf(model, part, p, "shirt") : undefined });
+      if (who) { if (part.rot) who.rotation.set(D(part.rot[0]), D(part.rot[1]), D(part.rot[2])); who.userData.part = i; }
+      return who || null;
+    }
+    if (part.shape === "text" || part.shape === "picture") {
+      const mesh = part.shape === "picture" ? pictureMesh(part, glow) : textMesh(part, valueOf(model, part.text, p), colorOf(model, part, p), colorOf(model, part, p, "fg"), glow, s[0], s[1]);
+      mesh.position.set(...(part.at || [0, 0.5, 0]));
+      if (part.rot) mesh.rotation.set(D(part.rot[0]), D(part.rot[1]), D(part.rot[2]));
+      if (part.name) mesh.name = part.name;
+      mesh.userData.part = i;
+      into.add(mesh);
+      return mesh;
+    }
+    const mesh = partMesh(part, colorOf(model, part, p), glow, part.shape === "mesh" ? meshOf(model, part.mesh, shared) : null);
+    mesh.userData.part = i;
+    into.add(mesh);
+    return mesh;
+  });
+}

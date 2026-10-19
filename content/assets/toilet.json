@@ -1,0 +1,12 @@
+{
+  "id": "toilet",
+  "emoji": "🚽",
+  "label": "Toilet",
+  "group": "home",
+  "params": {},
+  "parts": [
+    { "shape": "box", "round": 0.03, "size": [0.48, 0.75, 0.2], "at": [0, 0.375, -0.15], "color": "#F7F5F0" },
+    { "shape": "cylinder", "top": 0.8, "sides": 20, "size": [0.4, 0.4, 0.4], "at": [0, 0.2, 0.17], "rot": [180, 90, 0], "color": "#F7F5F0" },
+    { "shape": "cylinder", "sides": 20, "size": [0.42, 0.03, 0.42], "at": [0, 0.415, 0.17], "color": "#EDEDED" }
+  ]
+}

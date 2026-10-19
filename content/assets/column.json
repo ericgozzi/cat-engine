@@ -1,0 +1,9 @@
+{
+  "id": "column",
+  "emoji": "🏛️",
+  "label": "Column",
+  "group": "furniture",
+  "params": { "color": { "label": "Colour", "type": "color", "default": "#F4F1E8" } },
+  "stretch": true,
+  "parts": [{ "shape": "cylinder", "sides": 20, "size": [0.3, 1.2, 0.3], "at": [0, 0.6, 0], "color": "color" }]
+}

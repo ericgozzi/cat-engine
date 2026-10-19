@@ -1,0 +1,12 @@
+{
+  "id": "pine",
+  "emoji": "🌲",
+  "label": "Pine tree",
+  "group": "nature",
+  "params": {},
+  "parts": [
+    { "shape": "cylinder", "top": 0.8, "sides": 6, "size": [0.1, 0.2, 0.1], "at": [0, 0.1, 0], "color": "#7A5A3A" },
+    { "shape": "cylinder", "top": 0, "sides": 8, "size": [0.56, 0.5, 0.56], "at": [0, 0.4, 0], "color": "#2F7A4A" },
+    { "shape": "cylinder", "top": 0, "sides": 8, "size": [0.4, 0.4, 0.4], "at": [0, 0.65, 0], "color": "#3A8A55" }
+  ]
+}

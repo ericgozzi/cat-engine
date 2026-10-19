@@ -1,0 +1,15 @@
+{
+  "id": "bush",
+  "emoji": "🌿",
+  "label": "Bush",
+  "group": "nature",
+  "params": { "flower": { "label": "Flower colour", "type": "color", "default": "#FFD23F" } },
+  "parts": [
+    { "shape": "ball", "sides": 10, "size": [0.44, 0.308, 0.44], "at": [0, 0.22, 0], "color": "#5E9E5A" },
+    { "shape": "ball", "sides": 6, "size": [0.07, 0.07, 0.07], "at": [0.15, 0.255, 0], "color": "flower" },
+    { "shape": "ball", "sides": 6, "size": [0.07, 0.07, 0.07], "at": [0.04, 0.255, 0.145], "color": "flower" },
+    { "shape": "ball", "sides": 6, "size": [0.07, 0.07, 0.07], "at": [-0.129, 0.255, 0.077], "color": "flower" },
+    { "shape": "ball", "sides": 6, "size": [0.07, 0.07, 0.07], "at": [-0.109, 0.255, -0.103], "color": "flower" },
+    { "shape": "ball", "sides": 6, "size": [0.07, 0.07, 0.07], "at": [0.07, 0.255, -0.133], "color": "flower" }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "coffeeTable",
+  "emoji": "☕",
+  "label": "Coffee table",
+  "group": "home",
+  "params": { "wood": { "label": "Wood", "type": "color", "default": "#C79A6B" } },
+  "parts": [
+    { "shape": "box", "round": 0.02, "size": [1.1, 0.05, 0.62], "at": [0, 0.385, 0], "color": "wood" },
+    { "shape": "cylinder", "sides": 8, "size": [0.04, 0.36, 0.04], "at": [0.48, 0.18, -0.25], "color": "#8C6E54" },
+    { "shape": "cylinder", "sides": 8, "size": [0.04, 0.36, 0.04], "at": [0.48, 0.18, 0.25], "color": "#8C6E54" },
+    { "shape": "cylinder", "sides": 8, "size": [0.04, 0.36, 0.04], "at": [-0.48, 0.18, -0.25], "color": "#8C6E54" },
+    { "shape": "cylinder", "sides": 8, "size": [0.04, 0.36, 0.04], "at": [-0.48, 0.18, 0.25], "color": "#8C6E54" }
+  ]
+}

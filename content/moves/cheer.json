@@ -1,0 +1,11 @@
+{
+  "id": "cheer",
+  "emoji": "🙌",
+  "label": "Cheer",
+  "pose": "stand",
+  "loop": 0.9,
+  "keys": [
+    { "at": 0, "arm": [25, 25], "armOut": [10, 10], "elbow": [110, 110], "leg": [12, 12], "knee": [25, 25], "up": -0.05, "nod": 5 },
+    { "at": 0.45, "arm": [165, 165], "armOut": [30, 30], "elbow": [10, 10], "leg": [0, 0], "knee": [0, 0], "up": 0.08, "nod": -20 }
+  ]
+}

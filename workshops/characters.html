@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character workshop</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎭%3C/text%3E%3C/svg%3E">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+  }
+}
+</script>
+<link rel="stylesheet" href="dev.css">
+</head>
+<body>
+<aside>
+  <nav></nav>
+  <h1>🎭 Character workshop <small>Edit an item in <code data-dir="wardrobe"></code> (or the body in engine/characters/character.js) and save: it rebuilds here. Guide: <code data-dir="wardrobe" data-file="README.md"></code></small></h1>
+  <div class="seg" id="view">
+    <button data-view="single">One</button>
+    <button data-view="lineup">Lineup</button>
+    <button data-view="poses">All poses</button>
+  </div>
+  <fieldset id="lineupOpts" hidden>
+    <legend>Lineup of</legend>
+    <div class="seg" id="lineupKind"></div>
+    <p class="hint">Each one wears the look below with only this changed. Click a name to pick it.</p>
+  </fieldset>
+  <fieldset id="lookFields"><legend>Look</legend></fieldset>
+  <div class="row">
+    <button class="btn" id="random">🎲 Random</button>
+    <button class="btn" id="reset">↺ Default</button>
+    <button class="btn" id="copy">📋 Copy look</button>
+  </div>
+  <fieldset>
+    <legend>Pose</legend>
+    <select id="pose"></select>
+    <p class="hint" id="poseHint" hidden>"All poses" shows every pose at once. Click a name to use it in the other views.</p>
+  </fieldset>
+  <fieldset>
+    <legend>Camera</legend>
+    <div class="row" id="cams">
+      <button class="btn" data-cam="front">Front</button>
+      <button class="btn" data-cam="side">Side</button>
+      <button class="btn" data-cam="back">Back</button>
+      <button class="btn" data-cam="top">Top</button>
+      <button class="btn" data-cam="face">Face</button>
+    </div>
+    <label class="check"><input type="checkbox" id="spin"> Turn slowly</label>
+    <label class="check"><input type="checkbox" id="grid"> Grid, axes and floor marks (10 cm)</label>
+    <label class="check"><input type="checkbox" id="slow"> Slow motion (¼)</label>
+  </fieldset>
+  <p class="hint">Click a piece of a character to see which item made it and open its code.
+    <kbd>←</kbd> <kbd>→</kbd> step through the last thing you changed. Drag to turn, wheel to zoom, right-drag to move.</p>
+</aside>
+<main>
+  <canvas id="c"></canvas>
+  <div id="labels"></div>
+  <div id="status" class="off">Starting…</div>
+  <div id="pick" hidden></div>
+  <pre id="error" hidden></pre>
+</main>
+<script type="module" src="characters.js"></script>
+</body>
+</html>

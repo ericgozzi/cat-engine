@@ -1,0 +1,15 @@
+// 🎅 Santa: a hat. How to edit: engine/content/wardrobe/README.md
+export default {
+  id: "santa", emoji: "🎅", label: "Santa", tall: true, fun: true,
+  build({ g, L, y }, kit) {
+    const { THREE, PI, cyl, group, mat, ball } = kit;
+    const red = "#D2453A", w = "#FBF8F2";
+    const k = group(g, 0, -0.1, 0);
+    k.rotation.z = -0.45;
+    cyl(k, 0.025, 0.16, 0.3, red, 0, 0, 0, { seg: 24 });
+    ball(k, 0.045, w, 0, 0.32, 0);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.038, 10, 28), mat(w));
+    rim.rotation.x = PI / 2; rim.position.y = -0.1;
+    g.add(rim);
+  },
+};

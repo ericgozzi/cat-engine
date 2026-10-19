@@ -1,0 +1,22 @@
+{
+  "id": "flowers",
+  "emoji": "🌷",
+  "label": "Flower bed",
+  "group": "nature",
+  "params": {
+    "color": { "label": "Flowers", "type": "color", "default": "#FF8AB5" },
+    "color2": { "label": "More flowers", "type": "color", "default": "#FFD23F" }
+  },
+  "stretch": true,
+  "parts": [
+    { "shape": "box", "round": 0.02, "size": [0.8, 0.06, 0.35], "at": [0, 0.03, 0], "color": "#7A5A3E" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [-0.34, 0.1, -0.08], "color": "color2" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [-0.243, 0.1, 0], "color": "color" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [-0.146, 0.1, 0.08], "color": "color2" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [-0.049, 0.1, -0.08], "color": "color" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [0.049, 0.1, 0], "color": "color2" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [0.146, 0.1, 0.08], "color": "color" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [0.243, 0.1, -0.08], "color": "color2" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [0.34, 0.1, 0], "color": "color" }
+  ]
+}

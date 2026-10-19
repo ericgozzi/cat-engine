@@ -1,0 +1,11 @@
+{
+  "id": "rock",
+  "emoji": "🪨",
+  "label": "Rock",
+  "group": "nature",
+  "params": { "color": { "label": "Colour", "type": "color", "default": "#9A9089" } },
+  "parts": [
+    { "shape": "ball", "sides": 14, "size": [0.72, 0.42, 0.6], "at": [0, 0.105, 0], "color": "color" },
+    { "shape": "ball", "sides": 14, "size": [0.33, 0.248, 0.33], "at": [0.21, 0.06, 0.09], "color": "#887F79" }
+  ]
+}

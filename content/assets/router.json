@@ -1,0 +1,12 @@
+{
+  "id": "router",
+  "emoji": "📶",
+  "label": "Wi-Fi router",
+  "group": "home",
+  "params": {},
+  "parts": [
+    { "shape": "box", "round": 0.01, "size": [0.13, 0.04, 0.2], "at": [0, 0.02, 0], "color": "#F7F5F0" },
+    { "shape": "cylinder", "sides": 10, "size": [0.012, 0.155, 0.012], "at": [-0.03, 0.115, 0.07], "rot": [14.9, 90, 0], "color": "#888888" },
+    { "shape": "cylinder", "sides": 10, "size": [0.012, 0.155, 0.012], "at": [-0.03, 0.115, -0.07], "rot": [-14.9, 90, 0], "color": "#888888" }
+  ]
+}

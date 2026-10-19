@@ -1,0 +1,22 @@
+{
+  "id": "balcony",
+  "emoji": "🌇",
+  "label": "Balcony wall and railings",
+  "group": "home",
+  "params": {},
+  "parts": [
+    { "shape": "box", "round": 0.03, "size": [0.1, 1.9, 2.05], "at": [-2.55, 0.95, 0], "color": "#B9B2A8" },
+    { "shape": "box", "size": [5.1, 0.85, 0.02], "at": [0, 0.525, 1], "color": "#BFE3F2", "rough": 0.1, "opacity": 0.3, "shadow": false },
+    { "shape": "box", "round": 0.01, "size": [5.1, 0.05, 0.08], "at": [0, 0.975, 1], "color": "#8A8F94" },
+    { "shape": "box", "size": [0.04, 0.95, 0.04], "at": [-2.55, 0.475, 1], "color": "#8A8F94" },
+    { "shape": "box", "size": [0.04, 0.95, 0.04], "at": [-1.275, 0.475, 1], "color": "#8A8F94" },
+    { "shape": "box", "size": [0.04, 0.95, 0.04], "at": [0, 0.475, 1], "color": "#8A8F94" },
+    { "shape": "box", "size": [0.04, 0.95, 0.04], "at": [1.275, 0.475, 1], "color": "#8A8F94" },
+    { "shape": "box", "size": [0.04, 0.95, 0.04], "at": [2.55, 0.475, 1], "color": "#8A8F94" },
+    { "shape": "box", "size": [0.02, 0.85, 2], "at": [2.52, 0.525, 0], "color": "#BFE3F2", "rough": 0.1, "opacity": 0.3, "shadow": false },
+    { "shape": "box", "round": 0.01, "size": [0.08, 0.05, 2], "at": [2.52, 0.975, 0], "color": "#8A8F94" },
+    { "shape": "box", "size": [0.04, 0.95, 0.04], "at": [2.52, 0.475, 1], "color": "#8A8F94" },
+    { "shape": "box", "size": [0.04, 0.95, 0.04], "at": [2.52, 0.475, 0], "color": "#8A8F94" },
+    { "shape": "box", "size": [0.04, 0.95, 0.04], "at": [2.52, 0.475, -1], "color": "#8A8F94" }
+  ]
+}

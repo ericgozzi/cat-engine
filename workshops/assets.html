@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asset workshop</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎭%3C/text%3E%3C/svg%3E">
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+  }
+}
+</script>
+<link rel="stylesheet" href="dev.css">
+<style>
+  .xyz { display: grid; grid-template-columns: 62px repeat(3, 1fr); gap: 4px; align-items: center; font-size: 12px; }
+  .xyz label { font-weight: 600; }
+  .xyz input, .prm input[type=number], .name input { width: 100%; min-width: 0; font: inherit; font-size: 12px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 7px; }
+  .xyz .ax { font-size: 10px; font-weight: 700; color: var(--ink-2); text-align: center; }
+  .name { display: grid; grid-template-columns: 52px 1fr; gap: 6px; }
+  #partBox, #paramsBox { display: grid; gap: 6px; }
+  #partBox .card, #paramsBox .card { border: 1px solid var(--line); border-radius: 10px; padding: 8px; display: grid; gap: 6px; }
+  #paramsBox .param { display: grid; grid-template-columns: 1fr 96px 26px; gap: 6px; align-items: center; }
+  #paramsBox .param input[type=number], #paramsBox .param select { font: inherit; font-size: 12px; padding: 3px 5px; min-width: 0; width: 100%; }
+  #paramsBox .param input[type=text] { font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 7px; min-width: 0; }
+  #partBox .card.editing { border-color: #E8B931; background: #FFFBEF; }
+  #partBox .btn { padding: 5px 10px; font-size: 12px; }
+  #partBox .btn:disabled { opacity: .45; cursor: default; }
+  #partBox .seg button { font-size: 12px; padding: 5px 2px; }
+  #partBox .mesh { display: grid; gap: 6px; padding: 6px 0; border-top: 1px dashed var(--line); border-bottom: 1px dashed var(--line); }
+  #shapeEd { position: absolute; top: 12px; right: 12px; width: min(380px, 46%); background: var(--panel); border-radius: 12px; padding: 8px 10px 10px; box-shadow: 0 2px 12px rgba(0,0,0,.16); display: grid; gap: 6px; }
+  #shapeEd b { font-size: 13px; }
+  #shapeEd canvas { width: 100%; height: min(380px, 55vh); border: 1px solid var(--line); border-radius: 8px; background: #FFFDF8; cursor: default; }
+  #boxSel { position: absolute; border: 1.5px dashed #24459A; background: rgba(36, 69, 154, .08); pointer-events: none; }
+</style>
+</head>
+<body>
+<aside>
+  <nav></nav>
+  <h1>🧩 Asset workshop <small>Make things out of shapes and meshes with the mouse. Each one is a file in <code data-dir="assets"></code>, saved as you go, and shows in the island builder. Guide: <code data-dir="assets" data-file="README.md"></code></small></h1>
+  <fieldset>
+    <legend>Asset</legend>
+    <div class="field" style="grid-template-columns: 26px 1fr 26px">
+      <button class="step" data-step="-1">◀</button><select id="asset"></select><button class="step" data-step="1">▶</button>
+    </div>
+    <div class="name"><input id="emoji" title="Its emoji" maxlength="8"><input id="label" title="Its name"></div>
+    <select id="wear" title="Placed on the islands, or worn by the characters (then it's in the wardrobe)"></select>
+    <p class="hint" id="assetInfo"></p>
+    <div class="row"><button class="btn" id="newAsset">＋ New asset</button></div>
+  </fieldset>
+  <fieldset>
+    <legend>＋ Add a shape</legend>
+    <div id="palette" style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px"></div>
+    <p class="hint" id="addHint">Pick a shape, then click the floor or another part to put it there. After the light: words, someone, and meshes (<kbd>Tab</kbd> edits a mesh's shape).</p>
+    <div class="row"><button class="btn" id="importBtn" title="A model made in Blender (or anywhere): .glb, .gltf in one file, or .obj. A part per colour.">📥 Import a model…</button><input type="file" id="importFile" accept=".glb,.gltf,.obj" hidden></div>
+  </fieldset>
+  <fieldset>
+    <legend>The part you clicked</legend>
+    <div class="seg" id="mode"><button data-mode="translate">↔ Move <kbd>W</kbd></button><button data-mode="rotate">⟳ Turn <kbd>R</kbd></button><button data-mode="scale">⤢ Size <kbd>S</kbd></button></div>
+    <div id="partBox"></div>
+  </fieldset>
+  <fieldset>
+    <legend>🎨 Colours you can change where it's placed</legend>
+    <div id="paramsBox"></div>
+  </fieldset>
+  <fieldset>
+    <legend>View</legend>
+    <label class="check"><input type="checkbox" id="snap"> Snap to 1 cm and 15° (<kbd>Shift</kbd> = free)</label>
+    <label class="check"><input type="checkbox" id="person"> 🐱 Someone next to it, for size</label>
+    <label class="check"><input type="checkbox" id="grid"> Grid (10 cm squares) and axes (blue = its front)</label>
+    <div class="row"><button class="btn" id="undo" disabled>↶ Undo <kbd>Ctrl Z</kbd></button><button class="btn" id="resetCam">↺ Camera</button></div>
+  </fieldset>
+  <p class="hint"><kbd>Del</kbd> deletes the part, <kbd>Ctrl D</kbd> copies it, <kbd>M</kbd> makes a mirror copy (the
+    other side), <kbd>Esc</kbd> lets go, <kbd>F</kbd> looks at it, <kbd>Tab</kbd> edits a mesh's shape. Drag to turn the view, wheel to zoom,
+    right-drag to move it.</p>
+</aside>
+<main>
+  <canvas id="c"></canvas>
+  <div id="boxSel" hidden></div>
+  <div id="shapeEd" hidden><b id="shapeEdTitle"></b><canvas></canvas></div>
+  <div id="status" class="off">Starting…</div>
+  <pre id="error" hidden></pre>
+</main>
+<script type="module" src="assets.js"></script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "id": "wardrobe",
+  "emoji": "👚",
+  "label": "Wardrobe",
+  "group": "home",
+  "params": { "color": { "label": "Colour", "type": "color", "default": "#EFE8DC" } },
+  "parts": [
+    { "shape": "box", "round": 0.03, "size": [1.9, 1.9, 0.58], "at": [0, 0.95, 0], "color": "color" },
+    { "shape": "box", "size": [0.01, 1.8, 0.01], "at": [0, 0.95, 0.295], "color": "#CFC6B6" }
+  ]
+}

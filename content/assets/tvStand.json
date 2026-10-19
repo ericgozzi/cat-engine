@@ -1,0 +1,8 @@
+{
+  "id": "tvStand",
+  "emoji": "🗄️",
+  "label": "TV stand",
+  "group": "home",
+  "params": { "color": { "label": "Colour", "type": "color", "default": "#EFE8DC" } },
+  "parts": [{ "shape": "box", "round": 0.03, "size": [2, 0.45, 0.4], "at": [0, 0.225, 0], "color": "color" }]
+}

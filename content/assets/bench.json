@@ -1,0 +1,14 @@
+{
+  "id": "bench",
+  "emoji": "🪑",
+  "label": "Bench",
+  "group": "furniture",
+  "params": { "color": { "label": "Wood", "type": "color", "default": "#C79A6B" } },
+  "stretch": true,
+  "parts": [
+    { "shape": "box", "round": 0.01, "size": [1.1, 0.06, 0.4], "at": [0, 0.47, 0], "color": "color" },
+    { "shape": "box", "round": 0.01, "size": [1.1, 0.35, 0.05], "at": [0, 0.725, -0.22], "color": "color" },
+    { "shape": "box", "size": [0.06, 0.44, 0.38], "at": [-0.47, 0.22, 0], "color": "#2F3A40" },
+    { "shape": "box", "size": [0.06, 0.44, 0.38], "at": [0.47, 0.22, 0], "color": "#2F3A40" }
+  ]
+}

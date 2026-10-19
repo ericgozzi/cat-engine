@@ -1,0 +1,11 @@
+{
+  "id": "door",
+  "emoji": "🚪",
+  "label": "Door",
+  "group": "home",
+  "params": { "color": { "label": "Door", "type": "color", "default": "#B98A62" } },
+  "parts": [
+    { "shape": "box", "round": 0.01, "size": [0.95, 2.05, 0.05], "at": [0.475, 1.025, 0], "color": "color" },
+    { "shape": "ball", "sides": 16, "size": [0.06, 0.06, 0.06], "at": [0.85, 1.03, 0.05], "color": "#D9B44A" }
+  ]
+}

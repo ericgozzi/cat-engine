@@ -1,0 +1,95 @@
+// Tiny modelling kit: rounded boxes, cylinders, spheres and rods with shared materials.
+// All helpers take the BOTTOM y of the object, which makes stacking furniture easy.
+import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+
+const mats = new Map();
+export function mat(color, opts = {}) {
+  const key = color + JSON.stringify(opts);
+  if (!mats.has(key)) {
+    mats.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, ...opts }));
+  }
+  return mats.get(key);
+}
+// A material that is not shared (for things that glow / change at runtime).
+export const ownMat = (color, opts = {}) =>
+  new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0, ...opts });
+
+function finish(mesh, parent, shadow = true) {
+  mesh.castShadow = shadow;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+export function box(parent, w, h, d, color, x, y, z, { r = 0.03, m, rotY = 0, shadow } = {}) {
+  const rr = Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001);
+  const geo = rr > 0.004 ? new RoundedBoxGeometry(w, h, d, 2, rr) : new THREE.BoxGeometry(w, h, d);
+  const mesh = new THREE.Mesh(geo, m || mat(color));
+  mesh.position.set(x, y + h / 2, z);
+  mesh.rotation.y = rotY;
+  return finish(mesh, parent, shadow);
+}
+
+export function cyl(parent, rTop, rBot, h, color, x, y, z, { seg = 20, m, shadow } = {}) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, seg), m || mat(color));
+  mesh.position.set(x, y + h / 2, z);
+  return finish(mesh, parent, shadow);
+}
+
+export function sphere(parent, r, color, x, y, z, { seg = 16, m, shadow } = {}) {
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, seg, Math.max(8, seg * 0.75)), m || mat(color));
+  mesh.position.set(x, y + r, z);
+  return finish(mesh, parent, shadow);
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+// A cylinder between two points (frames, handles, stems).
+export function rod(parent, a, b, r, color, { m } = {}) {
+  const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
+  const dir = vb.clone().sub(va);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, dir.length(), 10), m || mat(color));
+  mesh.position.copy(va).add(vb).multiplyScalar(0.5);
+  mesh.quaternion.setFromUnitVectors(UP, dir.normalize());
+  return finish(mesh, parent);
+}
+
+export function group(parent, x = 0, y = 0, z = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  parent.add(g);
+  return g;
+}
+
+// Procedural floor textures (wood planks / tiles) drawn on a canvas.
+export function floorTexture(color, tiles) {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d");
+  g.fillStyle = color;
+  g.fillRect(0, 0, 256, 256);
+  if (tiles) {
+    g.strokeStyle = "rgba(0,0,0,0.10)";
+    g.lineWidth = 3;
+    for (let i = 0; i <= 256; i += 64) {
+      g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke();
+      g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke();
+    }
+  } else {
+    const rows = 5, h = 256 / rows;
+    for (let r = 0; r < rows; r++) {
+      g.fillStyle = `rgba(${r % 2 ? "255,255,255" : "0,0,0"},${0.03 + (r % 3) * 0.015})`;
+      g.fillRect(0, r * h, 256, h);
+      g.fillStyle = "rgba(0,0,0,0.12)";
+      g.fillRect(0, r * h, 256, 2);
+      const off = (r * 97) % 256;
+      g.fillRect(off, r * h, 2, h);
+      g.fillRect((off + 128) % 256, r * h, 2, h);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}

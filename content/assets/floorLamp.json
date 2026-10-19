@@ -1,0 +1,14 @@
+{
+  "id": "floorLamp",
+  "emoji": "💡",
+  "label": "Floor lamp",
+  "group": "home",
+  "params": { "stand": { "label": "Stand", "type": "color", "default": "#2F3A40" } },
+  "parts": [
+    { "shape": "cylinder", "top": 0.882, "sides": 20, "size": [0.34, 0.03, 0.34], "at": [0, 0.015, 0], "color": "stand", "tap": "lamp" },
+    { "shape": "cylinder", "sides": 8, "size": [0.03, 1.45, 0.03], "at": [0, 0.755, 0], "color": "stand", "tap": "lamp" },
+    { "shape": "cylinder", "top": 0.682, "size": [0.44, 0.28, 0.44], "at": [0, 1.56, 0], "color": "#F5E6C8", "rough": 0.8, "tap": "lamp", "name": "shade" },
+    { "shape": "cylinder", "sides": 8, "size": [0.8, 1.9, 0.8], "at": [0, 0.95, 0], "color": "#FFFFFF", "opacity": 0, "shadow": false, "tap": "lamp" },
+    { "shape": "light", "size": [0.08, 0.08, 0.08], "at": [-0.05, 1.35, 0.2], "color": "#FFD58A", "power": 0, "reach": 4, "decay": 1.5, "name": "light" }
+  ]
+}

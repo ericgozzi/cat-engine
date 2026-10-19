@@ -1,0 +1,12 @@
+{
+  "id": "potBush",
+  "emoji": "🌳",
+  "label": "Bush in a pot",
+  "group": "home",
+  "params": { "pot": { "label": "Pot", "type": "color", "default": "#C97C54" } },
+  "parts": [
+    { "shape": "cylinder", "top": 0.75, "sides": 20, "size": [0.48, 0.35, 0.48], "at": [0, 0.175, 0], "rot": [180, 0, 0], "color": "pot" },
+    { "shape": "ball", "sides": 10, "size": [0.6, 0.6, 0.6], "at": [0, 0.65, 0], "color": "#6BA368" },
+    { "shape": "ball", "sides": 10, "size": [0.44, 0.44, 0.44], "at": [0.2, 0.57, -0.1], "color": "#5E9E5A" }
+  ]
+}

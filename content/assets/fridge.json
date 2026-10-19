@@ -1,0 +1,26 @@
+{
+  "id": "fridge",
+  "emoji": "🧊",
+  "label": "Fridge (with its notes)",
+  "group": "home",
+  "params": { "body": { "label": "Fridge", "type": "color", "default": "#DDE4E9" } },
+  "parts": [
+    { "shape": "box", "round": 0.05, "size": [0.65, 1.85, 0.68], "at": [0, 0.925, 0.34], "color": "body", "tap": "fridge" },
+    { "shape": "box", "size": [0.15, 0.15, 0.01], "at": [0.155, 1.695, 0.691], "rot": [0, 0, 6.9], "color": "#FFF27C", "rough": 0.8, "shadow": false, "tap": "fridge", "name": "mini0" },
+    { "shape": "ball", "sides": 8, "size": [0.036, 0.036, 0.036], "at": [0.147, 1.763, 0.699], "rot": [0, 0, 6.9], "color": "#D64541", "shadow": false, "name": "pin0", "tap": "fridge" },
+    { "shape": "box", "size": [0.15, 0.15, 0.01], "at": [0.135, 1.155, 0.691], "rot": [0, 0, -5.7], "color": "#FFF27C", "rough": 0.8, "shadow": false, "tap": "fridge", "name": "mini1" },
+    { "shape": "ball", "sides": 8, "size": [0.036, 0.036, 0.036], "at": [0.142, 1.223, 0.699], "rot": [0, 0, -5.7], "color": "#D64541", "shadow": false, "name": "pin1", "tap": "fridge" },
+    { "shape": "box", "size": [0.15, 0.15, 0.01], "at": [-0.105, 0.895, 0.691], "rot": [0, 0, 4.6], "color": "#FFF27C", "rough": 0.8, "shadow": false, "tap": "fridge", "name": "mini2" },
+    { "shape": "ball", "sides": 8, "size": [0.036, 0.036, 0.036], "at": [-0.11, 0.963, 0.699], "rot": [0, 0, 4.6], "color": "#D64541", "shadow": false, "name": "pin2", "tap": "fridge" },
+    { "shape": "box", "size": [0.15, 0.15, 0.01], "at": [0.175, 0.675, 0.691], "rot": [0, 0, -3.4], "color": "#FFF27C", "rough": 0.8, "shadow": false, "tap": "fridge", "name": "mini3" },
+    { "shape": "ball", "sides": 8, "size": [0.036, 0.036, 0.036], "at": [0.179, 0.743, 0.699], "rot": [0, 0, -3.4], "color": "#D64541", "shadow": false, "name": "pin3", "tap": "fridge" },
+    { "shape": "box", "size": [0.15, 0.15, 0.01], "at": [-0.125, 1.755, 0.691], "rot": [0, 0, -6.9], "color": "#FFF27C", "rough": 0.8, "shadow": false, "tap": "fridge", "name": "mini4" },
+    { "shape": "ball", "sides": 8, "size": [0.036, 0.036, 0.036], "at": [-0.117, 1.823, 0.699], "rot": [0, 0, -6.9], "color": "#D64541", "shadow": false, "name": "pin4", "tap": "fridge" },
+    { "shape": "box", "round": 0.01, "size": [0.03, 0.5, 0.03], "at": [-0.245, 1.35, 0.695], "color": "#9AA5AD" },
+    { "shape": "box", "size": [0.6, 0.01, 0.01], "at": [0, 1.205, 0.685], "color": "#B9C3CA" },
+    { "shape": "box", "size": [0.2, 0.2, 0.012], "at": [-0.125, 1.42, 0.69], "rot": [0, 0, 4.6], "color": "#FFE27A", "shadow": false, "name": "note" },
+    { "shape": "box", "size": [0.13, 0.012, 0.004], "at": [-0.139, 1.465, 0.698], "rot": [0, 0, 4.6], "color": "#B08B2E", "shadow": false, "name": "noteLine0" },
+    { "shape": "box", "size": [0.1, 0.012, 0.004], "at": [-0.135, 1.42, 0.698], "rot": [0, 0, 4.6], "color": "#B08B2E", "shadow": false, "name": "noteLine1" },
+    { "shape": "box", "size": [0.07, 0.012, 0.004], "at": [-0.131, 1.375, 0.698], "rot": [0, 0, 4.6], "color": "#B08B2E", "shadow": false, "name": "noteLine2" }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "lamp",
+  "emoji": "💡",
+  "label": "Street lamp",
+  "group": "lights",
+  "params": {},
+  "stretch": true,
+  "parts": [
+    { "shape": "cylinder", "top": 0.667, "sides": 8, "size": [0.09, 1.8, 0.09], "at": [0, 0.9, 0], "color": "#2F3A40" },
+    { "shape": "ball", "sides": 10, "size": [0.18, 0.18, 0.18], "at": [0, 1.87, 0], "color": "#FFF3D6", "finish": "glow", "emissive": "#FFC877", "bright": [0, 2] },
+    { "shape": "light", "size": [0.08, 0.08, 0.08], "at": [0, 1.65, 0], "color": "#FFD9A0", "power": 2.2, "reach": 3.5 }
+  ]
+}
