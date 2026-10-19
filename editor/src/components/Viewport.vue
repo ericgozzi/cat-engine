@@ -1,9 +1,9 @@
 <script setup>
 // The 3D view (viewport.js), kept in step with the store: it rebuilds when the scene changes, follows the selection,
 // and turns clicks into picking, moving and placing.
-import { ref, onMounted, onBeforeUnmount, watch, toRaw } from "vue";
-import { state, select } from "../store.js";
-import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal, moveWall, moveWallEnd, moveRoom, addWall, addRoom } from "../actions.js";
+import { ref, onMounted, onBeforeUnmount, watch } from "vue";
+import { state, select, clone } from "../store.js";
+import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal, addPart, moveGroup, moveWall, moveWallEnd, moveRoom, addWall, addRoom } from "../actions.js";
 import { createViewport } from "../viewport.js";
 
 const el = ref(null);
@@ -23,6 +23,7 @@ onMounted(() => {
     onMoved: (sel, c) => {
       if (sel.kind === "item") moveItem(sel.i, c);
       else if (sel.kind === "part") movePart(sel.i, c);
+      else if (sel.kind === "group") moveGroup(sel.name, c);
       else if (sel.kind === "local") moveLocal(sel.i, c);
       else if (sel.kind === "place") movePlace(sel.name, c);
       else if (sel.kind === "spot") moveSpot(sel.name, c);
@@ -38,6 +39,7 @@ onMounted(() => {
     },
     onPlace: (at) => {
       if (state.placing === "@local") addLocal(at);
+      else if (state.placing?.startsWith("@shape:")) addPart(state.placing.slice(7), at, state.placeInto);
       else if (state.placing) placeAsset(state.placing, at);
     },
   });
@@ -49,7 +51,7 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); vp?.dispose(); });
 watch(() => state.version, () => {
   if (!vp || !state.scene) return;
   try {
-    vp.show(structuredClone(toRaw(state.scene)), { keepCamera: shownFile === state.file });   // (a plain copy: the engine keeps parts of it)
+    vp.show(clone(state.scene), { keepCamera: shownFile === state.file });   // (a plain copy: the engine keeps parts of it)
     failed.value = null;
   } catch (e) {
     failed.value = `Couldn't build the scene: ${e.message}`;
@@ -70,7 +72,7 @@ const tool = (t) => { state.draft = null; state.tool = state.tool === t ? null :
 // ▶ Play: the locals and what moves on its own run; stopped, everything goes back to its first pose
 watch(() => state.playing, (on) => {
   vp?.setPlaying(on);
-  if (!on && state.scene) { vp.show(structuredClone(toRaw(state.scene)), { keepCamera: true }); vp.select(state.sel); }
+  if (!on && state.scene) { vp.show(clone(state.scene), { keepCamera: true }); vp.select(state.sel); }
 });
 defineExpose({ frame });
 </script>
@@ -96,8 +98,8 @@ defineExpose({ frame });
     </div>
     <p v-if="state.tool === 'wall'" class="banner">{{ state.draft ? "Click where the wall ends (it goes on from there)" : "Click where the wall starts" }} · snaps to the walls' ends · <kbd>Esc</kbd> {{ state.draft ? "ends it" : "stops" }}</p>
     <p v-else-if="state.tool === 'room'" class="banner">{{ state.draft ? "Click the opposite corner" : "Click one corner of the room" }} · <kbd>Esc</kbd> stops</p>
-    <p v-else-if="state.placing" class="banner">Click where it goes · <kbd>Esc</kbd> to stop</p>
-    <p v-else-if="state.sel && state.sel.kind !== 'scene'" class="banner soft">Drag the arrows to move · <kbd>R</kbd> turn{{ state.sel.kind === "part" ? " · S size" : "" }} · <kbd>W</kbd> move · <kbd>Shift</kbd> no snapping</p>
+    <p v-else-if="state.placing" class="banner">Click where it goes{{ state.placeInto ? ` (in ${state.placeInto})` : "" }} · <kbd>Esc</kbd> to stop</p>
+    <p v-else-if="state.sel && state.sel.kind !== 'scene'" class="banner soft">Drag the arrows to move · <kbd>R</kbd> turn{{ state.sel.kind === "part" || state.sel.kind === "group" ? " · S size" : "" }} · <kbd>W</kbd> move · <kbd>Shift</kbd> no snapping</p>
     <pre v-if="state.error || failed" class="error">{{ state.error || failed }}</pre>
   </div>
 </template>

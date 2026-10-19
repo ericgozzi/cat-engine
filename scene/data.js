@@ -137,6 +137,17 @@ export function validateScene(json, { assetIds = null } = {}) {
     else if (assetIds && !assetIds.has(it.asset) && !json.assets?.[it.asset]) err(`${p}.asset`, `no asset called ${it.asset}`);
     if (!isNum(it.x ?? 0) || !isNum(it.z ?? 0)) err(p, "x and z should be numbers");
   });
+  // its own parts, in groups (a group in a group: never in itself, however far up)
+  const groups = json.groups || {};
+  (json.parts || []).forEach((p, i) => { if (p.in && !groups[p.in]) err(`parts[${i}].in`, `no group called ${p.in}`); });
+  for (const [g, d] of Object.entries(groups)) {
+    if (d.in && !groups[d.in]) { err(`groups.${g}.in`, `no group called ${d.in}`); continue; }
+    for (let n = d.in, k = 0; n; n = groups[n]?.in, k++) if (n === g || k > 50) { err(`groups.${g}.in`, "it ends up in itself"); break; }
+  }
+  // what moves on its own: by name (a part, a group, a local, what a local holds, a placed thing)
+  const held = (json.locals || []).flatMap((l) => [...Object.keys(l.groups || {}), ...(l.parts || []).map((p) => p.name)]);
+  const known = new Set([...Object.keys(groups), ...(json.parts || []).map((p) => p.name), ...(json.locals || []).map((l) => l.name), ...held, ...(json.layout || []).map((it) => it.name)].filter(Boolean));
+  (json.motions || []).forEach((m, i) => { for (const n of [].concat(m.what ?? [])) if (!known.has(n)) warn(`motions[${i}].what`, `nothing called ${n}`); });
   const names = (json.layout || []).map((it) => it.name).filter(Boolean);
   names.forEach((n, i) => { if (names.indexOf(n) !== i) warn(`layout`, `two things called ${n}`); });
   if (data) {

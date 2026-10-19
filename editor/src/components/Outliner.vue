@@ -5,7 +5,7 @@
 import { computed, ref } from "vue";
 import { state, select } from "../store.js";
 import { LIBRARY_BY_ID } from "@engine/index.js";
-import { wallLength } from "../actions.js";
+import { wallLength, addGroup } from "../actions.js";
 
 const filter = ref("");
 const has = (text) => !filter.value || String(text).toLowerCase().includes(filter.value.toLowerCase());
@@ -19,11 +19,24 @@ const byRoom = computed(() => {
   return out;
 });
 const SHAPE_ICON = { box: "🟫", cylinder: "🛢️", ball: "⚪", dome: "◓", ring: "⭕", wedge: "📐", cone: "🔺", mesh: "🔷", text: "🔤", picture: "🖼️", light: "💡", character: "🙂" };
-// the parts, by group (a group's parts move together: a wheel, a flame)
-const parts = computed(() => {
-  const out = {};
-  (s.value.parts || []).forEach((p, i) => { if (has(`${p.name || ""} ${p.shape} ${p.text || ""}`)) (out[p.in || ""] ||= []).push({ p, i }); });
-  return Object.entries(out).sort(([a], [b]) => (a ? 1 : 0) - (b ? 1 : 0) || a.localeCompare(b));
+// the parts as a tree: the loose ones, then each group (its parts, the groups in it), indented
+// (a group's parts move together: a wheel, a flame; click a group to move it all)
+const tree = computed(() => {
+  const groups = s.value.groups || {}, kids = {}, parts = {};
+  for (const [g, d] of Object.entries(groups)) (kids[groups[d.in] ? d.in : ""] ||= []).push(g);
+  (s.value.parts || []).forEach((p, i) => (parts[groups[p.in] ? p.in : ""] ||= []).push({ p, i }));
+  const out = [], seen = new Set();
+  const walk = (g, depth) => {
+    for (const { p, i } of parts[g] || []) if (has(`${p.name || ""} ${p.shape} ${p.text || ""} ${g}`)) out.push({ part: p, i, depth });
+    for (const k of (kids[g] || []).sort()) {
+      if (seen.has(k)) continue;   // (a group in itself: shown once)
+      seen.add(k);
+      out.push({ group: k, depth, count: (parts[k] || []).length });
+      walk(k, depth + 1);
+    }
+  };
+  walk("", 0);
+  return out;
 });
 const partName = (p, i) => p.name || (p.shape === "text" ? `“${p.text}”` : `${p.shape} ${i + 1}`);
 const locals = computed(() => (s.value.locals || []).map((l, i) => ({ l, i })).filter(({ l, i }) => has(`${l.name || ""} local ${i + 1} ${l.act || ""}`)));
@@ -77,17 +90,20 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
       <p v-if="!(s.layout || []).length" class="hint pad">Nothing placed yet: pick something in the library below, then click where it goes.</p>
     </template>
 
-    <template v-if="(s.parts || []).length">
-      <h2 class="toggle" @click="open.parts = !open.parts">{{ open.parts ? "▾" : "▸" }} Its own parts · {{ s.parts.length }}</h2>
-      <template v-if="open.parts">
-        <template v-for="[g, list] in parts" :key="g">
-          <div v-if="g" class="room">group {{ g }}</div>
-          <button v-for="{ p, i } in list" :key="i" class="row" :class="{ on: isSel('part', i) }" @click="select({ kind: 'part', i })">
-            <span class="ic">{{ SHAPE_ICON[p.shape] || "▫️" }}</span> {{ partName(p, i) }}
-            <small v-if="p.color && p.color.startsWith('#')" class="swatch" :style="{ background: p.color }" />
-          </button>
-        </template>
+    <h2 class="toggle" @click="open.parts = !open.parts">{{ open.parts ? "▾" : "▸" }} Its own parts · {{ (s.parts || []).length }}{{ Object.keys(s.groups || {}).length ? `, ${Object.keys(s.groups).length} groups` : "" }}</h2>
+    <template v-if="open.parts">
+      <template v-for="row in tree" :key="row.group ? `g/${row.group}` : row.i">
+        <button v-if="row.group" class="row grp" :class="{ on: state.sel?.kind === 'group' && state.sel.name === row.group }" :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
+          title="A group: what's in it moves together" @click="select({ kind: 'group', name: row.group })">
+          <span class="ic">▣</span> {{ row.group }} <small>{{ row.count }} part{{ row.count === 1 ? "" : "s" }}</small>
+        </button>
+        <button v-else class="row" :class="{ on: isSel('part', row.i) }" :style="{ paddingLeft: `${12 + row.depth * 14}px` }" @click="select({ kind: 'part', i: row.i })">
+          <span class="ic">{{ SHAPE_ICON[row.part.shape] || "▫️" }}</span> {{ partName(row.part, row.i) }}
+          <small v-if="row.part.color && row.part.color.startsWith('#')" class="swatch" :style="{ background: row.part.color }" />
+        </button>
       </template>
+      <p v-if="!(s.parts || []).length" class="hint pad">Its own scenery, made of shapes: pick one under 🧩 Shapes in the library, then click where it goes.</p>
+      <div class="pad"><button class="btn small" title="An empty group: pick it, then pick a shape to put in it" @click="addGroup()">＋ Group</button></div>
     </template>
 
     <template v-if="(s.locals || []).length || s.ground">
@@ -133,5 +149,7 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
 .ic { width: 18px; text-align: center; flex: none; }
 .room { font-size: 11px; font-weight: 700; color: var(--ink-2); padding: 6px 12px 2px; }
 .toggle { cursor: pointer; user-select: none; }
+.grp { font-weight: 600; }
+.btn.small { padding: 2px 9px; font-size: 12px; margin-top: 4px; }
 .pad { padding: 4px 12px; margin: 0; }
 </style>

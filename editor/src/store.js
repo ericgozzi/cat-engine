@@ -1,7 +1,7 @@
 // What the editor knows: the project, its scenes, the scene being edited (a working copy of its file), what's
 // selected, and the undo / redo lists. Every change goes through change(): it's undoable and saved at once (only the
 // top-level settings that changed), and the viewport rebuilds from the new copy.
-import { reactive, markRaw, toRaw } from "vue";
+import { reactive, markRaw } from "vue";
 import * as api from "./api.js";
 
 export const state = reactive({
@@ -10,8 +10,9 @@ export const state = reactive({
   file: null,          // the scene's file ("scenes/house.json")
   scene: null,         // its working copy (plain JSON)
   version: 0,          // bumped on every change (the viewport rebuilds)
-  sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot", name } | { kind: "room", id }
-  placing: null,       // an asset id while placing one (click in the viewport); "@local": a new local
+  sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot" | "group", name } | { kind: "room", id }
+  placing: null,       // an asset id while placing one (click in the viewport); "@local": a new local; "@shape:box": a new part
+  placeInto: null,     // a new part goes in this group
   playing: false,      // ▶ the scene runs (locals, motions); stopped while editing
   mode: "things",      // "things" (what's in the scene) | "walls" (its plan: rooms, walls, doors, windows)
   tool: null,          // drawing in walls mode: "wall" | "room"
@@ -25,7 +26,8 @@ const MAX_UNDO = 100;
 const U = [], R = [];   // the scene before each step (plain copies: not reactive, so they cost nothing)
 let lastSaved = "";   // the file as we last wrote it (the watcher's echo of our own save is ignored)
 
-const clone = (x) => structuredClone(toRaw(x));
+// a plain deep copy (scenes are JSON; Vue's proxies, even nested in a plain object, are read through)
+export const clone = (x) => JSON.parse(JSON.stringify(x));
 const say = (text, ok = true) => { state.status = { ok, text }; };
 
 export async function start() {
@@ -134,7 +136,8 @@ function stillThere(sel, s) {
   if (sel.kind === "local") return !!s.locals?.[sel.i];
   if (sel.kind === "wall") return !!s.walls?.[sel.i];
   if (sel.kind === "room") return !!s.rooms?.[sel.id];
+  if (sel.kind === "group") return !!s.groups?.[sel.name];
   return true;
 }
-export const select = (sel) => { state.sel = sel; state.placing = null; };
+export const select = (sel) => { state.sel = sel; state.placing = null; state.placeInto = null; };
 export const status = say;

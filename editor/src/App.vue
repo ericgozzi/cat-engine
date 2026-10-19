@@ -4,22 +4,23 @@
 // Ctrl D copies, Esc lets go, F frames.
 import { onMounted, onBeforeUnmount } from "vue";
 import { state, start, undo, redo, select } from "./store.js";
-import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom } from "./actions.js";
+import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup } from "./actions.js";
 import TopBar from "./components/TopBar.vue";
 import Outliner from "./components/Outliner.vue";
 import Viewport from "./components/Viewport.vue";
 import Properties from "./components/Properties.vue";
 import AssetBrowser from "./components/AssetBrowser.vue";
 
-const COPY = { item: copyItem, part: copyPart, local: copyLocal };
-const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom };
+const COPY = { item: copyItem, part: copyPart, local: copyLocal, group: copyGroup };
+const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom, group: removeGroup };
+const key = (sel) => sel.i ?? sel.id ?? sel.name;
 function keys(e) {
   if (e.target.matches?.("input, select, textarea")) return;
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
   else if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
-  else if (mod && e.key.toLowerCase() === "d" && COPY[state.sel?.kind]) { e.preventDefault(); COPY[state.sel.kind](state.sel.i); }
-  else if ((e.key === "Delete" || e.key === "Backspace") && REMOVE[state.sel?.kind]) { e.preventDefault(); REMOVE[state.sel.kind](state.sel.i ?? state.sel.id); }
+  else if (mod && e.key.toLowerCase() === "d" && COPY[state.sel?.kind]) { e.preventDefault(); COPY[state.sel.kind](key(state.sel)); }
+  else if ((e.key === "Delete" || e.key === "Backspace") && REMOVE[state.sel?.kind]) { e.preventDefault(); REMOVE[state.sel.kind](key(state.sel)); }
   else if (e.key === "Escape") {
     if (state.tool && state.draft) state.draft = null;   // a wall being drawn: ends there
     else if (state.tool) state.tool = null;

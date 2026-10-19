@@ -165,6 +165,7 @@ export function buildParts(g, model, p = {}, { glow, light, scale = 1, markers =
     if (made[name]) return made[name];
     const o = (made[name] = new THREE.Group());
     o.name = name;
+    o.userData.group = name;   // (which one: the editor finds them by it)
     o.position.set(...(d.at || [0, 0, 0]));
     if (d.rot) o.rotation.set(D(d.rot[0]), D(d.rot[1]), D(d.rot[2]));
     if (d.scale) o.scale.set(...d.scale);

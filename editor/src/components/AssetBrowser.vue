@@ -3,6 +3,7 @@
 import { computed, ref } from "vue";
 import { state, select } from "../store.js";
 import { LIBRARY } from "@engine/index.js";
+import { NEW_SHAPES } from "../actions.js";
 
 const find = ref("");
 const GROUPS = { nature: "🌳 Nature", furniture: "🪑 Furniture", home: "🏠 Home", lights: "💡 Lights", people: "🙂 People", made: "🧩 Made" };
@@ -15,8 +16,15 @@ const groups = computed(() => {
   }
   return g;
 });
-// (picking one lets go of what was picked: its gizmo would be in the way of the click)
-const pick = (id) => { const next = state.placing === id ? null : id; select(null); state.placing = next; };
+// (picking one lets go of what was picked: its gizmo would be in the way of the click; a shape picked with a group
+// picked goes in that group)
+const pick = (id) => {
+  const next = state.placing === id ? null : id;
+  const into = state.sel?.kind === "group" ? state.sel.name : state.placing?.startsWith("@shape:") ? state.placeInto : null;
+  select(null);
+  state.placing = next;
+  if (next?.startsWith("@shape:")) state.placeInto = into;
+};
 </script>
 
 <template>
@@ -32,6 +40,14 @@ const pick = (id) => { const next = state.placing === id ? null : id; select(nul
         <div class="tiles">
           <button class="tile" :class="{ on: state.placing === '@local' }" title="A local: someone who lives there (a made-up look; change what they do on the right)" @click="pick('@local')">
             <span class="em">🧍</span><small>A local</small>
+          </button>
+        </div>
+      </div>
+      <div class="group">
+        <div class="glabel">🧩 Shapes <small v-if="state.placeInto">→ {{ state.placeInto }}</small></div>
+        <div class="tiles">
+          <button v-for="sh in NEW_SHAPES" :key="sh.id" class="tile" :class="{ on: state.placing === `@shape:${sh.id}` }" :title="`${sh.label}: one of the scene's own parts (pick a group first to put it in it)`" @click="pick(`@shape:${sh.id}`)">
+            <span class="em">{{ sh.emoji }}</span><small>{{ sh.label }}</small>
           </button>
         </div>
       </div>

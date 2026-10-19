@@ -3,7 +3,7 @@
 // own parts (shape, where, size, turn, colour, finish), a local (look, what they do, where), a spot or a place.
 // Nothing picked: the scene's own settings.
 import { computed } from "vue";
-import { state } from "../store.js";
+import { state, select } from "../store.js";
 import * as A from "../actions.js";
 import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, CODE_ACTS, paramsDef, paramsOf, validateScene } from "@engine/index.js";
 import PlanProps from "./PlanProps.vue";
@@ -12,6 +12,29 @@ const sel = computed(() => state.sel);
 const item = computed(() => (sel.value?.kind === "item" ? state.scene?.layout?.[sel.value.i] : null));
 const part = computed(() => (sel.value?.kind === "part" ? state.scene?.parts?.[sel.value.i] : null));
 const local = computed(() => (sel.value?.kind === "local" ? state.scene?.locals?.[sel.value.i] : null));
+const group = computed(() => (sel.value?.kind === "group" ? state.scene?.groups?.[sel.value.name] : null));
+const groupNames = computed(() => Object.keys(state.scene?.groups || {}));
+// a group's parts, the groups in it, and the motions that move it
+const inGroup = computed(() => (group.value ? (state.scene.parts || []).map((p, j) => ({ p, j })).filter(({ p }) => p.in === sel.value.name) : []));
+const subGroups = computed(() => (group.value ? groupNames.value.filter((g) => state.scene.groups[g].in === sel.value.name) : []));
+const motionsOf = (name) => (state.scene?.motions || []).filter((m) => [].concat(m.what).includes(name));
+const motionText = (m) => ["spin", "wave", "circle", "color", "blink"].filter((k) => m[k] !== undefined).map((k) => `${k} ${typeof m[k] === "string" ? m[k] : ""}`.trim()).join(", ") || "moves";
+const setGroupVec = (key, k, e, fallback) => {
+  const v = num(e);
+  if (v === undefined) return;
+  const arr = [...(group.value[key] || fallback)];
+  arr[k] = v;
+  A.setGroup(sel.value.name, { [key]: arr });
+};
+// a shape into this group: pick it, then click where it goes
+const addShapeTo = (e) => {
+  const id = e.target.value, name = sel.value.name;
+  e.target.value = "";
+  if (!id) return;
+  select(null);
+  state.placing = `@shape:${id}`;
+  state.placeInto = name;
+};
 const asset = computed(() => item.value && LIBRARY_BY_ID[item.value.asset]);
 const defs = computed(() => (asset.value ? Object.entries(paramsDef(asset.value)) : []));
 const values = computed(() => (asset.value ? paramsOf(asset.value, item.value) : {}));
@@ -129,7 +152,15 @@ const resolved = computed(() => {
       <div class="grid">
         <label>Shape</label><code>{{ part.shape }}{{ part.mesh ? ` · ${part.mesh}` : "" }}</code>
         <label>Name</label><input type="text" :value="part.name || ''" placeholder="(for motions and code)" @change="A.setPart(i(), { name: $event.target.value.trim() })">
-        <template v-if="part.in"><label>Group</label><code>{{ part.in }}</code></template>
+        <label>Group</label>
+        <span class="inline">
+          <select :value="part.in || ''" title="in a group, it moves with it (it stays where it is)" @change="A.setPartGroup(i(), $event.target.value)">
+            <option value="">—</option>
+            <option v-for="g in groupNames" :key="g" :value="g">▣ {{ g }}</option>
+          </select>
+          <button v-if="part.in" class="btn small" title="Pick its group" @click="select({ kind: 'group', name: part.in })">⤴</button>
+          <button v-else class="btn small" title="A new group where it is, with it in it" @click="A.groupPart(i())">⊞ New</button>
+        </span>
         <template v-if="part.shape === 'text'"><label>Text</label><input type="text" :value="part.text" @change="A.setPart(i(), { text: $event.target.value })"></template>
         <template v-if="part.shape !== 'character'">
           <label>Colour</label>
@@ -160,10 +191,53 @@ const resolved = computed(() => {
         <label>Turn °</label>
         <input v-for="k in 3" :key="`r${k}`" type="number" step="15" :value="(part.rot || [0, 0, 0])[k - 1]" @change="setVec('rot', k - 1, $event, [0, 0, 0])">
       </div>
-      <p class="hint pad">The arrows move it, <kbd>R</kbd> turns it, <kbd>S</kbd> sizes it. Its shape is made in the 🧩 asset workshop's way.</p>
+      <p class="hint pad">The arrows move it, <kbd>R</kbd> turns it, <kbd>S</kbd> sizes it.{{ part.in ? ` Its numbers are in ${part.in}'s.` : "" }}</p>
+      <p v-if="part.name && motionsOf(part.name).length" class="hint pad">↻ It moves on its own: {{ motionsOf(part.name).map(motionText).join(" · ") }} (▶ Play).</p>
       <div class="actions">
         <button class="btn" title="Ctrl D" @click="A.copyPart(i())">⧉ Copy</button>
         <button class="btn danger" title="Del" @click="A.removePart(i())">🗑 Delete</button>
+      </div>
+    </template>
+
+    <!-- a group of the scene's own parts -->
+    <template v-else-if="group">
+      <h2>▣ {{ sel.name }} <small class="kind">a group · {{ inGroup.length }} part{{ inGroup.length === 1 ? "" : "s" }}</small></h2>
+      <div class="grid">
+        <label>Name</label><input type="text" :value="sel.name" title="motions and code find it by it" @change="A.renameGroup(sel.name, $event.target.value.trim())">
+        <label>In</label>
+        <select :value="group.in || ''" title="a group in a group moves with it" @change="A.setGroupParent(sel.name, $event.target.value)">
+          <option value="">—</option>
+          <option v-for="g in groupNames.filter((x) => x !== sel.name)" :key="g" :value="g">▣ {{ g }}</option>
+        </select>
+      </div>
+      <h2>Where · turn · size</h2>
+      <div class="grid vec">
+        <span />
+        <b>x</b><b>y</b><b>z</b>
+        <label>At</label>
+        <input v-for="k in 3" :key="`a${k}`" type="number" step="0.05" :value="(group.at || [0, 0, 0])[k - 1]" @change="setGroupVec('at', k - 1, $event, [0, 0, 0])">
+        <label>Turn °</label>
+        <input v-for="k in 3" :key="`r${k}`" type="number" step="15" :value="(group.rot || [0, 0, 0])[k - 1]" @change="setGroupVec('rot', k - 1, $event, [0, 0, 0])">
+        <label>Scale</label>
+        <input v-for="k in 3" :key="`s${k}`" type="number" step="0.1" min="0.01" :value="(group.scale || [1, 1, 1])[k - 1]" @change="setGroupVec('scale', k - 1, $event, [1, 1, 1])">
+      </div>
+      <p class="hint pad">The arrows move all of it, <kbd>R</kbd> turns it round its middle (at), <kbd>S</kbd> sizes it.</p>
+      <p v-if="motionsOf(sel.name).length" class="hint pad">↻ It moves on its own: {{ motionsOf(sel.name).map(motionText).join(" · ") }} (▶ Play).</p>
+      <h2>In it</h2>
+      <button v-for="g in subGroups" :key="g" class="row" @click="select({ kind: 'group', name: g })">▣ {{ g }}</button>
+      <button v-for="{ p, j } in inGroup" :key="j" class="row" @click="select({ kind: 'part', i: j })">{{ p.name || (p.shape === "text" ? `“${p.text}”` : `${p.shape} ${j + 1}`) }}</button>
+      <p v-if="!inGroup.length && !subGroups.length" class="hint pad">Nothing yet.</p>
+      <div class="pad">
+        <select class="add" @change="addShapeTo">
+          <option value="">＋ A shape in it…</option>
+          <option v-for="sh in A.NEW_SHAPES" :key="sh.id" :value="sh.id">{{ sh.emoji }} {{ sh.label }}</option>
+        </select>
+      </div>
+      <p class="hint pad">Or give a part this group (its Group setting): it stays where it is.</p>
+      <div class="actions">
+        <button class="btn" title="Ctrl D" @click="A.copyGroup(sel.name)">⧉ Copy</button>
+        <button class="btn" title="Its parts stay, out of the group" @click="A.ungroup(sel.name)">⊟ Ungroup</button>
+        <button class="btn danger" title="Del: it and what's in it" @click="A.removeGroup(sel.name)">🗑</button>
       </div>
     </template>
 
@@ -263,7 +337,13 @@ const resolved = computed(() => {
 .check { justify-self: start; }
 .pad { padding: 0 12px; margin: 6px 0; }
 .carried { margin: 2px 12px; font-size: 12px; }
-.actions { display: flex; gap: 8px; padding: 14px 12px 0; }
+.actions { display: flex; gap: 8px; padding: 14px 12px 0; flex-wrap: wrap; }
+.inline { display: flex; gap: 6px; align-items: center; }
+.inline select { flex: 1; min-width: 0; }
+.btn.small { padding: 2px 8px; font-size: 12px; white-space: nowrap; }
+.row { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 12px; cursor: pointer; }
+.row:hover { background: var(--panel-2); }
+.add { width: 100%; margin-top: 6px; }
 .problem { margin: 3px 12px; font-size: 12px; color: var(--red); }
 .problem.warn { color: var(--ink-2); }
 .ok { color: var(--good); }

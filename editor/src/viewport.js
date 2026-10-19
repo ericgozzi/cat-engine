@@ -13,13 +13,15 @@ import { createMover } from "@engine/workshops/edit3d.js";
 const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C";
 const D = 180 / Math.PI;
 const r3 = (v) => Math.round(v * 1000) / 1000;
+const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Math.round(v * D * 10) / 10);
 
 /**
  * createViewport(el, { onPick(sel | null), onMoved(sel, change), onPlace({ x, y, z }), onDraw([x, z]) }) →
  * { show(json, { keepCamera }), select(sel), setShow({ paths, spots, places, grid }), setPlacing(on), setPlaying(on),
  *   setMode("things" | "walls"), setTool(null | "wall" | "room", draft), frame(), dispose() }
- * sel: { kind: "item", i } | { kind: "part", i } | { kind: "local", i } | { kind: "place", name } | { kind: "spot", name }
- * change (when a drag ends): item / local: { x, y, z, turn } · part: { at, rot, size } · place / spot: { x, y, z, turn } (scene numbers)
+ * sel: { kind: "item", i } | { kind: "part", i } | { kind: "local", i } | { kind: "place" | "spot" | "group", name }
+ * change (when a drag ends): item / local: { x, y, z, turn } · part: { at, rot, size } · group: { at, rot, scale } (in the
+ *   group it's in) · place / spot: { x, y, z, turn } (scene numbers)
  *   · wall: { dx, dz } (moved whole) or, with sel.end ("a" | "b"), { x, z } · room: { x, z } (its middle)
  * In walls mode sel can also be { kind: "wall", i, end?, opening? } | { kind: "room", id }.
  */
@@ -88,9 +90,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
         return onMoved(sel, { dx: r3(o.position.x - w.a[0]), dz: r3(o.position.z - w.a[1]) });
       }
       if (sel.kind === "room") return onMoved(sel, { x: r3(o.position.x), z: r3(o.position.z) });
+      if (sel.kind === "group") return onMoved(sel, { at: o.position.toArray().map(r3), rot: degrees(o), scale: o.scale.toArray().map(r3) });
       if (sel.kind === "part") {
         const size = base.size.map((v, k) => r3(v * (o.scale.getComponent(k) / base.scale.getComponent(k))));
-        onMoved(sel, { at: o.position.toArray().map(r3), rot: [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Math.round(v * D * 10) / 10), size });
+        onMoved(sel, { at: o.position.toArray().map(r3), rot: degrees(o), size });
       } else {
         const p = o === handle ? handle.position : o.position;
         onMoved(sel, { x: r3(p.x), y: r3(p.y), z: r3(p.z), turn: r3(o.rotation.y) });
@@ -246,6 +249,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
   // ── picking: what a clicked mesh belongs to ──
   const itemGroup = (i) => current?.root.children.find((c) => c.userData.item === i) || null;
   const isScenePart = (o) => typeof o.userData.part === "number";
+  // the scene's own (not a placed thing's or a local's: their parts and groups are theirs)
+  const ownGroup = (o, name) => {
+    if (o.userData.group !== name) return false;
+    for (let x = o.parent; x && x !== current.root; x = x.parent) if (x.userData.item !== undefined || x.userData.local !== undefined) return false;
+    return true;
+  };
   function targetOf(s) {
     if (!current || !s) return null;
     if (s.kind === "item") return itemGroup(s.i);
@@ -256,6 +265,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
       if (found) return;
       if (s.kind === "local" && o.userData.local === s.i) found = o;
       if (s.kind === "part" && isScenePart(o) && o.userData.part === s.i && ownerOf(o).kind === "part") found = o;
+      if (s.kind === "group" && ownGroup(o, s.name)) found = o;
     });
     return found;
   }
@@ -307,6 +317,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
     if (sel.kind === "room") {
       mover.attach(o, { move: true, lift: false, turn: false });
       box.setFromObject(o); box.visible = true;
+      return;
+    }
+    if (sel.kind === "group") {
+      mover.attach(o, { move: true, lift: true, turn: true, tilt: true, size: true });
+      box.setFromObject(o);
+      box.visible = !new THREE.Box3().setFromObject(o).isEmpty();
       return;
     }
     if (sel.kind === "part") {

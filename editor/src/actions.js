@@ -1,6 +1,7 @@
 // What you can do to a scene, each one undoable and saved at once (store.js change()).
-import { state, change, select, status } from "./store.js";
-import { LIBRARY_BY_ID, paramsOf } from "@engine/index.js";
+import * as THREE from "three";
+import { state, change, select, status, clone } from "./store.js";
+import { LIBRARY_BY_ID, paramsOf, SHAPES } from "@engine/index.js";
 
 const layout = (s) => (s.layout ??= []);
 /** A name nothing in the layout has yet: "chair2", "chair3"… */
@@ -65,7 +66,7 @@ export function setParam(i, key, value) {
   });
 }
 export function copyItem(i) {
-  const it = structuredClone(state.scene.layout[i]);
+  const it = clone(state.scene.layout[i]);
   if (carries(it).length) return status(`${label(it)} carries ${carries(it).join(", ")}: copy something else`, false);
   it.name = freeName(it.asset);
   it.x = Math.round((it.x + 0.5) * 100) / 100;
@@ -102,18 +103,176 @@ export function setPart(i, patch, what) {
   });
 }
 export function copyPart(i) {
-  const p = structuredClone(state.scene.parts[i]);
+  const p = clone(state.scene.parts[i]);
   delete p.name;   // (a name is for code and motions to find one thing)
   if (p.at) p.at = [Math.round((p.at[0] + 0.3) * 1000) / 1000, p.at[1], p.at[2]];
   let j;
   change(`copied ${partLabel(state.scene.parts[i], i)}`, (s) => { j = s.parts.push(p) - 1; });
   select({ kind: "part", i: j });
 }
+const moving = (name) => !!name && (state.scene.motions || []).some((m) => [].concat(m.what).includes(name));
 export function removePart(i) {
   const p = state.scene.parts[i];
-  if (p.name && (state.scene.motions || []).some((m) => [].concat(m.what).includes(p.name))) return status(`${p.name} moves (a motion uses it): take the motion out first`, false);
+  if (moving(p.name)) return status(`${p.name} moves (a motion uses it): take the motion out first`, false);
   select(null);
   change(`deleted ${partLabel(p, i)}`, (s) => { s.parts.splice(i, 1); });
+}
+/** The shapes a new part can be (engine/core/parts.js SHAPES; someone is a local instead). */
+export const NEW_SHAPES = SHAPES.filter((x) => x.id !== "character");
+/** A new part (a shape from NEW_SHAPES) standing at x, y, z of the scene; in a group: it goes in it, staying there. */
+export function addPart(shapeId, { x, y, z }, into = null) {
+  const shape = NEW_SHAPES.find((x) => x.id === shapeId);
+  if (!shape) return;
+  const p = clone(shape.part);
+  const h = p.shape === "light" ? 0.5 : (p.size?.[1] ?? 0.3) / 2;   // (it stands on what was clicked; a light floats a little)
+  if (into) {
+    p.at = new THREE.Vector3(x, y + h, z).applyMatrix4(groupMatrix(state.scene, into).invert()).toArray().map(r3);
+    p.in = into;
+  } else p.at = [r3(x), r3(y + h), r3(z)];
+  let j;
+  change(`a new ${shape.label.toLowerCase()}`, (s) => { j = (s.parts ??= []).push(p) - 1; });
+  select({ kind: "part", i: j });
+}
+
+// ── Groups: parts with in: "g1" sit in groups.g1 ({ at, rot (degrees), scale, in: the group it's in }) and move with it ──
+const DEG = Math.PI / 180;
+const matrixOf = (at, rot, scale) => new THREE.Matrix4().compose(new THREE.Vector3(...(at || [0, 0, 0])),
+  new THREE.Quaternion().setFromEuler(new THREE.Euler(...(rot || [0, 0, 0]).map((d) => d * DEG))), new THREE.Vector3(...(scale || [1, 1, 1])));
+/** Where a group puts what's in it, in the scene's numbers (its own placing, and its groups' up the line). */
+export function groupMatrix(s, name) {
+  const m = new THREE.Matrix4();
+  for (let n = name, k = 0; n && s.groups?.[n] && k < 50; n = s.groups[n].in, k++) m.premultiply(matrixOf(s.groups[n].at, s.groups[n].rot, s.groups[n].scale));
+  return m;
+}
+// (a part with no at: where buildParts puts it)
+const atOf = (p) => p.at || (p.shape === "light" ? [0, 1, 0] : p.shape === "text" || p.shape === "picture" ? [0, 0.5, 0] : [0, 0, 0]);
+const r1 = (v) => { const r = Math.round(v * 10) / 10; return Object.is(r, -0) ? 0 : r; };
+// a matrix → { at, rot, scale } (rounded; no turn, a scale of 1: undefined)
+function placingOf(m) {
+  const pos = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3();
+  m.decompose(pos, q, sc);
+  const e = new THREE.Euler().setFromQuaternion(q);
+  const rot = [e.x, e.y, e.z].map((v) => r1(v / DEG)), scale = sc.toArray().map(r3);
+  return { at: pos.toArray().map(r3), rot: rot.every((v) => !v) ? undefined : rot, scale: scale.every((v) => Math.abs(v - 1) < 1e-3) ? undefined : scale };
+}
+const put = (o, k, v) => { if (v === undefined) delete o[k]; else o[k] = v; };
+// something (a part: its size takes the scale; a group: its scale) from its group into another, staying where it is
+function rehome(s, thing, to, { sized }) {
+  const from = groupMatrix(s, thing.in), into = groupMatrix(s, to).invert();
+  const pl = placingOf(into.multiply(from).multiply(matrixOf(sized ? atOf(thing) : thing.at, thing.rot, sized ? null : thing.scale)));
+  thing.at = pl.at;
+  put(thing, "rot", pl.rot);
+  if (!sized) put(thing, "scale", pl.scale);
+  else if (thing.size && pl.scale) thing.size = thing.size.map((v, k) => r3(v * pl.scale[k]));
+  put(thing, "in", to || undefined);
+}
+// names a group can't have: the other groups', the parts' and the locals' (motions find them by it)
+const takenNames = (s) => new Set([...Object.keys(s.groups || {}), ...(s.parts || []).map((p) => p.name), ...(s.locals || []).map((l) => l.name)].filter(Boolean));
+/** A name nothing has yet: g1, g2… */
+export function freeGroupName(s = state.scene) {
+  const taken = takenNames(s);
+  let n = 1;
+  while (taken.has(`g${n}`)) n++;
+  return `g${n}`;
+}
+// a group and the groups in it, however deep
+function family(s, name) {
+  const out = [name];
+  for (let k = 0; k < out.length; k++) for (const [g, d] of Object.entries(s.groups || {})) if (d.in === out[k] && !out.includes(g)) out.push(g);
+  return out;
+}
+/** A part into a group (or out of them all: to = null), staying where it is. */
+export function setPartGroup(i, to) {
+  const l = partLabel(state.scene.parts[i], i);
+  change(to ? `put ${l} in ${to}` : `took ${l} out of its group`, (s) => rehome(s, s.parts[i], to || null, { sized: true }));
+}
+/** A new group where the part is, the part in it (a wheel, a flame: then put more in it, or make it move). */
+export function groupPart(i) {
+  const name = freeGroupName();
+  change(`made group ${name}`, (s) => {
+    const p = s.parts[i];
+    (s.groups ??= {})[name] = p.in ? { at: [...atOf(p)], in: p.in } : { at: [...atOf(p)] };
+    p.at = [0, 0, 0];
+    p.in = name;
+  });
+  select({ kind: "group", name });
+}
+/** An empty group, in the middle of the scene (pick it, then pick a shape: it goes in it). */
+export function addGroup() {
+  const name = freeGroupName();
+  change(`made group ${name}`, (s) => { (s.groups ??= {})[name] = { at: [0, 0, 0] }; });
+  select({ kind: "group", name });
+}
+/** Moved, turned or sized with the gizmo: { at, rot, scale }. */
+export function moveGroup(name, { at, rot, scale }) {
+  change(`moved ${name}`, (s) => {
+    const g = s.groups[name];
+    g.at = at;
+    put(g, "rot", rot && rot.some((v) => v) ? rot : undefined);
+    put(g, "scale", scale && scale.some((v) => Math.abs(v - 1) > 1e-3) ? scale : undefined);
+  });
+}
+/** Some of its settings ({ at, rot, scale }; undefined / "" / null = taken out). */
+export function setGroup(name, patch, what = `changed ${name}`) {
+  change(what, (s) => { const g = s.groups[name]; for (const [k, v] of Object.entries(patch)) put(g, k, v === "" || v === null ? undefined : v); });
+}
+/** Into another group (or none), staying where it is: never into itself or a group inside it. */
+export function setGroupParent(name, to) {
+  if (to && family(state.scene, name).includes(to)) return status(`${to} is in ${name}: it can't hold it`, false);
+  change(to ? `put ${name} in ${to}` : `took ${name} out of its group`, (s) => rehome(s, s.groups[name], to || null, { sized: false }));
+}
+/** A new name: what's in it, and the motions that move it, follow. */
+export function renameGroup(name, to) {
+  if (to === name) return;
+  if (!/^[A-Za-z][\w-]*$/.test(to) || takenNames(state.scene).has(to)) return status(`"${to}": a group's name is letters and numbers, and one nothing else has`, false);
+  change(`renamed ${name} to ${to}`, (s) => {
+    s.groups = Object.fromEntries(Object.entries(s.groups).map(([k, v]) => [k === name ? to : k, v]));
+    for (const g of Object.values(s.groups)) if (g.in === name) g.in = to;
+    for (const p of s.parts || []) if (p.in === name) p.in = to;
+    for (const m of s.motions || []) m.what = Array.isArray(m.what) ? m.what.map((w) => (w === name ? to : w)) : m.what === name ? to : m.what;
+  });
+  select({ kind: "group", name: to });
+}
+/** What's in it goes into the group it was in (or none), staying where it is; the group goes. */
+export function ungroup(name) {
+  if (moving(name)) return status(`${name} moves (a motion uses it): take the motion out first`, false);
+  select(null);
+  change(`ungrouped ${name}`, (s) => {
+    const up = s.groups[name].in || null;
+    for (const p of s.parts || []) if (p.in === name) rehome(s, p, up, { sized: true });
+    for (const g of Object.values(s.groups)) if (g.in === name) rehome(s, g, up, { sized: false });
+    delete s.groups[name];
+    if (!Object.keys(s.groups).length) delete s.groups;
+  });
+}
+/** The group, the groups in it, and all their parts. */
+export function removeGroup(name) {
+  const s0 = state.scene, fam = family(s0, name);
+  const used = [...fam, ...(s0.parts || []).filter((p) => fam.includes(p.in)).map((p) => p.name)].filter(moving);
+  if (used.length) return status(`${used.join(", ")}: a motion moves ${used.length > 1 ? "them" : "it"}, take the motion out first`, false);
+  select(null);
+  change(`deleted ${name} and what's in it`, (s) => {
+    s.parts = (s.parts || []).filter((p) => !fam.includes(p.in));
+    if (!s.parts.length) delete s.parts;
+    for (const g of fam) delete s.groups[g];
+    if (!Object.keys(s.groups).length) delete s.groups;
+  });
+}
+/** A copy of it, the groups in it and their parts, a little to the side (new names; the parts' own names are left out). */
+export function copyGroup(name) {
+  const fam = family(state.scene, name), names = {};
+  const probe = { groups: { ...state.scene.groups }, parts: state.scene.parts, locals: state.scene.locals };
+  for (const g of fam) { names[g] = freeGroupName(probe); probe.groups[names[g]] = {}; }
+  change(`copied ${name}`, (s) => {
+    for (const g of fam) {
+      const d = clone(s.groups[g]);
+      if (g === name) d.at = [r3((d.at?.[0] || 0) + 0.3), d.at?.[1] || 0, d.at?.[2] || 0];
+      else d.in = names[d.in];
+      s.groups[names[g]] = d;
+    }
+    for (const p of [...(s.parts || [])]) if (fam.includes(p.in)) { const c = clone(p); delete c.name; c.in = names[p.in]; s.parts.push(c); }
+  });
+  select({ kind: "group", name: names[name] });
 }
 
 // ── Its locals (the people who live there) ──
@@ -138,7 +297,7 @@ export function addLocal({ x, z }) {
   select({ kind: "local", i: j });
 }
 export function copyLocal(i) {
-  const l = structuredClone(state.scene.locals[i]);
+  const l = clone(state.scene.locals[i]);
   delete l.name; delete l.steps;   // (a copy stands; its own route is the original's)
   l.at = [Math.round((l.at[0] + 0.5) * 1000) / 1000, ...l.at.slice(1)];
   if (typeof l.look === "number") l.look += 1;   // (someone else: another made-up look)
