@@ -1,7 +1,9 @@
 # 🎬 The scene editor
 
 One place to build scenes (the house, the islands, any scene file): see it in 3D, pick things, move and turn them,
-change their settings, place new ones from the asset library. Everything is saved into the scene's file as you go,
+change their settings, place new ones from the asset library. Everything in a scene can be picked: what's placed from
+the library, the scene's own parts (its scenery, made of shapes), its locals, the spots where people go and the
+app's named places. Everything is saved into the scene's file as you go,
 with undo. Vite + Vue, only on your computer; the engine itself stays plain modules.
 
 ```sh
@@ -19,11 +21,13 @@ in an old workshop) shows at once; a mistake in it shows at the bottom of the vi
 |---|---|
 | pick a scene | the menu at the top |
 | look around | drag to turn, right-drag (or Shift-drag) to move, wheel to zoom, **F** frames it (or what's picked) |
-| pick a thing | click it in the view, or in the list on the left |
-| move / turn it | drag the arrows (the green one lifts it), **R** for the turning ring, **W** back; snaps to 5 cm and 15°, **Shift** for free; or type its numbers on the right |
-| change it | its settings on the right: colours, size, text… or swap it for another thing |
-| place a new one | pick it in the library at the bottom, click where it goes (**Esc** stops) |
+| pick something | click it in the view, or in the list on the left (placed things, its own parts, locals, spots, places) |
+| move / turn it | drag the arrows (the green one lifts it), **R** for the turning ring, **W** back, **S** to size a part; snaps to 5 cm and 15°, **Shift** for free; or type its numbers on the right |
+| change it | its settings on the right: a thing's colours, size, text (or swap it for another thing); a part's colour, finish, size; what a local does, their pose, their look (a number: another made-up look) |
+| a spot or a place | the red dot: drag it, **R** turns it. On a placed thing, its numbers are kept in that thing's own (so it still moves with it) |
+| place a new one | pick it in the library at the bottom (or **A local**), click where it goes (**Esc** stops) |
 | copy / delete | **Ctrl D** / **Del** (a thing that carries spots or places can't go: people and the app use them) |
+| ▶ Play | **Space**: the locals walk and act, what moves on its own moves; stopped, back to the first pose (the scene stands still while you edit) |
 | undo / redo | **Ctrl Z** / **Ctrl Y** (also in the top bar) |
 | the scene's settings | click nothing (or the scene's name at the top of the list) |
 
@@ -32,8 +36,8 @@ arrows) and the app's named places (yellow).
 
 ## What's next
 
-The editor grows into all the workshops (until then they're still there: `npm run dev`):
-a scene's own parts and its locals, moving places and spots, the wall tool (draw rooms and walls), then the assets'
+The editor grows into all the workshops (until then they're still there: `npm run dev`): the wall tool (draw rooms
+and walls), new parts and groups, the locals' and the cast's steps, places made of several points; then the assets'
 shapes, characters and animation as modes, and a timeline.
 
 ## Inside

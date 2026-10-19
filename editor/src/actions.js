@@ -80,6 +80,130 @@ export function removeItem(i) {
   select(null);
   change(`deleted ${label(it)}`, (s) => { s.layout.splice(i, 1); });
 }
+// ── The scene's own parts (its scenery, made of shapes: like an asset's) ──
+const partLabel = (p, i) => p?.name || `${p?.shape || "part"} ${i + 1}`;
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const zero = (v) => !v || v.every((x) => !x);
+/** Moved, turned or sized with the gizmo: { at, rot, size } (only what changed is written). */
+export function movePart(i, { at, rot, size }) {
+  const p = state.scene.parts[i];
+  change(`moved ${partLabel(p, i)}`, (s) => {
+    const t = s.parts[i];
+    if (at && !same(at, t.at)) t.at = at;
+    if (rot && !same(rot, t.rot ?? [0, 0, 0])) { if (zero(rot)) delete t.rot; else t.rot = rot; }
+    if (size && !same(size, t.size ?? [0.3, 0.3, 0.3])) t.size = size;
+  });
+}
+/** Some of a part's settings ({ color, finish, name, text, at, size, rot… }; undefined / "" = taken out). */
+export function setPart(i, patch, what) {
+  change(what || `changed ${partLabel(state.scene.parts[i], i)}`, (s) => {
+    const t = s.parts[i];
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete t[k]; else t[k] = v; }
+  });
+}
+export function copyPart(i) {
+  const p = structuredClone(state.scene.parts[i]);
+  delete p.name;   // (a name is for code and motions to find one thing)
+  if (p.at) p.at = [Math.round((p.at[0] + 0.3) * 1000) / 1000, p.at[1], p.at[2]];
+  let j;
+  change(`copied ${partLabel(state.scene.parts[i], i)}`, (s) => { j = s.parts.push(p) - 1; });
+  select({ kind: "part", i: j });
+}
+export function removePart(i) {
+  const p = state.scene.parts[i];
+  if (p.name && (state.scene.motions || []).some((m) => [].concat(m.what).includes(p.name))) return status(`${p.name} moves (a motion uses it): take the motion out first`, false);
+  select(null);
+  change(`deleted ${partLabel(p, i)}`, (s) => { s.parts.splice(i, 1); });
+}
+
+// ── Its locals (the people who live there) ──
+const localLabel = (l, i) => l?.name || `local ${i + 1}`;
+/** Moved or turned with the gizmo. */
+export function moveLocal(i, { x, y, z, turn }) {
+  change(`moved ${localLabel(state.scene.locals[i], i)}`, (s) => {
+    const l = s.locals[i];
+    l.at = y ? [x, z, y] : [x, z];
+    if (turn) l.turn = turn; else delete l.turn;
+  });
+}
+export function setLocal(i, patch, what) {
+  change(what || `changed ${localLabel(state.scene.locals[i], i)}`, (s) => {
+    const l = s.locals[i];
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "" || v === null || (Array.isArray(v) && !v.length)) delete l[k]; else l[k] = v; }
+  });
+}
+export function addLocal({ x, z }) {
+  let j;
+  change("a new local", (s) => { j = (s.locals ??= []).push({ look: Math.floor(Math.random() * 90), at: [x, z], turn: 0.785 }) - 1; });
+  select({ kind: "local", i: j });
+}
+export function copyLocal(i) {
+  const l = structuredClone(state.scene.locals[i]);
+  delete l.name; delete l.steps;   // (a copy stands; its own route is the original's)
+  l.at = [Math.round((l.at[0] + 0.5) * 1000) / 1000, ...l.at.slice(1)];
+  if (typeof l.look === "number") l.look += 1;   // (someone else: another made-up look)
+  let j;
+  change(`copied ${localLabel(state.scene.locals[i], i)}`, (s) => { j = s.locals.push(l) - 1; });
+  select({ kind: "local", i: j });
+}
+export function removeLocal(i) {
+  select(null);
+  change(`deleted ${localLabel(state.scene.locals[i], i)}`, (s) => { s.locals.splice(i, 1); });
+}
+
+// ── Places and spots: on a placed thing (in its own numbers, so they move with it) or the scene's own ──
+/** Who has it: { item: index | null } (null: the scene's own), or undefined if nobody. */
+export function ownerOf(kind, name) {
+  const key = kind === "place" ? "places" : "spots";
+  const i = (state.scene.layout || []).findIndex((it) => it[key]?.[name] !== undefined);
+  if (i >= 0) return { item: i };
+  const own = kind === "place" ? state.scene.places?.[name] : state.scene.paths?.spots?.[name];
+  return own !== undefined ? { item: null } : undefined;
+}
+// scene numbers → a placed thing's own (the reverse of engine/scene/data.js placer)
+function toItem(it, x, y, z, turn) {
+  const t = it.turn || 0, c = Math.cos(t), s = Math.sin(t), dx = x - it.x, dz = z - it.z;
+  return { x: r3(dx * c - dz * s), y: r3(y - (it.y || 0)), z: r3(dx * s + dz * c), turn: r3(turn - t) };
+}
+const r3 = (v) => { const r = Math.round(v * 1000) / 1000; return Object.is(r, -0) ? 0 : r; };
+// a place's value with new numbers, in the form it had ([x, z], [x, y, z] or { at, turn, … })
+function placeValue(old, { x, y, z, turn }) {
+  if (Array.isArray(old)) return old.length === 2 && !y ? [x, z] : [x, y, z];
+  const v = { ...old, at: old?.at?.length === 2 && !y ? [x, z] : [x, y, z] };
+  if (turn) v.turn = turn; else delete v.turn;
+  return v;
+}
+/** Moved with the gizmo: where it is in the scene's numbers { x, y, z, turn }. */
+export function movePlace(name, at) {
+  const o = ownerOf("place", name);
+  if (!o) return;
+  change(`moved place ${name}`, (s) => {
+    if (o.item === null) s.places[name] = placeValue(s.places[name], at);
+    else { const it = s.layout[o.item]; it.places[name] = placeValue(it.places[name], toItem(it, at.x, at.y, at.z, at.turn)); }
+  });
+}
+export function moveSpot(name, at) {
+  const o = ownerOf("spot", name);
+  if (!o) return;
+  change(`moved spot ${name}`, (s) => {
+    if (o.item === null) { const sp = s.paths.spots[name]; Object.assign(sp, { x: at.x, z: at.z, rot: at.turn }); }
+    else {
+      const it = s.layout[o.item], sp = it.spots[name], l = toItem(it, at.x, 0, at.z, at.turn);
+      sp.at = [l.x, l.z];
+      if (Math.abs(l.turn) > 1e-3) sp.face = l.turn; else delete sp.face;
+    }
+  });
+}
+/** A spot's other settings (pose, node, act…). */
+export function setSpot(name, patch) {
+  const o = ownerOf("spot", name);
+  if (!o) return;
+  change(`spot ${name}`, (s) => {
+    const sp = o.item === null ? s.paths.spots[name] : s.layout[o.item].spots[name];
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete sp[k]; else sp[k] = v; }
+  });
+}
+
 /** A top-level setting of the scene (label, emoji, about…). */
 export function setSceneProp(key, value) {
   change(`scene ${key}`, (s) => { if (value === "" || value === undefined) delete s[key]; else s[key] = value; });

@@ -268,14 +268,15 @@ export function buildScene(g, ctx, def) {
     light: (at, part) => { const l = ctx.light(at[0], at[1], at[2], part.color, part.power ?? 2, part.reach ?? 3.5, part); if (l && part.name) l.name = part.name; return l; },
     character: someone(g),
   });
-  for (const l of def.locals || []) {
+  (def.locals || []).forEach((l, index) => {
     const [x, z, y = 0] = l.at || [0, 0];
     const who = npc(g, x, z, l.turn || 0, { look: typeof l.look === "object" ? l.look : null, i: typeof l.look === "number" ? l.look : 0, y,
       act: l.act || null, pose: l.pose || null, props: l.props || null, routine: l.steps?.map(toStep) || null });
     if (l.name) who.name = l.name;
+    who.userData.local = index;   // (which one: the editor finds them by it)
     // what they hold (their own parts: they go where they go)
     if (l.parts) buildParts(who, { parts: l.parts, groups: l.groups, meshes: def.meshes }, {}, { glow });
-  }
+  });
   if (def.motions?.length) ctx.tick(motions(g, def.motions));
 }
 

@@ -1,29 +1,43 @@
 <script setup>
 // The scene's things, as a tree: what it stands on (ground, or rooms and walls), what's placed (the layout, by room),
-// its own scenery and people, and the named places. Click one to pick it.
+// its own parts (its scenery, by group) and its locals, then where people go (spots) and the app's named places.
+// Click one to pick it.
 import { computed, ref } from "vue";
 import { state, select } from "../store.js";
 import { LIBRARY_BY_ID } from "@engine/index.js";
 
 const filter = ref("");
+const has = (text) => !filter.value || String(text).toLowerCase().includes(filter.value.toLowerCase());
 const s = computed(() => state.scene || {});
-const items = computed(() => (s.value.layout || []).map((it, i) => ({ it, i, a: LIBRARY_BY_ID[it.asset] }))
-  .filter(({ it }) => !filter.value || `${it.name} ${it.asset} ${it.room}`.toLowerCase().includes(filter.value.toLowerCase())));
+const items = computed(() => (s.value.layout || []).map((it, i) => ({ it, i, a: LIBRARY_BY_ID[it.asset] })).filter(({ it }) => has(`${it.name} ${it.asset} ${it.room}`)));
 // by room (a scene with rooms), else all together
 const byRoom = computed(() => {
-  const rooms = s.value.rooms || {}, out = [];
-  const groups = {};
+  const rooms = s.value.rooms || {}, out = [], groups = {};
   for (const x of items.value) (groups[x.it.room || ""] ||= []).push(x);
   for (const id of [...Object.keys(rooms), ""]) if (groups[id]) out.push({ id, label: id ? rooms[id].label || id : (Object.keys(rooms).length ? "Elsewhere" : ""), list: groups[id] });
   return out;
 });
+const SHAPE_ICON = { box: "🟫", cylinder: "🛢️", ball: "⚪", dome: "◓", ring: "⭕", wedge: "📐", cone: "🔺", mesh: "🔷", text: "🔤", picture: "🖼️", light: "💡", character: "🙂" };
+// the parts, by group (a group's parts move together: a wheel, a flame)
+const parts = computed(() => {
+  const out = {};
+  (s.value.parts || []).forEach((p, i) => { if (has(`${p.name || ""} ${p.shape} ${p.text || ""}`)) (out[p.in || ""] ||= []).push({ p, i }); });
+  return Object.entries(out).sort(([a], [b]) => (a ? 1 : 0) - (b ? 1 : 0) || a.localeCompare(b));
+});
+const partName = (p, i) => p.name || (p.shape === "text" ? `“${p.text}”` : `${p.shape} ${i + 1}`);
+const locals = computed(() => (s.value.locals || []).map((l, i) => ({ l, i })).filter(({ l, i }) => has(`${l.name || ""} local ${i + 1} ${l.act || ""}`)));
+const spots = computed(() => {
+  const out = Object.keys(s.value.paths?.spots || {}).map((name) => ({ name, on: null }));
+  for (const it of s.value.layout || []) for (const name of Object.keys(it.spots || {})) out.push({ name, on: it.name });
+  return out.filter((p) => has(p.name));
+});
 const places = computed(() => {
   const out = Object.keys(s.value.places || {}).map((name) => ({ name, on: null }));
   for (const it of s.value.layout || []) for (const name of Object.keys(it.places || {})) out.push({ name, on: it.name });
-  return out.filter((p) => !filter.value || p.name.toLowerCase().includes(filter.value.toLowerCase()));
+  return out.filter((p) => has(p.name));
 });
-const isSel = (i) => state.sel?.kind === "item" && state.sel.i === i;
-const open = ref({ layout: true, places: false });
+const isSel = (kind, key) => state.sel?.kind === kind && (state.sel.i === key || state.sel.name === key);
+const open = ref({ layout: true, parts: false, locals: true, spots: false, places: false });
 </script>
 
 <template>
@@ -35,14 +49,12 @@ const open = ref({ layout: true, places: false });
     </button>
     <div v-if="s.ground" class="row static"><span class="ic">🟢</span> Ground <small>{{ s.ground.shape || "disc" }}</small></div>
     <div v-if="s.rooms" class="row static"><span class="ic">🟫</span> {{ Object.keys(s.rooms).length }} rooms, {{ (s.walls || []).length }} walls</div>
-    <div v-if="s.parts?.length" class="row static"><span class="ic">🧱</span> {{ s.parts.length }} parts of its own <small>(the island workshop)</small></div>
-    <div v-if="s.locals?.length" class="row static"><span class="ic">🙂</span> {{ s.locals.length }} locals</div>
 
     <h2 class="toggle" @click="open.layout = !open.layout">{{ open.layout ? "▾" : "▸" }} Placed things · {{ (s.layout || []).length }}</h2>
     <template v-if="open.layout">
       <template v-for="g in byRoom" :key="g.id">
         <div v-if="g.label" class="room">{{ g.label }}</div>
-        <button v-for="{ it, i, a } in g.list" :key="i" class="row" :class="{ on: isSel(i) }" :title="`${it.asset} · x ${it.x}, z ${it.z}`"
+        <button v-for="{ it, i, a } in g.list" :key="i" class="row" :class="{ on: isSel('item', i) }" :title="`${it.asset} · x ${it.x}, z ${it.z}`"
           @click="select({ kind: 'item', i })">
           <span class="ic">{{ a?.emoji || "❓" }}</span> {{ it.name || it.asset }}
           <small v-if="it.spots" title="people use it">🪑</small>
@@ -51,12 +63,44 @@ const open = ref({ layout: true, places: false });
       <p v-if="!(s.layout || []).length" class="hint pad">Nothing placed yet: pick something in the library below, then click where it goes.</p>
     </template>
 
-    <h2 class="toggle" @click="open.places = !open.places">{{ open.places ? "▾" : "▸" }} Places · {{ places.length }}</h2>
-    <template v-if="open.places">
-      <button v-for="p in places" :key="`${p.on}/${p.name}`" class="row" :class="{ on: state.sel?.kind === 'place' && state.sel.name === p.name }"
-        @click="select({ kind: 'place', name: p.name })">
-        <span class="ic">📍</span> {{ p.name }} <small v-if="p.on">on {{ p.on }}</small>
-      </button>
+    <template v-if="(s.parts || []).length">
+      <h2 class="toggle" @click="open.parts = !open.parts">{{ open.parts ? "▾" : "▸" }} Its own parts · {{ s.parts.length }}</h2>
+      <template v-if="open.parts">
+        <template v-for="[g, list] in parts" :key="g">
+          <div v-if="g" class="room">group {{ g }}</div>
+          <button v-for="{ p, i } in list" :key="i" class="row" :class="{ on: isSel('part', i) }" @click="select({ kind: 'part', i })">
+            <span class="ic">{{ SHAPE_ICON[p.shape] || "▫️" }}</span> {{ partName(p, i) }}
+            <small v-if="p.color && p.color.startsWith('#')" class="swatch" :style="{ background: p.color }" />
+          </button>
+        </template>
+      </template>
+    </template>
+
+    <template v-if="(s.locals || []).length || s.ground">
+      <h2 class="toggle" @click="open.locals = !open.locals">{{ open.locals ? "▾" : "▸" }} Locals · {{ (s.locals || []).length }}</h2>
+      <template v-if="open.locals">
+        <button v-for="{ l, i } in locals" :key="i" class="row" :class="{ on: isSel('local', i) }" @click="select({ kind: 'local', i })">
+          <span class="ic">🙂</span> {{ l.name || `local ${i + 1}` }} <small>{{ l.steps ? "walks" : l.act || "" }}</small>
+        </button>
+      </template>
+    </template>
+
+    <template v-if="spots.length">
+      <h2 class="toggle" @click="open.spots = !open.spots">{{ open.spots ? "▾" : "▸" }} Spots · {{ spots.length }}</h2>
+      <template v-if="open.spots">
+        <button v-for="p in spots" :key="`${p.on}/${p.name}`" class="row" :class="{ on: isSel('spot', p.name) }" @click="select({ kind: 'spot', name: p.name })">
+          <span class="ic">🪑</span> {{ p.name }} <small v-if="p.on">on {{ p.on }}</small>
+        </button>
+      </template>
+    </template>
+
+    <template v-if="places.length">
+      <h2 class="toggle" @click="open.places = !open.places">{{ open.places ? "▾" : "▸" }} Places · {{ places.length }}</h2>
+      <template v-if="open.places">
+        <button v-for="p in places" :key="`${p.on}/${p.name}`" class="row" :class="{ on: isSel('place', p.name) }" @click="select({ kind: 'place', name: p.name })">
+          <span class="ic">📍</span> {{ p.name }} <small v-if="p.on">on {{ p.on }}</small>
+        </button>
+      </template>
     </template>
   </aside>
 </template>
@@ -70,6 +114,7 @@ const open = ref({ layout: true, places: false });
 .row.static { cursor: default; color: var(--ink-2); }
 .row.static:hover { background: none; }
 .row small { color: var(--ink-2); font-weight: 400; margin-left: auto; }
+.swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); flex: none; }
 .ic { width: 18px; text-align: center; flex: none; }
 .room { font-size: 11px; font-weight: 700; color: var(--ink-2); padding: 6px 12px 2px; }
 .toggle { cursor: pointer; user-select: none; }

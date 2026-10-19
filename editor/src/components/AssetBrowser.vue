@@ -1,7 +1,7 @@
 <script setup>
 // The asset library, to place things: pick one, then click in the view where it goes (Esc stops).
 import { computed, ref } from "vue";
-import { state } from "../store.js";
+import { state, select } from "../store.js";
 import { LIBRARY } from "@engine/index.js";
 
 const find = ref("");
@@ -15,7 +15,8 @@ const groups = computed(() => {
   }
   return g;
 });
-const pick = (id) => { state.placing = state.placing === id ? null : id; };
+// (picking one lets go of what was picked: its gizmo would be in the way of the click)
+const pick = (id) => { const next = state.placing === id ? null : id; select(null); state.placing = next; };
 </script>
 
 <template>
@@ -26,6 +27,14 @@ const pick = (id) => { state.placing = state.placing === id ? null : id; };
       <span class="hint">Pick one, then click where it goes · made in the 🧩 asset workshop</span>
     </div>
     <div class="groups">
+      <div class="group">
+        <div class="glabel">🙂 Someone</div>
+        <div class="tiles">
+          <button class="tile" :class="{ on: state.placing === '@local' }" title="A local: someone who lives there (a made-up look; change what they do on the right)" @click="pick('@local')">
+            <span class="em">🧍</span><small>A local</small>
+          </button>
+        </div>
+      </div>
       <div v-for="(list, g) in groups" :key="g" class="group">
         <div class="glabel">{{ GROUPS[g] || g }}</div>
         <div class="tiles">

@@ -1,17 +1,22 @@
 // The editor's 3D view: the scene as the engine builds it (loadScene), a free camera (drag to turn round, right-drag
-// or Shift-drag to pan, wheel to zoom), a grid, and on top: the walking network, the spots and the places. Click a thing
-// to pick it (the gizmo: drag to move, R to turn; snaps to 5 cm and 15°, Shift for free); while placing, click
-// where it goes.
+// or Shift-drag to pan, wheel to zoom), a grid, and on top: the walking network, the spots and the places. Click
+// something to pick it: a placed thing, one of the scene's own parts, a local, a spot or a place. The gizmo: drag to
+// move, R to turn, S to size (a part); snaps to 5 cm and 15°, Shift for free. While placing, click where it goes.
+// The scene stands still while you edit; ▶ Play runs it (locals, what moves on its own).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { loadScene } from "@engine/index.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 
 const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C";
+const D = 180 / Math.PI;
+const r3 = (v) => Math.round(v * 1000) / 1000;
 
 /**
- * createViewport(el, { onPick(sel | null), onMoved(i, { x, y, z, turn }), onPlace({ x, y, z }) }) →
- * { show(json, { keepCamera }), select(sel), setShow({ paths, spots, places, grid }), setPlacing(on), frame(), dispose() }
+ * createViewport(el, { onPick(sel | null), onMoved(sel, change), onPlace({ x, y, z }) }) →
+ * { show(json, { keepCamera }), select(sel), setShow({ paths, spots, places, grid }), setPlacing(on), setPlaying(on), frame(), dispose() }
+ * sel: { kind: "item", i } | { kind: "part", i } | { kind: "local", i } | { kind: "place", name } | { kind: "spot", name }
+ * change (when a drag ends): item / local: { x, y, z, turn } · part: { at, rot, size } · place / spot: { x, y, z, turn } (scene numbers)
  */
 export function createViewport(el, { onPick, onMoved, onPlace }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -43,36 +48,44 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
   grid.userData.overlay = true;
   scene.add(grid);
 
-  const world = new THREE.Group();      // the scene being edited (loadScene's root)
+  const world = new THREE.Group();      // the scene being edited (loadScene's root) and the overlays
   scene.add(world);
   const overlay = new THREE.Group();    // paths, spots, places (in the scene's numbers)
   overlay.userData.overlay = true;
   world.add(overlay);
-  let current = null, json = null, sel = null, placing = false, show = { paths: true, spots: true, places: false, grid: true };
+  let current = null, sel = null, placing = false, playing = false, show = { paths: true, spots: true, places: false, grid: true };
   const box = new THREE.BoxHelper(new THREE.Object3D(), NAVY);
   box.userData.overlay = true;
   box.visible = false;
   scene.add(box);
-  const marker = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 12), new THREE.MeshBasicMaterial({ color: RED, depthTest: false }));
-  marker.renderOrder = 10;
-  marker.userData.overlay = true;
-  marker.visible = false;
-  world.add(marker);
+  // what the gizmo holds for a place or a spot (they're only numbers in the file)
+  const handle = new THREE.Group();
+  handle.userData.overlay = true;
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.08, 16, 12), new THREE.MeshBasicMaterial({ color: RED, depthTest: false }));
+  dot.renderOrder = 10;
+  handle.add(dot);
+  handle.visible = false;
+  world.add(handle);
+  let base = null;   // the picked part's scale and size when it was picked (sizing works from there)
 
   const mover = createMover({
     camera, dom: renderer.domElement, scene, orbit: controls,
     onDrag: () => box.update(),
     onCommit: (o) => {
-      if (o.userData.item === undefined) return;
-      const r = (v) => Math.round(v * 1000) / 1000;
-      onMoved(o.userData.item, { x: r(o.position.x), y: r(o.position.y), z: r(o.position.z), turn: r(o.rotation.y) });
+      if (!sel) return;
+      if (sel.kind === "part") {
+        const size = base.size.map((v, k) => r3(v * (o.scale.getComponent(k) / base.scale.getComponent(k))));
+        onMoved(sel, { at: o.position.toArray().map(r3), rot: [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Math.round(v * D * 10) / 10), size });
+      } else {
+        const p = o === handle ? handle.position : o.position;
+        onMoved(sel, { x: r3(p.x), y: r3(p.y), z: r3(p.z), turn: r3(o.rotation.y) });
+      }
     },
   });
 
   // ── the scene ──
   /** Show a scene file (keepCamera: after an edit, stay where you were). */
-  function showScene(next, { keepCamera = false } = {}) {
-    json = next;
+  function showScene(json, { keepCamera = false } = {}) {
     mover.detach();
     if (current) current.dispose();
     current = null;
@@ -80,17 +93,16 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
       const interior = !!(json.rooms || json.walls);
       current = loadScene(json, { lights: interior ? "on" : "night" });
       if (!interior) current.light(0);   // an island by day
+      current.json = json;
       world.add(current.root);
-    } catch (e) {
-      console.error(e);
-      throw e;
+      current.tick(0, 0, {});            // (everyone in their first pose)
     } finally {
       drawOverlay();
       if (!keepCamera) frame();
       select(sel);
     }
   }
-  /** Look at all of it. */
+  /** Look at all of it (or at one thing). */
   function frame(obj = current?.root) {
     if (!obj) return;
     // (the soft shadow under an interior is far bigger than it: not counted)
@@ -105,7 +117,7 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
     controls.update();
   }
 
-  // ── overlays: the walking network (navy), the spots (green arrows), the places (yellow) ──
+  // ── overlays: the walking network (navy), the spots (green arrows), the places (yellow); spots and places can be picked ──
   const flat = (color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 });
   function drawOverlay() {
     for (const o of [...overlay.children]) { overlay.remove(o); o.traverse((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
@@ -128,75 +140,119 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
       }
     }
     if (show.spots) {
-      for (const s of Object.values(data.spots)) {
+      for (const [name, s] of Object.entries(data.spots)) {
         const m = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 3), flat(GREEN));
         m.rotation.set(Math.PI / 2, 0, 0);
+        m.renderOrder = 6;
+        m.userData.pick = { kind: "spot", name };
         const holder = new THREE.Group();
         holder.position.set(s.x, Y + 0.01, s.z);
         holder.rotation.y = s.rot || 0;
         holder.add(m);
-        m.renderOrder = 6;
         overlay.add(holder);
       }
     }
     if (show.places) {
-      for (const p of Object.values(data.places)) {
+      for (const [name, p] of Object.entries(data.places)) {
         for (const q of p.points.length ? p.points : [p]) {
           const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), flat(YELLOW));
           m.position.set(q.x, q.y, q.z); m.renderOrder = 6;
+          m.userData.pick = { kind: "place", name };
           overlay.add(m);
         }
       }
     }
   }
 
-  // ── picking ──
+  // ── picking: what a clicked mesh belongs to ──
   const itemGroup = (i) => current?.root.children.find((c) => c.userData.item === i) || null;
+  const isScenePart = (o) => typeof o.userData.part === "number";
+  function targetOf(s) {
+    if (!current || !s) return null;
+    if (s.kind === "item") return itemGroup(s.i);
+    let found = null;
+    current.root.traverse((o) => {
+      if (found) return;
+      if (s.kind === "local" && o.userData.local === s.i) found = o;
+      if (s.kind === "part" && isScenePart(o) && o.userData.part === s.i && ownerOf(o).kind === "part") found = o;
+    });
+    return found;
+  }
+  // a mesh → { kind, i } of what it belongs to: a placed thing beats a local beats one of the scene's own parts
+  function ownerOf(mesh) {
+    const chain = [];
+    for (let o = mesh; o && o !== current.root; o = o.parent) chain.push(o);
+    const item = chain.find((o) => o.parent === current.root && o.userData.item !== undefined);
+    if (item) return { kind: "item", i: item.userData.item };
+    const local = chain.find((o) => o.userData.local !== undefined);
+    if (local) return { kind: "local", i: local.userData.local };
+    const part = chain.find(isScenePart);
+    if (part) return { kind: "part", i: part.userData.part };
+    return null;
+  }
   function select(next) {
     sel = next;
-    marker.visible = false;
-    const g = sel?.kind === "item" ? itemGroup(sel.i) : null;
-    if (g) { mover.attach(g, { move: true, lift: true, turn: true }); box.setFromObject(g); box.visible = true; }
-    else { mover.detach(); box.visible = false; }
-    if (sel?.kind === "place") {
-      const p = current?.data.places[sel.name];
-      if (p) { marker.position.set(p.x, p.y, p.z); marker.visible = true; }
+    handle.visible = false;
+    box.visible = false;
+    mover.detach();
+    if (!sel || !current) return;
+    if (sel.kind === "place" || sel.kind === "spot") {
+      const p = sel.kind === "place" ? current.data.places[sel.name] : current.data.spots[sel.name];
+      if (!p) return;
+      handle.position.set(p.x, p.y ?? 0.03, p.z);
+      handle.rotation.set(0, p.turn ?? p.rot ?? 0, 0);
+      handle.visible = true;
+      // a place made of several points: shown, not moved (yet)
+      if (!(sel.kind === "place" && p.points.length)) mover.attach(handle, { move: true, lift: sel.kind === "place", turn: true });
+      return;
     }
+    const o = targetOf(sel);
+    if (!o) return;
+    if (sel.kind === "part") {
+      const part = current.json.parts?.[sel.i] || {};
+      base = { scale: o.scale.clone(), size: part.size || [0.3, 0.3, 0.3] };
+      mover.attach(o, { move: true, lift: true, turn: true, tilt: true, size: part.shape !== "light" && part.shape !== "character" });
+    } else mover.attach(o, { move: true, lift: true, turn: true });
+    box.setFromObject(o);
+    box.visible = true;
   }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const shown = (o) => { for (let x = o; x; x = x.parent) if (!x.visible || x.userData.overlay) return false; return true; };
   let down = null;
   renderer.domElement.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
   renderer.domElement.addEventListener("pointerup", (e) => {
-    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5 || mover.busy() || e.button !== 0) return;
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5 || mover.busy() || e.button !== 0 || !current) return;
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hit = current && ray.intersectObject(current.root, true).find((h) => h.object.isMesh && shown(h.object) && h.object !== current.catcher);
+    if (!placing) {   // a spot or a place first (they're drawn on top)
+      const mark = ray.intersectObject(overlay, true).find((h) => h.object.userData.pick);
+      if (mark) return onPick({ ...mark.object.userData.pick });
+    }
+    const hit = ray.intersectObject(current.root, true).find((h) => (h.object.isMesh || h.object.isSprite) && shown(h.object) && h.object !== current.catcher);
     if (placing) {
       const p = hit ? hit.point.clone() : ray.ray.intersectPlane(ground, new THREE.Vector3());
       if (!p) return;
       current.root.worldToLocal(p);
-      const r3 = (v) => Math.round(v * 100) / 100;
-      onPlace({ x: r3(p.x), y: p.y > 0.05 ? r3(p.y) : 0, z: r3(p.z) });
+      const r2 = (v) => Math.round(v * 100) / 100;
+      onPlace({ x: r2(p.x), y: p.y > 0.05 ? r2(p.y) : 0, z: r2(p.z) });
       return;
     }
-    let item = null;
-    for (let o = hit?.object; o && o !== current.root; o = o.parent) if (o.parent === current.root && o.userData.item !== undefined) item = o.userData.item;
-    onPick(item === null ? null : { kind: "item", i: item });
+    onPick(hit ? ownerOf(hit.object) : null);
   });
 
   // ── every frame ──
   const timer = new THREE.Timer();
   const dir = new THREE.Vector3();
+  let t = 0;
   renderer.setAnimationLoop(() => {
     timer.update();
-    const dt = Math.min(timer.getDelta(), 0.05), t = timer.getElapsed();
+    const dt = Math.min(timer.getDelta(), 0.05);
     controls.update();
     if (current) {
       camera.getWorldDirection(dir);
       current.faceCamera(dir, dt);
-      current.tick(t, dt, {});
+      if (playing && !mover.busy()) { t += dt; current.tick(t, dt, {}); }
     }
     if (box.visible) box.update();
     renderer.render(scene, camera);
@@ -214,9 +270,11 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
   return {
     show: showScene,
     select,
-    frame: () => frame(sel?.kind === "item" ? itemGroup(sel.i) || current?.root : current?.root),
+    frame: () => frame(targetOf(sel) || (handle.visible ? handle : null) || current?.root),
     setShow(s) { show = { ...show, ...s }; grid.visible = show.grid; drawOverlay(); },
     setPlacing(on) { placing = on; renderer.domElement.style.cursor = on ? "crosshair" : ""; },
+    /** Run the scene (locals, what moves on its own), or hold it still (show() it again for its first pose). */
+    setPlaying(on) { playing = on; t = 0; },
     setMode: (m) => mover.setMode(m),
     get three() { return { renderer, scene, camera, controls, current }; },
     dispose() { renderer.setAnimationLoop(null); ro.disconnect(); mover.dispose(); controls.dispose(); current?.dispose(); renderer.dispose(); renderer.domElement.remove(); },

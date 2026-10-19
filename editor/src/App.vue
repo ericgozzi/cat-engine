@@ -4,20 +4,22 @@
 // Ctrl D copies, Esc lets go, F frames.
 import { onMounted, onBeforeUnmount } from "vue";
 import { state, start, undo, redo, select } from "./store.js";
-import { removeItem, copyItem } from "./actions.js";
+import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal } from "./actions.js";
 import TopBar from "./components/TopBar.vue";
 import Outliner from "./components/Outliner.vue";
 import Viewport from "./components/Viewport.vue";
 import Properties from "./components/Properties.vue";
 import AssetBrowser from "./components/AssetBrowser.vue";
 
+const COPY = { item: copyItem, part: copyPart, local: copyLocal };
+const REMOVE = { item: removeItem, part: removePart, local: removeLocal };
 function keys(e) {
   if (e.target.matches?.("input, select, textarea")) return;
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
   else if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
-  else if (mod && e.key.toLowerCase() === "d" && state.sel?.kind === "item") { e.preventDefault(); copyItem(state.sel.i); }
-  else if ((e.key === "Delete" || e.key === "Backspace") && state.sel?.kind === "item") { e.preventDefault(); removeItem(state.sel.i); }
+  else if (mod && e.key.toLowerCase() === "d" && COPY[state.sel?.kind]) { e.preventDefault(); COPY[state.sel.kind](state.sel.i); }
+  else if ((e.key === "Delete" || e.key === "Backspace") && REMOVE[state.sel?.kind]) { e.preventDefault(); REMOVE[state.sel.kind](state.sel.i); }
   else if (e.key === "Escape") { if (state.placing) state.placing = null; else select(null); }
 }
 onMounted(() => { addEventListener("keydown", keys); start().catch((e) => { state.error = e.message; }); });

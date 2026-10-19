@@ -1,35 +1,33 @@
 <script setup>
-// The selected thing's settings: what it is, where (x, y, z, which way it faces), its asset's settings (colours, size,
-// text…), and what it carries (spots, walking points, places). Nothing picked: the scene's own settings.
+// What's picked, and its settings: a placed thing (where, its asset's settings, what it carries), one of the scene's
+// own parts (shape, where, size, turn, colour, finish), a local (look, what they do, where), a spot or a place.
+// Nothing picked: the scene's own settings.
 import { computed } from "vue";
 import { state } from "../store.js";
-import { setItem, setParam, setSceneProp, copyItem, removeItem } from "../actions.js";
-import { LIBRARY, LIBRARY_BY_ID, paramsDef, paramsOf } from "@engine/index.js";
+import * as A from "../actions.js";
+import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, CODE_ACTS, paramsDef, paramsOf } from "@engine/index.js";
 
-const item = computed(() => (state.sel?.kind === "item" ? state.scene?.layout?.[state.sel.i] : null));
+const sel = computed(() => state.sel);
+const item = computed(() => (sel.value?.kind === "item" ? state.scene?.layout?.[sel.value.i] : null));
+const part = computed(() => (sel.value?.kind === "part" ? state.scene?.parts?.[sel.value.i] : null));
+const local = computed(() => (sel.value?.kind === "local" ? state.scene?.locals?.[sel.value.i] : null));
 const asset = computed(() => item.value && LIBRARY_BY_ID[item.value.asset]);
 const defs = computed(() => (asset.value ? Object.entries(paramsDef(asset.value)) : []));
 const values = computed(() => (asset.value ? paramsOf(asset.value, item.value) : {}));
 const library = computed(() => LIBRARY.filter((a) => !a.wear));
 const rooms = computed(() => Object.entries(state.scene?.rooms || {}));
-const place = computed(() => (state.sel?.kind === "place" ? state.sel.name : null));
-const placeData = computed(() => {
-  if (!place.value) return null;
-  const top = state.scene.places?.[place.value];
-  if (top !== undefined) return { on: null, value: top };
-  const it = (state.scene.layout || []).find((x) => x.places?.[place.value] !== undefined);
-  return it ? { on: it.name, value: it.places[place.value] } : null;
-});
+const acts = computed(() => [...new Set(["idle", ...CODE_ACTS, ...MOVE_LIST.map((m) => m.id)])]);
+const POSES = ["stand", "chair", "sofa", "bed"];
+const FINISHES = ["matte", "shiny", "metal", "glass", "glow"];
 
-const i = () => state.sel.i;
+const i = () => sel.value.i;
 const num = (e) => { const v = Number(e.target.value); return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : undefined; };
-const deg = computed(() => Math.round(((item.value?.turn || 0) * 180) / Math.PI));
-const setDeg = (e) => { const d = Number(e.target.value); if (Number.isFinite(d)) setItem(i(), { turn: Math.round(((d * Math.PI) / 180) * 1000) / 1000 }); };
+const toDeg = (r) => Math.round(((r || 0) * 180) / Math.PI);
+const toRad = (e) => { const d = Number(e.target.value); return Number.isFinite(d) ? Math.round(((d * Math.PI) / 180) * 1000) / 1000 : undefined; };
 const rename = (e) => {
   const v = e.target.value.trim();
-  if (!/^[A-Za-z][\w-]*$/.test(v)) { e.target.value = item.value.name || ""; return; }
-  if ((state.scene.layout || []).some((x, j) => j !== i() && x.name === v)) { e.target.value = item.value.name || ""; return; }
-  setItem(i(), { name: v }, `renamed to ${v}`);
+  if (!/^[A-Za-z][\w-]*$/.test(v) || (state.scene.layout || []).some((x, j) => j !== i() && x.name === v)) { e.target.value = item.value.name || ""; return; }
+  A.setItem(i(), { name: v }, `renamed to ${v}`);
 };
 const paramValue = (def, e) => (def.type === "number" ? num(e) : def.type === "bool" ? e.target.checked : e.target.value);
 const carried = computed(() => {
@@ -37,6 +35,37 @@ const carried = computed(() => {
   return [["🪑 spots", it.spots], ["• walking points", it.nodes], ["📍 places", it.places]].filter(([, v]) => v && Object.keys(v).length).map(([k, v]) => [k, Object.keys(v)]);
 });
 const opts = (def) => (def.options || []).map((o) => (typeof o === "object" ? o : { value: o, label: o }));
+
+// a part: one number of a [x, y, z] setting
+const setVec = (key, k, e, fallback) => {
+  const v = num(e);
+  if (v === undefined) return;
+  const arr = [...(part.value[key] || fallback)];
+  arr[k] = v;
+  A.setPart(i(), { [key]: arr });
+};
+const isHex = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
+
+// a local: where ([x, z, y?])
+const setAt = (k, e) => {
+  const v = num(e);
+  if (v === undefined) return;
+  const at = [...(local.value.at || [0, 0])];
+  at[k] = v;
+  if (at.length === 3 && !at[2]) at.length = 2;
+  A.setLocal(i(), { at });
+};
+
+// a spot or a place: where it is now (the scene's numbers), and who has it
+const spotOrPlace = computed(() => (sel.value?.kind === "spot" || sel.value?.kind === "place" ? sel.value : null));
+const resolved = computed(() => {
+  if (!spotOrPlace.value) return null;
+  // (the same numbers the viewport has: the file's, gathered)
+  const s = spotOrPlace.value, key = s.kind === "place" ? "places" : "spots";
+  const it = (state.scene.layout || []).find((x) => x[key]?.[s.name] !== undefined);
+  const raw = it ? it[key][s.name] : s.kind === "place" ? state.scene.places?.[s.name] : state.scene.paths?.spots?.[s.name];
+  return { on: it?.name || null, raw };
+});
 </script>
 
 <template>
@@ -47,12 +76,12 @@ const opts = (def) => (def.options || []).map((o) => (typeof o === "object" ? o 
       <div class="grid">
         <label>Name</label><input type="text" :value="item.name" @change="rename">
         <label>Thing</label>
-        <select :value="item.asset" @change="setItem(i(), { asset: $event.target.value, p: undefined }, `now a ${$event.target.value}`)">
+        <select :value="item.asset" @change="A.setItem(i(), { asset: $event.target.value, p: undefined }, `now a ${$event.target.value}`)">
           <option v-for="a in library" :key="a.id" :value="a.id">{{ a.emoji }} {{ a.label }}</option>
         </select>
         <template v-if="rooms.length">
           <label>Room</label>
-          <select :value="item.room || ''" @change="setItem(i(), { room: $event.target.value })">
+          <select :value="item.room || ''" @change="A.setItem(i(), { room: $event.target.value })">
             <option value="">—</option>
             <option v-for="[id, r] in rooms" :key="id" :value="id">{{ r.label || id }}</option>
           </select>
@@ -60,23 +89,23 @@ const opts = (def) => (def.options || []).map((o) => (typeof o === "object" ? o 
       </div>
       <h2>Where</h2>
       <div class="grid xyz">
-        <label>x</label><input type="number" step="0.05" :value="item.x" @change="setItem(i(), { x: num($event) ?? 0 })">
-        <label>z</label><input type="number" step="0.05" :value="item.z" @change="setItem(i(), { z: num($event) ?? 0 })">
-        <label>y</label><input type="number" step="0.05" :value="item.y || 0" title="raised (on a stand…)" @change="setItem(i(), { y: num($event) })">
-        <label>turn °</label><input type="number" step="15" :value="deg" @change="setDeg">
+        <label>x</label><input type="number" step="0.05" :value="item.x" @change="A.setItem(i(), { x: num($event) ?? 0 })">
+        <label>z</label><input type="number" step="0.05" :value="item.z" @change="A.setItem(i(), { z: num($event) ?? 0 })">
+        <label>y</label><input type="number" step="0.05" :value="item.y || 0" title="raised (on a stand…)" @change="A.setItem(i(), { y: num($event) })">
+        <label>turn °</label><input type="number" step="15" :value="toDeg(item.turn)" @change="A.setItem(i(), { turn: toRad($event) })">
       </div>
       <template v-if="defs.length">
         <h2>Settings</h2>
         <div class="grid">
           <template v-for="[key, def] in defs" :key="key">
             <label :title="key">{{ def.label || key }}</label>
-            <input v-if="def.type === 'color'" type="color" :value="values[key]" @change="setParam(i(), key, $event.target.value.toUpperCase())">
-            <select v-else-if="def.type === 'select'" :value="values[key]" @change="setParam(i(), key, $event.target.value)">
+            <input v-if="def.type === 'color'" type="color" :value="values[key]" @change="A.setParam(i(), key, $event.target.value.toUpperCase())">
+            <select v-else-if="def.type === 'select'" :value="values[key]" @change="A.setParam(i(), key, $event.target.value)">
               <option v-for="o in opts(def)" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
-            <input v-else-if="def.type === 'bool'" type="checkbox" class="check" :checked="!!values[key]" @change="setParam(i(), key, paramValue(def, $event))">
-            <input v-else-if="def.type === 'number'" type="number" :min="def.min" :max="def.max" :step="def.step || 0.05" :value="values[key]" @change="setParam(i(), key, paramValue(def, $event))">
-            <input v-else type="text" :value="values[key]" @change="setParam(i(), key, $event.target.value)">
+            <input v-else-if="def.type === 'bool'" type="checkbox" class="check" :checked="!!values[key]" @change="A.setParam(i(), key, paramValue(def, $event))">
+            <input v-else-if="def.type === 'number'" type="number" :min="def.min" :max="def.max" :step="def.step || 0.05" :value="values[key]" @change="A.setParam(i(), key, paramValue(def, $event))">
+            <input v-else type="text" :value="values[key]" @change="A.setParam(i(), key, $event.target.value)">
           </template>
         </div>
       </template>
@@ -86,18 +115,104 @@ const opts = (def) => (def.options || []).map((o) => (typeof o === "object" ? o 
         <p class="hint pad">These move and turn with it. People and the app use them by name.</p>
       </template>
       <div class="actions">
-        <button class="btn" title="Ctrl D" @click="copyItem(i())">⧉ Copy</button>
-        <button class="btn danger" title="Del" @click="removeItem(i())">🗑 Delete</button>
+        <button class="btn" title="Ctrl D" @click="A.copyItem(i())">⧉ Copy</button>
+        <button class="btn danger" title="Del" @click="A.removeItem(i())">🗑 Delete</button>
       </div>
     </template>
 
-    <!-- a place -->
-    <template v-else-if="place">
-      <h2>📍 {{ place }}</h2>
-      <p class="hint pad">{{ placeData?.on ? `A place on ${placeData.on}: it moves with it.` : "A place of the scene." }}
-        The app puts something here by this name.</p>
-      <pre class="value">{{ JSON.stringify(placeData?.value) }}</pre>
-      <p class="hint pad">Moving places with the mouse comes next; for now, in the file.</p>
+    <!-- one of the scene's own parts -->
+    <template v-else-if="part">
+      <h2>{{ part.name || `${part.shape} ${sel.i + 1}` }} <small class="kind">a part of the scene</small></h2>
+      <div class="grid">
+        <label>Shape</label><code>{{ part.shape }}{{ part.mesh ? ` · ${part.mesh}` : "" }}</code>
+        <label>Name</label><input type="text" :value="part.name || ''" placeholder="(for motions and code)" @change="A.setPart(i(), { name: $event.target.value.trim() })">
+        <template v-if="part.in"><label>Group</label><code>{{ part.in }}</code></template>
+        <template v-if="part.shape === 'text'"><label>Text</label><input type="text" :value="part.text" @change="A.setPart(i(), { text: $event.target.value })"></template>
+        <template v-if="part.shape !== 'character'">
+          <label>Colour</label>
+          <input v-if="isHex(part.color) || !part.color" type="color" :value="part.color || '#C8B8A0'" @change="A.setPart(i(), { color: $event.target.value.toUpperCase() })">
+          <code v-else :title="'one of the settings'">{{ part.color }}</code>
+        </template>
+        <template v-if="!['light', 'character', 'text', 'picture'].includes(part.shape)">
+          <label>Finish</label>
+          <select :value="part.finish || 'matte'" @change="A.setPart(i(), { finish: $event.target.value === 'matte' ? undefined : $event.target.value })">
+            <option v-for="f in FINISHES" :key="f">{{ f }}</option>
+          </select>
+        </template>
+        <template v-if="part.shape === 'light'">
+          <label>Power</label><input type="number" step="0.1" :value="part.power ?? 2" @change="A.setPart(i(), { power: num($event) })">
+          <label>Reach</label><input type="number" step="0.1" :value="part.reach ?? 3.5" @change="A.setPart(i(), { reach: num($event) })">
+        </template>
+      </div>
+      <h2>Where · size · turn</h2>
+      <div class="grid vec">
+        <span />
+        <b>x</b><b>y</b><b>z</b>
+        <label>At</label>
+        <input v-for="k in 3" :key="`a${k}`" type="number" step="0.05" :value="(part.at || [0, 0, 0])[k - 1]" @change="setVec('at', k - 1, $event, [0, 0, 0])">
+        <template v-if="!['light', 'character'].includes(part.shape)">
+          <label>Size</label>
+          <input v-for="k in 3" :key="`s${k}`" type="number" step="0.05" min="0.005" :value="(part.size || [0.3, 0.3, 0.3])[k - 1]" @change="setVec('size', k - 1, $event, [0.3, 0.3, 0.3])">
+        </template>
+        <label>Turn °</label>
+        <input v-for="k in 3" :key="`r${k}`" type="number" step="15" :value="(part.rot || [0, 0, 0])[k - 1]" @change="setVec('rot', k - 1, $event, [0, 0, 0])">
+      </div>
+      <p class="hint pad">The arrows move it, <kbd>R</kbd> turns it, <kbd>S</kbd> sizes it. Its shape is made in the 🧩 asset workshop's way.</p>
+      <div class="actions">
+        <button class="btn" title="Ctrl D" @click="A.copyPart(i())">⧉ Copy</button>
+        <button class="btn danger" title="Del" @click="A.removePart(i())">🗑 Delete</button>
+      </div>
+    </template>
+
+    <!-- a local -->
+    <template v-else-if="local">
+      <h2>🙂 {{ local.name || `local ${sel.i + 1}` }} <small class="kind">lives here</small></h2>
+      <div class="grid">
+        <label>Name</label><input type="text" :value="local.name || ''" placeholder="(for motions)" @change="A.setLocal(i(), { name: $event.target.value.trim() })">
+        <label>Look</label>
+        <input v-if="typeof local.look !== 'object'" type="number" min="0" step="1" :value="local.look ?? 0" title="a number: a made-up look (another number, someone else)" @change="A.setLocal(i(), { look: Math.round(num($event) || 0) })">
+        <code v-else>{{ local.look.animal }} · their own look</code>
+        <label>Does</label>
+        <select :value="local.act || 'idle'" @change="A.setLocal(i(), { act: $event.target.value === 'idle' ? undefined : $event.target.value })">
+          <option v-for="a in acts" :key="a">{{ a }}</option>
+        </select>
+        <label>Pose</label>
+        <select :value="local.pose || 'stand'" @change="A.setLocal(i(), { pose: $event.target.value === 'stand' ? undefined : $event.target.value })">
+          <option v-for="p in POSES" :key="p">{{ p }}</option>
+        </select>
+        <label>Carries</label><input type="text" :value="(local.props || []).join(', ')" placeholder="cup, bags…" @change="A.setLocal(i(), { props: $event.target.value.split(',').map((x) => x.trim()).filter(Boolean) || undefined })">
+      </div>
+      <h2>Where</h2>
+      <div class="grid xyz">
+        <label>x</label><input type="number" step="0.05" :value="local.at?.[0]" @change="setAt(0, $event)">
+        <label>z</label><input type="number" step="0.05" :value="local.at?.[1]" @change="setAt(1, $event)">
+        <label>y</label><input type="number" step="0.05" :value="local.at?.[2] || 0" @change="setAt(2, $event)">
+        <label>turn °</label><input type="number" step="15" :value="toDeg(local.turn)" @change="A.setLocal(i(), { turn: toRad($event) || undefined })">
+      </div>
+      <p v-if="local.steps" class="hint pad">They walk a route of {{ local.steps.length }} steps (▶ Play to see it): this is where it starts.</p>
+      <div class="actions">
+        <button class="btn" title="Ctrl D" @click="A.copyLocal(i())">⧉ Copy</button>
+        <button class="btn danger" title="Del" @click="A.removeLocal(i())">🗑 Delete</button>
+      </div>
+    </template>
+
+    <!-- a spot or a place -->
+    <template v-else-if="spotOrPlace">
+      <h2>{{ spotOrPlace.kind === "spot" ? "🪑" : "📍" }} {{ spotOrPlace.name }}</h2>
+      <p class="hint pad">{{ resolved?.on ? `On ${resolved.on}: it moves and turns with it.` : `The scene's own ${spotOrPlace.kind}.` }}
+        {{ spotOrPlace.kind === "spot" ? "Where someone goes to sit, stand or sleep." : "The app puts something here, by this name." }}</p>
+      <template v-if="spotOrPlace.kind === 'spot' && resolved?.raw">
+        <div class="grid">
+          <label>Pose</label>
+          <select :value="resolved.raw.pose || 'stand'" @change="A.setSpot(spotOrPlace.name, { pose: $event.target.value })">
+            <option v-for="p in POSES" :key="p">{{ p }}</option>
+          </select>
+          <label>From</label><input type="text" :value="resolved.raw.node || ''" placeholder="(a walking point)" @change="A.setSpot(spotOrPlace.name, { node: $event.target.value.trim() })">
+          <template v-if="resolved.raw.act"><label>Does</label><code>{{ resolved.raw.act }}</code></template>
+        </div>
+      </template>
+      <pre class="value">{{ JSON.stringify(resolved?.raw) }}</pre>
+      <p class="hint pad">{{ resolved?.raw?.points ? "Several points: shown in the view (moving them one by one comes next)." : "Drag the red dot to move it, R to turn it. Its numbers are kept in the form they have." }}</p>
     </template>
 
     <!-- the scene -->
@@ -105,35 +220,38 @@ const opts = (def) => (def.options || []).map((o) => (typeof o === "object" ? o 
       <h2>{{ state.scene.emoji }} The scene</h2>
       <div class="grid">
         <label>Id</label><code>{{ state.scene.id }}</code>
-        <label>Name</label><input type="text" :value="state.scene.label" @change="setSceneProp('label', $event.target.value)">
-        <label>Emoji</label><input type="text" :value="state.scene.emoji" @change="setSceneProp('emoji', $event.target.value)">
+        <label>Name</label><input type="text" :value="state.scene.label" @change="A.setSceneProp('label', $event.target.value)">
+        <label>Emoji</label><input type="text" :value="state.scene.emoji" @change="A.setSceneProp('emoji', $event.target.value)">
       </div>
       <h2>About</h2>
-      <div class="pad"><textarea rows="3" :value="state.scene.about" @change="setSceneProp('about', $event.target.value)" /></div>
+      <div class="pad"><textarea rows="3" :value="state.scene.about" @change="A.setSceneProp('about', $event.target.value)" /></div>
       <template v-if="state.scene.ground">
         <h2>Ground</h2>
         <div class="grid">
           <label>Shape</label>
-          <select :value="state.scene.ground.shape || 'disc'" @change="setSceneProp('ground', { ...state.scene.ground, shape: $event.target.value })">
+          <select :value="state.scene.ground.shape || 'disc'" @change="A.setSceneProp('ground', { ...state.scene.ground, shape: $event.target.value })">
             <option v-for="sh in ['disc', 'hex', 'blob', 'square', 'long']" :key="sh">{{ sh }}</option>
           </select>
           <label>Colour</label>
-          <input type="color" :value="state.scene.ground.color || '#8FBF6A'" @change="setSceneProp('ground', { ...state.scene.ground, color: $event.target.value.toUpperCase() })">
+          <input type="color" :value="state.scene.ground.color || '#8FBF6A'" @change="A.setSceneProp('ground', { ...state.scene.ground, color: $event.target.value.toUpperCase() })">
         </div>
       </template>
-      <p class="hint pad">Click a thing in the view or the list to change it; pick something in the library below to place it.</p>
+      <p class="hint pad">Click something in the view or the list to change it; pick something in the library below to place it.</p>
     </template>
   </aside>
 </template>
 
 <style scoped>
 .props { border-left: 1px solid var(--line); padding-bottom: 20px; }
+.kind { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
 .grid { display: grid; grid-template-columns: 70px 1fr; gap: 6px 8px; align-items: center; padding: 0 12px; }
 .grid.xyz { grid-template-columns: 22px 1fr 44px 1fr; }
+.grid.vec { grid-template-columns: 50px repeat(3, 1fr); }
+.grid.vec b { font-size: 11px; color: var(--ink-2); text-align: center; }
 .grid label { font-weight: 600; font-size: 12px; color: var(--ink-2); }
 .check { justify-self: start; }
-.pad { padding: 0 12px; margin: 4px 0; }
+.pad { padding: 0 12px; margin: 6px 0; }
 .carried { margin: 2px 12px; font-size: 12px; }
 .actions { display: flex; gap: 8px; padding: 14px 12px 0; }
-.value { margin: 6px 12px; padding: 8px; background: var(--panel-2); border-radius: 8px; font: 12px ui-monospace, Consolas, monospace; white-space: pre-wrap; }
+.value { margin: 6px 12px; padding: 8px; background: var(--panel-2); border-radius: 8px; font: 12px ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
 </style>

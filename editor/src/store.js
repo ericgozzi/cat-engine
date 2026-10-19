@@ -10,8 +10,9 @@ export const state = reactive({
   file: null,          // the scene's file ("scenes/house.json")
   scene: null,         // its working copy (plain JSON)
   version: 0,          // bumped on every change (the viewport rebuilds)
-  sel: null,           // { kind: "item", i } | { kind: "place", name }
-  placing: null,       // an asset id while placing one (click in the viewport)
+  sel: null,           // { kind: "item" | "part" | "local", i } | { kind: "place" | "spot", name }
+  placing: null,       // an asset id while placing one (click in the viewport); "@local": a new local
+  playing: false,      // ▶ the scene runs (locals, motions); stopped while editing
   status: { ok: true, text: "Loading…" },
   error: null,         // a problem with the file (from the server's check), or a failed save
   undo: [], redo: [],  // what each step was ("moved sofa"): the scenes themselves are kept outside (U, R)
@@ -79,7 +80,7 @@ function step([fromScenes, fromWhat], [toScenes, toWhat], word) {
   toScenes.push(clone(state.scene)); toWhat.push(what);
   const before = clone(state.scene);
   state.scene = scene;
-  if (state.sel?.kind === "item" && !state.scene.layout?.[state.sel.i]) state.sel = null;
+  if (!stillThere(state.sel, state.scene)) state.sel = null;
   state.version++;
   return write(before, clone(state.scene), `${word}: ${what}`);
 }
@@ -113,7 +114,7 @@ async function onFileChanged({ file, error }) {
     if (JSON.stringify(json) === lastSaved) return;   // our own save, coming back
     lastSaved = JSON.stringify(json);
     state.scene = json;
-    if (state.sel?.kind === "item" && !json.layout?.[state.sel.i]) state.sel = null;
+    if (!stillThere(state.sel, json)) state.sel = null;
     state.version++;
     say(`Reloaded: ${file} changed`);
   } else if (/\.json$/.test(file) && state.config?.scenes.some((d) => file.startsWith(`${d}/`))) {
@@ -121,5 +122,13 @@ async function onFileChanged({ file, error }) {
   }
 }
 
+// is what's picked still in the scene (after an undo, or a change on disk)?
+function stillThere(sel, s) {
+  if (!sel) return true;
+  if (sel.kind === "item") return !!s.layout?.[sel.i];
+  if (sel.kind === "part") return !!s.parts?.[sel.i];
+  if (sel.kind === "local") return !!s.locals?.[sel.i];
+  return true;
+}
 export const select = (sel) => { state.sel = sel; state.placing = null; };
 export const status = say;
