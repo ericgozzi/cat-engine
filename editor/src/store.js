@@ -10,9 +10,12 @@ export const state = reactive({
   file: null,          // the scene's file ("scenes/house.json")
   scene: null,         // its working copy (plain JSON)
   version: 0,          // bumped on every change (the viewport rebuilds)
-  sel: null,           // { kind: "item" | "part" | "local", i } | { kind: "place" | "spot", name }
+  sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot", name } | { kind: "room", id }
   placing: null,       // an asset id while placing one (click in the viewport); "@local": a new local
   playing: false,      // ▶ the scene runs (locals, motions); stopped while editing
+  mode: "things",      // "things" (what's in the scene) | "walls" (its plan: rooms, walls, doors, windows)
+  tool: null,          // drawing in walls mode: "wall" | "room"
+  draft: null,         // the first point of what's being drawn ([x, z])
   status: { ok: true, text: "Loading…" },
   error: null,         // a problem with the file (from the server's check), or a failed save
   undo: [], redo: [],  // what each step was ("moved sofa"): the scenes themselves are kept outside (U, R)
@@ -50,6 +53,7 @@ export async function open(file) {
   lastSaved = JSON.stringify(json);
   state.sel = null;
   state.placing = null;
+  state.tool = null; state.draft = null;
   state.undo = []; state.redo = []; U.length = 0; R.length = 0;
   state.error = null;
   state.version++;
@@ -128,6 +132,8 @@ function stillThere(sel, s) {
   if (sel.kind === "item") return !!s.layout?.[sel.i];
   if (sel.kind === "part") return !!s.parts?.[sel.i];
   if (sel.kind === "local") return !!s.locals?.[sel.i];
+  if (sel.kind === "wall") return !!s.walls?.[sel.i];
+  if (sel.kind === "room") return !!s.rooms?.[sel.id];
   return true;
 }
 export const select = (sel) => { state.sel = sel; state.placing = null; };

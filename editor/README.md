@@ -27,6 +27,11 @@ in an old workshop) shows at once; a mistake in it shows at the bottom of the vi
 | a spot or a place | the red dot: drag it, **R** turns it. On a placed thing, its numbers are kept in that thing's own (so it still moves with it) |
 | place a new one | pick it in the library at the bottom (or **A local**), click where it goes (**Esc** stops) |
 | copy / delete | **Ctrl D** / **Del** (a thing that carries spots or places can't go: people and the app use them) |
+| 🧱 Walls | the plan, at the top of the view: every wall stands; click a wall or a room's floor (through the furniture) |
+| a wall | its kind (outside: full height, folds down facing you; inside: cut low), its ends (drag the green a / red b dot: the walls meeting it there move too), its length, **⇄ flip** (which side is outside), its doors and windows (**＋ Door**, **＋ Window**, then their numbers: metres along the wall from a; the picked one glows yellow) |
+| a room | its id (the app finds it by it: renaming tells the things in it too), name, floor colour, tiles; move it with the arrows, size it with its numbers |
+| ＋ Wall / ＋ Room | draw: a wall click by click (it goes on from where the last one ended; **Esc** ends it), a room corner to corner; snaps to 5 cm and to the walls' ends |
+| ⚠ Problems | the scene's settings (click nothing) list what doesn't add up (a door past its wall's end, a spot whose walking point is gone…) as you edit |
 | ▶ Play | **Space**: the locals walk and act, what moves on its own moves; stopped, back to the first pose (the scene stands still while you edit) |
 | undo / redo | **Ctrl Z** / **Ctrl Y** (also in the top bar) |
 | the scene's settings | click nothing (or the scene's name at the top of the list) |
@@ -36,9 +41,9 @@ arrows) and the app's named places (yellow).
 
 ## What's next
 
-The editor grows into all the workshops (until then they're still there: `npm run dev`): the wall tool (draw rooms
-and walls), new parts and groups, the locals' and the cast's steps, places made of several points; then the assets'
-shapes, characters and animation as modes, and a timeline.
+The editor grows into all the workshops (until then they're still there: `npm run dev`): new parts and groups, the
+locals' and the cast's steps, places made of several points, the walking network; then the assets' shapes,
+characters and animation as modes, and a timeline.
 
 ## Inside
 

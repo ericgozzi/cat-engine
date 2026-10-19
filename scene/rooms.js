@@ -30,19 +30,21 @@ export function buildRooms(root, json, rooms, center) {
     f.position.set(r.x + r.w / 2, -0.02, r.z + r.d / 2);
     f.receiveShadow = true;
     f.name = `floor:${id}`;
+    f.userData.room = id;   // (which room: the editor picks rooms by it)
     root.add(f);
     floors[id] = { mat: m, glow: 0 };
   }
 
   const glass = new THREE.MeshStandardMaterial({ color: "#BFE3F2", transparent: true, opacity: 0.32, roughness: 0.05, emissive: "#FFC877", emissiveIntensity: 0 });
   const extWalls = [];
-  for (const w of json.walls || []) {
+  (json.walls || []).forEach((w, index) => {
     const a = new THREE.Vector2(...w.a), b = new THREE.Vector2(...w.b);
     const len = a.distanceTo(b), dir = b.clone().sub(a).normalize();
     const ext = w.kind === "ext", t = ext ? 0.2 : 0.12;
     const g = new THREE.Group();
     g.position.set(a.x, 0, a.y);
     g.rotation.y = -Math.atan2(dir.y, dir.x);
+    g.userData.wall = index;   // (which wall: the editor picks walls by it)
     root.add(g);
     const piece = (parent, s, e, y0, y1, color = S.color, thick = t) =>
       e - s > 0.001 && y1 - y0 > 0.001 && box(parent, e - s, y1 - y0, thick, color, (s + e) / 2, y0, 0, { r: 0 });
@@ -54,7 +56,7 @@ export function buildRooms(root, json, rooms, center) {
       let cur = start;
       for (const o of ops) { piece(g, cur, o.from, 0, S.intH); piece(g, cur, o.from, S.intH, S.intH + 0.02, S.cap); cur = o.to; }
       piece(g, cur, end, 0, S.intH); piece(g, cur, end, S.intH, S.intH + 0.02, S.cap);
-      continue;
+      return;
     }
     // a low rim: always there (with the door gaps), capped like a section
     let cur = start;
@@ -83,7 +85,7 @@ export function buildRooms(root, json, rooms, center) {
     }
     piece(full, cur, end, 0, S.extH);
     extWalls.push({ full, normal: new THREE.Vector2(dir.y, -dir.x), s: 1 }); // outward
-  }
+  });
 
   /** The exterior walls that face the camera (dir: its world direction) fold down; call every frame. */
   function faceCamera(dir, dt) {

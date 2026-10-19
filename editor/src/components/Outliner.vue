@@ -5,6 +5,7 @@
 import { computed, ref } from "vue";
 import { state, select } from "../store.js";
 import { LIBRARY_BY_ID } from "@engine/index.js";
+import { wallLength } from "../actions.js";
 
 const filter = ref("");
 const has = (text) => !filter.value || String(text).toLowerCase().includes(filter.value.toLowerCase());
@@ -37,7 +38,9 @@ const places = computed(() => {
   return out.filter((p) => has(p.name));
 });
 const isSel = (kind, key) => state.sel?.kind === kind && (state.sel.i === key || state.sel.name === key);
-const open = ref({ layout: true, parts: false, locals: true, spots: false, places: false });
+const open = ref({ plan: false, layout: true, parts: false, locals: true, spots: false, places: false });
+// a wall or a room: picked in walls mode
+const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel)); };
 </script>
 
 <template>
@@ -48,7 +51,18 @@ const open = ref({ layout: true, parts: false, locals: true, spots: false, place
       <span class="ic">{{ s.emoji || "🎬" }}</span> {{ s.label || s.id }} <small>settings</small>
     </button>
     <div v-if="s.ground" class="row static"><span class="ic">🟢</span> Ground <small>{{ s.ground.shape || "disc" }}</small></div>
-    <div v-if="s.rooms" class="row static"><span class="ic">🟫</span> {{ Object.keys(s.rooms).length }} rooms, {{ (s.walls || []).length }} walls</div>
+    <template v-if="s.rooms || s.walls">
+      <h2 class="toggle" @click="open.plan = !open.plan">{{ open.plan ? "▾" : "▸" }} The plan · {{ Object.keys(s.rooms || {}).length }} rooms, {{ (s.walls || []).length }} walls</h2>
+      <template v-if="open.plan">
+        <button v-for="(r, id) in s.rooms || {}" :key="id" class="row" :class="{ on: state.sel?.kind === 'room' && state.sel.id === id }" @click="pickPlan({ kind: 'room', id })">
+          <span class="ic swatchic" :style="{ background: r.floor || '#D8B48A' }" /> {{ r.label || id }} <small>{{ r.rect[2] }} × {{ r.rect[3] }} m</small>
+        </button>
+        <button v-for="(w, i) in s.walls || []" :key="`w${i}`" class="row" :class="{ on: state.sel?.kind === 'wall' && state.sel.i === i }" @click="pickPlan({ kind: 'wall', i })">
+          <span class="ic">{{ w.kind === "ext" ? "🧱" : "▫️" }}</span> wall {{ i + 1 }}
+          <small>{{ wallLength(w).toFixed(1) }} m{{ (w.openings || []).length ? ` · ${w.openings.map((o) => (o.type === "door" ? "🚪" : "🪟")).join("")}` : "" }}</small>
+        </button>
+      </template>
+    </template>
 
     <h2 class="toggle" @click="open.layout = !open.layout">{{ open.layout ? "▾" : "▸" }} Placed things · {{ (s.layout || []).length }}</h2>
     <template v-if="open.layout">
@@ -114,6 +128,7 @@ const open = ref({ layout: true, parts: false, locals: true, spots: false, place
 .row.static { cursor: default; color: var(--ink-2); }
 .row.static:hover { background: none; }
 .row small { color: var(--ink-2); font-weight: 400; margin-left: auto; }
+.swatchic { height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); width: 14px !important; margin: 0 2px; }
 .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); flex: none; }
 .ic { width: 18px; text-align: center; flex: none; }
 .room { font-size: 11px; font-weight: 700; color: var(--ink-2); padding: 6px 12px 2px; }

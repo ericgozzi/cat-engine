@@ -204,6 +204,103 @@ export function setSpot(name, patch) {
   });
 }
 
+// ── Walls and rooms (an interior's plan: engine/scene/rooms.js builds it) ──
+// A wall goes from a to b ([x, z]); "ext" = outside, full height (folds down when it faces the camera; outside walls go
+// round clockwise, the outside on the left of a → b), "int" = inside, cut low. Openings are measured along it from a.
+const r2 = (v) => Math.round(v * 100) / 100;
+export const wallLength = (w) => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.01;
+export function addWall(a, b, kind = "int") {
+  if (near(a, b)) return;
+  let i;
+  change(`a new wall`, (s) => { i = (s.walls ??= []).push({ a: [r2(a[0]), r2(a[1])], b: [r2(b[0]), r2(b[1])], kind, openings: [] }) - 1; });
+  select({ kind: "wall", i });
+}
+/** One end moved: the ends of other walls that met it there (a corner) move with it. */
+export function moveWallEnd(i, end, to) {
+  const old = state.scene.walls[i][end], at = [r2(to[0]), r2(to[1])];
+  change(`moved a wall's end`, (s) => {
+    for (const w of s.walls) for (const e of ["a", "b"]) if (near(w[e], old)) w[e] = [...at];
+  });
+}
+export function moveWall(i, dx, dz) {
+  change(`moved a wall`, (s) => { const w = s.walls[i]; w.a = [r2(w.a[0] + dx), r2(w.a[1] + dz)]; w.b = [r2(w.b[0] + dx), r2(w.b[1] + dz)]; });
+}
+export function setWall(i, patch, what = "changed a wall") {
+  change(what, (s) => Object.assign(s.walls[i], patch));
+}
+/** b → a instead of a → b (an outside wall: which side is out); its doors and windows stay where they are. */
+export function flipWall(i) {
+  change(`flipped a wall`, (s) => {
+    const w = s.walls[i], len = wallLength(w);
+    [w.a, w.b] = [w.b, w.a];
+    w.openings = (w.openings || []).map((o) => ({ ...o, from: r2(len - o.to), to: r2(len - o.from) })).sort((p, q) => p.from - q.from);
+  });
+}
+export function removeWall(i) {
+  select(null);
+  change(`deleted a wall`, (s) => { s.walls.splice(i, 1); });
+}
+/** A door (90 cm) or a window (1.2 m, sill at 90 cm) in the middle of the wall. */
+export function addOpening(i, type) {
+  const w = state.scene.walls[i], len = wallLength(w), width = Math.min(type === "door" ? 0.9 : 1.2, len - 0.1);
+  const o = { from: r2(len / 2 - width / 2), to: r2(len / 2 + width / 2), type };
+  if (type === "window") o.sill = 0.9;
+  change(`a ${type}`, (s) => { const ws = s.walls[i]; (ws.openings ??= []).push(o); ws.openings.sort((p, q) => p.from - q.from); });
+}
+export function setOpening(i, j, patch) {
+  change(`changed a ${state.scene.walls[i].openings[j].type}`, (s) => {
+    const o = s.walls[i].openings[j];
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete o[k]; else o[k] = v; }
+    if (o.type === "door") delete o.sill;
+  });
+}
+export function removeOpening(i, j) {
+  change(`took out a ${state.scene.walls[i].openings[j].type}`, (s) => { s.walls[i].openings.splice(j, 1); });
+}
+
+export function freeRoomId(base = "room") {
+  const ids = new Set(Object.keys(state.scene.rooms || {}));
+  if (!ids.has(base)) return base;
+  let n = 2;
+  while (ids.has(`${base}${n}`)) n++;
+  return `${base}${n}`;
+}
+/** A room from two opposite corners. */
+export function addRoom(p, q) {
+  const x = r2(Math.min(p[0], q[0])), z = r2(Math.min(p[1], q[1])), w = r2(Math.abs(q[0] - p[0])), d = r2(Math.abs(q[1] - p[1]));
+  if (w < 0.2 || d < 0.2) return;
+  const id = freeRoomId();
+  change(`a new room`, (s) => { (s.rooms ??= {})[id] = { label: "Room", rect: [x, z, w, d], floor: "#D8B48A" }; });
+  select({ kind: "room", id });
+}
+export function setRoom(id, patch, what = `changed ${id}`) {
+  change(what, (s) => {
+    const r = s.rooms[id];
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "" || v === false) delete r[k]; else r[k] = v; }
+  });
+}
+/** Moved with the gizmo: its middle is now at x, z. */
+export function moveRoom(id, x, z) {
+  change(`moved ${id}`, (s) => { const r = s.rooms[id].rect; s.rooms[id].rect = [r2(x - r[2] / 2), r2(z - r[3] / 2), r[2], r[3]]; });
+}
+/** A new id (the app finds rooms by it): the things in it are told too. */
+export function renameRoom(id, to) {
+  if (!/^[a-z][A-Za-z0-9]*$/.test(to) || state.scene.rooms[to]) return status(`"${to}": a room's id is letters and numbers, starting with a small letter, and a new one`, false);
+  change(`renamed ${id} to ${to}`, (s) => {
+    s.rooms = Object.fromEntries(Object.entries(s.rooms).map(([k, v]) => [k === id ? to : k, v]));
+    for (const it of s.layout || []) if (it.room === id) it.room = to;
+  });
+  select({ kind: "room", id: to });
+}
+export function removeRoom(id) {
+  select(null);
+  change(`deleted ${id}`, (s) => {
+    delete s.rooms[id];
+    for (const it of s.layout || []) if (it.room === id) delete it.room;
+  });
+}
+
 /** A top-level setting of the scene (label, emoji, about…). */
 export function setSceneProp(key, value) {
   change(`scene ${key}`, (s) => { if (value === "" || value === undefined) delete s[key]; else s[key] = value; });

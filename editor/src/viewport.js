@@ -3,6 +3,8 @@
 // something to pick it: a placed thing, one of the scene's own parts, a local, a spot or a place. The gizmo: drag to
 // move, R to turn, S to size (a part); snaps to 5 cm and 15°, Shift for free. While placing, click where it goes.
 // The scene stands still while you edit; ▶ Play runs it (locals, what moves on its own).
+// Walls mode: the plan instead (walls stand up, a wall or a room's floor can be picked, a wall's ends dragged; the
+// drawing tools: a wall click by click, a room corner to corner; snaps to 5 cm and to the walls' ends).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { loadScene } from "@engine/index.js";
@@ -13,12 +15,15 @@ const D = 180 / Math.PI;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 
 /**
- * createViewport(el, { onPick(sel | null), onMoved(sel, change), onPlace({ x, y, z }) }) →
- * { show(json, { keepCamera }), select(sel), setShow({ paths, spots, places, grid }), setPlacing(on), setPlaying(on), frame(), dispose() }
+ * createViewport(el, { onPick(sel | null), onMoved(sel, change), onPlace({ x, y, z }), onDraw([x, z]) }) →
+ * { show(json, { keepCamera }), select(sel), setShow({ paths, spots, places, grid }), setPlacing(on), setPlaying(on),
+ *   setMode("things" | "walls"), setTool(null | "wall" | "room", draft), frame(), dispose() }
  * sel: { kind: "item", i } | { kind: "part", i } | { kind: "local", i } | { kind: "place", name } | { kind: "spot", name }
  * change (when a drag ends): item / local: { x, y, z, turn } · part: { at, rot, size } · place / spot: { x, y, z, turn } (scene numbers)
+ *   · wall: { dx, dz } (moved whole) or, with sel.end ("a" | "b"), { x, z } · room: { x, z } (its middle)
+ * In walls mode sel can also be { kind: "wall", i, end?, opening? } | { kind: "room", id }.
  */
-export function createViewport(el, { onPick, onMoved, onPlace }) {
+export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -54,6 +59,10 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
   overlay.userData.overlay = true;
   world.add(overlay);
   let current = null, sel = null, placing = false, playing = false, show = { paths: true, spots: true, places: false, grid: true };
+  let mode = "things", tool = null, draft = null;
+  const marks = new THREE.Group();      // walls mode: the picked wall's ends, an opening, what's being drawn
+  marks.userData.overlay = true;
+  world.add(marks);
   const box = new THREE.BoxHelper(new THREE.Object3D(), NAVY);
   box.userData.overlay = true;
   box.visible = false;
@@ -73,6 +82,12 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
     onDrag: () => box.update(),
     onCommit: (o) => {
       if (!sel) return;
+      if (sel.kind === "wall") {
+        const w = current.json.walls[sel.i];
+        if (sel.end) return onMoved(sel, { x: r3(o.position.x), z: r3(o.position.z) });
+        return onMoved(sel, { dx: r3(o.position.x - w.a[0]), dz: r3(o.position.z - w.a[1]) });
+      }
+      if (sel.kind === "room") return onMoved(sel, { x: r3(o.position.x), z: r3(o.position.z) });
       if (sel.kind === "part") {
         const size = base.size.map((v, k) => r3(v * (o.scale.getComponent(k) / base.scale.getComponent(k))));
         onMoved(sel, { at: o.position.toArray().map(r3), rot: [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Math.round(v * D * 10) / 10), size });
@@ -164,12 +179,78 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
     }
   }
 
+  // ── walls mode: the picked wall's two ends (drag one: the corner moves), its picked door / window, what's drawn ──
+  function clearMarks() {
+    for (const o of [...marks.children]) { marks.remove(o); o.traverse((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
+  }
+  function drawMarks() {
+    if (!current || sel?.kind !== "wall") return;
+    const w = current.json.walls?.[sel.i];
+    if (!w) return;
+    for (const end of ["a", "b"]) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), flat(end === "a" ? GREEN : RED));
+      m.position.set(w[end][0], 0.05, w[end][1]);
+      m.renderOrder = 8;
+      m.userData.pick = { kind: "wallEnd", i: sel.i, end };
+      marks.add(m);
+    }
+    const o = w.openings?.[sel.opening];
+    if (o) {
+      const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), ux = (w.b[0] - w.a[0]) / len, uz = (w.b[1] - w.a[1]) / len;
+      const mid = (o.from + o.to) / 2, top = o.type === "door" ? 2.1 : o.top ?? 2.15, bottom = o.type === "door" ? 0 : o.sill ?? 0.9;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(o.to - o.from, top - bottom, 0.3), new THREE.MeshBasicMaterial({ color: YELLOW, transparent: true, opacity: 0.45, depthTest: false }));
+      m.position.set(w.a[0] + ux * mid, (top + bottom) / 2, w.a[1] + uz * mid);
+      m.rotation.y = -Math.atan2(uz, ux);
+      m.renderOrder = 7;
+      marks.add(m);
+    }
+  }
+  // drawing: a dot where the next point goes, and a line (a wall) or an outline (a room) from the first one
+  const draftLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: RED, depthTest: false }));
+  draftLine.renderOrder = 9;
+  const cursor = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), flat(RED));
+  cursor.renderOrder = 9;
+  const drawing = new THREE.Group();
+  drawing.userData.overlay = true;
+  drawing.add(draftLine, cursor);
+  drawing.visible = false;
+  world.add(drawing);
+  /** Where a point goes: on a wall's end within 15 cm, else on the 5 cm grid. */
+  function snap(x, z) {
+    for (const w of current?.json.walls || []) for (const e of [w.a, w.b]) if (Math.hypot(e[0] - x, e[1] - z) < 0.15) return [e[0], e[1]];
+    return [Math.round(x * 20) / 20, Math.round(z * 20) / 20];
+  }
+  function drawPreview(p) {
+    cursor.position.set(p[0], 0.06, p[1]);
+    const pts = !draft ? [] : tool === "room"
+      ? [[draft[0], draft[1]], [p[0], draft[1]], [p[0], p[1]], [draft[0], p[1]], [draft[0], draft[1]]]
+      : [[draft[0], draft[1]], [p[0], p[1]]];
+    draftLine.geometry.dispose();
+    draftLine.geometry = new THREE.BufferGeometry().setFromPoints(pts.map(([x, z]) => new THREE.Vector3(x, 0.06, z)));
+  }
+  const floorPoint = (e) => {
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const p = ray.ray.intersectPlane(ground, new THREE.Vector3());
+    if (!p || !current) return null;
+    current.root.worldToLocal(p);
+    return snap(p.x, p.z);
+  };
+  renderer.domElement.addEventListener("pointermove", (e) => {
+    if (!tool) return;
+    const p = floorPoint(e);
+    if (p) drawPreview(p);
+  });
+
   // ── picking: what a clicked mesh belongs to ──
   const itemGroup = (i) => current?.root.children.find((c) => c.userData.item === i) || null;
   const isScenePart = (o) => typeof o.userData.part === "number";
   function targetOf(s) {
     if (!current || !s) return null;
     if (s.kind === "item") return itemGroup(s.i);
+    if (s.kind === "wall") return current.root.children.find((c) => c.userData.wall === s.i) || null;
+    if (s.kind === "room") return current.root.children.find((c) => c.userData.room === s.id) || null;
     let found = null;
     current.root.traverse((o) => {
       if (found) return;
@@ -182,6 +263,12 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
   function ownerOf(mesh) {
     const chain = [];
     for (let o = mesh; o && o !== current.root; o = o.parent) chain.push(o);
+    if (mode === "walls") {   // the plan: walls and floors only
+      const wall = chain.find((o) => o.userData.wall !== undefined);
+      if (wall) return { kind: "wall", i: wall.userData.wall };
+      const floor = chain.find((o) => o.userData.room !== undefined);
+      return floor ? { kind: "room", id: floor.userData.room } : null;
+    }
     const item = chain.find((o) => o.parent === current.root && o.userData.item !== undefined);
     if (item) return { kind: "item", i: item.userData.item };
     const local = chain.find((o) => o.userData.local !== undefined);
@@ -193,6 +280,7 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
   function select(next) {
     sel = next;
     handle.visible = false;
+    clearMarks();
     box.visible = false;
     mover.detach();
     if (!sel || !current) return;
@@ -206,8 +294,21 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
       if (!(sel.kind === "place" && p.points.length)) mover.attach(handle, { move: true, lift: sel.kind === "place", turn: true });
       return;
     }
+    drawMarks();
     const o = targetOf(sel);
     if (!o) return;
+    if (sel.kind === "wall") {
+      const end = sel.end && marks.children.find((m) => m.userData.pick?.end === sel.end);
+      if (end) mover.attach(end, { move: true, lift: false, turn: false });
+      else mover.attach(o, { move: true, lift: false, turn: false });
+      box.setFromObject(o); box.visible = true;
+      return;
+    }
+    if (sel.kind === "room") {
+      mover.attach(o, { move: true, lift: false, turn: false });
+      box.setFromObject(o); box.visible = true;
+      return;
+    }
     if (sel.kind === "part") {
       const part = current.json.parts?.[sel.i] || {};
       base = { scale: o.scale.clone(), size: part.size || [0.3, 0.3, 0.3] };
@@ -221,12 +322,16 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
   let down = null;
   renderer.domElement.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
   renderer.domElement.addEventListener("pointerup", (e) => {
-    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5 || mover.busy() || e.button !== 0 || !current) return;
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5 || e.button !== 0 || !current) return;
+    if (tool) { const p = floorPoint(e); if (p) onDraw?.(p); return; }   // (drawing: before the gizmo has a say)
+    if (mover.busy()) return;
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     if (!placing) {   // a spot or a place first (they're drawn on top)
-      const mark = ray.intersectObject(overlay, true).find((h) => h.object.userData.pick);
+      const end = ray.intersectObject(marks, true).find((h) => h.object.userData.pick);
+      if (end) return onPick({ kind: "wall", i: end.object.userData.pick.i, end: end.object.userData.pick.end });
+      const mark = mode === "things" && ray.intersectObject(overlay, true).find((h) => h.object.userData.pick);
       if (mark) return onPick({ ...mark.object.userData.pick });
     }
     const hit = ray.intersectObject(current.root, true).find((h) => (h.object.isMesh || h.object.isSprite) && shown(h.object) && h.object !== current.catcher);
@@ -237,6 +342,10 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
       const r2 = (v) => Math.round(v * 100) / 100;
       onPlace({ x: r2(p.x), y: p.y > 0.05 ? r2(p.y) : 0, z: r2(p.z) });
       return;
+    }
+    if (mode === "walls") {   // (through the furniture: the first wall or floor)
+      const hits = ray.intersectObject(current.root, true).filter((h) => h.object.isMesh && shown(h.object));
+      return onPick(hits.map((h) => ownerOf(h.object)).find(Boolean) || null);
     }
     onPick(hit ? ownerOf(hit.object) : null);
   });
@@ -250,7 +359,8 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
     const dt = Math.min(timer.getDelta(), 0.05);
     controls.update();
     if (current) {
-      camera.getWorldDirection(dir);
+      if (mode === "walls") dir.set(0, -1, 0);   // (the plan: every wall standing)
+      else camera.getWorldDirection(dir);
       current.faceCamera(dir, dt);
       if (playing && !mover.busy()) { t += dt; current.tick(t, dt, {}); }
     }
@@ -275,7 +385,11 @@ export function createViewport(el, { onPick, onMoved, onPlace }) {
     setPlacing(on) { placing = on; renderer.domElement.style.cursor = on ? "crosshair" : ""; },
     /** Run the scene (locals, what moves on its own), or hold it still (show() it again for its first pose). */
     setPlaying(on) { playing = on; t = 0; },
-    setMode: (m) => mover.setMode(m),
+    setGizmo: (m) => mover.setMode(m),
+    /** "things" (what's in the scene) or "walls" (its plan). */
+    setMode(m) { mode = m; select(sel); },
+    /** Drawing: tool null | "wall" | "room", draft = the first point ([x, z]) or null. */
+    setTool(t, d) { tool = t; draft = d; drawing.visible = !!t; renderer.domElement.style.cursor = t ? "crosshair" : placing ? "crosshair" : ""; if (!d) drawPreview(cursor.position ? [cursor.position.x, cursor.position.z] : [0, 0]); },
     get three() { return { renderer, scene, camera, controls, current }; },
     dispose() { renderer.setAnimationLoop(null); ro.disconnect(); mover.dispose(); controls.dispose(); current?.dispose(); renderer.dispose(); renderer.domElement.remove(); },
   };

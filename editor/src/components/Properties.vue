@@ -5,7 +5,8 @@
 import { computed } from "vue";
 import { state } from "../store.js";
 import * as A from "../actions.js";
-import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, CODE_ACTS, paramsDef, paramsOf } from "@engine/index.js";
+import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, CODE_ACTS, paramsDef, paramsOf, validateScene } from "@engine/index.js";
+import PlanProps from "./PlanProps.vue";
 
 const sel = computed(() => state.sel);
 const item = computed(() => (sel.value?.kind === "item" ? state.scene?.layout?.[sel.value.i] : null));
@@ -57,6 +58,8 @@ const setAt = (k, e) => {
 };
 
 // a spot or a place: where it is now (the scene's numbers), and who has it
+// what doesn't add up in the scene (engine/scene/data.js validateScene: the dev server checks the same on save)
+const problems = computed(() => (state.scene ? validateScene(state.scene, { assetIds: new Set(LIBRARY.map((a) => a.id)) }) : []));
 const spotOrPlace = computed(() => (sel.value?.kind === "spot" || sel.value?.kind === "place" ? sel.value : null));
 const resolved = computed(() => {
   if (!spotOrPlace.value) return null;
@@ -196,6 +199,9 @@ const resolved = computed(() => {
       </div>
     </template>
 
+    <!-- a wall or a room (walls mode) -->
+    <PlanProps v-else-if="sel?.kind === 'wall' || sel?.kind === 'room'" />
+
     <!-- a spot or a place -->
     <template v-else-if="spotOrPlace">
       <h2>{{ spotOrPlace.kind === "spot" ? "🪑" : "📍" }} {{ spotOrPlace.name }}</h2>
@@ -237,6 +243,11 @@ const resolved = computed(() => {
         </div>
       </template>
       <p class="hint pad">Click something in the view or the list to change it; pick something in the library below to place it.</p>
+      <template v-if="problems.length">
+        <h2>⚠ Problems · {{ problems.length }}</h2>
+        <p v-for="(p, k) in problems" :key="k" class="problem" :class="{ warn: p.warn }"><code>{{ p.path || "the file" }}</code> {{ p.message }}</p>
+      </template>
+      <p v-else class="hint pad ok">✓ Nothing that doesn't add up.</p>
     </template>
   </aside>
 </template>
@@ -253,5 +264,8 @@ const resolved = computed(() => {
 .pad { padding: 0 12px; margin: 6px 0; }
 .carried { margin: 2px 12px; font-size: 12px; }
 .actions { display: flex; gap: 8px; padding: 14px 12px 0; }
+.problem { margin: 3px 12px; font-size: 12px; color: var(--red); }
+.problem.warn { color: var(--ink-2); }
+.ok { color: var(--good); }
 .value { margin: 6px 12px; padding: 8px; background: var(--panel-2); border-radius: 8px; font: 12px ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
 </style>

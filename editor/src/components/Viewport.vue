@@ -3,7 +3,7 @@
 // and turns clicks into picking, moving and placing.
 import { ref, onMounted, onBeforeUnmount, watch, toRaw } from "vue";
 import { state, select } from "../store.js";
-import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal } from "../actions.js";
+import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal, moveWall, moveWallEnd, moveRoom, addWall, addRoom } from "../actions.js";
 import { createViewport } from "../viewport.js";
 
 const el = ref(null);
@@ -26,6 +26,15 @@ onMounted(() => {
       else if (sel.kind === "local") moveLocal(sel.i, c);
       else if (sel.kind === "place") movePlace(sel.name, c);
       else if (sel.kind === "spot") moveSpot(sel.name, c);
+      else if (sel.kind === "wall" && sel.end) moveWallEnd(sel.i, sel.end, [c.x, c.z]);
+      else if (sel.kind === "wall") moveWall(sel.i, c.dx, c.dz);
+      else if (sel.kind === "room") moveRoom(sel.id, c.x, c.z);
+    },
+    // drawing: a wall goes on from where the last one ended (Esc stops); a room is two corners
+    onDraw: (p) => {
+      if (!state.draft) { state.draft = p; return; }
+      if (state.tool === "wall") { addWall(state.draft, p); state.draft = p; }
+      else if (state.tool === "room") { addRoom(state.draft, p); state.draft = null; }
     },
     onPlace: (at) => {
       if (state.placing === "@local") addLocal(at);
@@ -51,6 +60,13 @@ watch(() => state.version, () => {
 watch(() => state.sel, (s) => vp?.select(s), { deep: true });
 watch(() => state.placing, (p) => vp?.setPlacing(!!p));
 watch(() => state.show, (s) => vp?.setShow(s), { deep: true });
+watch(() => state.mode, (m) => {
+  state.tool = null; state.draft = null; state.placing = null;
+  if (m === "things" && (state.sel?.kind === "wall" || state.sel?.kind === "room")) select(null);
+  vp?.setMode(m);
+});
+watch(() => [state.tool, state.draft], ([t, d]) => vp?.setTool(t, d ? [...d] : null), { deep: true });
+const tool = (t) => { state.draft = null; state.tool = state.tool === t ? null : t; };
 // ▶ Play: the locals and what moves on its own run; stopped, everything goes back to its first pose
 watch(() => state.playing, (on) => {
   vp?.setPlaying(on);
@@ -63,6 +79,14 @@ defineExpose({ frame });
   <div class="viewport">
     <div ref="el" class="canvas" />
     <div class="tools">
+      <span class="seg">
+        <button :class="{ on: state.mode === 'things' }" title="What's in the scene" @click="state.mode = 'things'">🪑 Things</button>
+        <button :class="{ on: state.mode === 'walls' }" title="Its plan: rooms, walls, doors, windows" @click="state.mode = 'walls'">🧱 Walls</button>
+      </span>
+      <template v-if="state.mode === 'walls'">
+        <button class="btn" :class="{ on: state.tool === 'wall' }" title="Draw walls: click where one starts, then where it ends; it goes on from there (Esc stops)" @click="tool('wall')">＋ Wall</button>
+        <button class="btn" :class="{ on: state.tool === 'room' }" title="Draw a room: click two opposite corners" @click="tool('room')">＋ Room</button>
+      </template>
       <button class="btn" :class="{ on: state.playing }" title="Run the scene: the locals, what moves on its own (Space)" @click="state.playing = !state.playing">{{ state.playing ? "⏸ Stop" : "▶ Play" }}</button>
       <button class="btn" title="Look at it all, or at what's picked (F)" @click="frame">⛶ Frame</button>
       <label><input v-model="state.show.paths" type="checkbox"> Paths</label>
@@ -70,7 +94,9 @@ defineExpose({ frame });
       <label><input v-model="state.show.places" type="checkbox"> Places</label>
       <label><input v-model="state.show.grid" type="checkbox"> Grid</label>
     </div>
-    <p v-if="state.placing" class="banner">Click where it goes · <kbd>Esc</kbd> to stop</p>
+    <p v-if="state.tool === 'wall'" class="banner">{{ state.draft ? "Click where the wall ends (it goes on from there)" : "Click where the wall starts" }} · snaps to the walls' ends · <kbd>Esc</kbd> {{ state.draft ? "ends it" : "stops" }}</p>
+    <p v-else-if="state.tool === 'room'" class="banner">{{ state.draft ? "Click the opposite corner" : "Click one corner of the room" }} · <kbd>Esc</kbd> stops</p>
+    <p v-else-if="state.placing" class="banner">Click where it goes · <kbd>Esc</kbd> to stop</p>
     <p v-else-if="state.sel && state.sel.kind !== 'scene'" class="banner soft">Drag the arrows to move · <kbd>R</kbd> turn{{ state.sel.kind === "part" ? " · S size" : "" }} · <kbd>W</kbd> move · <kbd>Shift</kbd> no snapping</p>
     <pre v-if="state.error || failed" class="error">{{ state.error || failed }}</pre>
   </div>
@@ -84,7 +110,11 @@ defineExpose({ frame });
   padding: 5px 10px; border-radius: 999px; box-shadow: 0 1px 4px rgba(0,0,0,.1); font-weight: 600; font-size: 12px; }
 .tools label { display: flex; gap: 4px; align-items: center; cursor: pointer; }
 .tools .btn { padding: 2px 9px; border-radius: 999px; }
-.banner { position: absolute; top: 10px; right: 10px; margin: 0; background: var(--accent); color: #FFF; padding: 5px 12px; border-radius: 999px; font-weight: 600; font-size: 12px; }
+.seg { display: inline-flex; background: var(--panel-2); border-radius: 999px; padding: 2px; }
+.seg button { border: 0; background: none; padding: 2px 10px; border-radius: 999px; font-weight: 600; cursor: pointer; color: var(--ink-2); }
+.seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.tools { flex-wrap: wrap; right: 10px; width: max-content; max-width: calc(100% - 20px); }
+.banner { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); white-space: nowrap; margin: 0; background: var(--accent); color: #FFF; padding: 5px 12px; border-radius: 999px; font-weight: 600; font-size: 12px; }
 .banner.soft { background: rgba(255,255,255,.92); color: var(--ink-2); font-weight: 500; box-shadow: 0 1px 4px rgba(0,0,0,.1); }
 .banner kbd { color: var(--ink); }
 .error { position: absolute; left: 12px; right: 12px; bottom: 12px; max-height: 40%; overflow: auto; margin: 0; padding: 10px 12px; background: #FFF1EF;
