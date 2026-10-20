@@ -36,6 +36,8 @@ in an old workshop) shows at once; a mistake in it shows at the bottom of the vi
 | ＋ Wall / ＋ Room | draw: a wall click by click (it goes on from where the last one ended; **Esc** ends it), a room corner to corner; snaps to 5 cm and to the walls' ends |
 | 🚶 Routes | in the list: what the cast do in a scene they're shown in (**steps**: the first one; **steps2**: the second, else the first's from halfway; **solo**: one there alone), and each local's. Pick one: its steps show in the view, joined in order (a walk: a dot, a stay: a ring, an arrow the way they face) and as a list on the right |
 | a step | click it (in the view or the list), drag it with the arrows, **R** turns the way they face; on the right: going there (walk, run, swim, bike, climb) or staying (seconds, what they do, pose, what they hold only then), ↑ ↓ to reorder, **＋ Go** / **＋ Stay** after it, **Del** takes it out. A local: **＋ A route** gives them one. ▶ Play walks them all, the cast included |
+| 📍 a place of several points | candles, lights along a rail, balloons: its points are listed on the right by who has them (the same name on several things adds up); click one (or a yellow one in the view, **Places** on), drag it; **＋** another like it after it, **✕** / **Del** takes it out. On a thing, its numbers stay the thing's own |
+| • walking points | the walking network (**Paths** on): people walk along the links, and a spot says which point they come from. Click a point (navy, in the view or the list), drag it; on the right its name (renaming tells its links and spots), its links (**✕** unlinks, **🔗 Link: click one** then click another point, or pick it), **＋ • From here** (click where a new one goes, linked to it). **＋ Walking point** in the list: a new one on its own. A point spots come from can't go |
 | ⚠ Problems | the scene's settings (click nothing) list what doesn't add up (a door past its wall's end, a spot whose walking point is gone…) as you edit |
 | ▶ Play | **Space**: the locals walk and act, what moves on its own moves; stopped, back to the first pose (the scene stands still while you edit) |
 | undo / redo | **Ctrl Z** / **Ctrl Y** (also in the top bar) |
@@ -46,8 +48,8 @@ arrows) and the app's named places (yellow).
 
 ## What's next
 
-The editor grows into all the workshops (until then they're still there: `npm run dev`): places made of several
-points, the walking network; then the assets' shapes, characters and animation as modes, and a timeline.
+The editor grows into all the workshops (until then they're still there: `npm run dev`): the assets' shapes,
+characters and animation as modes, then a timeline.
 
 ## Inside
 
@@ -55,6 +57,6 @@ points, the walking network; then the assets' shapes, characters and animation a
 |---|---|
 | `vite.config.js` | the dev server: aliases (`@engine`, `@setup`, three.js) and the workshops' API |
 | `src/store.js` | the scene being edited, the selection, undo / redo, saving (only the settings that changed) |
-| `src/actions.js` | what you can do to a scene (place, move, copy, delete, settings, groups, routes, walls, rooms) |
+| `src/actions.js` | what you can do to a scene (place, move, copy, delete, settings, groups, routes, places' points, the walking network, walls, rooms) |
 | `src/viewport.js` | the 3D view (the engine's `loadScene`, the camera, picking, the gizmo, overlays) |
-| `src/components/` | the panels: `TopBar`, `Outliner` (the list), `Viewport`, `Properties` (with `PlanProps`: a wall, a room; `RouteProps`: a route), `AssetBrowser` |
+| `src/components/` | the panels: `TopBar`, `Outliner` (the list), `Viewport`, `Properties` (with `PlanProps`: a wall, a room; `RouteProps`: a route; `NodeProps`: a walking point), `AssetBrowser` |

@@ -8,6 +8,7 @@ import * as A from "../actions.js";
 import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, CODE_ACTS, paramsDef, paramsOf, validateScene } from "@engine/index.js";
 import PlanProps from "./PlanProps.vue";
 import RouteProps from "./RouteProps.vue";
+import NodeProps from "./NodeProps.vue";
 
 const sel = computed(() => state.sel);
 const item = computed(() => (sel.value?.kind === "item" ? state.scene?.layout?.[sel.value.i] : null));
@@ -89,10 +90,21 @@ const resolved = computed(() => {
   if (!spotOrPlace.value) return null;
   // (the same numbers the viewport has: the file's, gathered)
   const s = spotOrPlace.value, key = s.kind === "place" ? "places" : "spots";
-  const it = (state.scene.layout || []).find((x) => x[key]?.[s.name] !== undefined);
-  const raw = it ? it[key][s.name] : s.kind === "place" ? state.scene.places?.[s.name] : state.scene.paths?.spots?.[s.name];
+  const it = s.owner !== undefined ? (s.owner === null ? null : state.scene.layout[s.owner]) : (state.scene.layout || []).find((x) => x[key]?.[s.name] !== undefined);
+  const raw = it ? it[key]?.[s.name] : s.kind === "place" ? state.scene.places?.[s.name] : state.scene.paths?.spots?.[s.name];
   return { on: it?.name || null, raw };
 });
+// a place made of several points: every thing that has some (the same name adds up), and their points
+const pointOwners = computed(() => {
+  const s = spotOrPlace.value;
+  if (s?.kind !== "place") return [];
+  const out = [];
+  if (state.scene.places?.[s.name]?.points) out.push({ owner: null, label: "the scene's own", pts: state.scene.places[s.name].points });
+  (state.scene.layout || []).forEach((it, i) => { if (it.places?.[s.name]?.points) out.push({ owner: i, label: `on ${it.name || it.asset}`, pts: it.places[s.name].points }); });
+  return out;
+});
+const ptText = (v) => { const a = Array.isArray(v) ? v : v.at || []; return a.join(", ") + (Array.isArray(v) ? "" : ` +${Object.keys(v).filter((k) => k !== "at").join(", ")}`); };
+const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
 </script>
 
 <template>
@@ -279,6 +291,9 @@ const resolved = computed(() => {
     <!-- a route (the cast's, a local's) -->
     <RouteProps v-else-if="sel?.kind === 'route'" />
 
+    <!-- a walking point -->
+    <NodeProps v-else-if="sel?.kind === 'node'" />
+
     <!-- a wall or a room (walls mode) -->
     <PlanProps v-else-if="sel?.kind === 'wall' || sel?.kind === 'room'" />
 
@@ -293,12 +308,33 @@ const resolved = computed(() => {
           <select :value="resolved.raw.pose || 'stand'" @change="A.setSpot(spotOrPlace.name, { pose: $event.target.value })">
             <option v-for="p in POSES" :key="p">{{ p }}</option>
           </select>
-          <label>From</label><input type="text" :value="resolved.raw.node || ''" placeholder="(a walking point)" @change="A.setSpot(spotOrPlace.name, { node: $event.target.value.trim() })">
+          <label>From</label>
+          <span class="inline">
+            <select :value="resolved.raw.node || ''" title="the walking point people come to it from" @change="A.setSpot(spotOrPlace.name, { node: $event.target.value })">
+              <option value="">(the nearest)</option>
+              <option v-for="n in nodes" :key="n" :value="n">• {{ n }}</option>
+            </select>
+            <button v-if="resolved.raw.node" class="btn small" title="Pick that walking point" @click="select({ kind: 'node', name: resolved.raw.node })">⤴</button>
+          </span>
           <template v-if="resolved.raw.act"><label>Does</label><code>{{ resolved.raw.act }}</code></template>
         </div>
       </template>
-      <pre class="value">{{ JSON.stringify(resolved?.raw) }}</pre>
-      <p class="hint pad">{{ resolved?.raw?.points ? "Several points: shown in the view (moving them one by one comes next)." : "Drag the red dot to move it, R to turn it. Its numbers are kept in the form they have." }}</p>
+      <template v-if="pointOwners.length">
+        <h2>Points · {{ pointOwners.reduce((n, o) => n + o.pts.length, 0) }}</h2>
+        <template v-for="o in pointOwners" :key="o.owner ?? 'own'">
+          <div class="room">{{ o.label }}</div>
+          <div v-for="(v, k) in o.pts" :key="k" class="pt" :class="{ on: spotOrPlace.owner === o.owner && spotOrPlace.k === k }" @click="select({ kind: 'place', name: spotOrPlace.name, owner: o.owner, k })">
+            <b>{{ k + 1 }}</b> <span>{{ ptText(v) }}</span>
+            <button title="Another one like it, after it" @click.stop="A.addPlacePoint(spotOrPlace.name, o.owner, k)">＋</button>
+            <button title="Take it out (Del)" @click.stop="A.removePlacePoint(spotOrPlace.name, o.owner, k)">✕</button>
+          </div>
+        </template>
+        <p class="hint pad">Click a point (here, or a yellow one in the view with Places on), drag it with the arrows.{{ pointOwners.some((o) => o.owner !== null) ? " On a thing, its numbers stay the thing's own." : "" }}</p>
+      </template>
+      <template v-else>
+        <pre class="value">{{ JSON.stringify(resolved?.raw) }}</pre>
+        <p class="hint pad">Drag the red dot to move it, R to turn it. Its numbers are kept in the form they have.</p>
+      </template>
     </template>
 
     <!-- the scene -->
@@ -350,6 +386,13 @@ const resolved = computed(() => {
 .row { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 12px; cursor: pointer; }
 .row:hover { background: var(--panel-2); }
 .add { width: 100%; margin-top: 6px; }
+.room { font-size: 11px; font-weight: 700; color: var(--ink-2); padding: 6px 12px 2px; }
+.pt { display: flex; gap: 6px; align-items: center; margin: 0 12px; padding: 2px 6px; border-radius: 6px; font-size: 12px; cursor: pointer; }
+.pt:hover { background: var(--panel-2); }
+.pt.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.pt b { width: 16px; color: var(--ink-2); }
+.pt span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt button { border: 0; background: none; cursor: pointer; color: var(--ink-2); padding: 0 3px; }
 .problem { margin: 3px 12px; font-size: 12px; color: var(--red); }
 .problem.warn { color: var(--ink-2); }
 .ok { color: var(--good); }

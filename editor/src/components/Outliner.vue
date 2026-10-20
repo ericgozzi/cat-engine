@@ -45,11 +45,22 @@ const spots = computed(() => {
   for (const it of s.value.layout || []) for (const name of Object.keys(it.spots || {})) out.push({ name, on: it.name });
   return out.filter((p) => has(p.name));
 });
+// (each by who has it: a name can be on several things; one made of points: its first point)
 const places = computed(() => {
-  const out = Object.keys(s.value.places || {}).map((name) => ({ name, on: null }));
-  for (const it of s.value.layout || []) for (const name of Object.keys(it.places || {})) out.push({ name, on: it.name });
+  const pick = (name, v, owner) => (v?.points?.length ? { kind: "place", name, owner, k: 0 } : { kind: "place", name });
+  const out = Object.entries(s.value.places || {}).map(([name, v]) => ({ name, on: null, owner: null, n: v?.points?.length || 0, sel: pick(name, v, null) }));
+  (s.value.layout || []).forEach((it, i) => { for (const [name, v] of Object.entries(it.places || {})) out.push({ name, on: it.name, owner: i, n: v?.points?.length || 0, sel: pick(name, v, i) }); });
   return out.filter((p) => has(p.name));
 });
+const placeOn = (p) => state.sel?.kind === "place" && state.sel.name === p.name && (state.sel.owner === undefined || state.sel.owner === p.owner);
+// the walking network's points (the scene's, and those on things)
+const nodes = computed(() => {
+  const own = Object.keys(s.value.paths?.nodes || {}).map((name) => ({ name, on: null }));
+  for (const it of s.value.layout || []) for (const name of Object.keys(it.nodes || {})) own.push({ name, on: it.name });
+  const edges = s.value.paths?.edges || [];
+  return own.map((n) => ({ ...n, links: edges.filter((e) => e.includes(n.name)).length })).filter((n) => has(`${n.name} ${n.on || ""}`));
+});
+const newNode = () => { select(null); state.placing = "@node"; };
 // routes: the cast's (a scene they're shown in: not an interior, where the app walks them) and the locals'
 const routes = computed(() => {
   const out = [], cast = state.config?.cast || [];
@@ -63,7 +74,7 @@ const routes = computed(() => {
   return out.filter((r) => has(`${r.label} ${r.key} route`));
 });
 const isSel = (kind, key) => state.sel?.kind === kind && (state.sel.i === key || state.sel.name === key);
-const open = ref({ plan: false, layout: true, parts: false, locals: true, routes: false, spots: false, places: false });
+const open = ref({ plan: false, layout: true, parts: false, locals: true, routes: false, nodes: false, spots: false, places: false });
 // a wall or a room: picked in walls mode
 const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel)); };
 </script>
@@ -141,6 +152,14 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
       </template>
     </template>
 
+    <h2 class="toggle" @click="open.nodes = !open.nodes">{{ open.nodes ? "▾" : "▸" }} Walking points · {{ nodes.length }}</h2>
+    <template v-if="open.nodes">
+      <button v-for="n in nodes" :key="n.name" class="row" :class="{ on: isSel('node', n.name) }" @click="select({ kind: 'node', name: n.name })">
+        <span class="ic">•</span> {{ n.name }} <small>{{ n.on ? `on ${n.on} · ` : "" }}{{ n.links ? `${n.links} link${n.links > 1 ? "s" : ""}` : "⚠ no links" }}</small>
+      </button>
+      <div class="pad"><button class="btn small" title="Click where it goes" @click="newNode">＋ Walking point</button></div>
+    </template>
+
     <template v-if="spots.length">
       <h2 class="toggle" @click="open.spots = !open.spots">{{ open.spots ? "▾" : "▸" }} Spots · {{ spots.length }}</h2>
       <template v-if="open.spots">
@@ -153,8 +172,8 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
     <template v-if="places.length">
       <h2 class="toggle" @click="open.places = !open.places">{{ open.places ? "▾" : "▸" }} Places · {{ places.length }}</h2>
       <template v-if="open.places">
-        <button v-for="p in places" :key="`${p.on}/${p.name}`" class="row" :class="{ on: isSel('place', p.name) }" @click="select({ kind: 'place', name: p.name })">
-          <span class="ic">📍</span> {{ p.name }} <small v-if="p.on">on {{ p.on }}</small>
+        <button v-for="p in places" :key="`${p.on}/${p.name}`" class="row" :class="{ on: placeOn(p) }" @click="select(p.sel)">
+          <span class="ic">📍</span> {{ p.name }} <small>{{ p.n ? `${p.n} point${p.n > 1 ? "s" : ""}` : "" }}{{ p.n && p.on ? " · " : "" }}{{ p.on ? `on ${p.on}` : "" }}</small>
         </button>
       </template>
     </template>

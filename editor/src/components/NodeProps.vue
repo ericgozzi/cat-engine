@@ -1,0 +1,78 @@
+<script setup>
+// A walking point: its name, where it is, and its links (people walk along them, from one point to the next; a spot
+// says which point they come from). Part of the properties panel.
+import { computed } from "vue";
+import { state, select } from "../store.js";
+import * as A from "../actions.js";
+import { resolveScene } from "@engine/index.js";
+
+const name = computed(() => state.sel.name);
+const data = computed(() => resolveScene(state.scene));
+const at = computed(() => data.value.nodes[name.value] || [0, 0]);
+const owner = computed(() => A.nodeOwner(name.value));
+const links = computed(() => (state.scene.paths?.edges || []).filter((e) => e.includes(name.value)).map(([a, b]) => (a === name.value ? b : a)));
+const others = computed(() => Object.keys(data.value.nodes).filter((n) => n !== name.value && !links.value.includes(n)).sort());
+// the spots people reach from here
+const spots = computed(() => Object.entries(data.value.spots).filter(([, s]) => s.node === name.value).map(([k]) => k));
+const num = (e) => { const v = Number(e.target.value); return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : undefined; };
+const setAt = (k, e) => {
+  const v = num(e);
+  if (v === undefined) return;
+  const p = [...at.value];
+  p[k] = v;
+  A.moveNode(name.value, { x: p[0], z: p[1] });
+};
+const linkTo = (e) => { const to = e.target.value; e.target.value = ""; if (to) A.linkNodes(name.value, to); };
+const startLink = () => { state.linking = name.value; };
+const newFromHere = () => { const from = name.value; select(null); state.placing = "@node"; state.placeInto = from; };
+</script>
+
+<template>
+  <h2>• {{ name }} <small class="kind">a walking point{{ owner === null ? "" : ` on ${state.scene.layout[owner]?.name}` }}</small></h2>
+  <div class="grid">
+    <label>Name</label><input type="text" :value="name" title="spots find it by it" @change="A.renameNode(name, $event.target.value.trim())">
+  </div>
+  <div class="grid xz">
+    <label>x</label><input type="number" step="0.05" :value="at[0]" @change="setAt(0, $event)">
+    <label>z</label><input type="number" step="0.05" :value="at[1]" @change="setAt(1, $event)">
+  </div>
+  <p class="hint pad">{{ owner === null ? "Drag the red dot to move it." : "On a thing: it moves with it (drag it here, its numbers stay the thing's own)." }}</p>
+  <h2>Linked to · {{ links.length }}</h2>
+  <div v-for="n in links" :key="n" class="link-row">
+    <button class="name" @click="select({ kind: 'node', name: n })">• {{ n }}</button>
+    <button class="x" title="Unlink" @click="A.unlinkNodes(name, n)">✕</button>
+  </div>
+  <p v-if="!links.length" class="hint pad">⚠ Nothing yet: nobody can walk here.</p>
+  <div class="pad row2">
+    <button class="btn small" :class="{ on: state.linking }" title="Then click another walking point in the view" @click="startLink">🔗 Link: click one</button>
+    <select @change="linkTo">
+      <option value="">or pick it…</option>
+      <option v-for="n in others" :key="n" :value="n">{{ n }}</option>
+    </select>
+  </div>
+  <template v-if="spots.length">
+    <h2>Spots from here</h2>
+    <p class="pad small">{{ spots.join(", ") }}</p>
+  </template>
+  <div class="actions">
+    <button class="btn" title="A new walking point linked to this one: click where it goes" @click="newFromHere">＋ • From here</button>
+    <button class="btn danger" title="Del (its links go too)" :disabled="owner !== null" @click="A.removeNode(name)">🗑</button>
+  </div>
+</template>
+
+<style scoped>
+.kind { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
+.grid { display: grid; grid-template-columns: 70px 1fr; gap: 6px 8px; align-items: center; padding: 0 12px; }
+.grid.xz { grid-template-columns: 22px 1fr 22px 1fr; margin-top: 6px; }
+.grid label { font-weight: 600; font-size: 12px; color: var(--ink-2); }
+.pad { padding: 0 12px; margin: 6px 0; }
+.small { font-size: 12px; }
+.row2 { display: flex; gap: 6px; align-items: center; }
+.row2 select { flex: 1; min-width: 0; }
+.btn.small { padding: 2px 8px; font-size: 12px; white-space: nowrap; }
+.link-row { display: flex; align-items: center; padding: 0 12px; }
+.link-row .name { flex: 1; text-align: left; border: 0; background: none; padding: 3px 0; cursor: pointer; }
+.link-row .name:hover { color: var(--accent); }
+.link-row .x { border: 0; background: none; color: var(--ink-2); cursor: pointer; }
+.actions { display: flex; gap: 8px; padding: 14px 12px 0; flex-wrap: wrap; }
+</style>

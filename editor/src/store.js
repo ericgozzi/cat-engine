@@ -12,7 +12,8 @@ export const state = reactive({
   version: 0,          // bumped on every change (the viewport rebuilds)
   sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot" | "group", name } | { kind: "room", id } | { kind: "route", key, j }
   placing: null,       // an asset id while placing one (click in the viewport); "@local": a new local; "@shape:box": a new part
-  placeInto: null,     // a new part goes in this group
+  placeInto: null,     // a new part goes in this group; a new walking point ("@node") is linked from this one
+  linking: null,       // a walking point's name: the next one clicked gets linked to it
   playing: false,      // ▶ the scene runs (locals, motions); stopped while editing
   mode: "things",      // "things" (what's in the scene) | "walls" (its plan: rooms, walls, doors, windows)
   tool: null,          // drawing in walls mode: "wall" | "room"
@@ -137,6 +138,12 @@ function stillThere(sel, s) {
   if (sel.kind === "wall") return !!s.walls?.[sel.i];
   if (sel.kind === "room") return !!s.rooms?.[sel.id];
   if (sel.kind === "group") return !!s.groups?.[sel.name];
+  if (sel.kind === "node") return s.paths?.nodes?.[sel.name] !== undefined || (s.layout || []).some((it) => it.nodes?.[sel.name] !== undefined);
+  if (sel.kind === "place" && sel.k !== undefined) {
+    const pts = (sel.owner === null || sel.owner === undefined ? s.places : s.layout?.[sel.owner]?.places)?.[sel.name]?.points;
+    if (pts && sel.k >= pts.length) sel.k = pts.length - 1;
+    return !!pts?.length;
+  }
   if (sel.kind === "route") {
     const list = sel.key.startsWith("local:") ? s.locals?.[Number(sel.key.slice(6))]?.steps : s[sel.key];
     if (list && sel.j >= list.length) sel.j = list.length - 1;
@@ -144,5 +151,5 @@ function stillThere(sel, s) {
   }
   return true;
 }
-export const select = (sel) => { state.sel = sel; state.placing = null; state.placeInto = null; };
+export const select = (sel) => { state.sel = sel; state.placing = null; state.placeInto = null; state.linking = null; };
 export const status = say;

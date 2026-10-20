@@ -1,7 +1,7 @@
 // What you can do to a scene, each one undoable and saved at once (store.js change()).
 import * as THREE from "three";
 import { state, change, select, status, clone } from "./store.js";
-import { LIBRARY_BY_ID, paramsOf, SHAPES } from "@engine/index.js";
+import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene } from "@engine/index.js";
 
 const layout = (s) => (s.layout ??= []);
 /** A name nothing in the layout has yet: "chair2", "chair3"… */
@@ -353,6 +353,109 @@ export function moveSpot(name, at) {
     }
   });
 }
+// ── A place made of several points (candles, lights along a rail; the same name on several things adds them up):
+// a point is picked by who has it (owner: a layout index, or null: the scene's own) and which one (k) ──
+const placesOf = (s, owner) => (owner === null || owner === undefined ? s.places : s.layout[owner].places);
+// a point's value with new numbers, in the form it had ([x, z], [x, y, z] or { at, … })
+function pointValue(old, { x, y, z }) {
+  if (Array.isArray(old)) return old.length === 2 && !y ? [x, z] : [x, y, z];
+  return { ...old, at: old?.at?.length === 2 && !y ? [x, z] : [x, y, z] };
+}
+const ownerName = (owner) => (owner === null || owner === undefined ? "" : ` on ${state.scene.layout[owner].name || state.scene.layout[owner].asset}`);
+/** Moved with the gizmo: where it is in the scene's numbers { x, y, z }. */
+export function movePlacePoint(name, owner, k, at) {
+  change(`moved ${name}${ownerName(owner)}: point ${k + 1}`, (s) => {
+    const pts = placesOf(s, owner)[name].points;
+    const l = owner === null || owner === undefined ? { x: r3(at.x), y: r3(at.y), z: r3(at.z) } : toItem(s.layout[owner], at.x, at.y, at.z, 0);
+    pts[k] = pointValue(pts[k], l);
+  });
+}
+/** Another point like point k, a little to the side (in its owner's numbers), after it. */
+export function addPlacePoint(name, owner, k) {
+  change(`a new point of ${name}${ownerName(owner)}`, (s) => {
+    const pts = placesOf(s, owner)[name].points, p = clone(pts[k]);
+    const at = Array.isArray(p) ? p : p.at;
+    at[0] = r3(at[0] + 0.3);
+    pts.splice(k + 1, 0, p);
+  });
+  select({ kind: "place", name, owner, k: k + 1 });
+}
+export function removePlacePoint(name, owner, k) {
+  if (placesOf(state.scene, owner)[name].points.length <= 1) return status(`${name}${ownerName(owner)} has one point left: the app needs it`, false);
+  change(`took out a point of ${name}${ownerName(owner)}`, (s) => { placesOf(s, owner)[name].points.splice(k, 1); });
+  select({ kind: "place", name, owner, k: Math.max(0, k - 1) });
+}
+
+// ── The walking network: points (nodes: the scene's own, or on a thing: they move with it) and the links between them
+// (edges); people walk along the links, and a spot says which point they come from ──
+/** Who has the walking point: a layout index, null (the scene's own), undefined (nobody). */
+export function nodeOwner(name) {
+  const i = (state.scene.layout || []).findIndex((it) => it.nodes?.[name] !== undefined);
+  if (i >= 0) return i;
+  return state.scene.paths?.nodes?.[name] !== undefined ? null : undefined;
+}
+export const nodeNames = () => Object.keys(resolveScene(state.scene).nodes);
+/** Moved with the gizmo: { x, z } in the scene's numbers. */
+export function moveNode(name, { x, z }) {
+  const o = nodeOwner(name);
+  if (o === undefined) return;
+  change(`moved walking point ${name}`, (s) => {
+    if (o === null) s.paths.nodes[name] = [r3(x), r3(z)];
+    else { const it = s.layout[o], l = toItem(it, x, 0, z, 0); it.nodes[name] = [l.x, l.z]; }
+  });
+}
+/** A name no walking point has yet: p1, p2… */
+export function freeNodeName() {
+  const taken = new Set(nodeNames());
+  let n = 1;
+  while (taken.has(`p${n}`)) n++;
+  return `p${n}`;
+}
+/** A new walking point at [x, z] (the scene's own), linked to another one (from), if given. */
+export function addNode(at, from = null) {
+  const name = freeNodeName();
+  change(from ? `a walking point from ${from}` : `a walking point`, (s) => {
+    const paths = (s.paths ??= {});
+    (paths.nodes ??= {})[name] = [r2(at[0]), r2(at[1])];
+    if (from) (paths.edges ??= []).push([from, name]);
+  });
+  select({ kind: "node", name });
+}
+const linked = (edges, a, b) => (edges || []).some(([p, q]) => (p === a && q === b) || (p === b && q === a));
+export function linkNodes(a, b) {
+  if (a === b) return status("A point can't be linked to itself", false);
+  if (linked(state.scene.paths?.edges, a, b)) return status(`${a} and ${b} are linked already`, false);
+  change(`linked ${a} and ${b}`, (s) => { ((s.paths ??= {}).edges ??= []).push([a, b]); });
+}
+export function unlinkNodes(a, b) {
+  change(`unlinked ${a} and ${b}`, (s) => { s.paths.edges = s.paths.edges.filter(([p, q]) => !((p === a && q === b) || (p === b && q === a))); });
+}
+// the spots that come from a walking point (theirs, and the things')
+const spotsFrom = (s, name) => [...Object.entries(s.paths?.spots || {}), ...(s.layout || []).flatMap((it) => Object.entries(it.spots || {}))].filter(([, sp]) => sp.node === name).map(([k]) => k);
+/** A new name: its links and the spots that come from it follow. */
+export function renameNode(name, to) {
+  if (to === name) return;
+  if (!/^[A-Za-z][\w-]*$/.test(to) || nodeNames().includes(to)) return status(`"${to}": a walking point's name is letters and numbers, and one no other has`, false);
+  const o = nodeOwner(name);
+  change(`renamed walking point ${name} to ${to}`, (s) => {
+    const holder = o === null ? s.paths : s.layout[o];
+    holder.nodes = Object.fromEntries(Object.entries(holder.nodes).map(([k, v]) => [k === name ? to : k, v]));
+    if (s.paths?.edges) s.paths.edges = s.paths.edges.map((e) => e.map((n) => (n === name ? to : n)));
+    for (const sp of [...Object.values(s.paths?.spots || {}), ...(s.layout || []).flatMap((it) => Object.values(it.spots || {}))]) if (sp.node === name) sp.node = to;
+  });
+  select({ kind: "node", name: to });
+}
+export function removeNode(name) {
+  const used = spotsFrom(state.scene, name), o = nodeOwner(name);
+  if (used.length) return status(`${used.join(", ")} come${used.length > 1 ? "" : "s"} from ${name}: give ${used.length > 1 ? "them" : "it"} another walking point first`, false);
+  if (o !== null) return status(`${name} is ${state.scene.layout[o].name}'s: it goes with it`, false);
+  select(null);
+  change(`deleted walking point ${name}`, (s) => {
+    delete s.paths.nodes[name];
+    if (s.paths.edges) s.paths.edges = s.paths.edges.filter(([p, q]) => p !== name && q !== name);
+  });
+}
+
 /** A spot's other settings (pose, node, act…). */
 export function setSpot(name, patch) {
   const o = ownerOf("spot", name);

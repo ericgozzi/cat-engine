@@ -8,7 +8,7 @@
 // drawing tools: a wall click by click, a room corner to corner; snaps to 5 cm and to the walls' ends).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { loadScene } from "@engine/index.js";
+import { loadScene, placer } from "@engine/index.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 
 const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C";
@@ -18,7 +18,7 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
 
 /**
  * createViewport(el, { onPick(sel | null), onMoved(sel, change), onPlace({ x, y, z }), onDraw([x, z]) }) →
- * { show(json, { keepCamera }), select(sel), setShow({ paths, spots, places, grid }), setPlacing(on), setPlaying(on),
+ * { show(json, { keepCamera }), select(sel), setShow({ paths, spots, places, grid }), setPlacing(on | "floor"), setPlaying(on),
  *   setMode("things" | "walls"), setTool(null | "wall" | "room", draft), frame(), dispose() }
  * sel: { kind: "item", i } | { kind: "part", i } | { kind: "local", i } | { kind: "place" | "spot" | "group", name }
  * change (when a drag ends): item / local: { x, y, z, turn } · part: { at, rot, size } · group: { at, rot, scale } (in the
@@ -26,6 +26,8 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
  *   · wall: { dx, dz } (moved whole) or, with sel.end ("a" | "b"), { x, z } · room: { x, z } (its middle)
  * In walls mode sel can also be { kind: "wall", i, end?, opening? } | { kind: "room", id }.
  * A route's step: { kind: "route", key: "steps" | "steps2" | "solo" | "local:3", j } → change { x, y, z, turn }.
+ * A place's point: { kind: "place", name, owner (a layout index | null), k } → { x, y, z } · a walking point:
+ * { kind: "node", name } → { x, z }.
  */
 export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -156,9 +158,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
         l.renderOrder = 5;
         overlay.add(l);
       }
-      for (const [x, z] of Object.values(data.nodes)) {
-        const m = new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), flat(NAVY));
+      for (const [name, [x, z]] of Object.entries(data.nodes)) {
+        const m = new THREE.Mesh(new THREE.CircleGeometry(0.07, 16), flat(NAVY));
         m.rotation.x = -Math.PI / 2; m.position.set(x, Y, z); m.renderOrder = 6;
+        m.userData.pick = { kind: "node", name };
         overlay.add(m);
       }
     }
@@ -176,15 +179,29 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
       }
     }
     if (show.places) {
-      for (const [name, p] of Object.entries(data.places)) {
-        for (const q of p.points.length ? p.points : [p]) {
+      // (each point by who has it: the same name can be on several things)
+      const owners = [[null, current.json.places || {}], ...(current.json.layout || []).map((it, i) => [i, it.places || {}])];
+      for (const [owner, places] of owners) for (const [name, v] of Object.entries(places)) {
+        const pts = v?.points?.length ? v.points.map((_, k) => ({ k, ...placePoint({ name, owner, k }) })) : [{ ...data.places[name], k: undefined }];
+        for (const q of pts) {
           const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), flat(YELLOW));
           m.position.set(q.x, q.y, q.z); m.renderOrder = 6;
-          m.userData.pick = { kind: "place", name };
+          m.userData.pick = q.k === undefined ? { kind: "place", name } : { kind: "place", name, owner, k: q.k };
           overlay.add(m);
         }
       }
     }
+  }
+
+  /** Where a place's point is, in the scene's numbers ({ name, owner, k }: owner = a layout index or null). */
+  function placePoint({ name, owner, k }) {
+    const it = owner === null || owner === undefined ? null : current.json.layout?.[owner];
+    const v = (it ? it.places : current.json.places)?.[name]?.points?.[k];
+    if (v === undefined) return null;
+    const P = it ? placer(it) : { lift: 0, at: (x, z) => [x, z] };
+    const at = Array.isArray(v) ? v : v.at || [0, 0];
+    const [x, z] = P.at(at[0], at[at.length - 1]);
+    return { x, y: (at.length === 3 ? at[1] : 0) + P.lift, z };
   }
 
   // ── a route: its steps in order, back to the first (it loops) ──
@@ -349,13 +366,31 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
       mover.attach(handle, { move: true, lift: true, turn: true });
       return;
     }
+    if (sel.kind === "node") {
+      const n = current.data.nodes[sel.name];
+      if (!n) return;
+      handle.position.set(n[0], 0.03, n[1]);
+      handle.rotation.set(0, 0, 0);
+      handle.visible = true;
+      mover.attach(handle, { move: true, lift: false, turn: false });
+      return;
+    }
+    if (sel.kind === "place" && sel.k !== undefined) {
+      const q = placePoint(sel);
+      if (!q) return;
+      handle.position.set(q.x, q.y, q.z);
+      handle.rotation.set(0, 0, 0);
+      handle.visible = true;
+      mover.attach(handle, { move: true, lift: true, turn: false });
+      return;
+    }
     if (sel.kind === "place" || sel.kind === "spot") {
       const p = sel.kind === "place" ? current.data.places[sel.name] : current.data.spots[sel.name];
       if (!p) return;
       handle.position.set(p.x, p.y ?? 0.03, p.z);
       handle.rotation.set(0, p.turn ?? p.rot ?? 0, 0);
       handle.visible = true;
-      // a place made of several points: shown, not moved (yet)
+      // (a place made of several points: its points are picked one by one)
       if (!(sel.kind === "place" && p.points.length)) mover.attach(handle, { move: true, lift: sel.kind === "place", turn: true });
       return;
     }
@@ -409,7 +444,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
     }
     const hit = ray.intersectObject(current.root, true).find((h) => (h.object.isMesh || h.object.isSprite) && shown(h.object) && h.object !== current.catcher);
     if (placing) {
-      const p = hit ? hit.point.clone() : ray.ray.intersectPlane(ground, new THREE.Vector3());
+      const p = hit && placing !== "floor" ? hit.point.clone() : ray.ray.intersectPlane(ground, new THREE.Vector3());   // (a walking point: on the floor)
       if (!p) return;
       current.root.worldToLocal(p);
       const r2 = (v) => Math.round(v * 100) / 100;
@@ -455,6 +490,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
     select,
     frame: () => frame(targetOf(sel) || (handle.visible ? handle : null) || current?.root),
     setShow(s) { show = { ...show, ...s }; grid.visible = show.grid; drawOverlay(); },
+    /** Placing: true (on what is clicked), "floor" (on the floor, through what stands there), or false. */
     setPlacing(on) { placing = on; renderer.domElement.style.cursor = on ? "crosshair" : ""; },
     /** Run the scene (locals, what moves on its own), or hold it still (show() it again for its first pose). */
     setPlaying(on) { playing = on; t = 0; },

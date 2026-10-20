@@ -3,7 +3,7 @@
 // and turns clicks into picking, moving and placing.
 import { ref, onMounted, onBeforeUnmount, watch } from "vue";
 import { state, select, clone } from "../store.js";
-import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal, addPart, moveGroup, moveStep, moveWall, moveWallEnd, moveRoom, addWall, addRoom } from "../actions.js";
+import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal, addPart, moveGroup, moveStep, movePlacePoint, moveNode, addNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom } from "../actions.js";
 import { defaultLook } from "@engine/index.js";
 import { createViewport } from "../viewport.js";
 
@@ -20,14 +20,20 @@ const keys = (e) => {
 onMounted(() => {
   addEventListener("keydown", keys);
   vp = createViewport(el.value, {
-    onPick: (sel) => select(sel),
+    onPick: (sel) => {
+      // linking: the walking point clicked next gets linked to the picked one
+      if (state.linking && sel?.kind === "node") { const from = state.linking; state.linking = null; if (from !== sel.name) linkNodes(from, sel.name); select({ kind: "node", name: from }); return; }
+      select(sel);
+    },
     onMoved: (sel, c) => {
       if (sel.kind === "item") moveItem(sel.i, c);
       else if (sel.kind === "part") movePart(sel.i, c);
       else if (sel.kind === "group") moveGroup(sel.name, c);
       else if (sel.kind === "route") moveStep(sel.key, sel.j, c);
       else if (sel.kind === "local") moveLocal(sel.i, c);
+      else if (sel.kind === "place" && sel.k !== undefined) movePlacePoint(sel.name, sel.owner, sel.k, c);
       else if (sel.kind === "place") movePlace(sel.name, c);
+      else if (sel.kind === "node") moveNode(sel.name, c);
       else if (sel.kind === "spot") moveSpot(sel.name, c);
       else if (sel.kind === "wall" && sel.end) moveWallEnd(sel.i, sel.end, [c.x, c.z]);
       else if (sel.kind === "wall") moveWall(sel.i, c.dx, c.dz);
@@ -41,6 +47,7 @@ onMounted(() => {
     },
     onPlace: (at) => {
       if (state.placing === "@local") addLocal(at);
+      else if (state.placing === "@node") addNode([at.x, at.z], state.placeInto);
       else if (state.placing?.startsWith("@shape:")) addPart(state.placing.slice(7), at, state.placeInto);
       else if (state.placing) placeAsset(state.placing, at);
     },
@@ -62,7 +69,7 @@ watch(() => state.version, () => {
   vp.select(state.sel);
 });
 watch(() => state.sel, (s) => vp?.select(s), { deep: true });
-watch(() => state.placing, (p) => vp?.setPlacing(!!p));
+watch(() => state.placing, (p) => vp?.setPlacing(p === "@node" ? "floor" : !!p));
 watch(() => state.show, (s) => vp?.setShow(s), { deep: true });
 watch(() => state.mode, (m) => {
   state.tool = null; state.draft = null; state.placing = null;
@@ -113,6 +120,8 @@ defineExpose({ frame });
     </div>
     <p v-if="state.tool === 'wall'" class="banner">{{ state.draft ? "Click where the wall ends (it goes on from there)" : "Click where the wall starts" }} · snaps to the walls' ends · <kbd>Esc</kbd> {{ state.draft ? "ends it" : "stops" }}</p>
     <p v-else-if="state.tool === 'room'" class="banner">{{ state.draft ? "Click the opposite corner" : "Click one corner of the room" }} · <kbd>Esc</kbd> stops</p>
+    <p v-else-if="state.linking" class="banner">Click the walking point to link {{ state.linking }} to · <kbd>Esc</kbd> stops</p>
+    <p v-else-if="state.placing === '@node'" class="banner">Click where the walking point goes{{ state.placeInto ? ` (linked to ${state.placeInto})` : "" }} · <kbd>Esc</kbd> stops</p>
     <p v-else-if="state.placing" class="banner">Click where it goes{{ state.placeInto ? ` (in ${state.placeInto})` : "" }} · <kbd>Esc</kbd> to stop</p>
     <p v-else-if="state.sel && state.sel.kind !== 'scene'" class="banner soft">Drag the arrows to move · <kbd>R</kbd> turn{{ state.sel.kind === "part" || state.sel.kind === "group" ? " · S size" : "" }} · <kbd>W</kbd> move · <kbd>Shift</kbd> no snapping</p>
     <pre v-if="state.error || failed" class="error">{{ state.error || failed }}</pre>
