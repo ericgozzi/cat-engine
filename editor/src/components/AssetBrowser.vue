@@ -3,7 +3,7 @@
 import { computed, ref } from "vue";
 import { state, select } from "../store.js";
 import { LIBRARY } from "@engine/index.js";
-import { NEW_SHAPES } from "../actions.js";
+import { NEW_SHAPES, NEW_MESHES } from "../actions.js";
 
 const find = ref("");
 const GROUPS = { nature: "🌳 Nature", furniture: "🪑 Furniture", home: "🏠 Home", lights: "💡 Lights", people: "🙂 People", made: "🧩 Made" };
@@ -47,6 +47,14 @@ const pick = (id) => {
         <div class="glabel">🧩 Shapes <small v-if="state.placeInto">→ {{ state.placeInto }}</small></div>
         <div class="tiles">
           <button v-for="sh in NEW_SHAPES" :key="sh.id" class="tile" :class="{ on: state.placing === `@shape:${sh.id}` }" :title="`${sh.label}: one of the scene's own parts (pick a group first to put it in it)`" @click="pick(`@shape:${sh.id}`)">
+            <span class="em">{{ sh.emoji }}</span><small>{{ sh.label }}</small>
+          </button>
+        </div>
+      </div>
+      <div class="group">
+        <div class="glabel">🔷 Meshes</div>
+        <div class="tiles">
+          <button v-for="sh in NEW_MESHES" :key="sh.id" class="tile" :class="{ on: state.placing === `@shape:${sh.id}` }" :title="`${sh.label}: ${sh.hint} (Tab edits its shape)`" @click="pick(`@shape:${sh.id}`)">
             <span class="em">{{ sh.emoji }}</span><small>{{ sh.label }}</small>
           </button>
         </div>

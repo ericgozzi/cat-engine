@@ -1,10 +1,10 @@
 <script setup>
 // The editor's layout: the bar at the top, the scene's things on the left, the 3D view in the middle with the asset
 // library under it, the selected thing's settings on the right. Keys: Ctrl Z / Ctrl Y undo and redo, Del deletes,
-// Ctrl D copies, M mirrors a part (an asset), Esc lets go, F frames.
+// Ctrl D copies, M mirrors a part (an asset), Tab edits a mesh's shape, Esc lets go, F frames.
 import { onMounted, onBeforeUnmount } from "vue";
 import { state, start, undo, redo, select } from "./store.js";
-import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep, removeNode, removePlacePoint, mirrorPart } from "./actions.js";
+import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep, removeNode, removePlacePoint, mirrorPart, editMesh, setEmode, meshOp } from "./actions.js";
 import TopBar from "./components/TopBar.vue";
 import Outliner from "./components/Outliner.vue";
 import Viewport from "./components/Viewport.vue";
@@ -15,8 +15,21 @@ const COPY = { item: copyItem, part: copyPart, local: copyLocal, group: copyGrou
 const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom, group: removeGroup, route: (_, s) => removeStep(s.key, s.j), node: removeNode,
   place: (_, s) => s.k !== undefined && removePlacePoint(s.name, s.owner, s.k) };
 const key = (sel) => sel.i ?? sel.id ?? sel.name;
+// ✏️ editing a mesh's shape: Tab done, 1 points, 3 faces, E extrude, I inset, M merge, X / Del delete, A all, Esc lets go
+const MESH_KEYS = { e: "extrude", i: "inset", m: "merge", x: "delete", delete: "delete", backspace: "delete", a: "all" };
+function meshKeys(e) {
+  const k = e.key.toLowerCase();
+  if (e.key === "Tab") { e.preventDefault(); editMesh(false); return true; }
+  if (e.key === "Escape") { if (state.mesh.sel.length) state.mesh.sel = []; else editMesh(false); return true; }
+  if (e.ctrlKey || e.metaKey) return false;
+  if (e.key === "1" || e.key === "3") { setEmode(e.key === "1" ? "point" : "face"); return true; }
+  if (MESH_KEYS[k]) { e.preventDefault(); meshOp(MESH_KEYS[k]); return true; }
+  return false;
+}
 function keys(e) {
   if (e.target.matches?.("input, select, textarea")) return;
+  if (state.mesh && meshKeys(e)) return;
+  if (e.key === "Tab" && state.sel?.kind === "part" && state.scene?.parts?.[state.sel.i]?.shape === "mesh") { e.preventDefault(); editMesh(true); return; }
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
   else if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); redo(); }

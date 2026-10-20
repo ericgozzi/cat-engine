@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { loadScene, placer, defaultLook } from "@engine/index.js";
 import { createMover } from "@engine/workshops/edit3d.js";
+import { createMeshView } from "./meshview.js";
 
 const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C";
 const D = 180 / Math.PI;
@@ -29,7 +30,7 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
  * A place's point: { kind: "place", name, owner (a layout index | null), k } → { x, y, z } · a walking point:
  * { kind: "node", name } → { x, z }.
  */
-export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
+export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPick, onMeshMoved }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -88,8 +89,9 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
 
   const mover = createMover({
     camera, dom: renderer.domElement, scene, orbit: controls,
-    onDrag: () => box.update(),
+    onDrag: (o) => { if (!meshView.drag(o)) box.update(); },
     onCommit: (o) => {
+      if (meshView.commit(o)) return;   // (editing a mesh: its points moved)
       if (!sel) return;
       if (sel.kind === "wall") {
         const w = current.json.walls[sel.i];
@@ -107,6 +109,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
       }
     },
   });
+
+  // ✏️ a mesh part's shape being edited (meshview.js): meshCfg = { part, emode, sel, sym, xray } or null
+  let meshCfg = null;
+  const meshView = createMeshView({ scene, camera, renderer, mover, onPick: (ids, add) => onMeshPick?.(ids, add), onMoved: (pts) => onMeshMoved?.(pts) });
 
   // ── the scene ──
   /**
@@ -360,6 +366,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
   }
   function select(next) {
     sel = next;
+    meshView.stop();
     handle.visible = false;
     clearMarks();
     clearRoute();
@@ -428,6 +435,9 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
     }
     if (sel.kind === "part") {
       const part = current.json.parts?.[sel.i] || {};
+      // its shape being edited: the mesh editor instead of the gizmo on the part
+      const md = meshCfg?.part === sel.i && part.shape === "mesh" && typeof part.mesh === "string" && !part.mesh.startsWith("@") ? current.json.meshes?.[part.mesh] : null;
+      if (md) return meshView.start(o, part, md, meshCfg);
       base = { scale: o.scale.clone(), size: part.size || [0.3, 0.3, 0.3] };
       mover.attach(o, { move: true, lift: true, turn: true, tilt: true, size: part.shape !== "light" && part.shape !== "character" });
     } else mover.attach(o, { move: true, lift: true, turn: true });
@@ -445,6 +455,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
+    if (!placing && meshView.active && meshView.pick(e)) return;   // (editing a mesh: its points or faces)
     if (!placing) {   // a spot or a place first (they're drawn on top)
       const end = ray.intersectObject(marks, true).find((h) => h.object.userData.pick);
       if (end) return onPick({ kind: "wall", i: end.object.userData.pick.i, end: end.object.userData.pick.end });
@@ -499,7 +510,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
   return {
     show: showScene,
     select,
-    frame: () => frame(targetOf(sel) || (handle.visible ? handle : null) || current?.root),
+    frame: () => frame(meshView.focus() || targetOf(sel) || (handle.visible ? handle : null) || current?.root),
+    /** ✏️ Editing a mesh part's shape: { part, emode, sel, sym, xray } (or null: not). */
+    setMeshEdit(cfg) {
+      const same = meshView.active && meshCfg?.part === cfg?.part;
+      meshCfg = cfg;
+      if (same) meshView.set(cfg); else select(sel);
+    },
+    /** A mesh being edited shown with this shape, not saved yet (its outline while it's drawn). */
+    liveMesh: (md) => meshView.live(md),
     setShow(s) { show = { ...show, ...s }; grid.visible = show.grid; drawOverlay(); },
     /** Placing: true (on what is clicked), "floor" (on the floor, through what stands there), or false. */
     setPlacing(on) { placing = on; renderer.domElement.style.cursor = on ? "crosshair" : ""; },

@@ -9,6 +9,7 @@ import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, CODE_ACTS, paramsDef, paramsOf, vali
 import PlanProps from "./PlanProps.vue";
 import RouteProps from "./RouteProps.vue";
 import NodeProps from "./NodeProps.vue";
+import MeshProps from "./MeshProps.vue";
 
 const sel = computed(() => state.sel);
 const item = computed(() => (sel.value?.kind === "item" ? state.scene?.layout?.[sel.value.i] : null));
@@ -219,12 +220,14 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
         <label>Turn °</label>
         <input v-for="k in 3" :key="`r${k}`" type="number" step="15" :value="(part.rot || [0, 0, 0])[k - 1]" @change="setVec('rot', k - 1, $event, [0, 0, 0])">
       </div>
+      <MeshProps v-if="part.shape === 'mesh'" :i="sel.i" />
       <p class="hint pad">The arrows move it, <kbd>R</kbd> turns it, <kbd>S</kbd> sizes it.{{ part.in ? ` Its numbers are in ${part.in}'s.` : "" }}</p>
       <p v-if="part.name && motionsOf(part.name).length" class="hint pad">↻ It moves on its own: {{ motionsOf(part.name).map(motionText).join(" · ") }} (▶ Play).</p>
       <div class="actions">
         <button class="btn" title="Ctrl D" @click="A.copyPart(i())">⧉ Copy</button>
         <button v-if="state.doc === 'asset'" class="btn" title="The same on the other side (M): a left leg from a right one" @click="A.mirrorPart(i())">⇋ Mirror</button>
         <button class="btn" title="Down (or up) so it stands on the floor" @click="A.floorPart(i())">⤓ Floor</button>
+        <button v-if="['box', 'cylinder', 'ball', 'dome', 'ring', 'wedge'].includes(part.shape)" class="btn" title="The same shape as points and faces, to model (Tab edits it)" @click="A.toMeshPart(i())">🔨 Mesh</button>
         <button class="btn danger" title="Del" @click="A.removePart(i())">🗑 Delete</button>
       </div>
     </template>

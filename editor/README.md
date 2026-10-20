@@ -60,15 +60,17 @@ with the 🐱 beside it to see how big it is (0, 0, 0 is where it stands; +z, th
 | a part | like a scene's own: move, turn (**R**), size (**S**), its numbers, colour, finish, group; **⇋ Mirror** (**M**: the same on the other side, a left leg from a right one), **⤓ Floor** (stands on the floor), **⧉ Copy**, **Del** |
 | ⚙ a colour setting | a part's **⚙ Setting** next to its colour: a name ("Fabric"); every part of that colour joins it, and each copy placed in a scene can have its own. A part's colour menu: its own, or a setting. In the asset's settings: the setting's name and colour, **✕** (its parts keep the colour) |
 | groups | as in a scene (a wheel, a flame: what a motion turns) |
+| 🔷 a mesh | a shape of its own, from the library's **Meshes**: 🏺 **Turned** (an outline spun round: a vase), 💗 **Cut-out** (an outline made thick: a heart, a leaf), 🧊 **Model** (a cube to model), 🫧 **Clay**. Or a box, a ball… → **🔨 Mesh** (the same shape, as points and faces). Copies (⧉, ⇋) are the same mesh: edit one, they all change; **⧉ Its own mesh** parts them |
+| ✏️ its shape | **Tab** (or *✏️ Edit shape*) on a mesh part; **Tab** again (or *✓ Done*) stops. A turned or cut-out one: draw its outline in the panel over the view (drag a point, click the line for a new one, double-click: corner ↔ round, right-click: delete), its sides, thickness, round edge, smooth curve; **🔨 Bake** makes it points and faces. A model: **1** points or **3** faces, click to pick (**Shift**: more), drag the arrows (**W** move, **R** turn, **S** stretch); **E** extrude, **I** inset, **M** merge, **X** delete, **A** all, *Subdivide*, *Smooth all*, *Flip*; **⇋ Symmetry** (left = right), **👁 X-ray**. *Faceted*, *Both sides show*. Each step undoes; the parts that are it keep their stretch |
 
-What you change is the library's at once: a scene opened next shows the asset as it is now. Meshes (turned, cut-out,
-modelled, sculpted), seeing a worn asset on the cat and *Make it editable* (an asset written as code) are still the
-asset workshop's (`npm run dev`, 🧩 Assets).
+What you change is the library's at once: a scene opened next shows the asset as it is now. Still the asset
+workshop's (`npm run dev`, 🧩 Assets): sculpting clay with the brushes, picking edges, a box selection, sharing a mesh
+(📤, for every asset), importing a model (.glb, .obj), seeing a worn asset on the cat.
 
 ## What's next
 
-The editor grows into all the workshops (until then they're still there: `npm run dev`): the assets' meshes,
-characters and animation as modes, then a timeline.
+The editor grows into all the workshops (until then they're still there: `npm run dev`): the rest of the mesh
+editor (sculpting, sharing, importing), characters and animation as modes, then a timeline.
 
 ## Inside
 
@@ -78,4 +80,5 @@ characters and animation as modes, then a timeline.
 | `src/store.js` | the scene being edited, the selection, undo / redo, saving (only the settings that changed) |
 | `src/actions.js` | what you can do to a scene (place, move, copy, delete, settings, groups, routes, places' points, the walking network, walls, rooms) |
 | `src/viewport.js` | the 3D view (the engine's `loadScene`, the camera, picking, the gizmo, overlays) |
+| `src/meshview.js` | ✏️ a mesh's shape in the view: its points and faces, picking them, the gizmo moving them (the tools themselves: `../workshops/meshedit.js`, the outline: `../workshops/outline.js`) |
 | `src/components/` | the panels: `TopBar`, `Outliner` (the list), `Viewport`, `Properties` (with `PlanProps`: a wall, a room; `RouteProps`: a route; `NodeProps`: a walking point), `AssetBrowser` |

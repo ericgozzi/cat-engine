@@ -1,10 +1,12 @@
 <script setup>
 // The 3D view (viewport.js), kept in step with the store: it rebuilds when the scene changes, follows the selection,
 // and turns clicks into picking, moving and placing.
-import { ref, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
 import { state, select, clone } from "../store.js";
-import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal, addPart, moveGroup, moveStep, movePlacePoint, moveNode, addNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom } from "../actions.js";
+import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal, addPart, moveGroup, moveStep, movePlacePoint, moveNode, addNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom,
+  meshPick, meshMoved, setMesh } from "../actions.js";
 import { defaultLook } from "@engine/index.js";
+import { createOutline } from "@engine/workshops/outline.js";
 import { createViewport } from "../viewport.js";
 
 const el = ref(null);
@@ -51,6 +53,9 @@ onMounted(() => {
       else if (state.placing?.startsWith("@shape:")) addPart(state.placing.slice(7), at, state.placeInto);
       else if (state.placing) placeAsset(state.placing, at);
     },
+    // ✏️ editing a mesh's shape: points or faces picked, points moved
+    onMeshPick: (ids, add) => meshPick(ids, add),
+    onMeshMoved: (pts) => meshMoved(pts),
   });
   vp.setShow(state.show);
   if (import.meta.env.DEV) window.__vp = vp;   // (for poking at it from the console)
@@ -69,6 +74,31 @@ watch(() => state.version, () => {
   vp.select(state.sel);
 });
 watch(() => state.sel, (s) => vp?.select(s), { deep: true });
+watch(() => state.mesh, (m) => vp?.setMeshEdit(m ? clone(m) : null), { deep: true });
+// a turned or cut-out mesh being edited: its outline, drawn in a panel over the view (engine/workshops/outline.js)
+const outlineEl = ref(null);
+const outlined = computed(() => {
+  const p = state.mesh && state.scene?.parts?.[state.mesh.part], md = p && state.scene.meshes?.[p.mesh];
+  return md && md.kind !== "poly" ? { name: p.mesh, md } : null;
+});
+let outline = null;
+watch(() => outlined.value && `${outlined.value.name}/${outlined.value.md.kind}`, async (k) => {
+  outline = null;
+  if (!k) return;
+  await nextTick();
+  const { name, md } = outlined.value;
+  outline = createOutline(outlineEl.value, {
+    points: md.points, closed: md.kind === "extrude", axis: md.kind === "lathe", curve: !!md.curve,
+    onChange: (pts, done) => {
+      const now = state.scene.meshes?.[name];
+      if (!now) return;
+      const next = { ...now, points: pts.map((p) => p.map((v, k) => (k < 2 ? Math.round(v * 1000) / 1000 : v))) };
+      if (done) setMesh(name, next, "its outline"); else vp?.liveMesh(next);
+    },
+  });
+});
+// (undone, or changed elsewhere: the outline follows)
+watch(() => outlined.value && JSON.stringify([outlined.value.md.points, outlined.value.md.curve]), () => { if (outline && outlined.value) outline.set(outlined.value.md.points, !!outlined.value.md.curve); });
 watch(() => state.placing, (p) => vp?.setPlacing(p === "@node" ? "floor" : !!p));
 watch(() => state.show, (s) => vp?.setShow(s), { deep: true });
 watch(() => state.mode, (m) => {
@@ -122,7 +152,14 @@ defineExpose({ frame });
       </template>
       <label><input v-model="state.show.grid" type="checkbox"> Grid</label>
     </div>
-    <p v-if="state.tool === 'wall'" class="banner">{{ state.draft ? "Click where the wall ends (it goes on from there)" : "Click where the wall starts" }} · snaps to the walls' ends · <kbd>Esc</kbd> {{ state.draft ? "ends it" : "stops" }}</p>
+    <div v-if="outlined" class="outline">
+      <b>{{ outlined.md.kind === "lathe" ? "🏺 Its outline: spun round the dashed line" : "💗 Its outline, seen from the front" }}</b>
+      <canvas :key="`${outlined.name}/${outlined.md.kind}`" ref="outlineEl" />
+      <small>Drag a point · click the line: a new one · double-click: corner ↔ round · right-click: delete it · <kbd>Shift</kbd> free</small>
+    </div>
+    <p v-if="state.mesh && !outlined" class="banner">✏️ Its shape: click {{ state.mesh.emode === "point" ? "points" : "faces" }} (<kbd>Shift</kbd> more) · drag the arrows · <kbd>E</kbd> extrude · <kbd>Tab</kbd> done</p>
+    <p v-else-if="state.mesh" class="banner">✏️ Its shape: draw its outline on the right · <kbd>Tab</kbd> done</p>
+    <p v-else-if="state.tool === 'wall'" class="banner">{{ state.draft ? "Click where the wall ends (it goes on from there)" : "Click where the wall starts" }} · snaps to the walls' ends · <kbd>Esc</kbd> {{ state.draft ? "ends it" : "stops" }}</p>
     <p v-else-if="state.tool === 'room'" class="banner">{{ state.draft ? "Click the opposite corner" : "Click one corner of the room" }} · <kbd>Esc</kbd> stops</p>
     <p v-else-if="state.linking" class="banner">Click the walking point to link {{ state.linking }} to · <kbd>Esc</kbd> stops</p>
     <p v-else-if="state.placing === '@node'" class="banner">Click where the walking point goes{{ state.placeInto ? ` (linked to ${state.placeInto})` : "" }} · <kbd>Esc</kbd> stops</p>
@@ -141,6 +178,10 @@ defineExpose({ frame });
 .tools label { display: flex; gap: 4px; align-items: center; cursor: pointer; }
 .tools .btn { padding: 2px 9px; border-radius: 999px; }
 .what small { color: var(--ink-2); font-weight: 500; }
+.outline { position: absolute; right: 12px; top: 56px; width: 300px; display: grid; gap: 6px; padding: 10px; background: rgba(255,255,255,.96);
+  border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.15); font-size: 12px; }
+.outline canvas { width: 100%; height: 300px; border: 1px solid var(--line); border-radius: 8px; background: #FFFDF8; cursor: crosshair; }
+.outline small { color: var(--ink-2); }
 .seg { display: inline-flex; background: var(--panel-2); border-radius: 999px; padding: 2px; }
 .seg button { border: 0; background: none; padding: 2px 10px; border-radius: 999px; font-weight: 600; cursor: pointer; color: var(--ink-2); }
 .seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }

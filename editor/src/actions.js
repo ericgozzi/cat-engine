@@ -1,7 +1,9 @@
 // What you can do to a scene, each one undoable and saved at once (store.js change()).
 import * as THREE from "three";
 import { state, change, select, status, clone } from "./store.js";
-import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene } from "@engine/index.js";
+import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES } from "@engine/index.js";
+import { rawGeometry, fitOf } from "@engine/core/mesh.js";
+import * as ME from "@engine/workshops/meshedit.js";
 
 const layout = (s) => (s.layout ??= []);
 /** A name nothing in the layout has yet: "chair2", "chair3"… */
@@ -115,23 +117,183 @@ export function removePart(i) {
   const p = state.scene.parts[i];
   if (moving(p.name)) return status(`${p.name} moves (a motion uses it): take the motion out first`, false);
   select(null);
-  change(`deleted ${partLabel(p, i)}`, (s) => { s.parts.splice(i, 1); });
+  change(`deleted ${partLabel(p, i)}`, (s) => { s.parts.splice(i, 1); gcMeshes(s); });
 }
 /** The shapes a new part can be (engine/core/parts.js SHAPES; someone is a local instead). */
 export const NEW_SHAPES = SHAPES.filter((x) => x.id !== "character");
-/** A new part (a shape from NEW_SHAPES) standing at x, y, z of the scene; in a group: it goes in it, staying there. */
+/** The meshes a new part can be (a shape of its own: turned, cut-out, a model, clay; engine/workshops/meshedit.js). */
+export const NEW_MESHES = ME.MESH_SHAPES;
+/** A new part (a shape from NEW_SHAPES or NEW_MESHES) standing at x, y, z of the scene; in a group: it goes in it, staying there. */
 export function addPart(shapeId, { x, y, z }, into = null) {
-  const shape = NEW_SHAPES.find((x) => x.id === shapeId);
+  const plain = NEW_SHAPES.find((x) => x.id === shapeId), meshShape = !plain && NEW_MESHES.find((x) => x.id === shapeId);
+  const shape = plain || meshShape;
   if (!shape) return;
-  const p = clone(shape.part);
+  // a mesh: a new one of its own, the part as big as the mesh is
+  const md = meshShape ? meshShape.mesh() : null;
+  const p = plain ? clone(shape.part) : { shape: "mesh", size: fitData(md, false).e.map((v) => Math.max(0.005, r3(v))), color: "#C8B8A0" };
   const h = p.shape === "light" ? 0.5 : (p.size?.[1] ?? 0.3) / 2;   // (it stands on what was clicked; a light floats a little)
   if (into) {
     p.at = new THREE.Vector3(x, y + h, z).applyMatrix4(groupMatrix(state.scene, into).invert()).toArray().map(r3);
     p.in = into;
   } else p.at = [r3(x), r3(y + h), r3(z)];
   let j;
-  change(`a new ${shape.label.toLowerCase()}`, (s) => { j = (s.parts ??= []).push(p) - 1; });
+  change(`a new ${shape.label.toLowerCase()}`, (s) => {
+    if (md) { p.mesh = newMeshName(s, shape.id); (s.meshes ??= {})[p.mesh] = md; }
+    j = (s.parts ??= []).push(p) - 1;
+  });
   select({ kind: "part", i: j });
+}
+
+// ── Meshes: a mesh part's shape is one of the file's meshes (meshes: { name: … }; copies of the part share it) or a
+// shared one (mesh: "@leaf", engine/content/assets/meshes/: not changed here) ──
+export const MESH_KINDS = { lathe: "🏺 Turned", extrude: "💗 Cut-out", poly: "🧊 Points and faces" };
+const fitData = (m, flip) => { const g = rawGeometry(m, flip), f = fitOf(g); g.dispose(); return f; };
+/** The mesh data of a mesh part (its file's, or a shared one), or null. */
+export const meshOfPart = (s, p) => (p?.shape !== "mesh" || typeof p.mesh !== "string" ? null : p.mesh.startsWith("@") ? MESHES[p.mesh.slice(1)] || null : s.meshes?.[p.mesh] || null);
+export const meshUsers = (s, name) => (s.parts || []).filter((p) => p.shape === "mesh" && p.mesh === name).length;
+function newMeshName(s, base) { let n = 1; while (s.meshes?.[`${base}${n}`]) n++; return `${base}${n}`; }
+// a mesh no part uses any more goes
+function gcMeshes(s) {
+  if (!s.meshes) return;
+  const used = new Set((s.parts || []).map((p) => p.mesh));
+  for (const k of Object.keys(s.meshes)) if (!used.has(k)) delete s.meshes[k];
+  if (!Object.keys(s.meshes).length) delete s.meshes;
+}
+// a part's mesh changed from fit a to fit b (its box: { c, e }): it keeps how much it's stretched and where its shape
+// is, so it doesn't jump (it grows on the side that grew)
+function refit(part, a, b) {
+  const k = [0, 1, 2].map((i) => (part.size?.[i] ?? 0.3) / Math.max(a.e[i], 1e-4));
+  part.size = [0, 1, 2].map((i) => Math.max(0.001, r3(k[i] * Math.max(b.e[i], 1e-4))));
+  const dv = new THREE.Vector3(...[0, 1, 2].map((i) => (b.c[i] - a.c[i]) * k[i]));
+  if (part.rot) dv.applyEuler(new THREE.Euler(...part.rot.map((d) => d * DEG)));
+  part.at = atOf(part).map((v, i) => r3(v + dv.getComponent(i)));
+}
+/** A mesh's new shape: every part that is it keeps its stretch. */
+export function setMesh(name, md, what) {
+  change(what, (s) => {
+    const before = s.meshes[name];
+    for (const p of s.parts || []) if (p.shape === "mesh" && p.mesh === name) refit(p, fitData(before, !!p.flip), fitData(md, !!p.flip));
+    s.meshes[name] = md;
+  });
+}
+/** Some of a mesh's settings: sides, depth, bevel (numbers), curve, flat, double (on / off). */
+export function setMeshProp(name, k, v) {
+  const md = { ...state.scene.meshes[name] };
+  if (v === false || v === undefined) delete md[k]; else md[k] = v;
+  setMesh(name, md, `${k} of ${name}`);
+}
+/** A copy of its mesh just for this part (a copy of a copy, or a shared one: changed here only). */
+export function ownMesh(i) {
+  const p = state.scene.parts[i], md = meshOfPart(state.scene, p);
+  if (!md) return;
+  change(`part ${i + 1} has its own mesh`, (s) => {
+    const { id, emoji, label, ...shape } = clone(md);
+    const name = newMeshName(s, p.mesh.startsWith("@") ? p.mesh.slice(1) : p.mesh.replace(/\d+$/, ""));
+    (s.meshes ??= {})[name] = shape;
+    s.parts[i].mesh = name;
+  });
+}
+/** A box, a ball… → a mesh part of the same shape, as points and faces to model. */
+export function toMeshPart(i) {
+  const part = state.scene.parts[i];
+  if (!part || ["mesh", "light", "text", "picture", "character"].includes(part.shape)) return;
+  const made = partMesh({ ...part, round: 0 }, "#FFFFFF");   // (a box: a clean cube, 6 faces)
+  const g = made.geometry.clone().scale(made.scale.x, made.scale.y, made.scale.z);
+  made.geometry.dispose();
+  const md = ME.toData(ME.fromGeometry(g));
+  g.dispose();
+  change(`part ${i + 1} is a mesh now`, (s) => {
+    const { shape, round, top, sides, thick, ...rest } = s.parts[i];
+    const name = newMeshName(s, shape);
+    const next = { shape: "mesh", mesh: name, ...rest };
+    refit(next, { c: [0, 0, 0], e: [...(part.size || [0.3, 0.3, 0.3])] }, fitData(md, false));
+    (s.meshes ??= {})[name] = md;
+    s.parts[i] = next;
+  });
+}
+
+// ✏️ editing a mesh's shape (state.mesh: which part, points or faces, what's picked, symmetry, X-ray)
+const editing = () => {
+  const p = state.scene?.parts?.[state.mesh?.part];
+  return p?.shape === "mesh" && state.scene.meshes?.[p.mesh] ? { name: p.mesh, md: state.scene.meshes[p.mesh] } : null;
+};
+/** Edit the picked part's shape (on), or stop (off). A shared mesh, or one that isn't, can't. */
+export function editMesh(on = !state.mesh) {
+  const i = state.sel?.kind === "part" ? state.sel.i : null, p = state.scene?.parts?.[i];
+  if (!on || i === null) { state.mesh = null; return; }
+  if (p?.shape !== "mesh") return status("Only a mesh's shape can be edited: 🔨 Turn into a mesh first", false);
+  if (p.mesh?.startsWith("@")) return status("A shared mesh: ⧉ Its own mesh first, to change it here", false);
+  state.mesh = { part: i, emode: state.mesh?.emode || "point", sel: [], sym: state.mesh?.sym ?? true, xray: !!state.mesh?.xray };
+}
+/** Points or faces: what's picked stays picked, as the new kind of thing (faces → their points…). */
+export function setEmode(emode) {
+  const e = editing();
+  if (!e || e.md.kind !== "poly" || state.mesh.emode === emode) return;
+  const P = ME.fromData(e.md), pts = new Set(state.mesh.emode === "point" ? state.mesh.sel : state.mesh.sel.flatMap((fi) => P.f[fi] || []));
+  state.mesh.sel = emode === "point" ? [...pts] : P.f.map((f, i) => (f.every((x) => pts.has(x)) ? i : -1)).filter((i) => i >= 0);
+  state.mesh.emode = emode;
+}
+/** A click picked these (with Shift: added, or taken off if they were picked). */
+export function meshPick(ids, add) {
+  if (!state.mesh) return;
+  if (!add) { state.mesh.sel = ids; return; }
+  const sel = new Set(state.mesh.sel), off = ids.length && sel.has(ids[0]);
+  for (const x of ids) if (off) sel.delete(x); else sel.add(x);
+  state.mesh.sel = [...sel];
+}
+// the poly's new points and faces saved (points no face uses go: what's picked follows the renumbering)
+function commitPoly(P, what, sel = state.mesh.sel) {
+  const e = editing(), C = ME.compact(P);
+  state.mesh.sel = state.mesh.emode === "point" ? sel.map((i) => C.map.get(i)).filter((i) => i !== undefined) : sel;
+  setMesh(e.name, ME.toData(C, e.md), what);
+}
+/** The gizmo moved the picked points: the poly's points now. */
+export function meshMoved(points) {
+  const e = editing();
+  if (e) commitPoly({ v: points, f: ME.fromData(e.md).f }, `moved ${state.mesh.sel.length} ${state.mesh.emode}${state.mesh.sel.length > 1 ? "s" : ""}`);
+}
+/** The tools: extrude, inset (faces), merge (points), delete, subdivide, smooth, flip, all, bake (an outline → points and faces). */
+export function meshOp(op) {
+  const e = editing();
+  if (!e) return;
+  if (op === "bake") { if (e.md.kind !== "poly") setMesh(e.name, ME.toData(ME.bake(e.md), e.md), "baked into points and faces"); return; }
+  if (e.md.kind !== "poly") return;
+  const P = ME.fromData(e.md), m = state.mesh, faces = m.emode === "face" ? m.sel : [], nf = P.f.length;
+  const need = (ok, what) => { if (!ok) status(what, false); return ok; };
+  if (op === "all") { const n = m.emode === "point" ? P.v.length : nf; m.sel = m.sel.length === n ? [] : [...Array(n).keys()]; return; }
+  if (op === "extrude") {
+    if (!need(faces.length, "Extrude: pick faces first (3)")) return;
+    const len = faces.flatMap((fi) => P.f[fi].map((a, k) => Math.hypot(...[0, 1, 2].map((c) => P.v[a][c] - P.v[P.f[fi][(k + 1) % P.f[fi].length]][c]))));
+    const r = ME.extrude(P, faces, (len.reduce((a, b) => a + b, 0) / len.length) * 0.5);
+    return commitPoly(r.P, `extruded ${faces.length} faces`, r.faces);
+  }
+  if (op === "inset") {
+    if (!need(faces.length, "Inset: pick faces first (3)")) return;
+    const r = ME.inset(P, faces, 0.25);
+    return commitPoly(r.P, `inset ${faces.length} faces`, r.faces);
+  }
+  if (op === "merge") {
+    const pts = m.emode === "point" ? m.sel : [];
+    if (!need(pts.length >= 2, "Merge: pick two points or more (1)")) return;
+    // symmetry: several on each side → each side to its own point (a point and its twin: they meet in the middle)
+    const right = pts.filter((i) => P.v[i][0] > 1e-3), left = pts.filter((i) => P.v[i][0] < -1e-3);
+    let Q = P;
+    const kept = [];
+    for (const g of m.sym && right.length > 1 && left.length > 1 ? [right, left] : [pts]) { const r = ME.merge(Q, g); Q = r.P; kept.push(r.point); }
+    return commitPoly(Q, `merged ${pts.length} points`, kept);
+  }
+  if (op === "subdivide" || op === "smooth") {
+    if (!need(nf + (op === "smooth" || !faces.length ? nf : faces.length) * 3 <= 20000, "That would be too many faces (over 20000)")) return;
+    const r = ME.subdivide(P, op === "smooth" ? null : faces, { smooth: op === "smooth" });
+    return commitPoly(r.P, op === "smooth" ? "smoothed (subdivided)" : `subdivided ${faces.length || "all"} faces`, m.emode === "face" && faces.length && op === "subdivide" ? r.faces : []);
+  }
+  if (op === "flip") return commitPoly(ME.flip(P, faces), `turned ${faces.length || "all"} faces inside out`);
+  if (op === "delete") {
+    if (!need(m.sel.length, "Delete: pick something first")) return;
+    const Q = m.emode === "point" ? ME.deletePoints(P, m.sel) : ME.deleteFaces(P, m.sel);
+    if (!need(Q.f.length, "That would delete all of it (delete the part instead)")) return;
+    return commitPoly(Q, `deleted ${m.emode}s`, []);
+  }
 }
 
 // ── Groups: parts with in: "g1" sit in groups.g1 ({ at, rot (degrees), scale, in: the group it's in }) and move with it ──
@@ -253,6 +415,7 @@ export function removeGroup(name) {
   select(null);
   change(`deleted ${name} and what's in it`, (s) => {
     s.parts = (s.parts || []).filter((p) => !fam.includes(p.in));
+    gcMeshes(s);
     if (!s.parts.length) delete s.parts;
     for (const g of fam) delete s.groups[g];
     if (!Object.keys(s.groups).length) delete s.groups;

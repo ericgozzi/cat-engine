@@ -18,6 +18,7 @@ export const state = reactive({
   placing: null,       // an asset id while placing one (click in the viewport); "@local": a new local; "@shape:box": a new part
   placeInto: null,     // a new part goes in this group; a new walking point ("@node") is linked from this one
   linking: null,       // a walking point's name: the next one clicked gets linked to it
+  mesh: null,          // ✏️ a mesh part's shape being edited: { part, emode: "point" | "face", sel: [numbers], sym, xray }
   playing: false,      // ▶ the scene runs (locals, motions); stopped while editing
   mode: "things",      // "things" (what's in the scene) | "walls" (its plan: rooms, walls, doors, windows)
   tool: null,          // drawing in walls mode: "wall" | "room"
@@ -73,6 +74,7 @@ export async function open(file) {
   state.scene = json;
   state.mode = "things";
   state.playing = false;
+  state.mesh = null;
   lastSaved = JSON.stringify(json);
   state.sel = null;
   state.placing = null;
@@ -174,5 +176,8 @@ function stillThere(sel, s) {
   }
   return true;
 }
-export const select = (sel) => { state.sel = sel; state.placing = null; state.placeInto = null; state.linking = null; };
+export const select = (sel) => {
+  if (state.mesh && !(sel?.kind === "part" && sel.i === state.mesh.part)) state.mesh = null;   // (something else: the shape's done)
+  state.sel = sel; state.placing = null; state.placeInto = null; state.linking = null;
+};
 export const status = say;
