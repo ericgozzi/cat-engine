@@ -14,7 +14,7 @@ const failed = ref(null);
 let vp = null, shownFile = null;
 const frame = () => vp?.frame();
 const keys = (e) => {
-  if (e.ctrlKey || e.metaKey || e.target.matches?.("input, select, textarea, button")) return;
+  if (e.ctrlKey || e.metaKey || e.target.matches?.("input, select, textarea, button") || state.doc === "move") return;
   if (e.key === "f") frame();
   if (e.key === " ") { e.preventDefault(); state.playing = !state.playing; }
 };

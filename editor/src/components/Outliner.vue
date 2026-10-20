@@ -6,6 +6,7 @@ import { computed, ref } from "vue";
 import { state, select } from "../store.js";
 import { LIBRARY_BY_ID } from "@engine/index.js";
 import { wallLength, addGroup, addRoute, CAST_ROUTES, CHAR_POSES } from "../actions.js";
+import { M } from "../moves.js";
 
 const filter = ref("");
 const has = (text) => !filter.value || String(text).toLowerCase().includes(filter.value.toLowerCase());
@@ -85,7 +86,7 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
 <template>
   <aside class="panel outliner">
     <div class="search"><input v-model="filter" type="text" placeholder="Find…" aria-label="Find in the scene"></div>
-    <h2>{{ { asset: "Asset", character: "Character" }[state.doc] || "Scene" }}</h2>
+    <h2>{{ { asset: "Asset", character: "Character", move: "Animation" }[state.doc] || "Scene" }}</h2>
     <button class="row" :class="{ on: !state.sel }" @click="select(null)">
       <span class="ic">{{ s.emoji || "🎬" }}</span> {{ s.label || s.id }} <small>settings</small>
     </button>
@@ -124,7 +125,15 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
       <button v-for="(p, id) in CHAR_POSES" :key="id" class="row" :class="{ on: state.charPose === id }" @click="state.charPose = id">{{ p.label }}</button>
     </template>
 
-    <template v-if="state.doc !== 'character'">
+    <!-- an animation: its keys -->
+    <template v-if="state.doc === 'move'">
+      <h2>Keys · {{ (s.keys || []).length }}</h2>
+      <button v-for="(k, i) in s.keys || []" :key="i" class="row" :class="{ on: M.key === i }" @click="M.playing = false; M.key = i">
+        <span class="ic">◆</span> key {{ i + 1 }} <small>{{ k.at }} s · {{ Object.keys(k).filter((n) => n !== "at").length }} joints</small>
+      </button>
+    </template>
+
+    <template v-if="state.doc === 'scene' || state.doc === 'asset'">
     <h2 class="toggle" @click="toggleParts">{{ partsOpen ? "▾" : "▸" }} {{ state.doc === "asset" ? "Parts" : "Its own parts" }} · {{ (s.parts || []).length }}{{ Object.keys(s.groups || {}).length ? `, ${Object.keys(s.groups).length} groups` : "" }}</h2>
     <template v-if="partsOpen">
       <template v-for="row in tree" :key="row.group ? `g/${row.group}` : row.i">

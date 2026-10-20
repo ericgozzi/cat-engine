@@ -3,7 +3,7 @@
 // ＋ New character makes one (a file of its own).
 import { computed } from "vue";
 import { state, open, undo, redo, newItem, status, isCast } from "../store.js";
-import { LIBRARY_BY_ID, CHARACTERS } from "@engine/index.js";
+import { LIBRARY_BY_ID, CHARACTERS, MOVE_LIST, CODE_ACTS } from "@engine/index.js";
 
 const groups = computed(() => {
   const g = {};
@@ -17,20 +17,23 @@ const asset = (a) => (a.file === state.file && state.scene ? state.scene : LIBRA
 const character = (c) => (c.file === state.file && state.scene ? state.scene : CHARACTERS[c.id] || { emoji: "🙂", label: c.id });
 // the cast first, then the others by name
 const characters = computed(() => [...state.characters].sort((a, b) => (isCast(b.id) - isCast(a.id)) || character(a).label.localeCompare(character(b).label)));
+// the animations (the engine's: the one being edited as it is now)
+const moves = computed(() => (state.version, MOVE_LIST.map((m) => ({ file: `${state.config?.content?.moves}/${m.id}.json`, ...(state.doc === "move" && state.scene?.id === m.id ? state.scene : m) }))));
 // the other kind: the last one of it opened, else the first
-const last = { scene: null, asset: null, character: null };
+const last = { scene: null, asset: null, character: null, move: null };
 function switchTo(doc) {
   if (doc === state.doc) return;
   last[state.doc] = state.file;
-  const first = { asset: state.assets.find((a) => a.data)?.file, character: characters.value[0]?.file, scene: (state.scenes.find((s) => s.id === "house") || state.scenes[0])?.file };
+  const first = { asset: state.assets.find((a) => a.data)?.file, character: characters.value[0]?.file, move: moves.value[0]?.file, scene: (state.scenes.find((s) => s.id === "house") || state.scenes[0])?.file };
   const file = last[doc] || first[doc];
   if (file) open(file);
 }
 async function make(kind) {
-  const label = prompt(kind === "asset" ? "A new asset: its name (a stool, a lamp…)" : "A new character: their name (Grandma, the baker…)")?.trim();
+  const label = prompt({ asset: "A new asset: its name (a stool, a lamp…)", character: "A new character: their name (Grandma, the baker…)", move: "A new animation: its name (Cheer, Jump…)" }[kind])?.trim();
   if (!label) return;
   const id = label.toLowerCase().replace(/[^a-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : "")).replace(/^[^a-z]+/, "");
-  const emoji = prompt("And an emoji for it", kind === "asset" ? "🧩" : "🙂")?.trim() || "🧩";
+  if (kind === "move" && CODE_ACTS.includes(id) && !confirm(`"${id}" is an animation in code already: a new one replaces it for everyone (to start from the code one, use Make it editable below). Go on?`)) return;
+  const emoji = prompt("And an emoji for it", { asset: "🧩", character: "🙂", move: "🕺" }[kind])?.trim() || "🧩";
   try { await newItem(kind, id, emoji, label); } catch (e) { status(`Couldn't make it: ${e.message}`, false); }
 }
 </script>
@@ -42,6 +45,7 @@ async function make(kind) {
       <button :class="{ on: state.doc === 'scene' }" title="Scenes: the house, the islands" @click="switchTo('scene')">🎬 Scenes</button>
       <button :class="{ on: state.doc === 'asset' }" title="The asset library: the things placed in the scenes" @click="switchTo('asset')">🧩 Assets</button>
       <button v-if="state.config?.content?.characters" :class="{ on: state.doc === 'character' }" title="The characters: the cast, and anyone a scene has as a local" @click="switchTo('character')">🙂 Characters</button>
+      <button :class="{ on: state.doc === 'move' }" title="The animations: how they move when they do something (cheer, dance…)" @click="switchTo('move')">🕺 Moves</button>
     </span>
     <select v-if="state.doc === 'scene'" :value="state.file" aria-label="Scene" @change="open($event.target.value)">
       <optgroup v-for="(list, dir) in groups" :key="dir" :label="dir">
@@ -55,6 +59,12 @@ async function make(kind) {
         </option>
       </select>
       <button class="btn" title="A new asset: a file of its own in the library" @click="make('asset')">＋ New asset</button>
+    </template>
+    <template v-else-if="state.doc === 'move'">
+      <select :value="state.file" aria-label="Animation" @change="open($event.target.value)">
+        <option v-for="m in moves" :key="m.file" :value="m.file">{{ m.emoji }} {{ m.label }}</option>
+      </select>
+      <button class="btn" title="A new animation: a file of its own" @click="make('move')">＋ New animation</button>
     </template>
     <template v-else>
       <select :value="state.file" aria-label="Character" @change="open($event.target.value)">

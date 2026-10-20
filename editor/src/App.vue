@@ -8,6 +8,7 @@ import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, rem
 import TopBar from "./components/TopBar.vue";
 import Outliner from "./components/Outliner.vue";
 import Viewport from "./components/Viewport.vue";
+import MovesView from "./components/MovesView.vue";
 import Properties from "./components/Properties.vue";
 import AssetBrowser from "./components/AssetBrowser.vue";
 
@@ -52,7 +53,8 @@ onBeforeUnmount(() => removeEventListener("keydown", keys));
   <div class="app">
     <TopBar class="top" />
     <Outliner class="left" />
-    <Viewport class="view" />
+    <Viewport v-show="state.doc !== 'move'" class="view" />
+    <MovesView v-if="state.doc === 'move'" class="view" />
     <AssetBrowser class="bottom" />
     <Properties class="right" />
   </div>

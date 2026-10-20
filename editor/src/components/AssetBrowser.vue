@@ -3,7 +3,18 @@
 import { computed, ref } from "vue";
 import { state, select } from "../store.js";
 import { LIBRARY, ANIMALS, TOPS, PANTS, HATS, ACCS, normalizeLook } from "@engine/index.js";
-import { NEW_SHAPES, NEW_MESHES, sharedMeshes, setLook } from "../actions.js";
+import { NEW_SHAPES, NEW_MESHES, sharedMeshes, setLook, makeMoveEditable } from "../actions.js";
+import { MOVE_LIST, CODE_ACTS } from "@engine/index.js";
+import { open } from "../store.js";
+import { CODE_LOOPS } from "../moves.js";
+// an animation: the others (the engine's), and the code ones that have no file yet
+const moveList = computed(() => (state.version, MOVE_LIST.filter((m) => !find.value || `${m.label} ${m.id}`.toLowerCase().includes(find.value.toLowerCase()))));
+const codeActs = computed(() => (state.version, CODE_ACTS.filter((a) => !MOVE_LIST.some((m) => m.id === a) && (!find.value || a.includes(find.value.toLowerCase())))));
+const openMove = (id) => open(`${state.config.content.moves}/${id}.json`);
+function editable(act) {
+  const L = Number(prompt(`${act}: one round lasts how long, in seconds? (the code's: ${CODE_LOOPS[act] || 2})`, CODE_LOOPS[act] || 2));
+  if (L > 0) makeMoveEditable(act, L, ["eat", "dine", "type", "read"].includes(act) ? "chair" : act === "movie" ? "sofa" : act === "sleep" ? "bed" : "stand");
+}
 // a character: what they can wear (a hat or an extra clicked again comes off)
 const look = computed(() => (state.doc === "character" ? normalizeLook(state.scene?.look, state.scene?.id) : null));
 const wardrobe = computed(() => [["animal", "🐾 Animals", ANIMALS], ["top", "👕 Tops", TOPS], ["pants", "👖 Trousers", PANTS], ["hat", "🎩 Hats", HATS], ["acc", "✨ Extras", ACCS]]
@@ -38,12 +49,31 @@ const pick = (id) => {
 <template>
   <section class="panel library">
     <div class="head">
-      <h2>{{ state.doc === "character" ? "Wardrobe" : "Library" }}</h2>
+      <h2>{{ { character: "Wardrobe", move: "Animations" }[state.doc] || "Library" }}</h2>
       <input v-model="find" type="text" :placeholder="state.doc === 'character' ? 'Find something to wear…' : 'Find a thing…'" aria-label="Find in the library">
-      <span class="hint">{{ state.doc === "character" ? "Click one: they wear it (again: they take it off)" : state.doc === "asset" ? "Pick a shape, then click the floor or a part: it sits on what you click" : "Pick one, then click where it goes · the 🧩 Assets at the top make them" }}</span>
+      <span class="hint">{{ state.doc === "move" ? "Click one to open it · ＋ New animation at the top" : state.doc === "character" ? "Click one: they wear it (again: they take it off)" : state.doc === "asset" ? "Pick a shape, then click the floor or a part: it sits on what you click" : "Pick one, then click where it goes · the 🧩 Assets at the top make them" }}</span>
+    </div>
+    <!-- an animation: the others, and the ones in code (to make one editable: it becomes keys) -->
+    <div v-if="state.doc === 'move'" class="groups">
+      <div class="group">
+        <div class="glabel">🕺 Animations</div>
+        <div class="tiles">
+          <button v-for="m in moveList" :key="m.id" class="tile" :class="{ on: state.scene?.id === m.id }" :title="m.label" @click="openMove(m.id)">
+            <span class="em">{{ m.emoji }}</span><small>{{ m.label }}</small>
+          </button>
+        </div>
+      </div>
+      <div class="group">
+        <div class="glabel">💻 In code: click to make one editable (it becomes keys, here)</div>
+        <div class="tiles">
+          <button v-for="a in codeActs" :key="a" class="tile" :title="`${a}: written in code (engine/characters/character.js); click: a file of keys that does the same, then yours to change`" @click="editable(a)">
+            <span class="em">💻</span><small>{{ a }}</small>
+          </button>
+        </div>
+      </div>
     </div>
     <!-- a character: the wardrobe -->
-    <div v-if="state.doc === 'character'" class="groups">
+    <div v-else-if="state.doc === 'character'" class="groups">
       <div v-for="w in wardrobe" :key="w.key" class="group">
         <div class="glabel">{{ w.label }}</div>
         <div class="tiles">

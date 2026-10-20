@@ -1,7 +1,8 @@
 // What you can do to a scene, each one undoable and saved at once (store.js change()).
 import * as THREE from "three";
-import { state, change, select, status, clone } from "./store.js";
-import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normalizeLook, randomLook, animalOf } from "@engine/index.js";
+import { state, change, select, status, clone, open as openFile } from "./store.js";
+import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normalizeLook, randomLook, animalOf, CHANNELS, channelOf, playMove, basePose, codePose } from "@engine/index.js";
+import { M } from "./moves.js";
 import { MESH_LIST, register } from "@engine/registry.js";
 import * as api from "./api.js";
 import { rawGeometry, fitOf } from "@engine/core/mesh.js";
@@ -956,6 +957,123 @@ export function setLook(patch, what) {
 export function randomOutfit() {
   const l = randomLook(state.scene.look?.animal);
   setLook({ ...l, fur: state.scene.look?.fur || l.fur }, "a random outfit");
+}
+
+// ── An animation (🕺 Moves): { id, emoji, label, pose (what it starts from), loop (seconds), keys: [{ at, arm: [their
+// right, their left], … }] } (engine/content/moves/README.md). M.key: the picked key ──
+const mr1 = (v) => Math.round(v * 10) / 10;
+const roundCh = (name, v) => { const f = CHANNELS[name].step ? r3 : mr1; return Array.isArray(v) ? v.map(f) : f(v); };
+const poseIn = (mv, at) => playMove({ ...clone(mv), keys: [...mv.keys].sort((a, b) => a.at - b.at) }, basePose(mv.pose || "stand"), at, 0);
+/** What a joint shows at a moment of the animation (a key's "following" value). */
+export const channelAt = (mv, name, at) => channelOf(poseIn(mv, at), name, basePose(mv.pose || "stand"));
+// a joint the animation doesn't move yet: every key gets what it shows now (else setting it in one key would hold it
+// there all the time)
+function ensureChannel(s, name) {
+  if (s.keys.some((k) => k[name] !== undefined)) return;
+  const values = s.keys.map((k) => roundCh(name, channelAt(s, name, k.at)));
+  s.keys.forEach((k, i) => { k[name] = values[i]; });
+}
+const sortKeys = (s, keep) => { s.keys.sort((a, b) => a.at - b.at); return keep ? s.keys.indexOf(keep) : null; };
+/** A key at tt (what plays there, for every joint the animation already moves: nothing jumps); one there already: picked. */
+export function addMoveKey(tt) {
+  const mv = state.scene, same = mv.keys.findIndex((k) => Math.abs(k.at - tt) < 0.02);
+  M.playing = false;
+  if (same >= 0) { M.key = same; return same; }
+  const k = { at: r3(tt) };
+  for (const name of new Set(mv.keys.flatMap((x) => Object.keys(x)).filter((n) => n !== "at"))) k[name] = roundCh(name, channelAt(mv, name, tt));
+  change(`a key at ${k.at} s`, (s) => { s.keys.push(k); M.key = sortKeys(s, s.keys.at(-1)); });
+  return M.key;
+}
+/** Change the picked key: fn(key, ensure(name)) (ensure: a joint not moved yet gets its values in every key first). */
+export function editMoveKey(fn, what) {
+  if (M.key === null || !state.scene.keys[M.key]) return;
+  change(what, (s) => {
+    const k = s.keys[M.key];
+    fn(k, (name) => ensureChannel(s, name));
+    M.key = sortKeys(s, k);
+  });
+}
+/** A joint of the picked key: value (a pair: j = 0 their right, 1 their left). */
+export function setMoveChannel(name, j, v) {
+  editMoveKey((k, ensure) => { ensure(name); if (j >= 0) k[name][j] = v; else k[name] = v; }, `${name} in key ${M.key + 1}`);
+}
+/** Ticked: this key sets the joint (from what it shows now); not: it follows the keys around it. */
+export function toggleMoveChannel(name, on) {
+  const now = roundCh(name, channelAt(state.scene, name, state.scene.keys[M.key].at));
+  editMoveKey((k, ensure) => { if (on) { ensure(name); k[name] ??= now; } else delete k[name]; }, `${name} ${on ? "set" : "freed"} in key ${M.key + 1}`);
+}
+export function setMoveKeyAt(at) {
+  editMoveKey((k) => { k.at = Math.max(0, Math.min(state.scene.loop - 0.01, r3(at))); }, `key ${M.key + 1} moved to ${r3(at)} s`);
+}
+/** ⧉ copy to the playhead (or a quarter of the loop later), ⇋ mirror (right ↔ left), 🗑 delete. */
+export function moveKeyOp(op) {
+  const i = M.key, mv = state.scene;
+  if (i === null || !mv.keys[i]) return;
+  if (op === "del") { M.key = null; return change(`deleted key ${i + 1}`, (s) => { s.keys.splice(i, 1); }); }
+  if (op === "mirror") return editMoveKey((k) => {
+    for (const name of Object.keys(k)) { if (CHANNELS[name]?.pair) k[name] = [k[name][1], k[name][0]]; if (name === "turn") k[name] = -k[name]; }
+  }, `mirrored key ${i + 1}`);
+  if (op === "copy") {
+    let tt = M.t;
+    if (Math.abs(tt - mv.keys[i].at) < 0.05) tt = (mv.keys[i].at + mv.loop / 4) % mv.loop;
+    const c = { ...clone(mv.keys[i]), at: r3(tt) };
+    change(`copied key ${i + 1} to ${c.at} s`, (s) => { s.keys.push(c); M.key = sortKeys(s, s.keys.at(-1)); });
+  }
+}
+/** One round's length: the keys stretch with it. */
+export function setMoveLoop(L) {
+  L = Math.max(0.2, Math.min(60, L || state.scene.loop));
+  const f = L / state.scene.loop;
+  change(`loop ${r3(L)} s`, (s) => { for (const k of s.keys) k.at = r3(k.at * f); s.loop = r3(L); });
+  M.t = Math.min(M.t * f, L);
+}
+/**
+ * An animation written in code (engine/characters/character.js) → a file of keys of the same name (it then wins over
+ * the code one, for everyone): sampled finely, then every key the others can make up for (within 2.5°) left out.
+ */
+export async function makeMoveEditable(act, L, pose = "stand") {
+  const keys = sampleCode(act, L, pose);
+  try {
+    const { file } = await api.newItem("move", act, "🕺", act[0].toUpperCase() + act.slice(1));
+    await api.save(file, { pose, loop: r3(L), keys });
+    await openFile(file);
+  } catch (e) { status(`Couldn't make ${act} editable: ${e.message}`, false); }
+}
+function sampleCode(act, L, pose) {
+  const names = Object.keys(CHANNELS), base = basePose(pose), dt = Math.max(0.05, L / 150), n = Math.max(2, Math.round(L / dt));
+  const raw = [];
+  for (let i = 0; i < n; i++) {
+    const p = codePose(act, pose, (i * L) / n, 0), v = {};
+    for (const name of names) v[name] = channelOf(p, name, base);
+    raw.push({ at: (i * L) / n, v });
+  }
+  const zero = (name) => channelOf(base, name, base), tol = (name) => (CHANNELS[name].step ? 0.012 : 2.5), flat = (x) => [].concat(x);
+  const used = names.filter((name) => raw.some((s) => flat(s.v[name]).some((x, j) => Math.abs(x - flat(zero(name))[j]) > tol(name) / 4)));
+  const keep = raw.map(() => true), kept = () => keep.reduce((a, k, i) => (k ? [...a, i] : a), []);
+  const err = (ia, ib) => {   // the worst miss between keys ia and ib (round the loop) if only they were kept
+    const span = ((raw[ib].at - raw[ia].at + L) % L) || L;
+    let worst = 0;
+    for (let i = (ia + 1) % n; i !== ib; i = (i + 1) % n) {
+      const f = ((raw[i].at - raw[ia].at + L) % L) / span, sm = f * f * (3 - 2 * f);
+      for (const name of used) {
+        const a = flat(raw[ia].v[name]), b = flat(raw[ib].v[name]), x = flat(raw[i].v[name]);
+        for (let j = 0; j < a.length; j++) worst = Math.max(worst, Math.abs(a[j] + (b[j] - a[j]) * sm - x[j]) / tol(name));
+      }
+    }
+    return worst;
+  };
+  for (let changed = true; changed;) {
+    changed = false;
+    const ks = kept();
+    for (let q = 0; q < ks.length && ks.length > 2; q++) {
+      const now = kept();
+      if (now.length <= 2) break;
+      const pos = now.indexOf(ks[q]);
+      if (pos < 0) continue;
+      if (err(now[(pos - 1 + now.length) % now.length], now[(pos + 1) % now.length]) <= 1) { keep[ks[q]] = false; changed = true; }
+    }
+  }
+  return kept().map((i) => { const k = { at: r3(raw[i].at) }; for (const name of used) k[name] = roundCh(name, raw[i].v[name]); return k; });
 }
 
 /** A top-level setting of the scene (label, emoji, about…). */

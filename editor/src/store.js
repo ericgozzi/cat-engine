@@ -6,6 +6,7 @@
 import { reactive, markRaw } from "vue";
 import * as api from "./api.js";
 import { register, LIBRARY_BY_ID } from "@engine/registry.js";
+import { M } from "./moves.js";
 
 export const state = reactive({
   config: null,
@@ -13,7 +14,7 @@ export const state = reactive({
   assets: [],          // the asset library's files: [{ id, file, data }] (data: editable here)
   characters: [],      // the characters' files: [{ id, file }]
   file: null,          // the file being edited ("scenes/house.json", "engine/content/assets/stool.json", "characters/cat.json")
-  doc: "scene",        // what it is: "scene" | "asset" | "character"
+  doc: "scene",        // what it is: "scene" | "asset" | "character" | "move" (an animation)
   charPose: "stand",   // a character: how it's shown (a pose of CHAR_POSES)
   scene: null,         // its working copy (plain JSON)
   version: 0,          // bumped on every change (the viewport rebuilds)
@@ -48,7 +49,7 @@ export async function start() {
     onDown: () => say("The server stopped: run npm run editor again", false),
   });
   const wanted = new URLSearchParams(location.search).get("scene") || localStorage.getItem("editor-scene");
-  if (state.assets.some((a) => a.data && a.file === wanted) || state.characters.some((c) => c.file === wanted)) return open(wanted);
+  if (state.assets.some((a) => a.data && a.file === wanted) || state.characters.some((c) => c.file === wanted) || (wanted && inFolder("moves", wanted))) return open(wanted).catch(() => open("scenes/house.json"));
   const first = state.scenes.find((s) => s.file === wanted) || state.scenes.find((s) => s.id === "house") || state.scenes[0];
   if (first) await open(first.file);
 }
@@ -61,6 +62,7 @@ function toLibrary() {
   if (!d?.id) return;
   if (state.doc === "asset") register({ assets: [clone(d)] });
   if (state.doc === "character") register({ characters: [clone(d)], ...(isCast(d.id) ? { cast: { [d.id]: { look: clone(d.look || {}), ...(d.book ? { book: d.book } : {}) } } } : {}) });
+  if (state.doc === "move") register({ moves: [{ ...clone(d), keys: [...(d.keys || [])].map(clone).sort((a, b) => a.at - b.at) }] });
 }
 /** A new asset or character (a file of its own, listed in its folder's index.js), opened. */
 export async function newItem(kind, id, emoji, label) {
@@ -82,11 +84,12 @@ export async function refreshScenes() {
 export async function open(file) {
   const json = await api.readFile(file);
   state.file = file;
-  state.doc = inFolder("assets", file) ? "asset" : inFolder("characters", file) ? "character" : "scene";
+  state.doc = inFolder("assets", file) ? "asset" : inFolder("characters", file) ? "character" : inFolder("moves", file) ? "move" : "scene";
   state.scene = json;
   state.mode = "things";
   state.playing = state.doc === "character";   // (someone: shown alive)
   state.mesh = null;
+  M.key = null; M.t = 0; M.playing = true;
   lastSaved = JSON.stringify(json);
   state.sel = null;
   state.placing = null;
@@ -96,6 +99,7 @@ export async function open(file) {
   state.version++;
   try { localStorage.setItem("editor-scene", file); } catch {}
   history.replaceState(null, "", `?scene=${encodeURIComponent(file)}`);
+  toLibrary();   // (a new one, or one made from code: the engine has it now)
   say(`Opened ${file}`);
 }
 
@@ -168,6 +172,7 @@ async function onFileChanged({ file, error }) {
 
 // is what's picked still in the scene (after an undo, or a change on disk)?
 function stillThere(sel, s) {
+  if (state.doc === "move" && M.key !== null && !s.keys?.[M.key]) M.key = null;   // (an animation's key: undone)
   if (!sel) return true;
   if (sel.kind === "item") return !!s.layout?.[sel.i];
   if (sel.kind === "part") return !!s.parts?.[sel.i];

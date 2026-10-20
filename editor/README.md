@@ -83,10 +83,24 @@ content.characters: here `characters/`). **🙂 Characters** at the top; **＋ N
 The wardrobe's things themselves (a hat, a top) are code (`engine/content/wardrobe/`, the character workshop shows
 them); something to wear can also be an asset (🧩 Assets: **Worn**).
 
+## 🕺 Moves
+
+The animations: how they move when they do something (cheer, dance…), as key poses in a loop, one `.json` file each
+in `engine/content/moves/` (its README.md has the format). **🕺 Moves** at the top; **＋ New animation** makes one.
+Anyone can then do it: its id in a step's or a local's *Does*.
+
+| | |
+|---|---|
+| the timeline | under the view: its keys (◆) and the playhead. Click it to go there (paused), click a ◆ to pick that key, drag a ◆ to move it in time; **Space** plays / pauses, **¼ × ½ ×** slower, **←** **→** from key to key |
+| a joint | click it on them (an arm, a forearm, a leg, a shin, the head, the body, the hips): a key is made at the playhead if none is picked; drag a ring to bend it (only the ways it bends) |
+| the picked key | on the right: when (s), **⧉ Copy** (to the playhead), **⇋ Mirror** (**M**: right ↔ left), **🗑** (**Del**); every joint with sliders (R / L = their right / left): ticked, this key sets it; not, it follows the keys around it. **K**: a key at the playhead |
+| the animation | its name, emoji, one round's length (the keys stretch with it), what it starts from (standing, a chair, a sofa, a bed: a key only sets the ticked joints, so arms-only works sitting too), who shows it |
+| from code | the ones still written in code (`engine/characters/character.js`) are at the bottom: click one, give one round's length: it becomes a file of keys (as many as it takes to stay within a few degrees), which then wins over the code for everyone |
+
 ## What's next
 
-The editor grows into all the workshops (until then they're still there: `npm run dev`): animation (the
-moves) as a mode, then a timeline.
+The workshops are all in the editor now (they're still there: `npm run dev`). Next: a timeline for a scene (an
+authored sequence: who goes where and does what, when), then exporting (a scene as a web page, pictures, videos).
 
 ## Inside
 
@@ -96,5 +110,6 @@ moves) as a mode, then a timeline.
 | `src/store.js` | the scene being edited, the selection, undo / redo, saving (only the settings that changed) |
 | `src/actions.js` | what you can do to a scene (place, move, copy, delete, settings, groups, routes, places' points, the walking network, walls, rooms) |
 | `src/viewport.js` | the 3D view (the engine's `loadScene`, the camera, picking, the gizmo, overlays) |
+| `src/components/MovesView.vue`, `src/moves.js` | 🕺 an animation: someone playing it, the timeline, the joints' rings (the panel: `MoveProps.vue`) |
 | `src/meshview.js` | ✏️ a mesh's shape in the view: its points and faces, picking them, the gizmo moving them (the tools themselves: `../workshops/meshedit.js`, the outline: `../workshops/outline.js`) |
 | `src/components/` | the panels: `TopBar`, `Outliner` (the list), `Viewport`, `Properties` (with `PlanProps`: a wall, a room; `RouteProps`: a route; `NodeProps`: a walking point), `AssetBrowser` |
