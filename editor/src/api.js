@@ -9,6 +9,10 @@ const json = async (r) => {
 export const getConfig = () => fetch("/__config").then(json);
 /** [{ file, id, emoji, label }] */
 export const getScenes = () => fetch("/__scenes").then(json);
+/** [{ id, file, data }] the asset library's files (data: a .json the editor can change; else code). */
+export const getAssets = () => fetch("/__assets", { cache: "no-store" }).then(json);
+/** A new asset file (and its line in the library's index.js) → { file }. */
+export const newAsset = (id, emoji, label) => fetch("/__new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "asset", id, emoji, label }) }).then(json);
 /** A scene file, as it is on disk now. */
 export const readFile = (file) => fetch(`/__file?path=${encodeURIComponent(file)}`, { cache: "no-store" }).then(json);
 /** Change top-level settings of a data file: { key: value | null (taken out) }. */

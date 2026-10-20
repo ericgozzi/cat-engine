@@ -32,10 +32,10 @@ const pick = (id) => {
     <div class="head">
       <h2>Library</h2>
       <input v-model="find" type="text" placeholder="Find a thing…" aria-label="Find in the library">
-      <span class="hint">Pick one, then click where it goes · made in the 🧩 asset workshop</span>
+      <span class="hint">{{ state.doc === "asset" ? "Pick a shape, then click the floor or a part: it sits on what you click" : "Pick one, then click where it goes · the 🧩 Assets at the top make them" }}</span>
     </div>
     <div class="groups">
-      <div class="group">
+      <div v-if="state.doc === 'scene'" class="group">
         <div class="glabel">🙂 Someone</div>
         <div class="tiles">
           <button class="tile" :class="{ on: state.placing === '@local' }" title="A local: someone who lives there (a made-up look; change what they do on the right)" @click="pick('@local')">
@@ -51,7 +51,7 @@ const pick = (id) => {
           </button>
         </div>
       </div>
-      <div v-for="(list, g) in groups" :key="g" class="group">
+      <div v-for="(list, g) in state.doc === 'scene' ? groups : {}" :key="g" class="group">
         <div class="glabel">{{ GROUPS[g] || g }}</div>
         <div class="tiles">
           <button v-for="a in list" :key="a.id" class="tile" :class="{ on: state.placing === a.id }" :title="a.label" @click="pick(a.id)">

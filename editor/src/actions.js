@@ -634,6 +634,49 @@ export function shiftStep(key, j, by) {
   select({ kind: "route", key, j: k });
 }
 
+// ── An asset of the library (its parts are like a scene's own: the same actions) ──
+/** The same part on the other side (x → −x): a left leg from a right one; a mesh is mirrored too. */
+export function mirrorPart(i) {
+  const p = clone(state.scene.parts[i]);
+  delete p.name;
+  const at = atOf(p);
+  p.at = [r3(-at[0]), at[1], at[2]];
+  if (p.rot) p.rot = [p.rot[0], r1(-p.rot[1]), r1(-p.rot[2])].map((v) => (Object.is(v, -0) ? 0 : v));
+  if (p.shape === "mesh") { if (p.flip) delete p.flip; else p.flip = true; }
+  let j;
+  change(`mirrored ${partLabel(state.scene.parts[i], i)}`, (s) => { j = s.parts.push(p) - 1; });
+  select({ kind: "part", i: j });
+}
+/** Down (or up) so it stands on the floor (as if it isn't turned). */
+export function floorPart(i) {
+  const p = state.scene.parts[i];
+  if (p.in) return status("It's in a group: move the group instead", false);
+  setPart(i, { at: [atOf(p)[0], r3((p.size?.[1] ?? 0.3) / 2), atOf(p)[2]] }, `put ${partLabel(p, i)} on the floor`);
+}
+/** A part's colour as a setting each placed copy can change ("Fabric"): every part of that colour joins it. */
+export function makeColorSetting(i, label) {
+  const color = state.scene.parts[i].color;
+  const id = label.trim().toLowerCase().replace(/[^a-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : "")).replace(/^[^a-z]+/, "");
+  if (!id || state.scene.params?.[id]) return status(`"${label}": a new name for a setting, please`, false);
+  if (typeof color !== "string" || !color.startsWith("#")) return status("Give it a colour first", false);
+  change(`colour setting ${label}`, (s) => {
+    (s.params ??= {})[id] = { label: label.trim(), type: "color", default: color };
+    for (const p of s.parts) if (p.color === color) p.color = id;
+  });
+}
+/** A setting's label or default (undefined: left as it is). */
+export function setSetting(id, patch) {
+  change(`setting ${id}`, (s) => { const d = s.params[id]; for (const [k, v] of Object.entries(patch)) if (v !== undefined) d[k] = v; });
+}
+/** No longer a setting: its parts get its colour back. */
+export function removeSetting(id) {
+  change(`took out setting ${id}`, (s) => {
+    const d = s.params[id];
+    for (const p of s.parts || []) for (const k of ["color", "fg", "shirt"]) if (p[k] === id) p[k] = d.default;
+    delete s.params[id];
+  });
+}
+
 /** A top-level setting of the scene (label, emoji, about…). */
 export function setSceneProp(key, value) {
   change(`scene ${key}`, (s) => { if (value === "" || value === undefined) delete s[key]; else s[key] = value; });

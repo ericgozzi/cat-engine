@@ -60,7 +60,7 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); vp?.dispose(); });
 watch(() => state.version, () => {
   if (!vp || !state.scene) return;
   try {
-    vp.show(clone(state.scene), { keepCamera: shownFile === state.file });   // (a plain copy: the engine keeps parts of it)
+    vp.show(clone(state.scene), { keepCamera: shownFile === state.file, asset: state.doc === "asset" });   // (a plain copy: the engine keeps parts of it)
     failed.value = null;
   } catch (e) {
     failed.value = `Couldn't build the scene: ${e.message}`;
@@ -81,7 +81,8 @@ const tool = (t) => { state.draft = null; state.tool = state.tool === t ? null :
 // ▶ Play: the locals and what moves on its own run, and the cast walk their steps; stopped, everything goes back to
 // its first pose
 watch(() => state.playing, (on) => {
-  if (vp && state.scene) { vp.show(on ? withCast(clone(state.scene)) : clone(state.scene), { keepCamera: true }); vp.select(state.sel); }
+  const asset = state.doc === "asset";
+  if (vp && state.scene) { vp.show(on && !asset ? withCast(clone(state.scene)) : clone(state.scene), { keepCamera: true, asset }); vp.select(state.sel); }
   vp?.setPlaying(on);
 });
 // the cast (engine.config.json), as the app shows them: the second one with steps2, else the first's from halfway
@@ -103,19 +104,22 @@ defineExpose({ frame });
   <div class="viewport">
     <div ref="el" class="canvas" />
     <div class="tools">
-      <span class="seg">
+      <span v-if="state.doc === 'scene'" class="seg">
         <button :class="{ on: state.mode === 'things' }" title="What's in the scene" @click="state.mode = 'things'">🪑 Things</button>
         <button :class="{ on: state.mode === 'walls' }" title="Its plan: rooms, walls, doors, windows" @click="state.mode = 'walls'">🧱 Walls</button>
       </span>
+      <span v-else class="what">🧩 {{ state.scene?.label }} <small>· the 🐱 shows how big it is · blue: its front</small></span>
       <template v-if="state.mode === 'walls'">
         <button class="btn" :class="{ on: state.tool === 'wall' }" title="Draw walls: click where one starts, then where it ends; it goes on from there (Esc stops)" @click="tool('wall')">＋ Wall</button>
         <button class="btn" :class="{ on: state.tool === 'room' }" title="Draw a room: click two opposite corners" @click="tool('room')">＋ Room</button>
       </template>
       <button class="btn" :class="{ on: state.playing }" title="Run the scene: the locals, what moves on its own (Space)" @click="state.playing = !state.playing">{{ state.playing ? "⏸ Stop" : "▶ Play" }}</button>
       <button class="btn" title="Look at it all, or at what's picked (F)" @click="frame">⛶ Frame</button>
-      <label><input v-model="state.show.paths" type="checkbox"> Paths</label>
-      <label><input v-model="state.show.spots" type="checkbox"> Spots</label>
-      <label><input v-model="state.show.places" type="checkbox"> Places</label>
+      <template v-if="state.doc === 'scene'">
+        <label><input v-model="state.show.paths" type="checkbox"> Paths</label>
+        <label><input v-model="state.show.spots" type="checkbox"> Spots</label>
+        <label><input v-model="state.show.places" type="checkbox"> Places</label>
+      </template>
       <label><input v-model="state.show.grid" type="checkbox"> Grid</label>
     </div>
     <p v-if="state.tool === 'wall'" class="banner">{{ state.draft ? "Click where the wall ends (it goes on from there)" : "Click where the wall starts" }} · snaps to the walls' ends · <kbd>Esc</kbd> {{ state.draft ? "ends it" : "stops" }}</p>
@@ -136,6 +140,7 @@ defineExpose({ frame });
   padding: 5px 10px; border-radius: 999px; box-shadow: 0 1px 4px rgba(0,0,0,.1); font-weight: 600; font-size: 12px; }
 .tools label { display: flex; gap: 4px; align-items: center; cursor: pointer; }
 .tools .btn { padding: 2px 9px; border-radius: 999px; }
+.what small { color: var(--ink-2); font-weight: 500; }
 .seg { display: inline-flex; background: var(--panel-2); border-radius: 999px; padding: 2px; }
 .seg button { border: 0; background: none; padding: 2px 10px; border-radius: 999px; font-weight: 600; cursor: pointer; color: var(--ink-2); }
 .seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }

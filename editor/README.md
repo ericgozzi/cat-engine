@@ -3,8 +3,9 @@
 One place to build scenes (the house, the islands, any scene file): see it in 3D, pick things, move and turn them,
 change their settings, place new ones from the asset library. Everything in a scene can be picked: what's placed from
 the library, the scene's own parts (its scenery, made of shapes), its locals, the spots where people go and the
-app's named places. Everything is saved into the scene's file as you go,
-with undo. Vite + Vue, only on your computer; the engine itself stays plain modules.
+app's named places. And the assets of the library (**🧩 Assets** at the top): the things scenes place, made of shapes.
+Everything is saved into the file as you go, with undo. Vite + Vue, only on your computer; the engine itself stays
+plain modules.
 
 ```sh
 npm run editor:install   # the first time (Vite, Vue, three.js, in engine/editor/node_modules)
@@ -46,9 +47,27 @@ in an old workshop) shows at once; a mistake in it shows at the bottom of the vi
 **Paths, Spots, Places** (top of the view) draw the walking network (navy), where people sit and stand (green
 arrows) and the app's named places (yellow).
 
+## 🧩 Assets
+
+**🎬 Scenes / 🧩 Assets** at the top switches between them; the menu next to it picks one, **＋ New asset** makes one
+(a name and an emoji: its own `.json` file in the library, listed in its `index.js`). An asset is shown on its own,
+with the 🐱 beside it to see how big it is (0, 0, 0 is where it stands; +z, the blue arrow, its front).
+
+| | |
+|---|---|
+| its settings | click nothing: its name, emoji, shelf (where the library shows it), **Worn** (a hat, an extra: 0, 0, 0 is where it's worn), **Stretch**, and its colour settings |
+| a shape | the library below: pick one, click the floor or a part (it sits on what you click; with a group picked, it goes in it) |
+| a part | like a scene's own: move, turn (**R**), size (**S**), its numbers, colour, finish, group; **⇋ Mirror** (**M**: the same on the other side, a left leg from a right one), **⤓ Floor** (stands on the floor), **⧉ Copy**, **Del** |
+| ⚙ a colour setting | a part's **⚙ Setting** next to its colour: a name ("Fabric"); every part of that colour joins it, and each copy placed in a scene can have its own. A part's colour menu: its own, or a setting. In the asset's settings: the setting's name and colour, **✕** (its parts keep the colour) |
+| groups | as in a scene (a wheel, a flame: what a motion turns) |
+
+What you change is the library's at once: a scene opened next shows the asset as it is now. Meshes (turned, cut-out,
+modelled, sculpted), seeing a worn asset on the cat and *Make it editable* (an asset written as code) are still the
+asset workshop's (`npm run dev`, 🧩 Assets).
+
 ## What's next
 
-The editor grows into all the workshops (until then they're still there: `npm run dev`): the assets' shapes,
+The editor grows into all the workshops (until then they're still there: `npm run dev`): the assets' meshes,
 characters and animation as modes, then a timeline.
 
 ## Inside

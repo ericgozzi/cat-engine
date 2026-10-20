@@ -1,6 +1,6 @@
 // The workshops' side of a dev server: the project's settings (engine.config.json), the live link to the pages
 // (/__events: Server-Sent Events after a watched file is saved, once it's checked), and what the workshops and the
-// editor read and save with (/__scenes, /__file, /__set, /__new, /__json). Used by engine/server.mjs (the workshops)
+// editor read and save with (/__scenes, /__assets, /__file, /__set, /__new, /__json). Used by engine/server.mjs (the workshops)
 // and by the editor's Vite plugin (engine/editor/vite.config.js). Only on your computer.
 import { readFile, writeFile, unlink } from "node:fs/promises";
 import { watch, existsSync, readFileSync, readdirSync } from "node:fs";
@@ -55,6 +55,7 @@ export async function handle(req, res) {
   }
   if (path === "/__config") { answer(res, 200, CONFIG); return true; }
   if (path === "/__scenes") { answer(res, 200, await sceneList()); return true; }
+  if (path === "/__assets") { answer(res, 200, assetFiles()); return true; }
   if (path === "/__file") { await readProjectFile(req, res); return true; }
   if (path === "/__set" && req.method === "POST") { await setProps(req, res); return true; }
   if (path === "/__new" && req.method === "POST") { await newItem(req, res); return true; }
@@ -292,6 +293,12 @@ async function toJson(req, res) {
 
 // A scene file (engine.config.json "scenes"): its problems → an error for the page (null if none; warnings: here only)
 const isScene = (rel) => CONFIG.scenes.some((d) => rel.startsWith(`${d}/`));
+// GET /__assets: [{ id, file, data }] the asset library's files (data: a .json, editable; else a .js, code)
+function assetFiles() {
+  const dir = CONFIG.content.assets;
+  try { return readdirSync(join(ROOT, dir)).filter((f) => /\.(json|js)$/.test(f) && f !== "index.js").map((f) => ({ id: f.replace(/\.\w+$/, ""), file: `${dir}/${f}`, data: f.endsWith(".json") })); }
+  catch { return []; }
+}
 function assetIds() {
   try { return new Set(readdirSync(join(ROOT, CONFIG.content.assets)).filter((f) => /\.(json|js)$/.test(f) && f !== "index.js").map((f) => f.replace(/\.\w+$/, ""))); }
   catch { return null; }

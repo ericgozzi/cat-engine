@@ -1,10 +1,10 @@
 <script setup>
 // The editor's layout: the bar at the top, the scene's things on the left, the 3D view in the middle with the asset
 // library under it, the selected thing's settings on the right. Keys: Ctrl Z / Ctrl Y undo and redo, Del deletes,
-// Ctrl D copies, Esc lets go, F frames.
+// Ctrl D copies, M mirrors a part (an asset), Esc lets go, F frames.
 import { onMounted, onBeforeUnmount } from "vue";
 import { state, start, undo, redo, select } from "./store.js";
-import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep, removeNode, removePlacePoint } from "./actions.js";
+import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep, removeNode, removePlacePoint, mirrorPart } from "./actions.js";
 import TopBar from "./components/TopBar.vue";
 import Outliner from "./components/Outliner.vue";
 import Viewport from "./components/Viewport.vue";
@@ -22,6 +22,7 @@ function keys(e) {
   else if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
   else if (mod && e.key.toLowerCase() === "d" && COPY[state.sel?.kind]) { e.preventDefault(); COPY[state.sel.kind](key(state.sel)); }
   else if ((e.key === "Delete" || e.key === "Backspace") && REMOVE[state.sel?.kind]) { e.preventDefault(); REMOVE[state.sel.kind](key(state.sel), state.sel); }
+  else if (!mod && e.key.toLowerCase() === "m" && state.doc === "asset" && state.sel?.kind === "part") mirrorPart(state.sel.i);
   else if (e.key === "Escape") {
     if (state.linking) state.linking = null;
     else if (state.tool && state.draft) state.draft = null;   // a wall being drawn: ends there

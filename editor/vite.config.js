@@ -14,6 +14,7 @@ const PROJECT = resolve(process.env.ENGINE_PROJECT || (existsSync(join(process.e
 process.env.ENGINE_PROJECT = PROJECT;
 const config = (() => { try { return JSON.parse(readFileSync(join(PROJECT, "engine.config.json"), "utf8")); } catch { return {}; } })();
 const THREE = join(HERE, "node_modules", "three");
+const CONTENT = Object.values(config.content || {}).map((d) => join(PROJECT, d).replace(/\\/g, "/") + "/");
 
 /** The workshops' API inside Vite's server. */
 function workshopsApi() {
@@ -23,6 +24,12 @@ function workshopsApi() {
       const { handle, describe } = await import("../workshops/api.mjs");
       server.middlewares.use(async (req, res, next) => { if (!(await handle(req, res))) next(); });
       server.httpServer?.once("listening", () => console.log(`  🎬 Scene editor for ${PROJECT}\n     ${describe()}\n`));
+    },
+    // the content's data files (an asset, its library's index.js…) are saved as you edit: the editor follows them itself
+    // (the live link, /__events) instead of Vite reloading the page
+    handleHotUpdate({ file }) {
+      const rel = file.replace(/\\/g, "/");
+      if (CONTENT.some((d) => rel.startsWith(d)) && /\.json$|\/index\.js$/.test(rel)) return [];
     },
   };
 }

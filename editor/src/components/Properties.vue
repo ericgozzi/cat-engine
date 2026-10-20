@@ -71,6 +71,14 @@ const setVec = (key, k, e, fallback) => {
   A.setPart(i(), { [key]: arr });
 };
 const isHex = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
+// colours as settings (an asset's: each placed copy can have its own)
+const colorSettings = computed(() => Object.entries(state.scene?.params || {}).filter(([, d]) => d.type === "color"));
+const ownColor = computed(() => isHex(part.value?.color) || !part.value?.color);
+const colorFrom = (id) => A.setPart(i(), { color: id || state.scene.params[part.value.color]?.default || "#C8B8A0" });
+const makeSetting = () => { const label = prompt("A name for this colour setting (Fabric, Wood…)")?.trim(); if (label) A.makeColorSetting(i(), label); };
+// an asset's own settings
+const ASSET_GROUPS = ["nature", "furniture", "home", "lights", "people", "build", "made"];
+const WEAR = { "": "not worn: placed", head: "on the head (a hat)", face: "on the face", chest: "on the chest", back: "on the back", hand: "in the hand", waist: "at the waist" };
 
 // a local: where ([x, z, y?])
 const setAt = (k, e) => {
@@ -161,7 +169,7 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
 
     <!-- one of the scene's own parts -->
     <template v-else-if="part">
-      <h2>{{ part.name || `${part.shape} ${sel.i + 1}` }} <small class="kind">a part of the scene</small></h2>
+      <h2>{{ part.name || `${part.shape} ${sel.i + 1}` }} <small class="kind">a part of {{ state.doc === "asset" ? "it" : "the scene" }}</small></h2>
       <div class="grid">
         <label>Shape</label><code>{{ part.shape }}{{ part.mesh ? ` · ${part.mesh}` : "" }}</code>
         <label>Name</label><input type="text" :value="part.name || ''" placeholder="(for motions and code)" @change="A.setPart(i(), { name: $event.target.value.trim() })">
@@ -177,8 +185,15 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
         <template v-if="part.shape === 'text'"><label>Text</label><input type="text" :value="part.text" @change="A.setPart(i(), { text: $event.target.value })"></template>
         <template v-if="part.shape !== 'character'">
           <label>Colour</label>
-          <input v-if="isHex(part.color) || !part.color" type="color" :value="part.color || '#C8B8A0'" @change="A.setPart(i(), { color: $event.target.value.toUpperCase() })">
-          <code v-else :title="'one of the settings'">{{ part.color }}</code>
+          <span class="inline">
+            <select v-if="colorSettings.length" class="from" :value="ownColor ? '' : part.color" title="its own, or a setting each placed copy can change" @change="colorFrom($event.target.value)">
+              <option value="">its own</option>
+              <option v-for="[id, d] in colorSettings" :key="id" :value="id">⚙ {{ d.label || id }}</option>
+            </select>
+            <input v-if="ownColor" type="color" :value="part.color || '#C8B8A0'" @change="A.setPart(i(), { color: $event.target.value.toUpperCase() })">
+            <code v-else-if="!colorSettings.length" :title="'one of the settings'">{{ part.color }}</code>
+            <button v-if="state.doc === 'asset' && isHex(part.color)" class="btn small" title="Make this colour a setting each placed copy can change (every part of this colour joins it)" @click="makeSetting">⚙ Setting</button>
+          </span>
         </template>
         <template v-if="!['light', 'character', 'text', 'picture'].includes(part.shape)">
           <label>Finish</label>
@@ -208,6 +223,8 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
       <p v-if="part.name && motionsOf(part.name).length" class="hint pad">↻ It moves on its own: {{ motionsOf(part.name).map(motionText).join(" · ") }} (▶ Play).</p>
       <div class="actions">
         <button class="btn" title="Ctrl D" @click="A.copyPart(i())">⧉ Copy</button>
+        <button v-if="state.doc === 'asset'" class="btn" title="The same on the other side (M): a left leg from a right one" @click="A.mirrorPart(i())">⇋ Mirror</button>
+        <button class="btn" title="Down (or up) so it stands on the floor" @click="A.floorPart(i())">⤓ Floor</button>
         <button class="btn danger" title="Del" @click="A.removePart(i())">🗑 Delete</button>
       </div>
     </template>
@@ -337,6 +354,33 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
       </template>
     </template>
 
+    <!-- an asset of the library -->
+    <template v-else-if="state.doc === 'asset' && state.scene">
+      <h2>{{ state.scene.emoji }} The asset</h2>
+      <div class="grid">
+        <label>Id</label><code>{{ state.scene.id }}</code>
+        <label>Name</label><input type="text" :value="state.scene.label" @change="A.setSceneProp('label', $event.target.value)">
+        <label>Emoji</label><input type="text" :value="state.scene.emoji" @change="A.setSceneProp('emoji', $event.target.value)">
+        <label>Shelf</label>
+        <select :value="state.scene.group || 'made'" title="where the library shows it" @change="A.setSceneProp('group', $event.target.value === 'made' ? undefined : $event.target.value)">
+          <option v-for="g in [...new Set([...ASSET_GROUPS, state.scene.group || 'made'])]" :key="g">{{ g }}</option>
+        </select>
+        <label>Worn</label>
+        <select :value="state.scene.wear || ''" title="worn by the characters: 0, 0, 0 is where they wear it" @change="A.setSceneProp('wear', $event.target.value)">
+          <option v-for="(t, w) in WEAR" :key="w" :value="w">{{ t }}</option>
+        </select>
+        <label>Stretch</label><input type="checkbox" class="check" :checked="!!state.scene.stretch" title="where it's placed it can be made wider, taller or deeper on its own" @change="A.setSceneProp('stretch', $event.target.checked || undefined)">
+      </div>
+      <h2>Colour settings · {{ colorSettings.length }}</h2>
+      <div v-for="[id, d] in colorSettings" :key="id" class="setting">
+        <input type="color" :value="d.default" title="its colour unless a placed copy says otherwise" @change="A.setSetting(id, { default: $event.target.value.toUpperCase() })">
+        <input type="text" :value="d.label" :title="id" @change="A.setSetting(id, { label: $event.target.value.trim() || id })">
+        <button class="x" title="Not a setting any more: its parts keep the colour" @click="A.removeSetting(id)">✕</button>
+      </div>
+      <p class="hint pad">{{ colorSettings.length ? "Each copy placed in a scene can have its own." : "None yet: pick a part, then ⚙ Setting next to its colour." }} Every asset also gets a Size where it's placed.</p>
+      <p class="hint pad">0, 0, 0 is where it stands (the middle of its footprint, on the floor); the blue arrow is its front. Shapes from the library below; click a part to change it. Meshes (a vase, a heart) are made in the 🧩 asset workshop for now.{{ state.scene.wear ? " Worn: it's shown here on its own, at where it's worn." : "" }}</p>
+    </template>
+
     <!-- the scene -->
     <template v-else-if="state.scene">
       <h2>{{ state.scene.emoji }} The scene</h2>
@@ -386,6 +430,12 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
 .row { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 12px; cursor: pointer; }
 .row:hover { background: var(--panel-2); }
 .add { width: 100%; margin-top: 6px; }
+.inline select.from { flex: 0 0 96px; }
+.inline select.from:only-child, .inline select.from:has(+ button) { flex: 1; }
+.setting { display: flex; gap: 6px; align-items: center; padding: 2px 12px; }
+.setting input[type=color] { width: 40px; flex: none; }
+.setting input[type=text] { flex: 1; min-width: 0; }
+.setting .x { border: 0; background: none; color: var(--ink-2); cursor: pointer; }
 .room { font-size: 11px; font-weight: 700; color: var(--ink-2); padding: 6px 12px 2px; }
 .pt { display: flex; gap: 6px; align-items: center; margin: 0 12px; padding: 2px 6px; border-radius: 6px; font-size: 12px; cursor: pointer; }
 .pt:hover { background: var(--panel-2); }

@@ -8,7 +8,7 @@
 // drawing tools: a wall click by click, a room corner to corner; snaps to 5 cm and to the walls' ends).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { loadScene, placer } from "@engine/index.js";
+import { loadScene, placer, defaultLook } from "@engine/index.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 
 const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C";
@@ -18,7 +18,7 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
 
 /**
  * createViewport(el, { onPick(sel | null), onMoved(sel, change), onPlace({ x, y, z }), onDraw([x, z]) }) →
- * { show(json, { keepCamera }), select(sel), setShow({ paths, spots, places, grid }), setPlacing(on | "floor"), setPlaying(on),
+ * { show(json, { keepCamera, asset }), select(sel), setShow({ paths, spots, places, grid }), setPlacing(on | "floor"), setPlaying(on),
  *   setMode("things" | "walls"), setTool(null | "wall" | "room", draft), frame(), dispose() }
  * sel: { kind: "item", i } | { kind: "part", i } | { kind: "local", i } | { kind: "place" | "spot" | "group", name }
  * change (when a drag ends): item / local: { x, y, z, turn } · part: { at, rot, size } · group: { at, rot, scale } (in the
@@ -65,7 +65,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
   overlay.userData.overlay = true;
   world.add(overlay);
   let current = null, sel = null, placing = false, playing = false, show = { paths: true, spots: true, places: false, grid: true };
-  let mode = "things", tool = null, draft = null;
+  let mode = "things", tool = null, draft = null, isAsset = false;
   const marks = new THREE.Group();      // walls mode: the picked wall's ends, an opening, what's being drawn
   marks.userData.overlay = true;
   world.add(marks);
@@ -109,11 +109,16 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
   });
 
   // ── the scene ──
-  /** Show a scene file (keepCamera: after an edit, stay where you were). */
-  function showScene(json, { keepCamera = false } = {}) {
+  /**
+   * Show a scene file (keepCamera: after an edit, stay where you were); asset: it's an asset of the library, shown on
+   * its own (as a scene of its parts) with the cat beside it, to see how big it is.
+   */
+  function showScene(json, { keepCamera = false, asset = false } = {}) {
     mover.detach();
     if (current) current.dispose();
     current = null;
+    isAsset = asset;
+    if (asset) json = assetScene(json);
     try {
       const interior = !!(json.rooms || json.walls);
       current = loadScene(json, { lights: interior ? "on" : "night" });
@@ -126,6 +131,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
       if (!keepCamera) frame();
       select(sel);
     }
+  }
+  // an asset as a scene: its parts (their colour settings at their defaults), and the cat to its left
+  function assetScene(a) {
+    const left = Math.min(-0.2, ...(a.parts || []).map((p) => (p.at?.[0] ?? 0) - (p.size?.[0] ?? 0.3) / 2));
+    return { format: 1, id: a.id, parts: a.parts || [], groups: a.groups, meshes: a.meshes, params: a.params, motions: a.motions,
+      locals: [{ look: defaultLook("cat"), at: [r3(left - 0.4), 0.15], turn: 0.5 }] };
   }
   /** Look at all of it (or at one thing). */
   function frame(obj = current?.root) {
@@ -342,7 +353,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw }) {
     const item = chain.find((o) => o.parent === current.root && o.userData.item !== undefined);
     if (item) return { kind: "item", i: item.userData.item };
     const local = chain.find((o) => o.userData.local !== undefined);
-    if (local) return { kind: "local", i: local.userData.local };
+    if (local) return isAsset ? null : { kind: "local", i: local.userData.local };   // (by an asset: the cat, for scale)
     const part = chain.find(isScenePart);
     if (part) return { kind: "part", i: part.userData.part };
     return null;

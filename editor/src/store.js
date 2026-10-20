@@ -1,13 +1,17 @@
-// What the editor knows: the project, its scenes, the scene being edited (a working copy of its file), what's
-// selected, and the undo / redo lists. Every change goes through change(): it's undoable and saved at once (only the
-// top-level settings that changed), and the viewport rebuilds from the new copy.
+// What the editor knows: the project, its scenes and assets, the file being edited (a working copy: a scene, or an
+// asset of the library), what's selected, and the undo / redo lists. Every change goes through change(): it's undoable
+// and saved at once (only the top-level settings that changed), and the viewport rebuilds from the new copy. An asset
+// being edited is also the library's at once (register): scenes opened next show it as it is now.
 import { reactive, markRaw } from "vue";
 import * as api from "./api.js";
+import { register, LIBRARY_BY_ID } from "@engine/registry.js";
 
 export const state = reactive({
   config: null,
   scenes: [],
-  file: null,          // the scene's file ("scenes/house.json")
+  assets: [],          // the asset library's files: [{ id, file, data }] (data: editable here)
+  file: null,          // the file being edited ("scenes/house.json", "engine/content/assets/stool.json")
+  doc: "scene",        // what it is: "scene" | "asset"
   scene: null,         // its working copy (plain JSON)
   version: 0,          // bumped on every change (the viewport rebuilds)
   sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot" | "group", name } | { kind: "room", id } | { kind: "route", key, j }
@@ -40,11 +44,24 @@ export async function start() {
     onDown: () => say("The server stopped: run npm run editor again", false),
   });
   const wanted = new URLSearchParams(location.search).get("scene") || localStorage.getItem("editor-scene");
+  if (state.assets.some((a) => a.data && a.file === wanted)) return open(wanted);
   const first = state.scenes.find((s) => s.file === wanted) || state.scenes.find((s) => s.id === "house") || state.scenes[0];
   if (first) await open(first.file);
 }
+const isAssetFile = (file) => !!state.config?.content?.assets && file.startsWith(`${state.config.content.assets}/`);
+// an asset edited here is the library's at once (the scenes use it, the palettes show its name and emoji)
+const toLibrary = () => { if (state.doc === "asset" && state.scene?.id) register({ assets: [clone(state.scene)] }); };
+/** A new asset (a file with no parts yet, listed in the library's index.js), opened. */
+export async function newAsset(id, emoji, label) {
+  const { file } = await api.newAsset(id, emoji, label);
+  await refreshScenes();
+  await open(file);
+  toLibrary();
+}
 export async function refreshScenes() {
-  const list = await api.getScenes();
+  const [list, assets] = await Promise.all([api.getScenes(), api.getAssets().catch(() => [])]);
+  const name = (a) => LIBRARY_BY_ID[a.id]?.label || a.id;
+  state.assets = assets.sort((a, b) => name(a).localeCompare(name(b)));
   // the scenes/ folder's own first (the house), then the islands
   state.scenes = list.sort((a, b) => a.file.split("/").length - b.file.split("/").length || a.label.localeCompare(b.label));
 }
@@ -52,7 +69,10 @@ export async function refreshScenes() {
 export async function open(file) {
   const json = await api.readFile(file);
   state.file = file;
+  state.doc = isAssetFile(file) ? "asset" : "scene";
   state.scene = json;
+  state.mode = "things";
+  state.playing = false;
   lastSaved = JSON.stringify(json);
   state.sel = null;
   state.placing = null;
@@ -74,6 +94,7 @@ export function change(what, fn) {
   fn(state.scene);
   if (JSON.stringify(before) === JSON.stringify(state.scene)) return Promise.resolve();
   U.push(before); state.undo.push(what);
+  toLibrary();
   if (U.length > MAX_UNDO) { U.shift(); state.undo.shift(); }
   R.length = 0; state.redo = [];
   state.version++;
@@ -88,6 +109,7 @@ function step([fromScenes, fromWhat], [toScenes, toWhat], word) {
   const before = clone(state.scene);
   state.scene = scene;
   if (!stillThere(state.sel, state.scene)) state.sel = null;
+  toLibrary();
   state.version++;
   return write(before, clone(state.scene), `${word}: ${what}`);
 }
@@ -122,6 +144,7 @@ async function onFileChanged({ file, error }) {
     lastSaved = JSON.stringify(json);
     state.scene = json;
     if (!stillThere(state.sel, json)) state.sel = null;
+    toLibrary();
     state.version++;
     say(`Reloaded: ${file} changed`);
   } else if (/\.json$/.test(file) && state.config?.scenes.some((d) => file.startsWith(`${d}/`))) {

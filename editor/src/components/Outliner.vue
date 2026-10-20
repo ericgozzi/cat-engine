@@ -60,6 +60,9 @@ const nodes = computed(() => {
   const edges = s.value.paths?.edges || [];
   return own.map((n) => ({ ...n, links: edges.filter((e) => e.includes(n.name)).length })).filter((n) => has(`${n.name} ${n.on || ""}`));
 });
+// (an asset: its parts are all there is, open)
+const partsOpen = computed(() => (state.doc === "asset" ? open.value.parts !== "closed" : open.value.parts === true));
+const toggleParts = () => { open.value.parts = partsOpen.value ? (state.doc === "asset" ? "closed" : false) : true; };
 const newNode = () => { select(null); state.placing = "@node"; };
 // routes: the cast's (a scene they're shown in: not an interior, where the app walks them) and the locals'
 const routes = computed(() => {
@@ -82,7 +85,7 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
 <template>
   <aside class="panel outliner">
     <div class="search"><input v-model="filter" type="text" placeholder="Find…" aria-label="Find in the scene"></div>
-    <h2>Scene</h2>
+    <h2>{{ state.doc === "asset" ? "Asset" : "Scene" }}</h2>
     <button class="row" :class="{ on: !state.sel }" @click="select(null)">
       <span class="ic">{{ s.emoji || "🎬" }}</span> {{ s.label || s.id }} <small>settings</small>
     </button>
@@ -100,6 +103,7 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
       </template>
     </template>
 
+    <template v-if="state.doc === 'scene'">
     <h2 class="toggle" @click="open.layout = !open.layout">{{ open.layout ? "▾" : "▸" }} Placed things · {{ (s.layout || []).length }}</h2>
     <template v-if="open.layout">
       <template v-for="g in byRoom" :key="g.id">
@@ -112,9 +116,10 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
       </template>
       <p v-if="!(s.layout || []).length" class="hint pad">Nothing placed yet: pick something in the library below, then click where it goes.</p>
     </template>
+    </template>
 
-    <h2 class="toggle" @click="open.parts = !open.parts">{{ open.parts ? "▾" : "▸" }} Its own parts · {{ (s.parts || []).length }}{{ Object.keys(s.groups || {}).length ? `, ${Object.keys(s.groups).length} groups` : "" }}</h2>
-    <template v-if="open.parts">
+    <h2 class="toggle" @click="toggleParts">{{ partsOpen ? "▾" : "▸" }} {{ state.doc === "asset" ? "Parts" : "Its own parts" }} · {{ (s.parts || []).length }}{{ Object.keys(s.groups || {}).length ? `, ${Object.keys(s.groups).length} groups` : "" }}</h2>
+    <template v-if="partsOpen">
       <template v-for="row in tree" :key="row.group ? `g/${row.group}` : row.i">
         <button v-if="row.group" class="row grp" :class="{ on: state.sel?.kind === 'group' && state.sel.name === row.group }" :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
           title="A group: what's in it moves together" @click="select({ kind: 'group', name: row.group })">
@@ -129,6 +134,7 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
       <div class="pad"><button class="btn small" title="An empty group: pick it, then pick a shape to put in it" @click="addGroup()">＋ Group</button></div>
     </template>
 
+    <template v-if="state.doc === 'scene'">
     <template v-if="(s.locals || []).length || s.ground">
       <h2 class="toggle" @click="open.locals = !open.locals">{{ open.locals ? "▾" : "▸" }} Locals · {{ (s.locals || []).length }}</h2>
       <template v-if="open.locals">
@@ -176,6 +182,7 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
           <span class="ic">📍</span> {{ p.name }} <small>{{ p.n ? `${p.n} point${p.n > 1 ? "s" : ""}` : "" }}{{ p.n && p.on ? " · " : "" }}{{ p.on ? `on ${p.on}` : "" }}</small>
         </button>
       </template>
+    </template>
     </template>
   </aside>
 </template>
