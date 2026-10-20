@@ -84,7 +84,7 @@ angles: `turn` / `face` in radians around the vertical (0 faces +z), a part's `r
 | `paths` | the walking network: `nodes` `{ name: [x, z] }`, `edges` `[[a, b]]`, and `spots` that aren't on a thing | house paths.js |
 | `places` | named points the app uses (`[x, z]` or `[x, y, z]`) that aren't on a thing | plan.js `PLACES` |
 | `motions` | what moves on its own | islands: same |
-| `timeline` | **reserved** for authored sequences (step 4): `null` for now | new |
+| `timeline` | an authored sequence on top of the living scene: who goes where and does what, when; things that move; the camera (below) | new |
 
 Unknown fields are kept when the editor saves, and the validator warns about them (`cycle.json` has a stray `PATH`,
 `hike.json` an `M`: leftovers of the code islands, to delete).
@@ -172,12 +172,39 @@ into the scene as named `places` / `spots`, ideally on the layout item they belo
 dining table, so they move with it). All of them move in step 1, each onto the layout item it belongs to
 (else into the scene's `places` / `paths.spots`), and the app modules read them from the scene by name.
 
-## The timeline (reserved)
+## The timeline
 
-`"timeline": null` for now. Step 4 fills it: `{ length, loop, tracks: [{ target: "door", prop: "rotation.y",
-keys: [[0, 0], [1.2, 1.4]] }, { target: "cast:0", clips: [{ at: 2, walk: "sofa0" }, { at: 6, act: "read", for: 10 }] },
-{ target: "camera", keys: […] }] }`. A scene without a timeline is a living one (routines loop forever); with one,
-its tracks play on top (and `loop: false` = a sequence with a beginning and an end).
+A scene without a timeline is a living one (routines loop forever); with one, its tracks play on top. Made in the
+editor (a scene's **🎬 Timeline**, under the view); played by the engine (`engine/scene/timeline.js`).
+
+```json
+"timeline": {
+  "length": 20, "loop": true,
+  "tracks": [
+    { "target": "cast:0", "from": [-0.35, 0.5], "clips": [
+        { "at": 1, "go": "bench" },
+        { "at": 6, "act": "read", "for": 10 } ] },
+    { "target": "local:baker", "clips": [ { "at": 0, "go": [1.2, 0.4], "as": "run" } ] },
+    { "target": "door", "prop": "turnY", "keys": [[0, 0], [1.2, 80]] },
+    { "target": "camera", "keys": [[0, { "at": [4, 6, 4], "look": [0, 0.2, 0] }], [8, { "at": [0, 3, 6], "look": [0, 0, 0] }]] }
+  ]
+}
+```
+
+- `length`: seconds; `loop`: `false` = a sequence with a beginning and an end (it plays once and stays at its end).
+- **Someone's track** (`cast:0` / `cast:1`: the cast, from `from`; `local:<name or number>`: a local, from where they
+  stand): their clips, each at its moment. `go`: a point `[x, z]` (or `[x, z, y]`), or a spot's, a place's or a walking
+  point's name; `as`: walk (default), run, swim, bike, climb. `act` + `for`: something to do there for so long (any
+  animation's id), with `pose`, `face`, `props`. They wait for a clip's moment; walking takes as long as walking that
+  far takes; a clip that comes before the last one is done starts as soon as it can. Looping, they walk back to where
+  they started in time for the next round. A track replaces their own steps.
+- **A thing's track** (any named thing: a layout item, a group, a part): `prop` = `x`, `y`, `z` (metres, in its
+  group's numbers), `turnX`, `turnY`, `turnZ` (degrees), `scale` (×), `show` (1 / 0), and `keys` `[[seconds, value]…]`,
+  eased between them (before the first and after the last: they hold). A key wins over what moves on its own.
+- **The camera** (`camera`): keys of `{ at, look }`, for whoever shows the scene: `timelineCamera(timeline, t)`.
+
+`loadScene` plays the things' tracks (its `timeline`, from when it was built); people's tracks become their routines
+(`timelineRoutine`, `personSteps`).
 
 ## Validation
 

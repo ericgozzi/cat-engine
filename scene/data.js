@@ -157,6 +157,7 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
     checkSteps(l.steps, `locals[${i}].steps`);
     if (typeof l.look === "string" && (!l.look.startsWith("@") || (characterIds && !characterIds.has(l.look.slice(1))))) err(`locals[${i}].look`, `no character called ${l.look.replace(/^@/, "")} (a look is "@name", a number or { animal, … })`);
   });
+  timelineProblems(json.timeline, err);
   const names = (json.layout || []).map((it) => it.name).filter(Boolean);
   names.forEach((n, i) => { if (names.indexOf(n) !== i) warn(`layout`, `two things called ${n}`); });
   if (data) {
@@ -167,4 +168,21 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
     }
   }
   return out;
+}
+
+// a timeline's tracks and keys (engine/scene/timeline.js plays them; its TIMELINE_PROPS: the same names)
+const TL_PROPS = ["x", "y", "z", "turnX", "turnY", "turnZ", "scale", "show"];
+/** Problems with a timeline (validateScene's). */
+function timelineProblems(tl, err) {
+  if (tl === null || tl === undefined) return;
+  if (typeof tl !== "object" || Array.isArray(tl)) return err("timeline", "should be { length, loop, tracks: […] } (or null)");
+  if (!(tl.length > 0)) err("timeline.length", "should be a number of seconds");
+  (tl.tracks || []).forEach((tr, i) => {
+    const p = `timeline.tracks[${i}]`;
+    if (typeof tr.target !== "string") return err(`${p}.target`, "missing");
+    const person = /^(cast|local):/.test(tr.target);
+    if (person) (tr.clips || []).forEach((k, j) => { if (typeof k.at !== "number" || (k.go === undefined && k.act === undefined)) err(`${p}.clips[${j}]`, "a clip is { at, go } or { at, act, for }"); });
+    else if (tr.target !== "camera" && !TL_PROPS.includes(tr.prop)) err(`${p}.prop`, `one of ${TL_PROPS.join(", ")}`);
+    if (!person) (tr.keys || []).forEach((k, j) => { if (!Array.isArray(k) || typeof k[0] !== "number") err(`${p}.keys[${j}]`, "a key is [seconds, value]"); });
+  });
 }

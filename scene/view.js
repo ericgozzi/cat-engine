@@ -11,6 +11,7 @@ import { routineOf } from "./kit.js";
 import { loadScene } from "./build.js";
 import { createStage } from "../core/stage.js";
 import { sunAt } from "../core/sun.js";
+import { trackFor } from "./timeline.js";
 
 const PI = Math.PI;
 
@@ -105,7 +106,7 @@ export function createSceneView(container, { scenes = {}, latitude = 47.4, onTap
         // their steps: the island's steps (data), else its routine() code, else standing in the middle
         const steps = routineOf(current.def, { n: p.n, solo });
         // the second one is somewhere else in the same routine (with their own steps2, from its start)
-        startWalker(p, steps, p.n && !current.def.steps2 && steps.length > 2 ? Math.floor(steps.length / 2) : 0);
+        startWalker(p, steps, p.n && !current.def.steps2 && !trackFor(current.def.timeline, "cast:1") && steps.length > 2 ? Math.floor(steps.length / 2) : 0);
       }
     },
     /** Preview another time of day (Date), or null for now. */

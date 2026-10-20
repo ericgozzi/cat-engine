@@ -8,7 +8,7 @@
 // drawing tools: a wall click by click, a room corner to corner; snaps to 5 cm and to the walls' ends).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { loadScene, placer, defaultLook } from "@engine/index.js";
+import { loadScene, placer, defaultLook, timelineCamera, TIMELINE_PROPS } from "@engine/index.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { createMeshView } from "./meshview.js";
 
@@ -392,6 +392,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       mover.attach(handle, { move: true, lift: true, turn: true });
       return;
     }
+    if (sel.kind === "clip") {   // a timeline clip that goes somewhere: where (drag it)
+      const k = current.json.timeline?.tracks?.[sel.t]?.clips?.[sel.i];
+      if (!Array.isArray(k?.go)) return;
+      handle.position.set(k.go[0], k.go[2] || 0, k.go[1]);
+      handle.rotation.set(0, k.face ?? 0, 0);
+      handle.visible = true;
+      mover.attach(handle, { move: true, lift: false, turn: true });
+      return;
+    }
     if (sel.kind === "node") {
       const n = current.data.nodes[sel.name];
       if (!n) return;
@@ -488,6 +497,16 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     onPick(hit ? ownerOf(hit.object) : null);
   });
 
+  // the timeline's camera, at time t (the world's numbers are the scene's: its root is at 0)
+  let followCam = false;
+  function lookThrough(at) {
+    const cam = current?.json.timeline && timelineCamera(current.json.timeline, at);
+    if (!cam) return;
+    camera.position.set(...cam.at);
+    controls.target.set(...cam.look);
+    camera.lookAt(controls.target);
+  }
+
   // ── every frame ──
   const timer = new THREE.Timer();
   const dir = new THREE.Vector3();
@@ -500,7 +519,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (mode === "walls") dir.set(0, -1, 0);   // (the plan: every wall standing)
       else camera.getWorldDirection(dir);
       current.faceCamera(dir, dt);
-      if (playing && !mover.busy()) { t += dt; current.tick(t, dt, {}); }
+      if (playing && !mover.busy()) { t += dt; current.tick(t, dt, {}); if (followCam) lookThrough(t); }
     }
     if (box.visible) box.update();
     renderer.render(scene, camera);
@@ -530,8 +549,32 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     setShow(s) { show = { ...show, ...s }; grid.visible = show.grid; drawOverlay(); },
     /** Placing: true (on what is clicked), "floor" (on the floor, through what stands there), or false. */
     setPlacing(on) { placing = on; renderer.domElement.style.cursor = on ? "crosshair" : ""; },
-    /** Run the scene (locals, what moves on its own), or hold it still (show() it again for its first pose). */
-    setPlaying(on) { playing = on; t = 0; },
+    /** Run the scene (locals, what moves on its own), or hold it still (show() it again for its first pose). from: its time now (seek's). */
+    setPlaying(on, from = 0) { playing = on; t = from; },
+    /** The scene as it is at time t: shown (it's built again) and run from 0 to t, still. */
+    seek(json, at, opts = {}) {
+      showScene(json, { keepCamera: true, ...opts });
+      const dt = 1 / 30;
+      for (t = 0; t + dt <= at; t += dt) current?.tick(t, dt, {});
+      if (current && at - t > 1e-4) { current.tick(at, at - t, {}); t = at; }
+      if (followCam) lookThrough(t);
+      select(sel);
+    },
+    /** ▶ through the timeline's camera (its keys), or the free one. */
+    setFollowCamera(on) { followCam = on; controls.enabled = !on; if (!on) return; lookThrough(t); },
+    /** The camera now, as a timeline key's value: { at, look }. */
+    cameraPose: () => ({ at: camera.position.toArray().map(r3), look: controls.target.toArray().map(r3) }),
+    /** A named thing's setting now (a timeline key's value): x, y, z, turnX…, scale, show. */
+    readProp(target, prop) {
+      const o = current?.find(target), P = TIMELINE_PROPS[prop];
+      if (!o || !P) return 0;
+      if (prop === "scale") return r3(o.scale.x);
+      if (prop === "show") return o.visible ? 1 : 0;
+      const v = o[P.path[0]][P.path[1]];
+      return P.deg ? Math.round(v * D * 10) / 10 : r3(v);
+    },
+    /** The scene's time (▶, or where it was sought). */
+    get time() { return t; },
     setGizmo: (m) => mover.setMode(m),
     /** "things" (what's in the scene) or "walls" (its plan). */
     setMode(m) { mode = m; select(sel); },

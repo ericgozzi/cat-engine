@@ -16,6 +16,8 @@ export const state = reactive({
   file: null,          // the file being edited ("scenes/house.json", "engine/content/assets/stool.json", "characters/cat.json")
   doc: "scene",        // what it is: "scene" | "asset" | "character" | "move" (an animation)
   charPose: "stand",   // a character: how it's shown (a pose of CHAR_POSES)
+  bottom: "library",   // a scene: what's under the view: "library" (things to place) | "timeline" (its timeline)
+  tl: { t: 0, cam: false },   // the timeline: where the playhead is (s), and whether ▶ plays through its camera
   scene: null,         // its working copy (plain JSON)
   version: 0,          // bumped on every change (the viewport rebuilds)
   sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot" | "group", name } | { kind: "room", id } | { kind: "route", key, j }
@@ -90,6 +92,7 @@ export async function open(file) {
   state.playing = state.doc === "character";   // (someone: shown alive)
   state.mesh = null;
   M.key = null; M.t = 0; M.playing = true;
+  state.tl.t = 0;
   lastSaved = JSON.stringify(json);
   state.sel = null;
   state.placing = null;
@@ -180,6 +183,9 @@ function stillThere(sel, s) {
   if (sel.kind === "wall") return !!s.walls?.[sel.i];
   if (sel.kind === "room") return !!s.rooms?.[sel.id];
   if (sel.kind === "group") return !!s.groups?.[sel.name];
+  if (sel.kind === "track") return !!s.timeline?.tracks?.[sel.t];
+  if (sel.kind === "clip") return !!s.timeline?.tracks?.[sel.t]?.clips?.[sel.i];
+  if (sel.kind === "tkey") return !!s.timeline?.tracks?.[sel.t]?.keys?.[sel.i];
   if (sel.kind === "node") return s.paths?.nodes?.[sel.name] !== undefined || (s.layout || []).some((it) => it.nodes?.[sel.name] !== undefined);
   if (sel.kind === "place" && sel.k !== undefined) {
     const pts = (sel.owner === null || sel.owner === undefined ? s.places : s.layout?.[sel.owner]?.places)?.[sel.name]?.points;

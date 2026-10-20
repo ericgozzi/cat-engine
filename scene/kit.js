@@ -8,6 +8,7 @@ import { makeWalker, startWalker, stepWalker, addProps } from "../characters/wal
 import { ball, shade, mix, lum } from "../characters/wardrobe-kit.js";
 import { LIBRARY_BY_ID, LOOKS, CHARACTERS } from "../registry.js";
 import { buildParts } from "../core/parts.js";
+import { timelineRoutine, localTrack, trackFor, castStart } from "./timeline.js";
 import { normalizeLook, ANIMALS, TOPS, PANTS, TOP_COLORS, PANTS_COLORS, HATS, ACCS } from "../looks.js";
 
 export const PI = Math.PI, FACE = PI / 4; // FACE: turned towards the camera
@@ -245,6 +246,9 @@ export function toData(st) {
  * alone, if it has them), else routine(), else stand.
  */
 export function routineOf(def, { n, solo }) {
+  // (their track on the scene's timeline, if it has one: an authored sequence)
+  const track = trackFor(def.timeline, `cast:${n || 0}`);
+  if (track) return timelineRoutine(def, track, castStart(track, n || 0));
   const data = solo && def.solo ? def.solo : n && def.steps2 ? def.steps2 : def.steps;
   if (data?.length) return data.map(toStep);
   if (def.routine) return def.routine({ n, solo }, KIT);
@@ -273,7 +277,9 @@ export function buildScene(g, ctx, def) {
     const [x, z, y = 0] = l.at || [0, 0];
     const look = typeof l.look === "string" && l.look.startsWith("@") ? CHARACTERS[l.look.slice(1)]?.look || null : typeof l.look === "object" ? l.look : null;
     const who = npc(g, x, z, l.turn || 0, { look, i: typeof l.look === "number" ? l.look : 0, y,
-      act: l.act || null, pose: l.pose || null, props: l.props || null, routine: l.steps?.map(toStep) || null });
+      act: l.act || null, pose: l.pose || null, props: l.props || null,
+      // (their track on the scene's timeline, if they have one: it wins over their own steps)
+      routine: timelineRoutine(def, localTrack(def.timeline, l, index), [x, z, y]) || l.steps?.map(toStep) || null });
     if (l.name) who.name = l.name;
     who.userData.local = index;   // (which one: the editor finds them by it)
     // what they hold (their own parts: they go where they go)

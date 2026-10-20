@@ -44,6 +44,20 @@ in an old workshop) shows at once; a mistake in it shows at the bottom of the vi
 | undo / redo | **Ctrl Z** / **Ctrl Y** (also in the top bar) |
 | the scene's settings | click nothing (or the scene's name at the top of the list) |
 
+### 🎬 A scene's timeline
+
+**🎬 Timeline** under the view (instead of the library): an authored sequence on top of the living scene (the format:
+`engine/docs/scene-format.md`, "The timeline"). **＋ A timeline for this scene**, then **＋ Track…**: someone (the cast,
+a local), a named thing and what of it changes (where, how it's turned, its size, shown or not), the camera.
+
+| | |
+|---|---|
+| the playhead | click the ruler or an empty lane: the view shows the scene at that moment (still); **▶** plays from there, **⏸** (or **Space**) stops it where it got to, **⏮** back to the start; its length, **Loop** |
+| someone | double-click their lane: a clip there. A clip is going somewhere (a point: drag the red dot in the view; a spot, a place, a walking point; walking, running…) or doing something there (what, how long, the pose, the way they face, what they hold). Its block shows how long it takes, as it will play; drag it in time. With a track, they follow it instead of their own steps; the cast starts at **Starts at** |
+| a thing | double-click its lane: a key there, with what it is in the view now (move it there first, or type the value; **⤓ What it is now**). Between keys it goes smoothly; a key wins over what moves on its own |
+| the camera | double-click its lane: a key from the view's camera (or **📷 From the view** on a key); **🎥 Its camera**: ▶ through it |
+| take out | **Del**: the picked clip, key or track; the track's panel: **🗑 The whole timeline** |
+
 **Paths, Spots, Places** (top of the view) draw the walking network (navy), where people sit and stand (green
 arrows) and the app's named places (yellow).
 
@@ -99,8 +113,8 @@ Anyone can then do it: its id in a step's or a local's *Does*.
 
 ## What's next
 
-The workshops are all in the editor now (they're still there: `npm run dev`). Next: a timeline for a scene (an
-authored sequence: who goes where and does what, when), then exporting (a scene as a web page, pictures, videos).
+The workshops are all in the editor now (they're still there: `npm run dev`), and scenes have timelines. Next:
+exporting (a scene as a web page, pictures, videos).
 
 ## Inside
 
@@ -111,5 +125,6 @@ authored sequence: who goes where and does what, when), then exporting (a scene 
 | `src/actions.js` | what you can do to a scene (place, move, copy, delete, settings, groups, routes, places' points, the walking network, walls, rooms) |
 | `src/viewport.js` | the 3D view (the engine's `loadScene`, the camera, picking, the gizmo, overlays) |
 | `src/components/MovesView.vue`, `src/moves.js` | 🕺 an animation: someone playing it, the timeline, the joints' rings (the panel: `MoveProps.vue`) |
+| `src/components/TimelinePanel.vue`, `src/viewapi.js` | 🎬 a scene's timeline: its tracks, clips and keys, the playhead (the panel: `TimelineProps.vue`; the engine: `../scene/timeline.js`) |
 | `src/meshview.js` | ✏️ a mesh's shape in the view: its points and faces, picking them, the gizmo moving them (the tools themselves: `../workshops/meshedit.js`, the outline: `../workshops/outline.js`) |
 | `src/components/` | the panels: `TopBar`, `Outliner` (the list), `Viewport`, `Properties` (with `PlanProps`: a wall, a room; `RouteProps`: a route; `NodeProps`: a walking point), `AssetBrowser` |

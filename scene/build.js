@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { group } from "../core/kit.js";
 import { LIBRARY_BY_ID } from "../registry.js";
 import { KIT, buildGround, buildScene, buildAsset, paramsOf, tickLocals } from "./kit.js";
+import { timelinePlayer } from "./timeline.js";
 import { buildRooms } from "./rooms.js";
 import { resolveScene, walkGraph, roomAt, upgradeScene } from "./data.js";
 
@@ -78,8 +79,13 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
     for (const name of rest) o = o?.getObjectByName(name);
     return o || null;
   }
+  // the timeline's things (doors that open, a lamp that comes on…): from when the scene was built
+  const timeline = json.timeline?.tracks?.length ? timelinePlayer(json.timeline, find) : null;
+
   return {
     root, data, find,
+    /** its timeline's things (their keys, played from when it was built), or null */
+    timeline,
     rooms: data.rooms, spots: data.spots, places: data.places, nodes: data.nodes,
     roomAt: (x, z) => roomAt(data.rooms, x, z),
     /** A walk from (x, z) to a spot (by name, or a spot): [[x, z], …] along the paths. */
@@ -99,6 +105,7 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
     tick(t, dt, { dark = false, who = {} } = {}) {
       tickLocals(root, t, dt);
       for (const fn of ticks) fn(t, dark, who);
+      timeline?.tick(dt);   // (last: an authored key wins over what moves on its own)
     },
     faceCamera: interior ? interior.faceCamera : () => {},
     floors: interior?.floors || {}, catcher: interior?.catcher || null, glass: interior?.glass || null,

@@ -4,17 +4,20 @@
 // Ctrl D copies, M mirrors a part (an asset), Tab edits a mesh's shape, Esc lets go, F frames.
 import { onMounted, onBeforeUnmount } from "vue";
 import { state, start, undo, redo, select } from "./store.js";
-import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep, removeNode, removePlacePoint, mirrorPart, editMesh, setEmode, meshOp } from "./actions.js";
+import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep, removeNode, removePlacePoint, mirrorPart, editMesh, setEmode, meshOp,
+  removeClip, removeTlKey, removeTrack } from "./actions.js";
 import TopBar from "./components/TopBar.vue";
 import Outliner from "./components/Outliner.vue";
 import Viewport from "./components/Viewport.vue";
 import MovesView from "./components/MovesView.vue";
 import Properties from "./components/Properties.vue";
 import AssetBrowser from "./components/AssetBrowser.vue";
+import TimelinePanel from "./components/TimelinePanel.vue";
 
 const COPY = { item: copyItem, part: copyPart, local: copyLocal, group: copyGroup };
 const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom, group: removeGroup, route: (_, s) => removeStep(s.key, s.j), node: removeNode,
-  place: (_, s) => s.k !== undefined && removePlacePoint(s.name, s.owner, s.k) };
+  place: (_, s) => s.k !== undefined && removePlacePoint(s.name, s.owner, s.k),
+  clip: (_, s) => removeClip(s.t, s.i), tkey: (_, s) => removeTlKey(s.t, s.i), track: (_, s) => removeTrack(s.t) };
 const key = (sel) => sel.i ?? sel.id ?? sel.name;
 // ✏️ editing a mesh's shape: Tab done, 1 points, 2 edges, 3 faces, 4 sculpt, E extrude, I inset, M merge, X / Del delete, A all, Esc lets go
 const MESH_KEYS = { e: "extrude", i: "inset", m: "merge", x: "delete", delete: "delete", backspace: "delete", a: "all" };
@@ -50,12 +53,13 @@ onBeforeUnmount(() => removeEventListener("keydown", keys));
 </script>
 
 <template>
-  <div class="app">
+  <div class="app" :class="{ tall: state.doc === 'scene' && state.bottom === 'timeline' }">
     <TopBar class="top" />
     <Outliner class="left" />
     <Viewport v-show="state.doc !== 'move'" class="view" />
     <MovesView v-if="state.doc === 'move'" class="view" />
-    <AssetBrowser class="bottom" />
+    <TimelinePanel v-if="state.doc === 'scene' && state.bottom === 'timeline'" class="bottom" />
+    <AssetBrowser v-else class="bottom" />
     <Properties class="right" />
   </div>
 </template>
@@ -68,6 +72,7 @@ onBeforeUnmount(() => removeEventListener("keydown", keys));
   grid-template-rows: 48px minmax(0, 1fr) 168px;
   grid-template-areas: "top top top" "left view right" "left bottom right";
 }
+.app.tall { grid-template-rows: 48px minmax(0, 1fr) 250px; }   /* (the timeline: room for its tracks) */
 .top { grid-area: top; }
 .left { grid-area: left; }
 .view { grid-area: view; }

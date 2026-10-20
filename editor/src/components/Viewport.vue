@@ -4,8 +4,9 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
 import { state, select, clone } from "../store.js";
 import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal, addPart, moveGroup, moveStep, movePlacePoint, moveNode, addNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom,
-  meshPick, meshMoved, setMesh, CHAR_POSES } from "../actions.js";
-import { defaultLook } from "@engine/index.js";
+  meshPick, meshMoved, setMesh, CHAR_POSES, setClip } from "../actions.js";
+import { defaultLook, trackFor, personSteps, castStart, stepToData, resolveScene, timelineTime } from "@engine/index.js";
+import { view } from "../viewapi.js";
 import { createOutline } from "@engine/workshops/outline.js";
 import { createViewport } from "../viewport.js";
 
@@ -16,7 +17,12 @@ const frame = () => vp?.frame();
 const keys = (e) => {
   if (e.ctrlKey || e.metaKey || e.target.matches?.("input, select, textarea, button") || state.doc === "move") return;
   if (e.key === "f") frame();
-  if (e.key === " ") { e.preventDefault(); state.playing = !state.playing; }
+  if (e.key === " ") {
+    e.preventDefault();
+    // (paused in a scene with a timeline: the playhead stays where it was)
+    if (state.playing && state.scene?.timeline && vp) state.tl.t = Math.round(timelineTime(state.scene.timeline, vp.time) * 100) / 100;
+    state.playing = !state.playing;
+  }
 };
 
 onMounted(() => {
@@ -40,6 +46,7 @@ onMounted(() => {
       else if (sel.kind === "wall" && sel.end) moveWallEnd(sel.i, sel.end, [c.x, c.z]);
       else if (sel.kind === "wall") moveWall(sel.i, c.dx, c.dz);
       else if (sel.kind === "room") moveRoom(sel.id, c.x, c.z);
+      else if (sel.kind === "clip") setClip(sel.t, sel.i, { go: [c.x, c.z], face: Math.abs(c.turn) > 0.01 ? c.turn : undefined }, "moved where they go");
     },
     // drawing: a wall goes on from where the last one ended (Esc stops); a room is two corners
     onDraw: (p) => {
@@ -58,12 +65,14 @@ onMounted(() => {
     onMeshMoved: (pts, what) => meshMoved(pts, what),
   });
   vp.setShow(state.show);
+  view.vp = vp;
   if (import.meta.env.DEV) window.__vp = vp;   // (for poking at it from the console)
 });
 onBeforeUnmount(() => { removeEventListener("keydown", keys); vp?.dispose(); });
 
 watch(() => state.version, () => {
   if (!vp || !state.scene) return;
+  if (shownFile === state.file && seeking()) return seekNow();   // (paused in the timeline: that moment, as it is now)
   try {
     vp.show(clone(state.scene), showing(shownFile === state.file));   // (a plain copy: the engine keeps parts of it)
     failed.value = null;
@@ -110,22 +119,47 @@ watch(() => [state.tool, state.draft], ([t, d]) => vp?.setTool(t, d ? [...d] : n
 const tool = (t) => { state.draft = null; state.tool = state.tool === t ? null : t; };
 // ▶ Play: the locals and what moves on its own run, and the cast walk their steps; stopped, everything goes back to
 // its first pose
+// (a scene with a timeline: ▶ goes on from the playhead; paused, it shows that moment)
 watch(() => state.playing, (on) => {
-  if (vp && state.scene) { vp.show(on && state.doc === "scene" ? withCast(clone(state.scene)) : clone(state.scene), showing(true)); vp.select(state.sel); }
-  vp?.setPlaying(on);
+  if (!vp || !state.scene) return;
+  const scene = state.doc === "scene", from = on && scene && state.scene.timeline ? state.tl.t : 0;
+  if (!on && scene && state.scene.timeline && state.tl.t > 0) seekNow();
+  else if (from > 0) vp.seek(withCast(clone(state.scene)), from, showing(true));
+  else vp.show(on && scene ? withCast(clone(state.scene)) : clone(state.scene), showing(true));
+  vp.select(state.sel);
+  vp.setPlaying(on, from);
 });
+// the timeline's playhead, moved (paused): the scene at that moment
+function seekNow() {
+  try { vp.seek(withCast(clone(state.scene)), state.tl.t, showing(true)); failed.value = null; } catch (e) { failed.value = `Couldn't build the scene: ${e.message}`; }
+  vp.select(state.sel);
+}
+const seeking = () => state.doc === "scene" && !!state.scene?.timeline && state.tl.t > 0 && !state.playing;
+watch(() => state.tl.t, () => {
+  if (!vp || !state.scene || state.playing || state.doc !== "scene") return;
+  if (seeking()) seekNow(); else { vp.show(clone(state.scene), showing(true)); vp.select(state.sel); }
+});
+watch(() => state.tl.cam, (on) => vp?.setFollowCamera(on));
+watch(() => state.doc, (d) => { if (d !== "scene") state.tl.cam = false; });
 // how the file is shown: a scene, an asset on its own, a character in a pose
 const showing = (keepCamera) => ({ keepCamera, doc: state.doc, pose: CHAR_POSES[state.charPose] });
 watch(() => state.charPose, () => { if (vp && state.doc === "character") { vp.show(clone(state.scene), showing(true)); vp.setPlaying(state.playing); } });
-// the cast (engine.config.json), as the app shows them: the second one with steps2, else the first's from halfway
+// the cast (engine.config.json), as the app shows them: their timeline track, else their steps (the second one: steps2,
+// else the first's from halfway)
 function withCast(json) {
-  const cast = state.config?.cast || [];
-  if (!json.steps?.length || !cast.length) return json;
-  const h = json.steps.length > 2 ? Math.floor(json.steps.length / 2) : 0;
-  const routes = [json.steps, json.steps2?.length ? json.steps2 : [...json.steps.slice(h), ...json.steps.slice(0, h)]];
-  cast.slice(0, 2).forEach((c, n) => {
-    const first = routes[n][0], [x, z] = first.go || first.at;
-    (json.locals ??= []).push({ look: defaultLook(c.id), at: first.y ? [x, z, first.y] : [x, z], steps: routes[n], ...(json.props ? { props: json.props } : {}) });
+  const cast = (state.config?.cast || []).slice(0, 2), tl = json.timeline;
+  const tracks = cast.map((c, n) => trackFor(tl, `cast:${n}`));
+  if (!cast.length || json.rooms || (!json.steps?.length && !tracks.some(Boolean))) return json;
+  const h = json.steps?.length > 2 ? Math.floor(json.steps.length / 2) : 0;
+  const routes = [json.steps, json.steps2?.length ? json.steps2 : json.steps && [...json.steps.slice(h), ...json.steps.slice(0, h)]];
+  const data = tracks.some(Boolean) ? resolveScene(json) : null;
+  cast.forEach((c, n) => {
+    const steps = tracks[n]
+      ? personSteps(tracks[n], { start: castStart(tracks[n], n), length: tl.length || 10, loop: tl.loop !== false, data }).steps.map(stepToData)
+      : routes[n];
+    if (!steps?.length) return;
+    const first = steps[0], [x, z] = first.go || first.at;
+    (json.locals ??= []).push({ name: `__cast${n}`, look: defaultLook(c.id), at: first.y ? [x, z, first.y] : [x, z], steps, ...(json.props ? { props: json.props } : {}) });
   });
   return json;
 }

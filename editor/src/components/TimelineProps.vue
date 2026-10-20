@@ -1,0 +1,142 @@
+<script setup>
+// The timeline's picked track, clip or key (part of the properties panel). A clip: when; going somewhere (a spot, a
+// place, a walking point, or a point: drag the red dot in the view) or doing something there (what, how long, sitting
+// or standing, the way they face, what they hold). A key: when, its value (a thing's: what it is in the view now, or
+// a number; the camera's: 📷 from the view).
+import { computed } from "vue";
+import { state, select } from "../store.js";
+import * as A from "../actions.js";
+import { view } from "../viewapi.js";
+import { CODE_ACTS, MOVE_LIST, TIMELINE_PROPS, resolveScene } from "@engine/index.js";
+
+const sel = computed(() => state.sel);
+const tl = computed(() => state.scene?.timeline);
+const track = computed(() => tl.value?.tracks?.[sel.value.t]);
+const clip = computed(() => (sel.value.kind === "clip" ? track.value?.clips?.[sel.value.i] : null));
+const key = computed(() => (sel.value.kind === "tkey" ? track.value?.keys?.[sel.value.i] : null));
+const person = computed(() => /^(cast|local):/.test(track.value?.target || ""));
+const label = computed(() => A.trackTargets().find((x) => x.target === track.value?.target)?.label || track.value?.target);
+const ACTS = computed(() => [...new Set(["idle", ...CODE_ACTS, ...MOVE_LIST.map((m) => m.id)])]);
+const POSES = ["stand", "chair", "sofa", "bed"];
+const WAYS = ["walk", "run", "swim", "bike", "climb"];
+// where a clip can go: a point, or something named (spots, places, walking points)
+const names = computed(() => { const d = resolveScene(state.scene); return { spots: Object.keys(d.spots), places: Object.keys(d.places), nodes: Object.keys(d.nodes) }; });
+const num = (e) => { const v = Number(e.target.value); return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : undefined; };
+const toDeg = (r) => (r === undefined || r === null ? "" : Math.round((r * 180) / Math.PI));
+const toRad = (e) => (e.target.value === "" ? undefined : Math.round(((Number(e.target.value) * Math.PI) / 180) * 1000) / 1000);
+const setC = (patch, what) => A.setClip(sel.value.t, sel.value.i, patch, what);
+function goTo(v) {
+  if (v === "@point") setC({ go: [...A.personStart(state.scene, track.value)].slice(0, 2).map((x, k) => Math.round((x + (k ? 0 : 0.6)) * 100) / 100) }, "goes to a point");
+  else setC({ go: v }, `goes to ${v}`);
+}
+const setGoXZ = (k, e) => { const v = num(e); if (v === undefined) return; const g = [...clip.value.go]; g[k] = v; setC({ go: g }, "where they go"); };
+const setFrom = (k, e) => { const v = num(e); if (v === undefined) return; const f = [...(track.value.from || A.personStart(state.scene, track.value))]; f[k] = v; A.setTrack(sel.value.t, { from: f }, "where they start"); };
+const isCamera = computed(() => track.value?.target === "camera");
+const setKeyValue = (v) => A.setTlKey(sel.value.t, sel.value.i, key.value[0], v, "a key's value");
+const props = (e) => { const l = e.target.value.split(",").map((x) => x.trim()).filter(Boolean); setC({ props: l.length ? l : undefined }, "what they hold"); };
+</script>
+
+<template>
+  <template v-if="track">
+    <!-- a clip -->
+    <template v-if="clip">
+      <h2>{{ clip.go !== undefined ? "🚶" : "🎬" }} {{ label }} <small class="kind">a clip</small></h2>
+      <div class="grid">
+        <label>At</label><span class="inline"><input type="number" min="0" step="0.1" :value="clip.at" @change="setC({ at: num($event) ?? 0 }, 'its moment')"> s</span>
+        <label>It's</label>
+        <select :value="clip.go !== undefined ? 'go' : 'act'" @change="A.setClipType(sel.t, sel.i, $event.target.value)">
+          <option value="go">🚶 Going somewhere</option>
+          <option value="act">🎬 Doing something</option>
+        </select>
+        <template v-if="clip.go !== undefined">
+          <label>To</label>
+          <select :value="Array.isArray(clip.go) ? '@point' : clip.go" @change="goTo($event.target.value)">
+            <option value="@point">📍 a point (drag the red dot)</option>
+            <optgroup v-if="names.spots.length" label="Spots (they sit, stand… there)"><option v-for="n in names.spots" :key="n" :value="n">🪑 {{ n }}</option></optgroup>
+            <optgroup v-if="names.places.length" label="Places"><option v-for="n in names.places" :key="n" :value="n">📍 {{ n }}</option></optgroup>
+            <optgroup v-if="names.nodes.length" label="Walking points"><option v-for="n in names.nodes" :key="n" :value="n">• {{ n }}</option></optgroup>
+          </select>
+          <template v-if="Array.isArray(clip.go)">
+            <label>x · z</label>
+            <span class="inline"><input type="number" step="0.05" :value="clip.go[0]" @change="setGoXZ(0, $event)"><input type="number" step="0.05" :value="clip.go[1]" @change="setGoXZ(1, $event)"></span>
+          </template>
+          <label>How</label>
+          <select :value="clip.as || 'walk'" @change="setC({ as: $event.target.value === 'walk' ? undefined : $event.target.value }, 'how they go')">
+            <option v-for="w in WAYS" :key="w">{{ w }}</option>
+          </select>
+        </template>
+        <template v-else>
+          <label>Does</label>
+          <select :value="clip.act || 'idle'" @change="setC({ act: $event.target.value }, 'what they do')">
+            <option v-for="a in ACTS" :key="a">{{ a }}</option>
+          </select>
+          <label>For</label><span class="inline"><input type="number" min="0.1" step="0.5" :value="clip.for ?? 2" @change="setC({ for: Math.max(0.1, num($event) || 2) }, 'how long')"> s</span>
+          <label>Pose</label>
+          <select :value="clip.pose || ''" @change="setC({ pose: $event.target.value || undefined }, 'their pose')">
+            <option value="">(as they are)</option>
+            <option v-for="p in POSES" :key="p">{{ p }}</option>
+          </select>
+          <label>Holds</label><input type="text" :value="(clip.props || []).join(', ')" placeholder="cup, book…" @change="props">
+        </template>
+        <label>Faces °</label><input type="number" step="15" :value="toDeg(clip.face)" placeholder="(the way they go)" @change="setC({ face: toRad($event) }, 'the way they face')">
+      </div>
+      <p class="hint pad">{{ clip.go !== undefined ? "Walking takes as long as walking that far takes (the block on the timeline)." : "Then they stay there, until their next clip." }} A clip whose moment comes before the last one is done starts as soon as it can.</p>
+      <div class="actions"><button class="btn danger" title="Del" @click="A.removeClip(sel.t, sel.i)">🗑 Take it out</button></div>
+    </template>
+
+    <!-- a key -->
+    <template v-else-if="key">
+      <h2>◆ {{ label }} <small class="kind">{{ isCamera ? "a camera key" : TIMELINE_PROPS[track.prop]?.label }}</small></h2>
+      <div class="grid">
+        <label>At</label><span class="inline"><input type="number" min="0" step="0.1" :value="key[0]" @change="A.setTlKey(sel.t, sel.i, num($event) ?? 0, key[1], 'its moment')"> s</span>
+        <template v-if="isCamera">
+          <label>From</label><code>{{ key[1].at?.join(", ") }}</code>
+          <label>Looking at</label><code>{{ key[1].look?.join(", ") }}</code>
+        </template>
+        <template v-else>
+          <label>Value</label><input type="number" step="0.05" :value="key[1]" @change="setKeyValue(num($event) ?? 0)">
+        </template>
+      </div>
+      <div class="actions">
+        <button v-if="isCamera" class="btn" title="Where the view's camera is now" @click="setKeyValue(view.vp.cameraPose())">📷 From the view</button>
+        <button v-else class="btn" :title="`What ${track.target} is in the view now (move it there first)`" @click="setKeyValue(view.vp.readProp(track.target, track.prop))">⤓ What it is now</button>
+        <button class="btn danger" title="Del" @click="A.removeTlKey(sel.t, sel.i)">🗑</button>
+      </div>
+      <p class="hint pad">Between two keys, it goes smoothly from one to the other; before the first and after the last, it stays.</p>
+    </template>
+
+    <!-- a track -->
+    <template v-else>
+      <h2>{{ label }} <small class="kind">a track</small></h2>
+      <div class="grid">
+        <label>Who · what</label><code>{{ track.target }}</code>
+        <template v-if="!person && !isCamera">
+          <label>Changes</label>
+          <select :value="track.prop" @change="A.setTrack(sel.t, { prop: $event.target.value }, 'what it changes')">
+            <option v-for="(P, p) in TIMELINE_PROPS" :key="p" :value="p">{{ P.label }}</option>
+          </select>
+        </template>
+        <template v-if="track.target.startsWith('cast:')">
+          <label>Starts at</label>
+          <span class="inline"><input type="number" step="0.05" :value="(track.from || [])[0]" @change="setFrom(0, $event)"><input type="number" step="0.05" :value="(track.from || [])[1]" @change="setFrom(1, $event)"></span>
+        </template>
+      </div>
+      <p class="hint pad">{{ person ? `${(track.clips || []).length} clips. Double-click their lane to add one; with a track, they follow it instead of their own steps.` : `${(track.keys || []).length} keys. Double-click its lane to add one (what it is in the view now).` }}</p>
+      <div class="actions">
+        <button class="btn danger" @click="A.removeTrack(sel.t)">🗑 Take the track out</button>
+        <button class="btn danger" title="All of it: the scene lives on its own again" @click="A.removeTimeline()">🗑 The whole timeline</button>
+      </div>
+    </template>
+  </template>
+</template>
+
+<style scoped>
+.kind { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
+.grid { display: grid; grid-template-columns: 74px 1fr; gap: 6px 8px; align-items: center; padding: 0 12px; }
+.grid label { font-weight: 600; font-size: 12px; color: var(--ink-2); }
+.inline { display: flex; gap: 6px; align-items: center; }
+.inline input { min-width: 0; flex: 1; }
+.pad { padding: 0 12px; margin: 6px 0; }
+.actions { display: flex; gap: 8px; padding: 10px 12px 0; flex-wrap: wrap; }
+code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+</style>

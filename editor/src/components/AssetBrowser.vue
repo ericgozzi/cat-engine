@@ -49,7 +49,11 @@ const pick = (id) => {
 <template>
   <section class="panel library">
     <div class="head">
-      <h2>{{ { character: "Wardrobe", move: "Animations" }[state.doc] || "Library" }}</h2>
+      <span v-if="state.doc === 'scene'" class="tabs">
+        <button class="on">📚 Library</button>
+        <button title="The scene's timeline: who goes where and does what, when" @click="state.bottom = 'timeline'">🎬 Timeline</button>
+      </span>
+      <h2 v-else>{{ { character: "Wardrobe", move: "Animations", asset: "Library" }[state.doc] }}</h2>
       <input v-model="find" type="text" :placeholder="state.doc === 'character' ? 'Find something to wear…' : 'Find a thing…'" aria-label="Find in the library">
       <span class="hint">{{ state.doc === "move" ? "Click one to open it · ＋ New animation at the top" : state.doc === "character" ? "Click one: they wear it (again: they take it off)" : state.doc === "asset" ? "Pick a shape, then click the floor or a part: it sits on what you click" : "Pick one, then click where it goes · the 🧩 Assets at the top make them" }}</span>
     </div>
@@ -127,6 +131,9 @@ const pick = (id) => {
 .library { border-top: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
 .head { display: flex; align-items: center; gap: 10px; padding-right: 12px; }
 .head h2 { padding-bottom: 12px; }
+.tabs { display: inline-flex; background: var(--panel-2); border-radius: 999px; padding: 2px; margin: 8px 0 6px 12px; flex: none; }
+.tabs button { border: 0; background: none; padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; cursor: pointer; color: var(--ink-2); }
+.tabs button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .head input { width: 180px; }
 .groups { display: flex; gap: 14px; overflow-x: auto; padding: 0 12px 10px; flex: 1; min-height: 0; }
 .group { flex: none; }

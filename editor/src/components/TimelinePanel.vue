@@ -1,0 +1,178 @@
+<script setup>
+// A scene's timeline, under the view (instead of the library): a lane per track. Someone's: their clips (where they
+// go, what they do: a block from when it starts to when it's done, as it will play). A thing's or the camera's: its
+// keys (◆). Click the ruler or an empty lane: the playhead goes there (the view shows that moment); double-click a
+// lane: a clip or a key there; drag a clip or a key in time; click one to change it on the right. ▶ plays from the
+// playhead (🎥: through the timeline's camera).
+import { computed, ref, onMounted, onBeforeUnmount } from "vue";
+import { state, select } from "../store.js";
+import * as A from "../actions.js";
+import { view } from "../viewapi.js";
+import { timelineTime, TIMELINE_PROPS } from "@engine/index.js";
+
+const tl = computed(() => state.scene?.timeline || null);
+const L = computed(() => tl.value?.length || 10);
+const targets = computed(() => (state.version, A.trackTargets()));
+const label = (tr) => targets.value.find((x) => x.target === tr.target)?.label || tr.target;
+const rows = computed(() => (tl.value?.tracks || []).map((tr, t) => {
+  const person = /^(cast|local):/.test(tr.target);
+  let spans = [];
+  if (person) { try { spans = A.clipSpans(state.scene, tr); } catch { spans = []; } }
+  return { tr, t, person, spans };
+}));
+const ticks = computed(() => {
+  const step = L.value > 60 ? 10 : L.value > 20 ? 5 : L.value > 8 ? 2 : 1, out = [];
+  for (let x = 0; x <= L.value + 1e-6; x += step) out.push(x);
+  return out;
+});
+const pct = (x) => `${(Math.min(Math.max(x, 0), L.value) / L.value) * 100}%`;
+const hasCamera = computed(() => (tl.value?.tracks || []).some((tr) => tr.target === "camera"));
+
+// the playhead: while ▶, the view's time; paused, where it was put
+const now = ref(0);
+let raf = 0;
+const loop = () => { raf = requestAnimationFrame(loop); now.value = state.playing && view.vp && tl.value ? timelineTime(tl.value, view.vp.time) : state.tl.t; };
+onMounted(loop);
+onBeforeUnmount(() => cancelAnimationFrame(raf));
+function play() {
+  if (state.playing) { state.tl.t = Math.round(now.value * 100) / 100; state.playing = false; }   // (paused: it stays there)
+  else state.playing = true;
+}
+function toStart() { state.playing = false; state.tl.t = 0; }
+
+// the lanes: what's under the mouse, in time
+const lanes = ref(null), ruler = ref(null);
+const timeAt = (e) => { const r = ruler.value.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * L.value * 100) / 100; };
+let drag = null;
+const dragAt = ref(null);   // a clip or a key being dragged: { t, i, at }
+function seekAt(e) { state.playing = false; state.tl.t = timeAt(e); }
+function laneDown(e) { if (e.target.closest("[data-clip], [data-key]")) return; seekAt(e); drag = { seek: true }; e.currentTarget.setPointerCapture?.(e.pointerId); }
+function laneAdd(e, row) {
+  if (e.target.closest("[data-clip], [data-key]")) return;
+  const at = timeAt(e);
+  if (row.person) return A.addClip(row.t, at, "act");
+  const value = row.tr.target === "camera" ? view.vp?.cameraPose() : view.vp?.readProp(row.tr.target, row.tr.prop) ?? 0;
+  A.addTlKey(row.t, at, value);
+}
+function itemDown(e, kind, t, i, at) {
+  e.stopPropagation();
+  select({ kind, t, i });
+  drag = { kind, t, i, x: e.clientX, at0: at, moved: false };
+  e.currentTarget.setPointerCapture?.(e.pointerId);
+}
+function move(e) {
+  if (!drag) return;
+  if (drag.seek) return seekAt(e);
+  if (Math.abs(e.clientX - drag.x) > 3) drag.moved = true;
+  if (drag.moved) dragAt.value = { t: drag.t, i: drag.i, kind: drag.kind, at: timeAt(e) };
+}
+function up() {
+  const d = drag, at = dragAt.value?.at;
+  drag = null;
+  dragAt.value = null;
+  if (!d || d.seek || !d.moved || at === undefined) return;
+  if (d.kind === "clip") A.setClip(d.t, d.i, { at }, `clip moved to ${at} s`);
+  else { const k = tl.value.tracks[d.t].keys[d.i]; A.setTlKey(d.t, d.i, at, k[1], `key moved to ${at} s`); }
+}
+const atOf = (kind, t, i, at) => (dragAt.value && dragAt.value.kind === kind && dragAt.value.t === t && dragAt.value.i === i ? dragAt.value.at : at);
+const isSel = (kind, t, i) => state.sel?.kind === kind && state.sel.t === t && (i === undefined || state.sel.i === i);
+const clipText = (k) => (k.go !== undefined ? `${k.as === "run" ? "🏃" : "🚶"} ${typeof k.go === "string" ? k.go : "there"}` : `${k.act || "idle"}${k.pose && k.pose !== "stand" ? ` (${k.pose})` : ""}`);
+
+function addTrack(e) {
+  const v = e.target.value;
+  e.target.value = "";
+  if (!v) return;
+  const [target, prop] = v.split("|");
+  A.addTrack(target, prop);
+}
+const PROPS = Object.entries(TIMELINE_PROPS);
+</script>
+
+<template>
+  <section class="panel timeline">
+    <div class="head">
+      <span class="tabs">
+        <button title="Things to place" @click="state.bottom = 'library'">📚 Library</button>
+        <button class="on">🎬 Timeline</button>
+      </span>
+      <template v-if="tl">
+        <button class="btn" :title="state.playing ? 'Pause (it stays there)' : 'Play from the playhead (Space)'" @click="play">{{ state.playing ? "⏸" : "▶" }}</button>
+        <button class="btn" title="Back to the start" @click="toStart">⏮</button>
+        <code class="time">{{ now.toFixed(1) }} / {{ L }} s</code>
+        <label>Length <input type="number" min="1" max="600" step="1" :value="tl.length" @change="A.setTimeline({ length: Math.max(1, Number($event.target.value) || 10) }, 'its length')"> s</label>
+        <label title="Off: it plays once and stays at its end"><input type="checkbox" :checked="tl.loop !== false" @change="A.setTimeline({ loop: $event.target.checked ? undefined : false }, 'looping')"> Loop</label>
+        <label v-if="hasCamera" title="▶ through the timeline's camera (its keys)"><input v-model="state.tl.cam" type="checkbox"> 🎥 Its camera</label>
+        <select class="add" @change="addTrack">
+          <option value="">＋ Track…</option>
+          <optgroup label="Someone: where they go, what they do">
+            <option v-for="x in targets.filter((x) => x.person)" :key="x.target" :value="x.target" :disabled="tl.tracks.some((tr) => tr.target === x.target)">{{ x.label }}</option>
+          </optgroup>
+          <optgroup v-for="x in targets.filter((x) => !x.person && x.target !== 'camera')" :key="x.target" :label="`${x.label}: how it…`">
+            <option v-for="[p, P] in PROPS" :key="p" :value="`${x.target}|${p}`">{{ x.label }} · {{ P.label }}</option>
+          </optgroup>
+          <option value="camera" :disabled="hasCamera">🎥 The camera</option>
+        </select>
+      </template>
+      <span v-else class="hint">A timeline: who goes where and does what, when; things that move; the camera. On top of the living scene.</span>
+    </div>
+
+    <div v-if="!tl" class="empty"><button class="btn" @click="A.addTimeline()">＋ A timeline for this scene</button></div>
+    <div v-else ref="lanes" class="lanes" @pointermove="move" @pointerup="up">
+      <div class="ruler" @pointerdown="laneDown">
+        <span class="name" />
+        <div ref="ruler" class="lane">
+          <span v-for="x in ticks" :key="x" class="tick" :style="{ left: pct(x) }">{{ x }}</span>
+          <div class="head-line" :style="{ left: pct(now) }" />
+        </div>
+      </div>
+      <div v-for="row in rows" :key="row.t" class="row">
+        <button class="name" :class="{ on: isSel('track', row.t) }" :title="row.tr.target" @click="select({ kind: 'track', t: row.t })">
+          {{ label(row.tr) }}<small v-if="row.tr.prop"> · {{ TIMELINE_PROPS[row.tr.prop]?.label }}</small>
+        </button>
+        <div class="lane" :title="row.person ? 'Double-click: a clip there' : 'Double-click: a key there (what it is now)'" @pointerdown="laneDown" @dblclick="laneAdd($event, row)">
+          <template v-if="row.person">
+            <div v-for="(k, i) in row.tr.clips || []" :key="i" data-clip class="clip" :class="{ go: k.go !== undefined, on: isSel('clip', row.t, i) }"
+              :style="{ left: pct(atOf('clip', row.t, i, k.at)), width: pct(Math.max(0.15, (row.spans[i]?.[1] ?? k.at) - (row.spans[i]?.[0] ?? k.at))) }"
+              :title="`${k.at} s: ${clipText(k)}`" @pointerdown="itemDown($event, 'clip', row.t, i, k.at)">{{ clipText(k) }}</div>
+          </template>
+          <template v-else>
+            <b v-for="(k, i) in row.tr.keys || []" :key="i" data-key class="key" :class="{ on: isSel('tkey', row.t, i) }" :style="{ left: pct(atOf('tkey', row.t, i, k[0])) }"
+              :title="`${k[0]} s`" @pointerdown="itemDown($event, 'tkey', row.t, i, k[0])" />
+          </template>
+          <div class="head-line" :style="{ left: pct(now) }" />
+        </div>
+      </div>
+      <p v-if="!rows.length" class="hint pad">No tracks yet: ＋ Track (someone, a named thing, the camera).</p>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.timeline { border-top: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
+.head { display: flex; align-items: center; gap: 10px; padding: 8px 12px 6px; flex-wrap: wrap; font-size: 12px; font-weight: 600; }
+.head .btn { padding: 2px 10px; }
+.head input[type=number] { width: 60px; }
+.head label { display: flex; gap: 4px; align-items: center; color: var(--ink-2); }
+.time { color: var(--ink-2); }
+.add { width: auto; max-width: 220px; }
+.tabs { display: inline-flex; background: var(--panel-2); border-radius: 999px; padding: 2px; }
+.tabs button { border: 0; background: none; padding: 2px 10px; border-radius: 999px; font-weight: 600; cursor: pointer; color: var(--ink-2); }
+.tabs button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.empty { padding: 10px 12px; }
+.lanes { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 8px; user-select: none; }
+.ruler, .row { display: flex; align-items: stretch; }
+.name { width: 150px; flex: none; text-align: left; border: 0; background: none; padding: 2px 6px; font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 6px; }
+.name small { color: var(--ink-2); }
+.name.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.lane { position: relative; flex: 1; height: 24px; border-bottom: 1px solid var(--line); cursor: pointer; touch-action: none; }
+.ruler .lane { height: 18px; }
+.tick { position: absolute; top: 2px; transform: translateX(-50%); font-size: 10px; color: var(--ink-2); pointer-events: none; }
+.head-line { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--red); pointer-events: none; z-index: 3; }
+.clip { position: absolute; top: 3px; bottom: 3px; min-width: 6px; border-radius: 5px; background: #F6E3A6; border: 1px solid #D9B65A; font-size: 10px; padding: 1px 4px;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: grab; z-index: 2; }
+.clip.go { background: #DCE6F7; border-color: #8FA6D6; }
+.clip.on { outline: 2px solid var(--accent); }
+.key { position: absolute; top: 6px; width: 11px; height: 11px; margin-left: -5px; background: var(--accent); transform: rotate(45deg); cursor: grab; z-index: 2; }
+.key.on { background: var(--red); }
+.pad { padding: 4px 0; margin: 0; }
+</style>

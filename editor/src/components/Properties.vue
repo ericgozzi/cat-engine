@@ -12,6 +12,7 @@ import RouteProps from "./RouteProps.vue";
 import NodeProps from "./NodeProps.vue";
 import MeshProps from "./MeshProps.vue";
 import MoveProps from "./MoveProps.vue";
+import TimelineProps from "./TimelineProps.vue";
 
 const sel = computed(() => state.sel);
 const item = computed(() => (sel.value?.kind === "item" ? state.scene?.layout?.[sel.value.i] : null));
@@ -377,6 +378,9 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
         <p class="hint pad">Drag the red dot to move it, R to turn it. Its numbers are kept in the form they have.</p>
       </template>
     </template>
+
+    <!-- the timeline's track, clip or key -->
+    <TimelineProps v-else-if="['track', 'clip', 'tkey'].includes(sel?.kind)" />
 
     <!-- an animation -->
     <MoveProps v-else-if="state.doc === 'move' && state.scene" />
