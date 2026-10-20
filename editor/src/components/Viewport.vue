@@ -54,8 +54,8 @@ onMounted(() => {
       else if (state.placing) placeAsset(state.placing, at);
     },
     // ✏️ editing a mesh's shape: points or faces picked, points moved
-    onMeshPick: (ids, add) => meshPick(ids, add),
-    onMeshMoved: (pts) => meshMoved(pts),
+    onMeshPick: (ids, add, box) => meshPick(ids, add, box),
+    onMeshMoved: (pts, what) => meshMoved(pts, what),
   });
   vp.setShow(state.show);
   if (import.meta.env.DEV) window.__vp = vp;   // (for poking at it from the console)
@@ -157,7 +157,8 @@ defineExpose({ frame });
       <canvas :key="`${outlined.name}/${outlined.md.kind}`" ref="outlineEl" />
       <small>Drag a point · click the line: a new one · double-click: corner ↔ round · right-click: delete it · <kbd>Shift</kbd> free</small>
     </div>
-    <p v-if="state.mesh && !outlined" class="banner">✏️ Its shape: click {{ state.mesh.emode === "point" ? "points" : "faces" }} (<kbd>Shift</kbd> more) · drag the arrows · <kbd>E</kbd> extrude · <kbd>Tab</kbd> done</p>
+    <p v-if="state.mesh?.emode === 'sculpt' && !outlined" class="banner">🖌 Sculpting: drag on it ({{ state.mesh.brush }}) · off it, the view turns · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> pick again · <kbd>Tab</kbd> done</p>
+    <p v-else-if="state.mesh && !outlined" class="banner">✏️ Its shape: click {{ state.mesh.emode }}s (<kbd>Shift</kbd> more, <kbd>Ctrl</kbd>-drag a box) · drag the arrows · <kbd>E</kbd> extrude · <kbd>Tab</kbd> done</p>
     <p v-else-if="state.mesh" class="banner">✏️ Its shape: draw its outline on the right · <kbd>Tab</kbd> done</p>
     <p v-else-if="state.tool === 'wall'" class="banner">{{ state.draft ? "Click where the wall ends (it goes on from there)" : "Click where the wall starts" }} · snaps to the walls' ends · <kbd>Esc</kbd> {{ state.draft ? "ends it" : "stops" }}</p>
     <p v-else-if="state.tool === 'room'" class="banner">{{ state.draft ? "Click the opposite corner" : "Click one corner of the room" }} · <kbd>Esc</kbd> stops</p>

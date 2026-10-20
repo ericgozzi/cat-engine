@@ -3,7 +3,9 @@
 import { computed, ref } from "vue";
 import { state, select } from "../store.js";
 import { LIBRARY } from "@engine/index.js";
-import { NEW_SHAPES, NEW_MESHES } from "../actions.js";
+import { NEW_SHAPES, NEW_MESHES, sharedMeshes } from "../actions.js";
+// (the shared meshes: one shared here joins them; state.version, to see it)
+const shared = computed(() => (state.version, sharedMeshes()));
 
 const find = ref("");
 const GROUPS = { nature: "🌳 Nature", furniture: "🪑 Furniture", home: "🏠 Home", lights: "💡 Lights", people: "🙂 People", made: "🧩 Made" };
@@ -55,6 +57,9 @@ const pick = (id) => {
         <div class="glabel">🔷 Meshes</div>
         <div class="tiles">
           <button v-for="sh in NEW_MESHES" :key="sh.id" class="tile" :class="{ on: state.placing === `@shape:${sh.id}` }" :title="`${sh.label}: ${sh.hint} (Tab edits its shape)`" @click="pick(`@shape:${sh.id}`)">
+            <span class="em">{{ sh.emoji }}</span><small>{{ sh.label }}</small>
+          </button>
+          <button v-for="sh in shared" :key="sh.id" class="tile" :class="{ on: state.placing === `@shape:${sh.id}` }" :title="`${sh.label}: a shared mesh (every asset can have it)`" @click="pick(`@shape:${sh.id}`)">
             <span class="em">{{ sh.emoji }}</span><small>{{ sh.label }}</small>
           </button>
         </div>

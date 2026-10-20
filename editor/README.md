@@ -61,16 +61,17 @@ with the 🐱 beside it to see how big it is (0, 0, 0 is where it stands; +z, th
 | ⚙ a colour setting | a part's **⚙ Setting** next to its colour: a name ("Fabric"); every part of that colour joins it, and each copy placed in a scene can have its own. A part's colour menu: its own, or a setting. In the asset's settings: the setting's name and colour, **✕** (its parts keep the colour) |
 | groups | as in a scene (a wheel, a flame: what a motion turns) |
 | 🔷 a mesh | a shape of its own, from the library's **Meshes**: 🏺 **Turned** (an outline spun round: a vase), 💗 **Cut-out** (an outline made thick: a heart, a leaf), 🧊 **Model** (a cube to model), 🫧 **Clay**. Or a box, a ball… → **🔨 Mesh** (the same shape, as points and faces). Copies (⧉, ⇋) are the same mesh: edit one, they all change; **⧉ Its own mesh** parts them |
-| ✏️ its shape | **Tab** (or *✏️ Edit shape*) on a mesh part; **Tab** again (or *✓ Done*) stops. A turned or cut-out one: draw its outline in the panel over the view (drag a point, click the line for a new one, double-click: corner ↔ round, right-click: delete), its sides, thickness, round edge, smooth curve; **🔨 Bake** makes it points and faces. A model: **1** points or **3** faces, click to pick (**Shift**: more), drag the arrows (**W** move, **R** turn, **S** stretch); **E** extrude, **I** inset, **M** merge, **X** delete, **A** all, *Subdivide*, *Smooth all*, *Flip*; **⇋ Symmetry** (left = right), **👁 X-ray**. *Faceted*, *Both sides show*. Each step undoes; the parts that are it keep their stretch |
+| ✏️ its shape | **Tab** (or *✏️ Edit shape*) on a mesh part; **Tab** again (or *✓ Done*) stops. A turned or cut-out one: draw its outline in the panel over the view (drag a point, click the line for a new one, double-click: corner ↔ round, right-click: delete), its sides, thickness, round edge, smooth curve; **🔨 Bake** makes it points and faces. A model: **1** points, **2** edges or **3** faces, click to pick (**Shift**: more, **Ctrl**-drag: all in a box), drag the arrows (**W** move, **R** turn, **S** stretch); **E** extrude, **I** inset, **M** merge, **X** delete, **A** all, *Subdivide*, *Smooth all*, *Flip*; **⇋ Symmetry** (left = right), **👁 X-ray**. **4** sculpts: drag on it with a brush (⬆ pull, ⬇ push, 〰 smooth, ✋ grab), its size and strength (off it, the view turns; *Subdivide* first if it has few points). *Faceted*, *Both sides show*. Each step undoes; the parts that are it keep their stretch |
+| 📤 share a mesh | a mesh part's **📤 Share**: a name, and it's a file of its own in `engine/content/assets/meshes/`: every asset's library has it (**Meshes**), and the parts here use it from there. A shared mesh changes everywhere: to change it here, **⧉ Its own mesh** |
+| 📥 import a model | the asset's settings (click nothing): **📥 Import a model…**, a `.glb`, `.gltf` (one file) or `.obj` from Blender or anywhere: a part per colour, as tall as you say (under 20000 faces: Blender's *Decimate* makes fewer) |
 
 What you change is the library's at once: a scene opened next shows the asset as it is now. Still the asset
-workshop's (`npm run dev`, 🧩 Assets): sculpting clay with the brushes, picking edges, a box selection, sharing a mesh
-(📤, for every asset), importing a model (.glb, .obj), seeing a worn asset on the cat.
+workshop's (`npm run dev`, 🧩 Assets): seeing a worn asset on the cat, changing a shared mesh itself.
 
 ## What's next
 
-The editor grows into all the workshops (until then they're still there: `npm run dev`): the rest of the mesh
-editor (sculpting, sharing, importing), characters and animation as modes, then a timeline.
+The editor grows into all the workshops (until then they're still there: `npm run dev`): characters and
+animation as modes, then a timeline.
 
 ## Inside
 

@@ -11,8 +11,9 @@ export const getConfig = () => fetch("/__config").then(json);
 export const getScenes = () => fetch("/__scenes").then(json);
 /** [{ id, file, data }] the asset library's files (data: a .json the editor can change; else code). */
 export const getAssets = () => fetch("/__assets", { cache: "no-store" }).then(json);
-/** A new asset file (and its line in the library's index.js) → { file }. */
-export const newAsset = (id, emoji, label) => fetch("/__new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "asset", id, emoji, label }) }).then(json);
+/** A new content file (and its line in its folder's index.js) → { file }. kind: "asset" | "mesh" (a shared mesh). */
+export const newItem = (kind, id, emoji, label) => fetch("/__new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, id, emoji, label }) }).then(json);
+export const newAsset = (id, emoji, label) => newItem("asset", id, emoji, label);
 /** A scene file, as it is on disk now. */
 export const readFile = (file) => fetch(`/__file?path=${encodeURIComponent(file)}`, { cache: "no-store" }).then(json);
 /** Change top-level settings of a data file: { key: value | null (taken out) }. */

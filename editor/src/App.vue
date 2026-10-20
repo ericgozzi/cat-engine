@@ -15,14 +15,14 @@ const COPY = { item: copyItem, part: copyPart, local: copyLocal, group: copyGrou
 const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom, group: removeGroup, route: (_, s) => removeStep(s.key, s.j), node: removeNode,
   place: (_, s) => s.k !== undefined && removePlacePoint(s.name, s.owner, s.k) };
 const key = (sel) => sel.i ?? sel.id ?? sel.name;
-// ✏️ editing a mesh's shape: Tab done, 1 points, 3 faces, E extrude, I inset, M merge, X / Del delete, A all, Esc lets go
+// ✏️ editing a mesh's shape: Tab done, 1 points, 2 edges, 3 faces, 4 sculpt, E extrude, I inset, M merge, X / Del delete, A all, Esc lets go
 const MESH_KEYS = { e: "extrude", i: "inset", m: "merge", x: "delete", delete: "delete", backspace: "delete", a: "all" };
 function meshKeys(e) {
   const k = e.key.toLowerCase();
   if (e.key === "Tab") { e.preventDefault(); editMesh(false); return true; }
   if (e.key === "Escape") { if (state.mesh.sel.length) state.mesh.sel = []; else editMesh(false); return true; }
   if (e.ctrlKey || e.metaKey) return false;
-  if (e.key === "1" || e.key === "3") { setEmode(e.key === "1" ? "point" : "face"); return true; }
+  if (["1", "2", "3", "4"].includes(e.key)) { setEmode(["point", "edge", "face", "sculpt"][Number(e.key) - 1]); return true; }
   if (MESH_KEYS[k]) { e.preventDefault(); meshOp(MESH_KEYS[k]); return true; }
   return false;
 }

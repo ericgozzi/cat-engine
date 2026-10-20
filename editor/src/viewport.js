@@ -112,7 +112,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
 
   // ✏️ a mesh part's shape being edited (meshview.js): meshCfg = { part, emode, sel, sym, xray } or null
   let meshCfg = null;
-  const meshView = createMeshView({ scene, camera, renderer, mover, onPick: (ids, add) => onMeshPick?.(ids, add), onMoved: (pts) => onMeshMoved?.(pts) });
+  const meshView = createMeshView({ scene, camera, renderer, controls, mover, onPick: (ids, add, box) => onMeshPick?.(ids, add, box), onMoved: (pts, what) => onMeshMoved?.(pts, what) });
 
   // ── the scene ──
   /**

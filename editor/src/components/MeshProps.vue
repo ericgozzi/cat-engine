@@ -19,6 +19,10 @@ const picked = computed(() => state.mesh?.sel.length || 0);
 const faces = computed(() => state.mesh?.emode === "face");
 const num = (e) => { const v = Number(e.target.value); return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : undefined; };
 const prop = (k, v) => A.setMeshProp(name.value, k, v);
+const sculpt = computed(() => state.mesh?.emode === "sculpt");
+const MODES = [["point", "• Points", 1], ["edge", "─ Edges", 2], ["face", "▢ Faces", 3], ["sculpt", "🖌 Sculpt", 4]];
+const BRUSHES = [["pull", "⬆ Pull"], ["push", "⬇ Push"], ["smooth", "〰 Smooth"], ["grab", "✋ Grab"]];
+const share = () => { const label = prompt("A name for the shared mesh (every asset's library shows it), e.g. Leaf")?.trim(); if (label) A.shareMesh(props.i, label); };
 </script>
 
 <template>
@@ -30,25 +34,35 @@ const prop = (k, v) => A.setMeshProp(name.value, k, v);
       <div class="row">
         <button v-if="!shared" class="btn" title="Tab" @click="A.editMesh(true)">✏️ Edit shape <kbd>Tab</kbd></button>
         <button v-if="shared || users > 1" class="btn" title="A copy of its mesh, just for this part: change it here only" @click="A.ownMesh(i)">⧉ Its own mesh</button>
+        <button v-if="!shared" class="btn" title="A file of its own in the shared meshes: every asset can have it (the library's Meshes)" @click="share">📤 Share</button>
       </div>
       <p v-if="shared" class="hint">A shared mesh changes everywhere: edit it in the 🧩 asset workshop, or make it this part's own.</p>
     </template>
 
     <template v-else-if="poly">
       <div class="seg">
-        <button :class="{ on: !faces }" title="key 1" @click="A.setEmode('point')">• Points</button>
-        <button :class="{ on: faces }" title="key 3" @click="A.setEmode('face')">▢ Faces</button>
+        <button v-for="[m, t, k] in MODES" :key="m" :class="{ on: state.mesh.emode === m }" :title="`key ${k}`" @click="A.setEmode(m)">{{ t }}</button>
       </div>
-      <p class="hint">{{ counts.v }} points, {{ counts.f }} faces · {{ picked ? `${picked} picked` : "nothing picked" }}. Click to pick (<kbd>Shift</kbd>: more), then drag the arrows: <kbd>W</kbd> move, <kbd>R</kbd> turn, <kbd>S</kbd> size.</p>
+      <template v-if="sculpt">
+        <div class="seg">
+          <button v-for="[b, t] in BRUSHES" :key="b" :class="{ on: state.mesh.brush === b }" @click="state.mesh.brush = b">{{ t }}</button>
+        </div>
+        <div class="grid">
+          <label>Brush size</label><span class="range"><input v-model.number="state.mesh.radius" type="range" min="0.005" max="0.3" step="0.005"><output>{{ Math.round(state.mesh.radius * 100) }} cm</output></span>
+          <label>Strength</label><span class="range"><input v-model.number="state.mesh.strength" type="range" min="0.05" max="1" step="0.05"><output>{{ state.mesh.strength }}</output></span>
+        </div>
+        <p class="hint">Drag on the mesh to sculpt (off it: turn the view). Few points? <b>Subdivide</b> or <b>Smooth all</b> first: the brush moves points.</p>
+      </template>
+      <p v-else class="hint">{{ counts.v }} points, {{ counts.f }} faces · {{ picked ? `${picked} picked` : "nothing picked" }}. Click to pick (<kbd>Shift</kbd>: more, <kbd>Ctrl</kbd>-drag: a box), then drag the arrows: <kbd>W</kbd> move, <kbd>R</kbd> turn, <kbd>S</kbd> size.</p>
       <div class="row">
         <button class="btn" title="Pull the picked faces out (new sides round them)" :disabled="!faces || !picked" @click="A.meshOp('extrude')">⇡ Extrude <kbd>E</kbd></button>
         <button class="btn" title="A smaller face inside each picked one" :disabled="!faces || !picked" @click="A.meshOp('inset')">⧈ Inset <kbd>I</kbd></button>
-        <button class="btn" title="The picked points become one" :disabled="faces || picked < 2" @click="A.meshOp('merge')">⊕ Merge <kbd>M</kbd></button>
-        <button class="btn" title="The picked faces (points: the faces they're in)" :disabled="!picked" @click="A.meshOp('delete')">🗑 Delete <kbd>X</kbd></button>
+        <button class="btn" title="The picked points (edges: their points) become one" :disabled="faces || sculpt || picked < (state.mesh.emode === 'edge' ? 1 : 2)" @click="A.meshOp('merge')">⊕ Merge <kbd>M</kbd></button>
+        <button class="btn" title="The picked faces (points, edges: the faces they're in)" :disabled="!picked" @click="A.meshOp('delete')">🗑 Delete <kbd>X</kbd></button>
         <button class="btn" title="Cut the picked faces (or all) into four" @click="A.meshOp('subdivide')">✂ Subdivide</button>
         <button class="btn" title="Subdivide and round it all off (a cube becomes a pebble)" @click="A.meshOp('smooth')">🫧 Smooth all</button>
         <button class="btn" title="Turn the picked faces (or all) inside out: for faces you only see from behind" @click="A.meshOp('flip')">⇄ Flip</button>
-        <button class="btn" title="Pick all / nothing" @click="A.meshOp('all')">☐ All <kbd>A</kbd></button>
+        <button class="btn" title="Pick all / nothing" :disabled="sculpt" @click="A.meshOp('all')">☐ All <kbd>A</kbd></button>
       </div>
       <label class="check"><input v-model="state.mesh.sym" type="checkbox"> ⇋ Symmetry: left = right <small>(x = 0 the middle)</small></label>
       <label class="check"><input v-model="state.mesh.xray" type="checkbox"> 👁 X-ray: see and pick through it</label>
@@ -84,10 +98,13 @@ const prop = (k, v) => A.setMeshProp(name.value, k, v);
 .row { display: flex; gap: 5px; flex-wrap: wrap; }
 .row .btn { padding: 3px 8px; font-size: 12px; }
 .seg { display: inline-flex; background: var(--panel-2); border-radius: 999px; padding: 2px; justify-self: start; }
-.seg button { border: 0; background: none; padding: 2px 10px; border-radius: 999px; font-weight: 600; cursor: pointer; color: var(--ink-2); }
+.seg button { border: 0; background: none; padding: 2px 8px; border-radius: 999px; font-weight: 600; cursor: pointer; color: var(--ink-2); white-space: nowrap; font-size: 12px; }
 .seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
 .check { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .check small { color: var(--ink-2); }
-.grid { display: grid; grid-template-columns: 80px 1fr; gap: 6px 8px; align-items: center; }
+.grid { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 6px 8px; align-items: center; }
 .grid label { font-weight: 600; color: var(--ink-2); }
+.range { display: flex; gap: 6px; align-items: center; }
+.range input { flex: 1; min-width: 0; }
+.range output { flex: none; width: 40px; text-align: right; color: var(--ink-2); }
 </style>

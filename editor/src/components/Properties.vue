@@ -381,7 +381,12 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
         <button class="x" title="Not a setting any more: its parts keep the colour" @click="A.removeSetting(id)">✕</button>
       </div>
       <p class="hint pad">{{ colorSettings.length ? "Each copy placed in a scene can have its own." : "None yet: pick a part, then ⚙ Setting next to its colour." }} Every asset also gets a Size where it's placed.</p>
-      <p class="hint pad">0, 0, 0 is where it stands (the middle of its footprint, on the floor); the blue arrow is its front. Shapes from the library below; click a part to change it. Meshes (a vase, a heart) are made in the 🧩 asset workshop for now.{{ state.scene.wear ? " Worn: it's shown here on its own, at where it's worn." : "" }}</p>
+      <div class="actions">
+        <label class="btn" title="A model from another program (Blender…): .glb, .gltf (one file) or .obj; a part per colour">📥 Import a model…
+          <input type="file" accept=".glb,.gltf,.obj" hidden @change="(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) A.importModel(f); }">
+        </label>
+      </div>
+      <p class="hint pad">0, 0, 0 is where it stands (the middle of its footprint, on the floor); the blue arrow is its front. Shapes and meshes from the library below; click a part to change it, <kbd>Tab</kbd> on a mesh edits its shape.{{ state.scene.wear ? " Worn: it's shown here on its own, at where it's worn." : "" }}</p>
     </template>
 
     <!-- the scene -->
