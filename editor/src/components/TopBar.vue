@@ -1,7 +1,9 @@
 <script setup>
 // The bar at the top: scenes, assets or characters, which one, undo / redo, and how saving is going. ＋ New asset /
 // ＋ New character makes one (a file of its own).
-import { computed } from "vue";
+import { computed, ref } from "vue";
+import ExportDialog from "./ExportDialog.vue";
+const exporting = ref(false);
 import { state, open, undo, redo, newItem, status, isCast } from "../store.js";
 import { LIBRARY_BY_ID, CHARACTERS, MOVE_LIST, CODE_ACTS } from "@engine/index.js";
 
@@ -72,6 +74,8 @@ async function make(kind) {
       </select>
       <button class="btn" title="A new character: a file of their own" @click="make('character')">＋ New character</button>
     </template>
+    <button v-if="state.doc === 'scene' && state.scene" class="btn" title="A picture, a video, a web page that plays it" @click="exporting = true">⤓ Export</button>
+    <ExportDialog v-if="exporting" @close="exporting = false" />
     <code v-if="state.file" class="file">{{ state.file }}</code>
     <span class="spacer" />
     <button class="btn" :disabled="!state.undo.length" :title="lastUndo ? `Undo: ${lastUndo} (Ctrl Z)` : 'Nothing to undo'" @click="undo">↶ Undo</button>

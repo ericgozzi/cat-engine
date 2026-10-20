@@ -10,6 +10,7 @@ export * from "./characters/character.js";
 export * from "./characters/walker.js";
 export { createSceneView, createIslandView } from "./scene/view.js";
 export { loadScene } from "./scene/build.js";
+export { createPlayer, withCast } from "./scene/player.js";
 export { buildRooms, WALL_STYLE } from "./scene/rooms.js";
 export { TIMELINE_PROPS, timelineTime, timelineCamera, timelineRoutine, timelinePlayer, personSteps, clipTarget, valueAt, trackFor, localTrack, castStart } from "./scene/timeline.js";
 export { FORMAT as SCENE_FORMAT, resolveScene, validateScene, upgradeScene, walkGraph, roomAt, placer } from "./scene/data.js";

@@ -14,6 +14,8 @@ export const getAssets = () => fetch("/__assets", { cache: "no-store" }).then(js
 /** A new content file (and its line in its folder's index.js) → { file }. kind: "asset" | "mesh" (a shared mesh). */
 export const newItem = (kind, id, emoji, label) => fetch("/__new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, id, emoji, label }) }).then(json);
 export const newAsset = (id, emoji, label) => newItem("asset", id, emoji, label);
+/** A web page that plays the scene, in exports/<id>/ → { dir, page }. */
+export const exportScene = (file) => fetch("/__export", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ file }) }).then(json);
 /** [{ id, file }] the characters' files (the project's: engine.config.json content.characters). */
 export const getCharacters = () => fetch("/__characters", { cache: "no-store" }).then(json);
 /** A scene file, as it is on disk now. */

@@ -5,7 +5,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue"
 import { state, select, clone } from "../store.js";
 import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal, addPart, moveGroup, moveStep, movePlacePoint, moveNode, addNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom,
   meshPick, meshMoved, setMesh, CHAR_POSES, setClip } from "../actions.js";
-import { defaultLook, trackFor, personSteps, castStart, stepToData, resolveScene, timelineTime } from "@engine/index.js";
+import { defaultLook, timelineTime, withCast as castIn } from "@engine/index.js";
 import { view } from "../viewapi.js";
 import { createOutline } from "@engine/workshops/outline.js";
 import { createViewport } from "../viewport.js";
@@ -146,23 +146,8 @@ const showing = (keepCamera) => ({ keepCamera, doc: state.doc, pose: CHAR_POSES[
 watch(() => state.charPose, () => { if (vp && state.doc === "character") { vp.show(clone(state.scene), showing(true)); vp.setPlaying(state.playing); } });
 // the cast (engine.config.json), as the app shows them: their timeline track, else their steps (the second one: steps2,
 // else the first's from halfway)
-function withCast(json) {
-  const cast = (state.config?.cast || []).slice(0, 2), tl = json.timeline;
-  const tracks = cast.map((c, n) => trackFor(tl, `cast:${n}`));
-  if (!cast.length || json.rooms || (!json.steps?.length && !tracks.some(Boolean))) return json;
-  const h = json.steps?.length > 2 ? Math.floor(json.steps.length / 2) : 0;
-  const routes = [json.steps, json.steps2?.length ? json.steps2 : json.steps && [...json.steps.slice(h), ...json.steps.slice(0, h)]];
-  const data = tracks.some(Boolean) ? resolveScene(json) : null;
-  cast.forEach((c, n) => {
-    const steps = tracks[n]
-      ? personSteps(tracks[n], { start: castStart(tracks[n], n), length: tl.length || 10, loop: tl.loop !== false, data }).steps.map(stepToData)
-      : routes[n];
-    if (!steps?.length) return;
-    const first = steps[0], [x, z] = first.go || first.at;
-    (json.locals ??= []).push({ name: `__cast${n}`, look: defaultLook(c.id), at: first.y ? [x, z, first.y] : [x, z], steps, ...(json.props ? { props: json.props } : {}) });
-  });
-  return json;
-}
+// (the engine's: engine/scene/player.js, as an exported page has them)
+const withCast = (json) => castIn(json, (state.config?.cast || []).map((c) => ({ id: c.id, look: defaultLook(c.id) })));
 defineExpose({ frame });
 </script>
 

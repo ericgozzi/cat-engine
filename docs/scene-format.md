@@ -206,6 +206,13 @@ editor (a scene's **🎬 Timeline**, under the view); played by the engine (`eng
 `loadScene` plays the things' tracks (its `timeline`, from when it was built); people's tracks become their routines
 (`timelineRoutine`, `personSteps`).
 
+## Playing one: `createPlayer()`
+
+`createPlayer(el, json, { cast: [{ id, look }], size, view, follow })` (`engine/scene/player.js`): a scene on a stage
+of its own, with the cast in it (their timeline track, else its steps: `withCast`), its timeline playing (`follow`:
+through its camera), `play()`, `pause()`, `seek(t)`. What an exported page shows (the editor's ⤓ Export → 🌐), and
+what the editor takes pictures and videos with.
+
 ## Validation
 
 `validateScene(json)` → `[{ path: "walls[3].openings[0]", message: "to is before from" }]`, used by the dev server

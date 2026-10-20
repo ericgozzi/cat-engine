@@ -1,8 +1,8 @@
 // The workshops' side of a dev server: the project's settings (engine.config.json), the live link to the pages
 // (/__events: Server-Sent Events after a watched file is saved, once it's checked), and what the workshops and the
-// editor read and save with (/__scenes, /__assets, /__characters, /__file, /__set, /__new, /__json). Used by engine/server.mjs (the workshops)
+// editor read and save with (/__scenes, /__assets, /__characters, /__file, /__set, /__new, /__json, /__export). Used by engine/server.mjs (the workshops)
 // and by the editor's Vite plugin (engine/editor/vite.config.js). Only on your computer.
-import { readFile, writeFile, unlink } from "node:fs/promises";
+import { readFile, writeFile, unlink, cp, rm, mkdir, readdir } from "node:fs/promises";
 import { watch, existsSync, readFileSync, readdirSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { join, normalize, relative, sep } from "node:path";
@@ -60,6 +60,7 @@ export async function handle(req, res) {
   if (path === "/__file") { await readProjectFile(req, res); return true; }
   if (path === "/__set" && req.method === "POST") { await setProps(req, res); return true; }
   if (path === "/__new" && req.method === "POST") { await newItem(req, res); return true; }
+  if (path === "/__export" && req.method === "POST") { await exportScene(req, res); return true; }
   if (path === "/__json" && req.method === "POST") { await toJson(req, res); return true; }
   return false;
 }
@@ -292,6 +293,65 @@ async function toJson(req, res) {
   await unlink(join(ROOT, rel));
   console.log(`✎ ${rel} → ${m[1]}.json`);
   answer(res, 200, { ok: true, file: `${A}/${m[1]}.json` });
+}
+
+// POST /__export { file: "scenes/islands/pottery.json" }: a web page that plays the scene, in exports/<its id>/: the
+// engine (not its editor, workshops or docs), the project's setup and content, the pictures the scene shows, the scene
+// (scene.json), a page (index.html, play.js: engine/scene/player.js). Open it with any static server, or put it online.
+const SKIP = new Set(["editor", "workshops", "docs", "node_modules", "server.mjs"]);
+async function exportScene(req, res) {
+  let body;
+  try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
+  const rel = body?.file;
+  if (typeof rel !== "string" || rel.includes("..") || !isScene(rel)) return answer(res, 400, { error: "not a scene" });
+  let json;
+  try { json = JSON.parse(await readFile(join(ROOT, rel), "utf8")); } catch (e) { return answer(res, 400, { error: e.message }); }
+  const id = String(json.id || rel.replace(/^.*\//, "").replace(/\.json$/, "")).replace(/[^\w-]/g, "") || "scene";
+  const out = join(ROOT, "exports", id), dir = `exports/${id}`;
+  try {
+    // (the last export goes; a folder that's in use, say a server shows it: what's in it goes)
+    await rm(out, { recursive: true, force: true }).catch(async () => { for (const f of await readdir(out)) await rm(join(out, f), { recursive: true, force: true }); });
+    await mkdir(out, { recursive: true });
+    const copy = (from) => cp(join(ROOT, from), join(out, from), { recursive: true, filter: (src) => !SKIP.has(src.split(/[\\/]/).pop()) });
+    await copy(ENGINE);
+    if (CONFIG.setup) await copy(CONFIG.setup);
+    for (const d of new Set(Object.values(CONFIG.content))) if (!d.startsWith(`${ENGINE}/`) && existsSync(join(ROOT, d)) && !isScene(`${d}/x`)) await copy(d);
+    // the pictures it shows (a "picture" part's src)
+    const srcs = new Set(JSON.stringify(json).match(/"src":"[^"]+"/g)?.map((m) => m.slice(7, -1)) || []);
+    for (const src of srcs) if (!src.includes("..") && existsSync(join(ROOT, src))) { await mkdir(join(out, src, ".."), { recursive: true }); await cp(join(ROOT, src), join(out, src)); }
+    await writeFile(join(out, "scene.json"), JSON.stringify(json, null, 1));
+    const three = (() => { try { return readFileSync(join(ROOT, "index.html"), "utf8").match(/three@([\d.]+)/)?.[1]; } catch { return null; } })() || "0.186.1";
+    const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    const title = `${json.emoji || ""} ${json.label || id}`.trim();
+    await writeFile(join(out, "index.html"), [
+      "<!doctype html>",
+      '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
+      `<title>${esc(title)}</title>`,
+      '<link rel="icon" href="data:,">',
+      `<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@${three}/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@${three}/examples/jsm/" } }</script>`,
+      "<style>html,body{margin:0;height:100%;background:#FBF6EA;font:14px system-ui,sans-serif;color:#1F2433}#view{position:fixed;inset:0}",
+      ".bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;background:#FFFFFFEE;border-radius:999px;padding:6px 16px;box-shadow:0 1px 6px #0002}",
+      ".bar button{border:0;background:none;font-size:18px;cursor:pointer}.bar code{color:#6B6F7B}</style>",
+      `</head><body><div id="view"></div><div class="bar"><button id="play" title="Play / pause">⏸</button><b>${esc(title)}</b><code id="time"></code></div>`,
+      '<script type="module" src="./play.js"></script></body></html>', "",
+    ].join("\n"));
+    await writeFile(join(out, "play.js"), [
+      `// ${title}: the scene (scene.json) played by the engine (engine/scene/player.js). Exported by the scene editor.`,
+      CONFIG.setup ? `import "./${CONFIG.setup}";   // the project's own content and cast` : `import "./${ENGINE}/content/index.js";`,
+      `import { createPlayer, defaultLook } from "./${ENGINE}/index.js";`,
+      "",
+      'const json = await fetch("./scene.json").then((r) => r.json());',
+      `const cast = ${JSON.stringify((CONFIG.cast || []).map((c) => c.id))}.map((id) => ({ id, look: defaultLook(id) }));`,
+      'const player = createPlayer(document.getElementById("view"), json, { cast });',
+      "player.play();",
+      'const play = document.getElementById("play"), time = document.getElementById("time");',
+      'play.onclick = () => { if (player.playing) player.pause(); else player.play(); play.textContent = player.playing ? "⏸" : "▶"; };',
+      "setInterval(() => { time.textContent = player.length ? `${player.timelineTime().toFixed(1)} / ${player.length} s` : \"\"; }, 200);",
+      "",
+    ].join("\n"));
+  } catch (e) { return answer(res, 500, { error: e.message }); }
+  console.log(`⤓ ${rel} → ${dir}/`);
+  answer(res, 200, { ok: true, dir, page: `${dir}/index.html` });
 }
 
 // A scene file (engine.config.json "scenes"): its problems → an error for the page (null if none; warnings: here only)

@@ -58,6 +58,18 @@ a local), a named thing and what of it changes (where, how it's turned, its size
 | the camera | double-click its lane: a key from the view's camera (or **📷 From the view** on a key); **🎥 Its camera**: ▶ through it |
 | take out | **Del**: the picked clip, key or track; the track's panel: **🗑 The whole timeline** |
 
+### ⤓ Export
+
+**⤓ Export** (top, a scene): a preview of it as it will be, played by the engine (`engine/scene/player.js`: no grid or
+handles, the cast in it, its timeline playing), from the view's camera (or the timeline's: **🎥**), at a size
+(1280×720, 1920×1080, square, portrait), from a moment (the playhead's).
+
+| | |
+|---|---|
+| 📸 a picture | the scene at that moment, as a `.png` (drag the preview to look round first) |
+| 🎬 a video | it plays from that moment for so long (the timeline's length), recorded as it goes: a `.webm` |
+| 🌐 a web page | a folder that plays it, `exports/<its id>/` (not in git): the engine (not the editor, the workshops, the docs), the project's setup and content, the pictures it shows, the scene (`scene.json`), a page (`index.html`, `play.js`). Open it with any static server (`npx serve exports/pottery`), or put the folder online |
+
 **Paths, Spots, Places** (top of the view) draw the walking network (navy), where people sit and stand (green
 arrows) and the app's named places (yellow).
 
@@ -113,8 +125,9 @@ Anyone can then do it: its id in a step's or a local's *Does*.
 
 ## What's next
 
-The workshops are all in the editor now (they're still there: `npm run dev`), and scenes have timelines. Next:
-exporting (a scene as a web page, pictures, videos).
+The workshops are all in the editor now (they're still there: `npm run dev`); scenes have timelines, and export as
+pictures, videos and web pages. Ideas from here: the old workshops retired, a worn asset shown on the cat, shared
+meshes edited in place, an export's video rendered frame by frame (smooth whatever the computer), an MP4.
 
 ## Inside
 
