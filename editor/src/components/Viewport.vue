@@ -4,7 +4,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
 import { state, select, clone } from "../store.js";
 import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal, addPart, moveGroup, moveStep, movePlacePoint, moveNode, addNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom,
-  meshPick, meshMoved, setMesh } from "../actions.js";
+  meshPick, meshMoved, setMesh, CHAR_POSES } from "../actions.js";
 import { defaultLook } from "@engine/index.js";
 import { createOutline } from "@engine/workshops/outline.js";
 import { createViewport } from "../viewport.js";
@@ -65,7 +65,7 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); vp?.dispose(); });
 watch(() => state.version, () => {
   if (!vp || !state.scene) return;
   try {
-    vp.show(clone(state.scene), { keepCamera: shownFile === state.file, asset: state.doc === "asset" });   // (a plain copy: the engine keeps parts of it)
+    vp.show(clone(state.scene), showing(shownFile === state.file));   // (a plain copy: the engine keeps parts of it)
     failed.value = null;
   } catch (e) {
     failed.value = `Couldn't build the scene: ${e.message}`;
@@ -111,10 +111,12 @@ const tool = (t) => { state.draft = null; state.tool = state.tool === t ? null :
 // ▶ Play: the locals and what moves on its own run, and the cast walk their steps; stopped, everything goes back to
 // its first pose
 watch(() => state.playing, (on) => {
-  const asset = state.doc === "asset";
-  if (vp && state.scene) { vp.show(on && !asset ? withCast(clone(state.scene)) : clone(state.scene), { keepCamera: true, asset }); vp.select(state.sel); }
+  if (vp && state.scene) { vp.show(on && state.doc === "scene" ? withCast(clone(state.scene)) : clone(state.scene), showing(true)); vp.select(state.sel); }
   vp?.setPlaying(on);
 });
+// how the file is shown: a scene, an asset on its own, a character in a pose
+const showing = (keepCamera) => ({ keepCamera, doc: state.doc, pose: CHAR_POSES[state.charPose] });
+watch(() => state.charPose, () => { if (vp && state.doc === "character") { vp.show(clone(state.scene), showing(true)); vp.setPlaying(state.playing); } });
 // the cast (engine.config.json), as the app shows them: the second one with steps2, else the first's from halfway
 function withCast(json) {
   const cast = state.config?.cast || [];
@@ -138,7 +140,8 @@ defineExpose({ frame });
         <button :class="{ on: state.mode === 'things' }" title="What's in the scene" @click="state.mode = 'things'">🪑 Things</button>
         <button :class="{ on: state.mode === 'walls' }" title="Its plan: rooms, walls, doors, windows" @click="state.mode = 'walls'">🧱 Walls</button>
       </span>
-      <span v-else class="what">🧩 {{ state.scene?.label }} <small>· the 🐱 shows how big it is · blue: its front</small></span>
+      <span v-else-if="state.doc === 'asset'" class="what">🧩 {{ state.scene?.label }} <small>· the 🐱 shows how big it is · blue: its front</small></span>
+      <span v-else class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· {{ CHAR_POSES[state.charPose]?.label }}</small></span>
       <template v-if="state.mode === 'walls'">
         <button class="btn" :class="{ on: state.tool === 'wall' }" title="Draw walls: click where one starts, then where it ends; it goes on from there (Esc stops)" @click="tool('wall')">＋ Wall</button>
         <button class="btn" :class="{ on: state.tool === 'room' }" title="Draw a room: click two opposite corners" @click="tool('room')">＋ Room</button>

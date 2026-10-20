@@ -1,7 +1,7 @@
 // What you can do to a scene, each one undoable and saved at once (store.js change()).
 import * as THREE from "three";
 import { state, change, select, status, clone } from "./store.js";
-import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES } from "@engine/index.js";
+import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normalizeLook, randomLook, animalOf } from "@engine/index.js";
 import { MESH_LIST, register } from "@engine/registry.js";
 import * as api from "./api.js";
 import { rawGeometry, fitOf } from "@engine/core/mesh.js";
@@ -935,6 +935,27 @@ export function removeSetting(id) {
     for (const p of s.parts || []) for (const k of ["color", "fg", "shirt"]) if (p[k] === id) p[k] = d.default;
     delete s.params[id];
   });
+}
+
+// ── A character: { id, emoji, label, look } (a cast member's: also "book") ──
+/** How a character is shown while you dress them (the character workshop's poses). */
+export const CHAR_POSES = {
+  stand: { label: "🧍 Standing", act: "idle" }, wave: { label: "👋 Waving", act: "wave" }, walk: { label: "🚶 Walking", walk: true },
+  dance: { label: "💃 Dancing", act: "dance" }, read: { label: "📖 Reading (a chair)", act: "read", pose: "chair" },
+  type: { label: "💻 At a laptop", act: "type", pose: "chair" }, movie: { label: "🍿 On the sofa", act: "movie", pose: "sofa" },
+  sleep: { label: "😴 Asleep", act: "sleep", pose: "bed" }, cook: { label: "🍳 Cooking", act: "stir" }, toast: { label: "🥂 A drink in hand", act: "toast" },
+  run: { label: "🏃 Running", act: "run" }, stretch: { label: "🙆 Stretching", act: "stretch" }, yoga: { label: "🧘 Yoga", act: "yoga" },
+};
+/** What they wear, some of it: { animal, fur, top, topColor, pants, pantsColor, hat, acc } (a new animal: its first fur). */
+export function setLook(patch, what) {
+  const next = { ...state.scene.look, ...patch };
+  if (patch.animal && !patch.fur && patch.animal !== state.scene.look?.animal) next.fur = animalOf(patch.animal).furs[0];
+  change(what || `look: ${Object.keys(patch).join(", ")}`, (s) => { s.look = normalizeLook(next, s.id); });
+}
+/** 🎲 Another outfit (the same animal). */
+export function randomOutfit() {
+  const l = randomLook(state.scene.look?.animal);
+  setLook({ ...l, fur: state.scene.look?.fur || l.fur }, "a random outfit");
 }
 
 /** A top-level setting of the scene (label, emoji, about…). */

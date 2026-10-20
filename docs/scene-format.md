@@ -79,7 +79,7 @@ angles: `turn` / `face` in radians around the vertical (0 faces +z), a part's `r
 | `layout` | things from the asset library, placed: `asset`, `name`, `x, y, z`, `turn`, `p` (settings), `room`; and what comes with the thing, in its own numbers so it moves with it: `spots`, `nodes`, `places` | house layout.json; islands `layout` (same) |
 | `groups`, `parts`, `meshes` | the scene's own things, made of shapes, exactly like an asset's | islands: same |
 | `assets` | asset definitions only this scene uses (`{ id: asset }`), found before the library: makes a scene file self-contained | new |
-| `locals` | people who live there (a look or a look number, `at`, `turn`, `act`, `pose`, `props`, `steps`, held `parts`) | islands: same |
+| `locals` | people who live there (a look, a look number or a character: `"@grandma"`, `at`, `turn`, `act`, `pose`, `props`, `steps`, held `parts`) | islands: same |
 | `steps`, `steps2`, `solo`, `props` | what the cast (the two people a scene is shown with) do there, on a loop | islands: same |
 | `paths` | the walking network: `nodes` `{ name: [x, z] }`, `edges` `[[a, b]]`, and `spots` that aren't on a thing | house paths.js |
 | `places` | named points the app uses (`[x, z]` or `[x, y, z]`) that aren't on a thing | plan.js `PLACES` |

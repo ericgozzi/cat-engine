@@ -2,8 +2,14 @@
 // The asset library, to place things: pick one, then click in the view where it goes (Esc stops).
 import { computed, ref } from "vue";
 import { state, select } from "../store.js";
-import { LIBRARY } from "@engine/index.js";
-import { NEW_SHAPES, NEW_MESHES, sharedMeshes } from "../actions.js";
+import { LIBRARY, ANIMALS, TOPS, PANTS, HATS, ACCS, normalizeLook } from "@engine/index.js";
+import { NEW_SHAPES, NEW_MESHES, sharedMeshes, setLook } from "../actions.js";
+// a character: what they can wear (a hat or an extra clicked again comes off)
+const look = computed(() => (state.doc === "character" ? normalizeLook(state.scene?.look, state.scene?.id) : null));
+const wardrobe = computed(() => [["animal", "🐾 Animals", ANIMALS], ["top", "👕 Tops", TOPS], ["pants", "👖 Trousers", PANTS], ["hat", "🎩 Hats", HATS], ["acc", "✨ Extras", ACCS]]
+  .map(([key, label, list]) => ({ key, label, items: list.filter((t) => !find.value || `${t.label} ${t.id}`.toLowerCase().includes(find.value.toLowerCase())) }))
+  .filter((w) => w.items.length));
+const wear = (key, id) => setLook({ [key]: (key === "hat" || key === "acc") && look.value?.[key] === id ? "none" : id }, `wears ${id}`);
 // (the shared meshes: one shared here joins them; state.version, to see it)
 const shared = computed(() => (state.version, sharedMeshes()));
 
@@ -32,11 +38,22 @@ const pick = (id) => {
 <template>
   <section class="panel library">
     <div class="head">
-      <h2>Library</h2>
-      <input v-model="find" type="text" placeholder="Find a thing…" aria-label="Find in the library">
-      <span class="hint">{{ state.doc === "asset" ? "Pick a shape, then click the floor or a part: it sits on what you click" : "Pick one, then click where it goes · the 🧩 Assets at the top make them" }}</span>
+      <h2>{{ state.doc === "character" ? "Wardrobe" : "Library" }}</h2>
+      <input v-model="find" type="text" :placeholder="state.doc === 'character' ? 'Find something to wear…' : 'Find a thing…'" aria-label="Find in the library">
+      <span class="hint">{{ state.doc === "character" ? "Click one: they wear it (again: they take it off)" : state.doc === "asset" ? "Pick a shape, then click the floor or a part: it sits on what you click" : "Pick one, then click where it goes · the 🧩 Assets at the top make them" }}</span>
     </div>
-    <div class="groups">
+    <!-- a character: the wardrobe -->
+    <div v-if="state.doc === 'character'" class="groups">
+      <div v-for="w in wardrobe" :key="w.key" class="group">
+        <div class="glabel">{{ w.label }}</div>
+        <div class="tiles">
+          <button v-for="t in w.items" :key="t.id" class="tile" :class="{ on: look?.[w.key] === t.id }" :title="t.label" @click="wear(w.key, t.id)">
+            <span class="em">{{ t.emoji }}</span><small>{{ t.label }}</small>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div v-else class="groups">
       <div v-if="state.doc === 'scene'" class="group">
         <div class="glabel">🙂 Someone</div>
         <div class="tiles">

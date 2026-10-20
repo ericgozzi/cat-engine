@@ -68,10 +68,25 @@ with the 🐱 beside it to see how big it is (0, 0, 0 is where it stands; +z, th
 What you change is the library's at once: a scene opened next shows the asset as it is now. Still the asset
 workshop's (`npm run dev`, 🧩 Assets): seeing a worn asset on the cat, changing a shared mesh itself.
 
+## 🙂 Characters
+
+Someone with a name and a look, one `.json` file each in the project's characters folder (`engine.config.json`
+content.characters: here `characters/`). **🙂 Characters** at the top; **＋ New character** makes one.
+
+| | |
+|---|---|
+| their look | on the right: the animal, its fur (its colours, or any), the top and its colour, the trousers and theirs, a hat, an extra; **🎲** another outfit. Or click something in the **Wardrobe** below (a hat or an extra again: off) |
+| shown | on the left: standing, waving, walking, dancing, reading, at a laptop, on the sofa, asleep… (only to look at them: nothing's saved) |
+| the cast | The Cat and The Bunny (`engine.config.json` cast) are characters too: their files are the app's default looks (`js/engine-setup.js` loads them), and their book's colour |
+| in a scene | a local's **Look**: a made-up one (a number), a character (`look: "@grandma"`: change the character, every scene they're in follows; **🙂 Edit** opens them), or their very own. Not the cast: they're us |
+
+The wardrobe's things themselves (a hat, a top) are code (`engine/content/wardrobe/`, the character workshop shows
+them); something to wear can also be an asset (🧩 Assets: **Worn**).
+
 ## What's next
 
-The editor grows into all the workshops (until then they're still there: `npm run dev`): characters and
-animation as modes, then a timeline.
+The editor grows into all the workshops (until then they're still there: `npm run dev`): animation (the
+moves) as a mode, then a timeline.
 
 ## Inside
 

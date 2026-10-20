@@ -6,7 +6,7 @@ import { box, cyl, sphere, rod, group, mat, ownMat, floorTexture } from "../core
 import { buildCharacter, poseFor, blendPose, applyPose } from "../characters/character.js";
 import { makeWalker, startWalker, stepWalker, addProps } from "../characters/walker.js";
 import { ball, shade, mix, lum } from "../characters/wardrobe-kit.js";
-import { LIBRARY_BY_ID, LOOKS } from "../registry.js";
+import { LIBRARY_BY_ID, LOOKS, CHARACTERS } from "../registry.js";
 import { buildParts } from "../core/parts.js";
 import { normalizeLook, ANIMALS, TOPS, PANTS, TOP_COLORS, PANTS_COLORS, HATS, ACCS } from "../looks.js";
 
@@ -258,8 +258,9 @@ export function buildGround(g, ground) {
 }
 /**
  * An island's own things (plain data, like an asset's): parts (its scenery: shapes, lights, text, pictures, in groups)
- * and locals: [{ name?, look (a whole look, or a number), at: [x, z, y?], turn, act, pose, props, steps }] (steps:
- * they walk round like us). ctx: the island's (lights and glows switch with the evening).
+ * and locals: [{ name?, look (a whole look, a number: a made-up one, or "@grandma": that character's), at: [x, z, y?],
+ * turn, act, pose, props, steps }] (steps: they walk round like us). ctx: the island's (lights and glows switch with
+ * the evening).
  */
 export function buildScene(g, ctx, def) {
   const glow = (m, part) => ctx.glow(m, part.bright?.[0] ?? 0, part.bright?.[1] ?? 1.4);
@@ -270,7 +271,8 @@ export function buildScene(g, ctx, def) {
   });
   (def.locals || []).forEach((l, index) => {
     const [x, z, y = 0] = l.at || [0, 0];
-    const who = npc(g, x, z, l.turn || 0, { look: typeof l.look === "object" ? l.look : null, i: typeof l.look === "number" ? l.look : 0, y,
+    const look = typeof l.look === "string" && l.look.startsWith("@") ? CHARACTERS[l.look.slice(1)]?.look || null : typeof l.look === "object" ? l.look : null;
+    const who = npc(g, x, z, l.turn || 0, { look, i: typeof l.look === "number" ? l.look : 0, y,
       act: l.act || null, pose: l.pose || null, props: l.props || null, routine: l.steps?.map(toStep) || null });
     if (l.name) who.name = l.name;
     who.userData.local = index;   // (which one: the editor finds them by it)

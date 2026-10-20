@@ -19,7 +19,7 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
 
 /**
  * createViewport(el, { onPick(sel | null), onMoved(sel, change), onPlace({ x, y, z }), onDraw([x, z]) }) →
- * { show(json, { keepCamera, asset }), select(sel), setShow({ paths, spots, places, grid }), setPlacing(on | "floor"), setPlaying(on),
+ * { show(json, { keepCamera, doc, pose }), select(sel), setShow({ paths, spots, places, grid }), setPlacing(on | "floor"), setPlaying(on),
  *   setMode("things" | "walls"), setTool(null | "wall" | "room", draft), frame(), dispose() }
  * sel: { kind: "item", i } | { kind: "part", i } | { kind: "local", i } | { kind: "place" | "spot" | "group", name }
  * change (when a drag ends): item / local: { x, y, z, turn } · part: { at, rot, size } · group: { at, rot, scale } (in the
@@ -116,15 +116,17 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
 
   // ── the scene ──
   /**
-   * Show a scene file (keepCamera: after an edit, stay where you were); asset: it's an asset of the library, shown on
-   * its own (as a scene of its parts) with the cat beside it, to see how big it is.
+   * Show a scene file (keepCamera: after an edit, stay where you were); doc "asset": an asset of the library, shown on
+   * its own (as a scene of its parts) with the cat beside it, to see how big it is; "character": someone, on their
+   * own, in a pose (pose: { act, pose, walk }).
    */
-  function showScene(json, { keepCamera = false, asset = false } = {}) {
+  function showScene(json, { keepCamera = false, doc = "scene", pose = null } = {}) {
     mover.detach();
     if (current) current.dispose();
     current = null;
-    isAsset = asset;
-    if (asset) json = assetScene(json);
+    isAsset = doc !== "scene";
+    if (doc === "asset") json = assetScene(json);
+    if (doc === "character") json = characterScene(json, pose || {});
     try {
       const interior = !!(json.rooms || json.walls);
       current = loadScene(json, { lights: interior ? "on" : "night" });
@@ -143,6 +145,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     const left = Math.min(-0.2, ...(a.parts || []).map((p) => (p.at?.[0] ?? 0) - (p.size?.[0] ?? 0.3) / 2));
     return { format: 1, id: a.id, parts: a.parts || [], groups: a.groups, meshes: a.meshes, params: a.params, motions: a.motions,
       locals: [{ look: defaultLook("cat"), at: [r3(left - 0.4), 0.15], turn: 0.5 }] };
+  }
+  // a character as a scene: them, in the middle (walking: a little loop), on a round of floor
+  function characterScene(c, { act = "idle", pose = "stand", walk = false, props = null }) {
+    const local = { look: c.look || {}, at: [0, 0], turn: 0.35, act, pose, ...(props ? { props } : {}) };
+    if (walk) local.steps = [{ go: [0.6, 0] }, { go: [0.6, 0.6] }, { go: [0, 0.6] }, { go: [0, 0] }];
+    return { format: 1, id: c.id, ground: { shape: "disc", color: "#E9DFC9", size: [2.4, 2.4] }, locals: [local] };
   }
   /** Look at all of it (or at one thing). */
   function frame(obj = current?.root) {

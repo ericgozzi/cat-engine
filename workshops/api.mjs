@@ -1,6 +1,6 @@
 // The workshops' side of a dev server: the project's settings (engine.config.json), the live link to the pages
 // (/__events: Server-Sent Events after a watched file is saved, once it's checked), and what the workshops and the
-// editor read and save with (/__scenes, /__assets, /__file, /__set, /__new, /__json). Used by engine/server.mjs (the workshops)
+// editor read and save with (/__scenes, /__assets, /__characters, /__file, /__set, /__new, /__json). Used by engine/server.mjs (the workshops)
 // and by the editor's Vite plugin (engine/editor/vite.config.js). Only on your computer.
 import { readFile, writeFile, unlink } from "node:fs/promises";
 import { watch, existsSync, readFileSync, readdirSync } from "node:fs";
@@ -56,6 +56,7 @@ export async function handle(req, res) {
   if (path === "/__config") { answer(res, 200, CONFIG); return true; }
   if (path === "/__scenes") { answer(res, 200, await sceneList()); return true; }
   if (path === "/__assets") { answer(res, 200, assetFiles()); return true; }
+  if (path === "/__characters") { answer(res, 200, characterFiles()); return true; }
   if (path === "/__file") { await readProjectFile(req, res); return true; }
   if (path === "/__set" && req.method === "POST") { await setProps(req, res); return true; }
   if (path === "/__new" && req.method === "POST") { await newItem(req, res); return true; }
@@ -235,6 +236,8 @@ const KINDS = {
     dir: CONFIG.content.moves, list: "MOVE_LIST", a: "an animation", emoji: "🕺", suffix: "Move",   // (throw, …: not names JS allows)
     json: { pose: "stand", loop: 2, keys: [] },
   },
+  // (a project's characters, if it has a folder for them: engine.config.json content.characters)
+  ...(CONFIG.content.characters ? { character: { dir: CONFIG.content.characters, list: "CHARACTER_LIST", a: "a character", emoji: "🙂", json: { look: { animal: "dog" } } } } : {}),
 };
 const exists = (f) => readFile(f).then(() => true, () => false);
 async function newItem(req, res) {
@@ -299,12 +302,18 @@ function assetFiles() {
   try { return readdirSync(join(ROOT, dir)).filter((f) => /\.(json|js)$/.test(f) && f !== "index.js").map((f) => ({ id: f.replace(/\.\w+$/, ""), file: `${dir}/${f}`, data: f.endsWith(".json") })); }
   catch { return []; }
 }
+// GET /__characters: [{ id, file }] the characters' files (engine.config.json content.characters), else []
+function characterFiles() {
+  const dir = CONFIG.content.characters;
+  try { return dir ? readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(".json")).map((f) => ({ id: f.replace(/\.json$/, ""), file: `${dir}/${f}` })) : []; }
+  catch { return []; }
+}
 function assetIds() {
   try { return new Set(readdirSync(join(ROOT, CONFIG.content.assets)).filter((f) => /\.(json|js)$/.test(f) && f !== "index.js").map((f) => f.replace(/\.\w+$/, ""))); }
   catch { return null; }
 }
 function checkScene(rel, json) {
-  const problems = validateScene(json, { assetIds: assetIds() });
+  const problems = validateScene(json, { assetIds: assetIds(), characterIds: CONFIG.content.characters ? new Set(characterFiles().map((c) => c.id)) : null });
   for (const p of problems.filter((x) => x.warn)) console.log(`  ⚠ ${rel}: ${p.path}: ${p.message}`);
   const errors = problems.filter((x) => !x.warn);
   return errors.length ? `${rel} isn't a valid scene:\n${errors.map((p) => `  ${p.path || "(the file)"}: ${p.message}`).join("\n")}` : null;

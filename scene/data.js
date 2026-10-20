@@ -105,9 +105,9 @@ const isPt = (v, n = [2]) => Array.isArray(v) && n.includes(v.length) && v.every
 
 /**
  * Problems with a scene: [{ path, message, warn? }] (warn = it still works). assetIds: the ids the library has (to
- * check the layout's), if you have them.
+ * check the layout's), characterIds: the characters there are (a local's look "@grandma"), if you have them.
  */
-export function validateScene(json, { assetIds = null } = {}) {
+export function validateScene(json, { assetIds = null, characterIds = null } = {}) {
   const out = [];
   const err = (path, message) => out.push({ path, message });
   const warn = (path, message) => out.push({ path, message, warn: true });
@@ -153,7 +153,10 @@ export function validateScene(json, { assetIds = null } = {}) {
     if (st.go !== undefined ? !isPt(st.go) : !isNum(st.stay) || !isPt(st.at)) err(`${path}[${j}]`, "a step is { go: [x, z] } or { stay: seconds, at: [x, z] }");
   });
   for (const k of ["steps", "steps2", "solo"]) checkSteps(json[k], k);
-  (json.locals || []).forEach((l, i) => checkSteps(l.steps, `locals[${i}].steps`));
+  (json.locals || []).forEach((l, i) => {
+    checkSteps(l.steps, `locals[${i}].steps`);
+    if (typeof l.look === "string" && (!l.look.startsWith("@") || (characterIds && !characterIds.has(l.look.slice(1))))) err(`locals[${i}].look`, `no character called ${l.look.replace(/^@/, "")} (a look is "@name", a number or { animal, … })`);
+  });
   const names = (json.layout || []).map((it) => it.name).filter(Boolean);
   names.forEach((n, i) => { if (names.indexOf(n) !== i) warn(`layout`, `two things called ${n}`); });
   if (data) {

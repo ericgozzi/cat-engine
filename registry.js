@@ -10,6 +10,8 @@ export const TOP_COLORS = [], PANTS_COLORS = [], EXTRA_FURS = [];
 export const MOVE_LIST = [], MOVES = {};
 export const LIBRARY = [], LIBRARY_BY_ID = {};
 export const MESH_LIST = [], MESHES = {};
+/** Characters: someone with a name and a look ({ id, emoji, label, look }); a scene's local can be one: look "@grandma". */
+export const CHARACTER_LIST = [], CHARACTERS = {};
 /**
  * cast: { [kind]: { look, book } }: a character's default look ("cat" → the Cat's) and the colour of the book they
  * read. defaultLook: the look of anyone else (guests, locals) before it's filled in. reserved: animals that only the
@@ -33,10 +35,10 @@ const addColors = (list, items = []) => { for (const c of items) if (!list.inclu
 /**
  * Add content. Every part is optional:
  *   wardrobe: { animals, tops, trousers, hats, extras, topColors, pantsColors, extraFurs }  (items: one file each)
- *   moves: [animation, …]   assets: [asset, …]   meshes: [shared mesh, …]
+ *   moves: [animation, …]   assets: [asset, …]   meshes: [shared mesh, …]   characters: [{ id, emoji, label, look }, …]
  *   cast: { kind: { look, book } }   defaultLook: { … }   reserved: ["cat", …]   root: URL or path
  */
-export function register({ wardrobe = {}, moves, assets, meshes, cast, defaultLook, reserved, root } = {}) {
+export function register({ wardrobe = {}, moves, assets, meshes, characters, cast, defaultLook, reserved, root } = {}) {
   merge(ANIMALS, wardrobe.animals);
   merge(TOPS, wardrobe.tops);
   merge(TROUSERS, wardrobe.trousers);
@@ -48,6 +50,7 @@ export function register({ wardrobe = {}, moves, assets, meshes, cast, defaultLo
   merge(MOVE_LIST, moves, MOVES);
   merge(LIBRARY, assets, LIBRARY_BY_ID);
   merge(MESH_LIST, meshes, MESHES);
+  merge(CHARACTER_LIST, characters, CHARACTERS);
   for (const [kind, c] of Object.entries(cast || {})) CAST[kind] = { ...CAST[kind], ...c };
   if (defaultLook) LOOKS.defaultLook = defaultLook;
   if (reserved) addColors(LOOKS.reserved, reserved);

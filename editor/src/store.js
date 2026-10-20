@@ -1,7 +1,8 @@
-// What the editor knows: the project, its scenes and assets, the file being edited (a working copy: a scene, or an
-// asset of the library), what's selected, and the undo / redo lists. Every change goes through change(): it's undoable
-// and saved at once (only the top-level settings that changed), and the viewport rebuilds from the new copy. An asset
-// being edited is also the library's at once (register): scenes opened next show it as it is now.
+// What the editor knows: the project, its scenes, assets and characters, the file being edited (a working copy: a
+// scene, an asset of the library or a character), what's selected, and the undo / redo lists. Every change goes
+// through change(): it's undoable and saved at once (only the top-level settings that changed), and the viewport
+// rebuilds from the new copy. An asset or a character being edited is also the engine's at once (register): scenes
+// opened next show it as it is now (a cast member's look too).
 import { reactive, markRaw } from "vue";
 import * as api from "./api.js";
 import { register, LIBRARY_BY_ID } from "@engine/registry.js";
@@ -10,8 +11,10 @@ export const state = reactive({
   config: null,
   scenes: [],
   assets: [],          // the asset library's files: [{ id, file, data }] (data: editable here)
-  file: null,          // the file being edited ("scenes/house.json", "engine/content/assets/stool.json")
-  doc: "scene",        // what it is: "scene" | "asset"
+  characters: [],      // the characters' files: [{ id, file }]
+  file: null,          // the file being edited ("scenes/house.json", "engine/content/assets/stool.json", "characters/cat.json")
+  doc: "scene",        // what it is: "scene" | "asset" | "character"
+  charPose: "stand",   // a character: how it's shown (a pose of CHAR_POSES)
   scene: null,         // its working copy (plain JSON)
   version: 0,          // bumped on every change (the viewport rebuilds)
   sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot" | "group", name } | { kind: "room", id } | { kind: "route", key, j }
@@ -45,22 +48,31 @@ export async function start() {
     onDown: () => say("The server stopped: run npm run editor again", false),
   });
   const wanted = new URLSearchParams(location.search).get("scene") || localStorage.getItem("editor-scene");
-  if (state.assets.some((a) => a.data && a.file === wanted)) return open(wanted);
+  if (state.assets.some((a) => a.data && a.file === wanted) || state.characters.some((c) => c.file === wanted)) return open(wanted);
   const first = state.scenes.find((s) => s.file === wanted) || state.scenes.find((s) => s.id === "house") || state.scenes[0];
   if (first) await open(first.file);
 }
-const isAssetFile = (file) => !!state.config?.content?.assets && file.startsWith(`${state.config.content.assets}/`);
-// an asset edited here is the library's at once (the scenes use it, the palettes show its name and emoji)
-const toLibrary = () => { if (state.doc === "asset" && state.scene?.id) register({ assets: [clone(state.scene)] }); };
-/** A new asset (a file with no parts yet, listed in the library's index.js), opened. */
-export async function newAsset(id, emoji, label) {
-  const { file } = await api.newAsset(id, emoji, label);
+const inFolder = (kind, file) => !!state.config?.content?.[kind] && file.startsWith(`${state.config.content[kind]}/`);
+/** The cast (engine.config.json): the characters the app is about (their looks are the app's default ones). */
+export const isCast = (id) => !!state.config?.cast?.some((c) => c.id === id);
+// an asset or a character edited here is the engine's at once (the scenes use it, the palettes show its name)
+function toLibrary() {
+  const d = state.scene;
+  if (!d?.id) return;
+  if (state.doc === "asset") register({ assets: [clone(d)] });
+  if (state.doc === "character") register({ characters: [clone(d)], ...(isCast(d.id) ? { cast: { [d.id]: { look: clone(d.look || {}), ...(d.book ? { book: d.book } : {}) } } } : {}) });
+}
+/** A new asset or character (a file of its own, listed in its folder's index.js), opened. */
+export async function newItem(kind, id, emoji, label) {
+  const { file } = await api.newItem(kind, id, emoji, label);
   await refreshScenes();
   await open(file);
   toLibrary();
 }
+export const newAsset = (id, emoji, label) => newItem("asset", id, emoji, label);
 export async function refreshScenes() {
-  const [list, assets] = await Promise.all([api.getScenes(), api.getAssets().catch(() => [])]);
+  const [list, assets, characters] = await Promise.all([api.getScenes(), api.getAssets().catch(() => []), api.getCharacters().catch(() => [])]);
+  state.characters = characters;
   const name = (a) => LIBRARY_BY_ID[a.id]?.label || a.id;
   state.assets = assets.sort((a, b) => name(a).localeCompare(name(b)));
   // the scenes/ folder's own first (the house), then the islands
@@ -70,10 +82,10 @@ export async function refreshScenes() {
 export async function open(file) {
   const json = await api.readFile(file);
   state.file = file;
-  state.doc = isAssetFile(file) ? "asset" : "scene";
+  state.doc = inFolder("assets", file) ? "asset" : inFolder("characters", file) ? "character" : "scene";
   state.scene = json;
   state.mode = "things";
-  state.playing = false;
+  state.playing = state.doc === "character";   // (someone: shown alive)
   state.mesh = null;
   lastSaved = JSON.stringify(json);
   state.sel = null;

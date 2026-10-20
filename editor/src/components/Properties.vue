@@ -3,7 +3,8 @@
 // own parts (shape, where, size, turn, colour, finish), a local (look, what they do, where), a spot or a place.
 // Nothing picked: the scene's own settings.
 import { computed } from "vue";
-import { state, select } from "../store.js";
+import { state, select, isCast, open } from "../store.js";
+import { ANIMALS, TOPS, PANTS, HATS, ACCS, TOP_COLORS, PANTS_COLORS, animalOf, normalizeLook, CHARACTER_LIST } from "@engine/index.js";
 import * as A from "../actions.js";
 import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, CODE_ACTS, paramsDef, paramsOf, validateScene } from "@engine/index.js";
 import PlanProps from "./PlanProps.vue";
@@ -77,6 +78,13 @@ const colorSettings = computed(() => Object.entries(state.scene?.params || {}).f
 const ownColor = computed(() => isHex(part.value?.color) || !part.value?.color);
 const colorFrom = (id) => A.setPart(i(), { color: id || state.scene.params[part.value.color]?.default || "#C8B8A0" });
 const makeSetting = () => { const label = prompt("A name for this colour setting (Fabric, Wood…)")?.trim(); if (label) A.makeColorSetting(i(), label); };
+// a character's look (as the engine will show it: complete)
+const look = computed(() => (state.doc === "character" ? normalizeLook(state.scene?.look, state.scene?.id) : {}));
+// a local's look: a made-up one (a number), a character ("@grandma"; not the cast: they're us), or their very own
+const lookChoices = computed(() => (state.version, CHARACTER_LIST.filter((c) => !isCast(c.id))));
+const lookKind = (l) => (typeof l === "number" || l === undefined ? "number" : typeof l === "string" ? l : "own");
+const setLocalLook = (v) => A.setLocal(i(), { look: v === "number" ? 0 : v === "own" ? normalizeLook(null) : v }, "their look");
+const editCharacter = (l) => { const c = state.characters.find((x) => `@${x.id}` === l); if (c) open(c.file); };
 // an asset's own settings
 const ASSET_GROUPS = ["nature", "furniture", "home", "lights", "people", "build", "made"];
 const WEAR = { "": "not worn: placed", head: "on the head (a hat)", face: "on the face", chest: "on the chest", back: "on the back", hand: "in the hand", waist: "at the waist" };
@@ -93,7 +101,7 @@ const setAt = (k, e) => {
 
 // a spot or a place: where it is now (the scene's numbers), and who has it
 // what doesn't add up in the scene (engine/scene/data.js validateScene: the dev server checks the same on save)
-const problems = computed(() => (state.scene ? validateScene(state.scene, { assetIds: new Set(LIBRARY.map((a) => a.id)) }) : []));
+const problems = computed(() => (state.scene ? validateScene(state.scene, { assetIds: new Set(LIBRARY.map((a) => a.id)), characterIds: new Set(CHARACTER_LIST.map((c) => c.id)) }) : []));
 const spotOrPlace = computed(() => (sel.value?.kind === "spot" || sel.value?.kind === "place" ? sel.value : null));
 const resolved = computed(() => {
   if (!spotOrPlace.value) return null;
@@ -280,8 +288,20 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
       <div class="grid">
         <label>Name</label><input type="text" :value="local.name || ''" placeholder="(for motions)" @change="A.setLocal(i(), { name: $event.target.value.trim() })">
         <label>Look</label>
-        <input v-if="typeof local.look !== 'object'" type="number" min="0" step="1" :value="local.look ?? 0" title="a number: a made-up look (another number, someone else)" @change="A.setLocal(i(), { look: Math.round(num($event) || 0) })">
-        <code v-else>{{ local.look.animal }} · their own look</code>
+        <select :value="lookKind(local.look)" title="who they are" @change="setLocalLook($event.target.value)">
+          <option value="number">🎲 a made-up look</option>
+          <option v-for="c in lookChoices" :key="c.id" :value="`@${c.id}`">{{ c.emoji }} {{ c.label }}</option>
+          <option value="own">👕 their very own look</option>
+        </select>
+        <template v-if="lookKind(local.look) === 'number'">
+          <span /><input type="number" min="0" step="1" :value="local.look ?? 0" title="a number: a made-up look (another number, someone else)" @change="A.setLocal(i(), { look: Math.round(num($event) || 0) })">
+        </template>
+        <template v-else-if="lookKind(local.look) === 'own'">
+          <span /><code>{{ local.look.animal }} · in this scene only</code>
+        </template>
+        <template v-else>
+          <span /><button class="btn small" title="Their look is the character's: change it there (every scene they're in follows)" @click="editCharacter(local.look)">🙂 Edit {{ local.look.slice(1) }}</button>
+        </template>
         <label>Does</label>
         <select :value="local.act || 'idle'" @change="A.setLocal(i(), { act: $event.target.value === 'idle' ? undefined : $event.target.value })">
           <option v-for="a in acts" :key="a">{{ a }}</option>
@@ -355,6 +375,61 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
         <pre class="value">{{ JSON.stringify(resolved?.raw) }}</pre>
         <p class="hint pad">Drag the red dot to move it, R to turn it. Its numbers are kept in the form they have.</p>
       </template>
+    </template>
+
+    <!-- a character -->
+    <template v-else-if="state.doc === 'character' && state.scene">
+      <h2>{{ state.scene.emoji }} {{ state.scene.label }} <small class="kind">{{ isCast(state.scene.id) ? "one of the cast" : "a character" }}</small></h2>
+      <div class="grid">
+        <label>Id</label><code :title="`a scene's local is them with look: &quot;@${state.scene.id}&quot;`">@{{ state.scene.id }}</code>
+        <label>Name</label><input type="text" :value="state.scene.label" @change="A.setSceneProp('label', $event.target.value)">
+        <label>Emoji</label><input type="text" :value="state.scene.emoji" @change="A.setSceneProp('emoji', $event.target.value)">
+      </div>
+      <p v-if="isCast(state.scene.id)" class="hint pad">The app's {{ state.scene.label }}: this is their look until it's changed in the app (each phone can dress them its own way).</p>
+      <h2>Their look <button class="btn small dice" title="Another outfit (the same animal)" @click="A.randomOutfit()">🎲</button></h2>
+      <div class="grid">
+        <label>Animal</label>
+        <select :value="look.animal" @change="A.setLook({ animal: $event.target.value })">
+          <option v-for="a in ANIMALS" :key="a.id" :value="a.id">{{ a.emoji }} {{ a.label }}</option>
+        </select>
+        <label>Fur</label>
+        <span class="swatches">
+          <button v-for="c in animalOf(look.animal).furs" :key="c" class="sw" :class="{ on: c === look.fur }" :style="{ background: c }" :title="c" @click="A.setLook({ fur: c })" />
+          <input type="color" :value="look.fur" @change="A.setLook({ fur: $event.target.value.toUpperCase() })">
+        </span>
+        <label>Top</label>
+        <select :value="look.top" @change="A.setLook({ top: $event.target.value })">
+          <option v-for="t in TOPS" :key="t.id" :value="t.id">{{ t.emoji }} {{ t.label }}{{ t.fun ? " (a costume)" : "" }}</option>
+        </select>
+        <span />
+        <span class="swatches">
+          <button v-for="c in TOP_COLORS" :key="c" class="sw" :class="{ on: c === look.topColor }" :style="{ background: c }" :title="c" @click="A.setLook({ topColor: c })" />
+          <input type="color" :value="look.topColor" @change="A.setLook({ topColor: $event.target.value.toUpperCase() })">
+        </span>
+        <label>Trousers</label>
+        <select :value="look.pants" @change="A.setLook({ pants: $event.target.value })">
+          <option v-for="t in PANTS" :key="t.id" :value="t.id">{{ t.emoji }} {{ t.label }}</option>
+        </select>
+        <span />
+        <span class="swatches">
+          <button v-for="c in PANTS_COLORS" :key="c" class="sw" :class="{ on: c === look.pantsColor }" :style="{ background: c }" :title="c" @click="A.setLook({ pantsColor: c })" />
+          <input type="color" :value="look.pantsColor" @change="A.setLook({ pantsColor: $event.target.value.toUpperCase() })">
+        </span>
+        <label>Hat</label>
+        <select :value="look.hat" @change="A.setLook({ hat: $event.target.value })">
+          <option value="none">— none</option>
+          <option v-for="t in HATS" :key="t.id" :value="t.id">{{ t.emoji }} {{ t.label }}</option>
+        </select>
+        <label>Extra</label>
+        <select :value="look.acc" @change="A.setLook({ acc: $event.target.value })">
+          <option value="none">— none</option>
+          <option v-for="t in ACCS" :key="t.id" :value="t.id">{{ t.emoji }} {{ t.label }}</option>
+        </select>
+        <template v-if="state.scene.book">
+          <label>Their book</label><input type="color" :value="state.scene.book" @change="A.setSceneProp('book', $event.target.value.toUpperCase())">
+        </template>
+      </div>
+      <p class="hint pad">Or click a piece of clothing in the wardrobe below. The wardrobe's things are made in code (engine/content/wardrobe/); a thing to wear can also be an asset (🧩 Assets: Worn).</p>
     </template>
 
     <!-- an asset of the library -->
@@ -438,6 +513,11 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
 .row { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 12px; cursor: pointer; }
 .row:hover { background: var(--panel-2); }
 .add { width: 100%; margin-top: 6px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.sw { width: 18px; height: 18px; border-radius: 50%; border: 1px solid rgba(0,0,0,.18); cursor: pointer; padding: 0; }
+.sw.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+.swatches input[type=color] { width: 30px; height: 22px; padding: 0; }
+.dice { float: right; text-transform: none; }
 .inline select.from { flex: 0 0 96px; }
 .inline select.from:only-child, .inline select.from:has(+ button) { flex: 1; }
 .setting { display: flex; gap: 6px; align-items: center; padding: 2px 12px; }
