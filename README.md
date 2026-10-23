@@ -130,6 +130,18 @@ with a gizmo, change their settings, place new ones from the library, undo. It s
 workshops do (same API) and follows what you save elsewhere. Guide: [editor/README.md](editor/README.md). It's the
 start of one editor for everything; the workshops below do the rest for now.
 
+## Tests
+
+```sh
+node --import ./engine/test/three.mjs --test "engine/test/*.test.mjs"     # in your project's folder (this app: npm test)
+```
+
+They check that the content adds up (every file is in its `index.js`, ids are unique, animations move joints the
+skeleton has, the materials and shared meshes assets name exist) and that everything builds: every asset, every
+animal and piece of clothing (posed in a few animations), every scene of the project (`engine.config.json`'s
+`scenes`, with its `setup`), played for a few seconds by day and night. In Node, without a browser: `test/three.mjs`
+finds three.js in `node_modules` (the editor's, `npm run editor:install`) and pretends there's a DOM.
+
 ## The workshops
 
 ```sh
