@@ -1,0 +1,13 @@
+{
+  "id": "pour",
+  "emoji": "🪴",
+  "label": "Pour",
+  "pose": "stand",
+  "loop": 5.24,
+  "keys": [
+    { "at": 0, "spine.lean": 8.6, "head.nod": 25.8, "shoulder.forward": [11.5, 63], "elbow.bend": [17.2, 14.3] }
+  ],
+  "waves": [
+    { "joint": "shoulder.forward", "amp": [0, -5.7], "period": 5.24 }
+  ]
+}

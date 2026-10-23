@@ -5,7 +5,7 @@
 import { computed } from "vue";
 import { state, select } from "../store.js";
 import * as A from "../actions.js";
-import { MOVE_LIST, CODE_ACTS } from "@engine/index.js";
+import { MOVE_LIST } from "@engine/index.js";
 
 const sel = computed(() => state.sel);
 const key = computed(() => sel.value.key);
@@ -19,7 +19,7 @@ const title = computed(() => {
   return `${c?.emoji || "🙂"} ${key.value === "solo" ? `${c?.label || "the cast"}, alone` : c?.label || "the cast"}`;
 });
 const WALKS = ["walk", "run", "swim", "bike", "climb"];
-const ACTS = computed(() => [...new Set(["idle", ...CODE_ACTS, ...MOVE_LIST.map((m) => m.id)])]);
+const ACTS = computed(() => [...new Set(["idle", ...MOVE_LIST.map((m) => m.id)])]);
 const POSES = ["stand", "chair", "sofa", "bed"];
 const pick = (j) => select({ kind: "route", key: key.value, j });
 const num = (e) => { const v = Number(e.target.value); return e.target.value === "" || !Number.isFinite(v) ? undefined : Math.round(v * 1000) / 1000; };

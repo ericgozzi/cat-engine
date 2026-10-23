@@ -1,0 +1,10 @@
+{
+  "id": "chrome",
+  "emoji": "🪞",
+  "label": "Chrome",
+  "group": "metal",
+  "color": "#E6E8EA",
+  "finish": "metal",
+  "rough": 0.12,
+  "metal": 1
+}

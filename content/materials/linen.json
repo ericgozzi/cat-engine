@@ -1,0 +1,9 @@
+{
+  "id": "linen",
+  "emoji": "🧶",
+  "label": "Linen",
+  "group": "fabric",
+  "color": "#D9CBB2",
+  "rough": 0.95,
+  "pattern": { "kind": "weave", "size": 0.04 }
+}

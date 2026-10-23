@@ -2,15 +2,20 @@
 // room (wood, or tiles), the walls with their doors and windows, cut like an architectural section, and a soft shadow
 // under it all. Exterior walls ("ext") are full height and fold down when they face the camera (faceCamera);
 // interior walls ("int") are cut low. Exterior walls go round the plan clockwise seen from above, so their outside is
-// on the left of a → b.
+// on the left of a → b. A room's floor and the walls can be made of a material (a room's material: "@oak", its floor
+// colour tints it; wallStyle.material: the walls'), from the scene's own materials or the library's.
 import * as THREE from "three";
 import { box, floorTexture } from "../core/kit.js";
+import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
 
 export const WALL_STYLE = { color: "#F3EEE6", cap: "#4A4440", extH: 2.6, intH: 1.15, rimH: 0.28, doorH: 2.1, slab: "#D2C6B6" };
 
 /** Build the interior in root (scene metres). rooms: resolveScene's. → { floors: { id: { mat, glow } }, catcher, glass, faceCamera(dir, dt) } */
 export function buildRooms(root, json, rooms, center) {
   const S = { ...WALL_STYLE, ...json.wallStyle };
+  const materialOf = (v) => (typeof v === "string" && v ? findMaterial(v.replace(/^@/, ""), json.materials) : null);
+  // the walls' material (in their colour, unless they have none of their own); the caps stay plain
+  const wallMat = materialOf(S.material), wallM = wallMat && standardMaterial(wallMat, { tint: json.wallStyle?.color || wallMat.color });
 
   const catcher = new THREE.Mesh(new THREE.CircleGeometry(16, 48), new THREE.ShadowMaterial({ opacity: 0.12 }));
   catcher.rotation.x = -Math.PI / 2;
@@ -22,11 +27,17 @@ export function buildRooms(root, json, rooms, center) {
 
   const floors = {};
   for (const [id, r] of Object.entries(rooms)) {
-    if (!r.floor) continue;
-    const tex = floorTexture(r.floor, r.tiles);
-    tex.repeat.set(r.tiles ? r.w * 1.6 : r.w, r.tiles ? r.d * 1.6 : r.d);
-    const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, emissive: "#FFD9A0", emissiveIntensity: 0 });
+    const fm = materialOf(r.material);
+    if (!r.floor && !fm) continue;
+    let m;
+    if (fm) m = standardMaterial(fm, { tint: r.floor, emissive: "#FFD9A0", emissiveIntensity: 0 });
+    else {
+      const tex = floorTexture(r.floor, r.tiles);
+      tex.repeat.set(r.tiles ? r.w * 1.6 : r.w, r.tiles ? r.d * 1.6 : r.d);
+      m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, emissive: "#FFD9A0", emissiveIntensity: 0 });
+    }
     const f = new THREE.Mesh(new THREE.BoxGeometry(r.w, 0.04, r.d), m);
+    if (fm && hasPattern(fm)) metreUVs(f.geometry, [1, 1, 1], [r.x + r.w / 2, -0.02, r.z + r.d / 2]);
     f.position.set(r.x + r.w / 2, -0.02, r.z + r.d / 2);
     f.receiveShadow = true;
     f.name = `floor:${id}`;
@@ -46,8 +57,13 @@ export function buildRooms(root, json, rooms, center) {
     g.rotation.y = -Math.atan2(dir.y, dir.x);
     g.userData.wall = index;   // (which wall: the editor picks walls by it)
     root.add(g);
-    const piece = (parent, s, e, y0, y1, color = S.color, thick = t) =>
-      e - s > 0.001 && y1 - y0 > 0.001 && box(parent, e - s, y1 - y0, thick, color, (s + e) / 2, y0, 0, { r: 0 });
+    const piece = (parent, s, e, y0, y1, color = S.color, thick = t) => {
+      if (!(e - s > 0.001 && y1 - y0 > 0.001)) return false;
+      const own = wallM && color === S.color;
+      const mesh = box(parent, e - s, y1 - y0, thick, color, (s + e) / 2, y0, 0, { r: 0, m: own ? wallM : undefined });
+      if (own && hasPattern(wallMat)) metreUVs(mesh.geometry, [1, 1, 1], mesh.position.toArray());   // (along the wall: bricks line up)
+      return mesh;
+    };
 
     const start = ext ? -t / 2 : 0, end = ext ? len + t / 2 : len;
     const ops = [...(w.openings || [])].sort((p, q) => p.from - q.from);

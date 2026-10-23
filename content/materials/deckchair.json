@@ -1,0 +1,9 @@
+{
+  "id": "deckchair",
+  "emoji": "🏖️",
+  "label": "Deckchair stripes",
+  "group": "fabric",
+  "color": "#FAF5EC",
+  "rough": 0.9,
+  "pattern": { "kind": "stripes", "size": 0.12, "color2": "#24459A", "turn": 90 }
+}

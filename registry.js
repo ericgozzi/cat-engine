@@ -1,15 +1,22 @@
 // What the engine knows about: the wardrobe (animals, tops, trousers, hats, extras), the animations, the asset
-// library and its shared meshes, plus who the cast is. The engine's own modules read these lists; nothing in here
+// library, its shared meshes and the materials things are made of, plus who the cast is. The engine's own modules
+// read these lists; nothing in here
 // is filled in until someone calls register(): engine/content/index.js registers the starter pack, a project adds
 // its own on top (same id = replaces it, in its place; a new id goes at the end).
 // No three.js here, so a page can list the wardrobe (a look editor) before the 3D has loaded.
 // Guide: engine/README.md
+import { channelsOf } from "./characters/skeleton.js";
 
 export const ANIMALS = [], TOPS = [], TROUSERS = [], HATS = [], EXTRAS = [];
 export const TOP_COLORS = [], PANTS_COLORS = [], EXTRA_FURS = [];
 export const MOVE_LIST = [], MOVES = {};
+/** Skeletons (bones and the ways they turn, as data: engine/characters/skeleton.js); "body" is everyone's. CHANNELS:
+ * the body's, by name ("shoulder.forward"…), what an animation moves. */
+export const SKELETONS = {}, CHANNELS = {};
 export const LIBRARY = [], LIBRARY_BY_ID = {};
 export const MESH_LIST = [], MESHES = {};
+/** Materials: what a part is made of (oak, linen, brass…), by id; a part's material: "@oak". engine/core/materials.js */
+export const MATERIAL_LIST = [], MATERIALS = {};
 /** Characters: someone with a name and a look ({ id, emoji, label, look }); a scene's local can be one: look "@grandma". */
 export const CHARACTER_LIST = [], CHARACTERS = {};
 /**
@@ -35,10 +42,11 @@ const addColors = (list, items = []) => { for (const c of items) if (!list.inclu
 /**
  * Add content. Every part is optional:
  *   wardrobe: { animals, tops, trousers, hats, extras, topColors, pantsColors, extraFurs }  (items: one file each)
- *   moves: [animation, …]   assets: [asset, …]   meshes: [shared mesh, …]   characters: [{ id, emoji, label, look }, …]
+ *   skeletons: [skeleton, …]   moves: [animation, …]   assets: [asset, …]   meshes: [shared mesh, …]   materials: [material, …]
+ *   characters: [{ id, emoji, label, look }, …]
  *   cast: { kind: { look, book } }   defaultLook: { … }   reserved: ["cat", …]   root: URL or path
  */
-export function register({ wardrobe = {}, moves, assets, meshes, characters, cast, defaultLook, reserved, root } = {}) {
+export function register({ wardrobe = {}, skeletons, moves, assets, meshes, materials, characters, cast, defaultLook, reserved, root } = {}) {
   merge(ANIMALS, wardrobe.animals);
   merge(TOPS, wardrobe.tops);
   merge(TROUSERS, wardrobe.trousers);
@@ -47,9 +55,11 @@ export function register({ wardrobe = {}, moves, assets, meshes, characters, cas
   addColors(TOP_COLORS, wardrobe.topColors);
   addColors(PANTS_COLORS, wardrobe.pantsColors);
   addColors(EXTRA_FURS, wardrobe.extraFurs);
+  for (const sk of skeletons || []) SKELETONS[sk.id] = sk;
   merge(MOVE_LIST, moves, MOVES);
   merge(LIBRARY, assets, LIBRARY_BY_ID);
   merge(MESH_LIST, meshes, MESHES);
+  merge(MATERIAL_LIST, materials, MATERIALS);
   merge(CHARACTER_LIST, characters, CHARACTERS);
   for (const [kind, c] of Object.entries(cast || {})) CAST[kind] = { ...CAST[kind], ...c };
   if (defaultLook) LOOKS.defaultLook = defaultLook;
@@ -66,6 +76,8 @@ const worn = (where) => LIBRARY.filter((a) => (where === "head" ? a.wear === "he
 }));
 const unique = (list) => list.filter((x, i) => list.findIndex((y) => y.id === x.id) === i);
 function sync() {
+  for (const k of Object.keys(CHANNELS)) delete CHANNELS[k];
+  Object.assign(CHANNELS, channelsOf(SKELETONS.body));
   HATS.splice(0, HATS.length, ...unique([...own.hats, ...worn("head")]));
   EXTRAS.splice(0, EXTRAS.length, ...unique([...own.extras, ...worn("other")]));
   const acts = LIBRARY_BY_ID.local?.params?.act?.options;

@@ -1,0 +1,13 @@
+{
+  "id": "stretch",
+  "emoji": "🤸",
+  "label": "Stretch",
+  "pose": "stand",
+  "loop": 6.67,
+  "keys": [
+    { "at": 0, "body.up": -0.2, "spine.lean": 8.6, "shoulder.forward": [22.9, 22.9], "elbow.bend": [51.6, 51.6], "hip.forward": [54.4, -28.6], "knee.bend": [63, 2.9] },
+    { "at": 2.8, "hip.forward": [54.4, -28.6], "knee.bend": [63, 2.9] },
+    { "at": 3.33, "hip.forward": [-28.6, 54.4], "knee.bend": [2.9, 63] },
+    { "at": 6.13, "hip.forward": [-28.6, 54.4], "knee.bend": [2.9, 63] }
+  ]
+}

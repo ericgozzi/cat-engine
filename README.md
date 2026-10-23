@@ -45,7 +45,8 @@ three.js comes from an import map (the engine is tested with 0.186.1):
 | `core/stage.js` | `createStage(el, { fit, target })`: renderer, an isometric camera, a gentle orbit, taps (`userData.tap`), a frame loop |
 | `core/parts.js`, `core/mesh.js` | an asset's parts (shapes, meshes, text, pictures, lights, someone) → 3D |
 | `core/sun.js` | `sunAt(date, latitude)`: where the sun is (no three.js) |
-| `characters/character.js` | `buildCharacter(parent, kind, look)`, poses (`basePose`, `poseFor`, `walkPose`, `blendPose`, `applyPose`), animations as data (`playMove`) and as code (`codePose`, `CODE_ACTS`) |
+| `characters/character.js` | `buildCharacter(parent, kind, look)`, the body on the skeleton's bones (`c.bones`), poses (`basePose`, `poseFor`, `walkPose`, `blendPose`, `applyPose`), animations (`playMove`: keys + waves), `showHolds` |
+| `characters/skeleton.js` | a skeleton as data → its channels (`channelsOf`) and rest poses (`restPose`); no three.js |
 | `characters/walker.js` | someone following a routine of steps (`makeWalker`, `startWalker`, `stepWalker`), and the things they carry (`addProps`) |
 | `characters/wardrobe-kit.js` | the toolkit a wardrobe item's code gets |
 | `scene/data.js` | a scene file as data (no three.js): `resolveScene` (rooms, spots, places, paths), `walkGraph`, `validateScene` |
@@ -66,8 +67,9 @@ All of it plain files, each with a guide:
 
 - [`content/wardrobe/`](content/wardrobe/README.md): 23 animals, 10 tops, 10 trousers, 24 hats, 16 extras. One file
   each, code (`build()` with the wardrobe kit). [TUTORIAL](content/wardrobe/TUTORIAL.md)
-- [`content/moves/`](content/moves/README.md): animations as key poses (`.json`). About 30 more are code, in
-  `characters/character.js` (`codePose`); a file with the same name wins over the code.
+- [`content/skeletons/`](content/skeletons/README.md): everyone's skeleton (`body.json`): bones, the ways each turns, rest poses.
+- [`content/moves/`](content/moves/README.md): every animation (`.json`: key poses + waves on the skeleton's joints);
+  no moves are code.
 - [`content/assets/`](content/assets/README.md): things made of shapes (`.json`): trees, benches, lamps, furniture,
   things worn (a flower crown)…; `assets/meshes/` the shapes several assets share.
 - [`content/islands/`](content/islands/README.md): one island to start from, the park, and the guide to islands.

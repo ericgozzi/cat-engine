@@ -1,0 +1,21 @@
+{
+  "id": "run",
+  "emoji": "🏃",
+  "label": "Run",
+  "pose": "stand",
+  "loop": 0.571,
+  "keys": [
+    { "at": 0.0, "body.up": 0.06, "knee.bend": [4.6, 68.8], "spine.lean": 11.5, "shoulder.out": [4.6, 4.6], "elbow.bend": [80.2, 80.2] },
+    { "at": 0.071, "body.up": 0.042, "knee.bend": [4.6, 50.0] },
+    { "at": 0.143, "body.up": 0.0, "knee.bend": [4.6, 4.6] },
+    { "at": 0.214, "body.up": 0.042, "knee.bend": [50.0, 4.6] },
+    { "at": 0.285, "body.up": 0.06, "knee.bend": [68.8, 4.6] },
+    { "at": 0.357, "body.up": 0.042, "knee.bend": [50.0, 4.6] },
+    { "at": 0.428, "body.up": 0.0, "knee.bend": [4.6, 4.6] },
+    { "at": 0.5, "body.up": 0.042, "knee.bend": [4.6, 50.0] }
+  ],
+  "waves": [
+    { "joint": "shoulder.forward", "amp": [-41.3, 41.3], "period": 0.571 },
+    { "joint": "hip.forward", "amp": [45.8, -45.8], "period": 0.571 }
+  ]
+}

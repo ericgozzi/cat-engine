@@ -1,0 +1,14 @@
+{
+  "id": "wave",
+  "emoji": "👋",
+  "label": "Wave",
+  "pose": "stand",
+  "loop": 2,
+  "keys": [
+    { "at": 0, "head.nod": -14.3, "shoulder.forward": [5.7, 160.4], "shoulder.out": [4.6, 22.9], "elbow.bend": [5.7, 22.9] }
+  ],
+  "waves": [
+    { "joint": "shoulder.out", "amp": [0, 14.3], "period": 0.785 },
+    { "joint": "head.turn", "amp": 34.4, "period": 12.57 }
+  ]
+}

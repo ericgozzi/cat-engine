@@ -1,16 +1,12 @@
 {
   "id": "idle",
-  "emoji": "🕺",
+  "emoji": "🧍",
   "label": "Idle",
   "pose": "stand",
   "loop": 20.94,
-  "keys": [
-    { "at": 3.071, "arm": [-1.1, 1.1], "turn": 13.7 },
-    { "at": 6.422, "arm": [1.4, -1.4], "turn": 16.1 },
-    { "at": 9.772, "arm": [-1.7, 1.7], "turn": 3.6 },
-    { "at": 13.262, "arm": [1.7, -1.7], "turn": -12.8 },
-    { "at": 16.752, "arm": [-1.7, 1.7], "turn": -16.4 },
-    { "at": 20.242, "arm": [1.7, -1.7], "turn": -3.6 },
-    { "at": 20.8, "arm": [0.4, -0.4], "turn": -0.7 }
+  "keys": [],
+  "waves": [
+    { "joint": "shoulder.forward", "amp": [-2.9, 2.9], "period": 6.98 },
+    { "joint": "head.turn", "amp": 17.2, "period": 20.94 }
   ]
 }

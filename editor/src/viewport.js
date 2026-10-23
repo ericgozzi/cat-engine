@@ -127,6 +127,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     isAsset = doc !== "scene";
     if (doc === "asset") json = assetScene(json, anim);
     if (doc === "character") json = characterScene(json, pose || {});
+    if (doc === "material") json = materialScene(json);
     try {
       const interior = !!(json.rooms || json.walls);
       current = loadScene(json, { lights: interior ? "on" : "night" });
@@ -154,6 +155,17 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     const local = { look: c.look || {}, at: [0, 0], turn: 0.35, act, pose, ...(props ? { props } : {}) };
     if (walk) local.steps = [{ go: [0.6, 0] }, { go: [0.6, 0.6] }, { go: [0, 0.6] }, { go: [0, 0] }];
     return { format: 1, id: c.id, ground: { shape: "disc", color: "#E9DFC9", size: [2.4, 2.4] }, locals: [local] };
+  }
+  // a material as a scene: shapes made of it (round, flat, upright: how its pattern lies), on a round of floor
+  function materialScene(m) {
+    const of = (p) => ({ ...p, material: `@${m.id}` });
+    return { format: 1, id: m.id, materials: { [m.id]: m }, ground: { shape: "disc", color: "#E9DFC9" }, parts: [
+      of({ shape: "box", size: [2.6, 1.5, 0.08], at: [0, 0.75, -1.2] }),
+      of({ shape: "ball", size: [0.9, 0.9, 0.9], at: [-0.8, 0.45, -0.1] }),
+      of({ shape: "box", size: [0.7, 0.7, 0.7], at: [0.35, 0.35, -0.35], round: 0.05 }),
+      of({ shape: "cylinder", size: [0.45, 0.75, 0.45], at: [1.15, 0.375, 0.35], top: 0.8 }),
+      of({ shape: "box", size: [1.4, 0.05, 0.6], at: [-0.1, 0.025, 0.95], round: 0.01 }),
+    ] };
   }
   /** Look at all of it (or at one thing). */
   function frame(obj = current?.root) {

@@ -1,0 +1,14 @@
+{
+  "id": "stir",
+  "emoji": "🥄",
+  "label": "Stir",
+  "pose": "stand",
+  "loop": 1.571,
+  "keys": [
+    { "at": 0, "shoulder.forward": [14.3, 48.7], "shoulder.out": [4.6, 3.4], "elbow.bend": [17.2, 40.1], "head.nod": 25.8 }
+  ],
+  "waves": [
+    { "joint": "shoulder.forward", "amp": [0, -5.7], "period": 1.571 },
+    { "joint": "shoulder.out", "amp": [0, 6.9], "period": 1.571, "phase": 0.25 }
+  ]
+}

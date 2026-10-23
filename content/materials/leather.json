@@ -1,0 +1,9 @@
+{
+  "id": "leather",
+  "emoji": "👜",
+  "label": "Leather",
+  "group": "fabric",
+  "color": "#8A5233",
+  "rough": 0.5,
+  "pattern": { "kind": "speckle", "size": 0.06 }
+}

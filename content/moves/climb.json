@@ -1,0 +1,16 @@
+{
+  "id": "climb",
+  "emoji": "🧗",
+  "label": "Climb",
+  "pose": "stand",
+  "loop": 2.094,
+  "keys": [
+    { "at": 0, "head.nod": -20, "spine.lean": 2.9, "shoulder.forward": [143.2, 143.2], "shoulder.out": [17.2, 17.2], "elbow.bend": [31.5, 31.5], "hip.out": [20, 20], "hip.forward": [31.5, 31.5], "knee.bend": [51.6, 51.6] },
+    { "at": 0.524, "hip.forward": [65.9, 31.5], "knee.bend": [86, 51.6] },
+    { "at": 1.047, "hip.forward": [31.5, 31.5], "knee.bend": [51.6, 51.6] },
+    { "at": 1.571, "hip.forward": [31.5, 65.9], "knee.bend": [51.6, 86] }
+  ],
+  "waves": [
+    { "joint": "shoulder.forward", "amp": [-25.8, 25.8], "period": 2.094 }
+  ]
+}

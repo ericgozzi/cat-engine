@@ -1,0 +1,16 @@
+{
+  "id": "dine",
+  "emoji": "🍷",
+  "label": "Dine",
+  "pose": "chair",
+  "loop": 8.33,
+  "keys": [
+    { "at": 0, "shoulder.forward": [31.5, 31.5], "elbow.bend": [57.3, 57.3], "head.nod": 8.6 },
+    { "at": 0.92, "shoulder.forward": [31.5, 71.6], "elbow.bend": [57.3, 120.3], "head.nod": -5.7 },
+    { "at": 1.83, "shoulder.forward": [31.5, 31.5], "elbow.bend": [57.3, 57.3], "head.nod": 8.6 },
+    { "at": 4.85, "shoulder.forward": [31.5, 31.5], "elbow.bend": [57.3, 57.3], "head.nod": 8.6 },
+    { "at": 5.05, "shoulder.forward": [31.5, 80.2], "elbow.bend": [57.3, 22.9], "head.nod": 8.6 },
+    { "at": 5.85, "shoulder.forward": [31.5, 80.2], "elbow.bend": [57.3, 22.9], "head.nod": 8.6 },
+    { "at": 6.05, "shoulder.forward": [31.5, 31.5], "elbow.bend": [57.3, 57.3], "head.nod": 8.6 }
+  ]
+}

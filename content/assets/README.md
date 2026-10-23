@@ -22,11 +22,16 @@ npm run dev      # then 🧩 Assets at the top (or http://localhost:5173/engine/
    - **⤢ Size** (`S`): drag the handles to stretch it;
    - or type exact numbers in the panel: its size, where its middle is, and how much it's turned (in degrees);
    - **Round edges** (boxes), **Top** (cylinders: 0 makes a cone), **Sides** (6 = a hexagon), **Thickness** (rings);
-   - **Colour** and **Finish**: matte, shiny, metal, glass (see-through) or glow (lights up in the evening).
+   - **Material**: what it's made of (oak, linen, brass, tiles…: [🎨 the materials](../materials/README.md), shared by
+     every asset and scene); or pick one in the library under the view and click parts. Its colour can be *the
+     material's* or a **Tint** of its own;
+   - or no material: **Colour** and **Finish**: matte, shiny, metal, glass (see-through) or glow (lights up in the evening).
 4. **⧉ Copy** (`Ctrl D`), **⇋ Mirror copy** (`M`: the same part on the other side, for legs and arms),
    **⤓ On the floor** (drops it so it stands on the floor), **🗑 Delete** (`Del`). **Ctrl Z** undoes.
 5. **Colours you can change where it's placed**: click a part, then *Colour setting → ＋ Make this a setting* and give
-   it a name ("Fabric"). Every part of that colour joins it. In the island builder, each placed copy can then have
+   it a name ("Fabric"). Every part of that colour joins it. Or **＋** next to *Colour settings* (click on nothing:
+   the asset's own settings), then pick it in a part's *Colour*. *Material settings* work the same way (each placed
+   copy picks what it's made of). In the island builder, each placed copy can then have
    its own fabric. Every asset also gets a **Size** setting there.
 
 The 🐱 next to it shows how big it is (one grid square = 10 cm). The **blue** axis points to its **front**.
@@ -198,13 +203,16 @@ JSON is strict: names in `"quotes"`, no comma after the last item, no comments (
   - optional: `round` (box: how round the edges are, in metres), `top` (cylinder: its top as a part of its bottom,
     1 = straight, 0 = a cone), `sides` (cylinder: 24 = round, 6 = hexagon; ball: fewer = more blocky), `thick` (ring:
     0.1 thin … 1 a full disc), `finish` (`"shiny"`, `"metal"`, `"glass"`, `"glow"`);
+  - `material`: what it's made of, `"@oak"` ([materials/](../materials/README.md): its finish and pattern; `color`, if
+    the part has one, tints it), or the name of a setting of type `"material"`;
   - exactly, when the finish isn't enough (what *Make it editable* writes): `rough` and `metal` (0 … 1), `opacity`,
     `emissive` (the glow's colour), `bright: [by day, at night]` (how much it glows), `shadow: false`;
   - `name`: a name code can find it by (`g.getObjectByName("bulb")`).
 - **`meshes`**: the asset's own meshes, by name (above, "Meshes").
 - **`params`**: what you can change where it's placed: `{ "label", "type", "default" }`; type `"color"`, `"text"`,
   `"number"` (with `min`, `max`, `step`), `"select"` (with `options`) or `"bool"`. Parts use them by name (a colour) or
-  as `{ "param": "name" }`.
+  as `{ "param": "name" }`. Type `"material"` (default `"@linen"`): each placed copy picks what it's made of; parts
+  use it as `"material": "cover"`.
 - **`stretch: true`**: where it's placed it can also be made wider, taller or deeper on its own (a block, a wall).
 - **`group`**: where the palettes put it (`home`, `nature`, `furniture`, `build`…).
 - In the house, a few things are found **by name** to light them at night or animate them (the TV `screen`, the

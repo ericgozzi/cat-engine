@@ -1,0 +1,15 @@
+{
+  "id": "punch",
+  "emoji": "🥊",
+  "label": "Punch",
+  "pose": "stand",
+  "loop": 0.785,
+  "keys": [
+    { "at": 0, "body.up": -0.04, "spine.lean": 6.9, "knee.bend": [8.6, 8.6], "head.nod": 5.7, "shoulder.forward": [51.6, 51.6], "elbow.bend": [97.4, 97.4] },
+    { "at": 0.08, "shoulder.forward": [88.8, 51.6], "elbow.bend": [5.7, 97.4] },
+    { "at": 0.3, "shoulder.forward": [88.8, 51.6], "elbow.bend": [5.7, 97.4] },
+    { "at": 0.39, "shoulder.forward": [51.6, 51.6], "elbow.bend": [97.4, 97.4] },
+    { "at": 0.47, "shoulder.forward": [51.6, 88.8], "elbow.bend": [97.4, 5.7] },
+    { "at": 0.69, "shoulder.forward": [51.6, 88.8], "elbow.bend": [97.4, 5.7] }
+  ]
+}

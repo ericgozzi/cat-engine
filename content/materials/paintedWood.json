@@ -1,0 +1,9 @@
+{
+  "id": "paintedWood",
+  "emoji": "🎨",
+  "label": "Painted wood",
+  "group": "paint",
+  "color": "#FAF5EC",
+  "finish": "shiny",
+  "rough": 0.55
+}

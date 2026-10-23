@@ -1,0 +1,8 @@
+{
+  "id": "lampGlow",
+  "emoji": "💡",
+  "label": "Lamp glow",
+  "group": "paint",
+  "color": "#FFE3A8",
+  "finish": "glow"
+}

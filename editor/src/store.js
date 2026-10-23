@@ -1,11 +1,11 @@
-// What the editor knows: the project, its scenes, assets and characters, the file being edited (a working copy: a
-// scene, an asset of the library or a character), what's selected, and the undo / redo lists. Every change goes
+// What the editor knows: the project, its scenes, assets, materials and characters, the file being edited (a working
+// copy: a scene, an asset of the library, a material or a character), what's selected, and the undo / redo lists. Every change goes
 // through change(): it's undoable and saved at once (only the top-level settings that changed), and the viewport
 // rebuilds from the new copy. An asset or a character being edited is also the engine's at once (register): scenes
 // opened next show it as it is now (a cast member's look too).
 import { reactive, markRaw } from "vue";
 import * as api from "./api.js";
-import { register, LIBRARY_BY_ID } from "@engine/registry.js";
+import { register, LIBRARY_BY_ID, MATERIALS, MOVE_LIST, MOVES } from "@engine/registry.js";
 import { defaultAnimation, STILL } from "@engine/scene/animations.js";
 import { M } from "./moves.js";
 
@@ -14,8 +14,9 @@ export const state = reactive({
   scenes: [],
   assets: [],          // the asset library's files: [{ id, file, data }] (data: editable here)
   characters: [],      // the characters' files: [{ id, file }]
+  materials: [],       // the materials' files: [{ id, file }]
   file: null,          // the file being edited ("scenes/house.json", "engine/content/assets/stool.json", "characters/cat.json")
-  doc: "scene",        // what it is: "scene" | "asset" | "character" | "move" (an animation)
+  doc: "scene",        // what it is: "scene" | "asset" | "material" | "character" | "move" (an animation)
   charPose: "stand",   // a character: how it's shown (a pose of CHAR_POSES)
   bottom: "library",   // a scene: what's under the view: "library" (things to place) | "timeline" (its timeline)
   tl: { t: 0, cam: false },   // the timeline: where the playhead is (s), and whether ▶ plays through its camera
@@ -58,7 +59,7 @@ export async function start() {
     onDown: () => say("The server stopped: run npm run editor again", false),
   });
   const wanted = new URLSearchParams(location.search).get("scene") || localStorage.getItem("editor-scene");
-  if (state.assets.some((a) => a.data && a.file === wanted) || state.characters.some((c) => c.file === wanted) || (wanted && inFolder("moves", wanted))) return open(wanted).catch(() => open("scenes/house.json"));
+  if (state.assets.some((a) => a.data && a.file === wanted) || state.characters.some((c) => c.file === wanted) || state.materials.some((m) => m.file === wanted) || (wanted && inFolder("moves", wanted))) return open(wanted).catch(() => open("scenes/house.json"));
   const first = state.scenes.find((s) => s.file === wanted) || state.scenes.find((s) => s.id === "house") || state.scenes[0];
   if (first) await open(first.file);
 }
@@ -70,6 +71,7 @@ function toLibrary() {
   const d = state.scene;
   if (!d?.id) return;
   if (state.doc === "asset") register({ assets: [clone(d)] });
+  if (state.doc === "material") register({ materials: [clone(d)] });
   if (state.doc === "character") register({ characters: [clone(d)], ...(isCast(d.id) ? { cast: { [d.id]: { look: clone(d.look || {}), ...(d.book ? { book: d.book } : {}) } } } : {}) });
   if (state.doc === "move") register({ moves: [{ ...clone(d), keys: [...(d.keys || [])].map(clone).sort((a, b) => a.at - b.at) }] });
 }
@@ -81,9 +83,20 @@ export async function newItem(kind, id, emoji, label) {
   toLibrary();
 }
 export const newAsset = (id, emoji, label) => newItem("asset", id, emoji, label);
+/** An animation deleted (its file and its lines in index.js; git has it back): gone from the lists, idle opened. */
+export async function deleteMove(id) {
+  await api.deleteItem("move", id);
+  const i = MOVE_LIST.findIndex((m) => m.id === id);
+  if (i >= 0) MOVE_LIST.splice(i, 1);
+  delete MOVES[id];
+  state.version++;
+  await open(`${state.config.content.moves}/idle.json`);
+  status(`Deleted the animation ${id} (anyone who did it now stands about)`);
+}
 export async function refreshScenes() {
-  const [list, assets, characters] = await Promise.all([api.getScenes(), api.getAssets().catch(() => []), api.getCharacters().catch(() => [])]);
+  const [list, assets, characters, materials] = await Promise.all([api.getScenes(), api.getAssets().catch(() => []), api.getCharacters().catch(() => []), api.getMaterials().catch(() => [])]);
   state.characters = characters;
+  state.materials = materials.sort((a, b) => (MATERIALS[a.id]?.label || a.id).localeCompare(MATERIALS[b.id]?.label || b.id));
   const name = (a) => LIBRARY_BY_ID[a.id]?.label || a.id;
   state.assets = assets.sort((a, b) => name(a).localeCompare(name(b)));
   // the scenes/ folder's own first (the house), then the islands
@@ -93,7 +106,7 @@ export async function refreshScenes() {
 export async function open(file) {
   const json = await api.readFile(file);
   state.file = file;
-  state.doc = inFolder("assets", file) ? "asset" : inFolder("characters", file) ? "character" : inFolder("moves", file) ? "move" : "scene";
+  state.doc = inFolder("assets", file) ? "asset" : inFolder("materials", file) ? "material" : inFolder("characters", file) ? "character" : inFolder("moves", file) ? "move" : "scene";
   state.scene = json;
   state.mode = "things";
   state.playing = state.doc === "character";   // (someone: shown alive)
@@ -179,6 +192,10 @@ async function onFileChanged({ file, error }) {
     say(`Reloaded: ${file} changed`);
   } else if (/\.json$/.test(file) && state.config?.scenes.some((d) => file.startsWith(`${d}/`))) {
     refreshScenes();
+  } else if (!error && /\.json$/.test(file) && inFolder("materials", file)) {
+    // a material changed elsewhere (a text editor): what's made of it follows
+    const m = await api.readFile(file).catch(() => null);
+    if (m?.id) { register({ materials: [m] }); state.version++; }
   }
 }
 

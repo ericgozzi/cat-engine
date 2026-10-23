@@ -1,0 +1,8 @@
+{
+  "id": "brick",
+  "emoji": "🧱",
+  "label": "Brick",
+  "group": "stone",
+  "color": "#B5553E",
+  "pattern": { "kind": "bricks", "size": 0.5, "color2": "#E8DDCC" }
+}

@@ -5,7 +5,7 @@
   "group": "home",
   "params": { "color": { "label": "Table", "type": "color", "default": "#EFE8DC" } },
   "parts": [
-    { "shape": "box", "round": 0.03, "size": [0.42, 0.5, 0.4], "at": [0, 0.25, 0], "color": "color" },
+    { "shape": "box", "round": 0.03, "size": [0.42, 0.5, 0.4], "at": [0, 0.25, 0], "material": "@oak", "color": "color" },
     { "shape": "cylinder", "top": 0.714, "sides": 20, "size": [0.14, 0.03, 0.14], "at": [0, 0.515, 0], "color": "#2F3A40" },
     { "shape": "cylinder", "top": 0.727, "sides": 20, "size": [0.22, 0.14, 0.22], "at": [0, 0.75, 0], "color": "#F5E6C8", "rough": 0.8, "name": "shade" },
     { "shape": "light", "size": [0.08, 0.08, 0.08], "at": [0, 0.8, 0.12], "color": "#FFC877", "power": 0, "reach": 2.5, "decay": 1.5, "name": "light" },

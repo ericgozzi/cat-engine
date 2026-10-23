@@ -4,7 +4,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
 import { state, select, clone, tlOf } from "../store.js";
 import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal, addPart, moveGroup, moveStep, movePlacePoint, moveNode, addNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom,
-  meshPick, meshMoved, setMesh, CHAR_POSES, setClip } from "../actions.js";
+  meshPick, meshMoved, setMesh, CHAR_POSES, setClip, paintPart } from "../actions.js";
 import { defaultLook, timelineTime, withCast as castIn } from "@engine/index.js";
 import { view } from "../viewapi.js";
 import { createOutline } from "@engine/workshops/outline.js";
@@ -29,6 +29,9 @@ onMounted(() => {
   addEventListener("keydown", keys);
   vp = createViewport(el.value, {
     onPick: (sel) => {
+      if (state.doc === "material") return;   // (the shapes it's shown on aren't the file's)
+      // painting with a material (picked in the library): the part clicked is made of it
+      if (state.placing?.startsWith("@mat:")) { if (sel?.kind === "part") { paintPart(sel.i, state.placing.slice(5)); state.sel = sel; } return; }
       // linking: the walking point clicked next gets linked to the picked one
       if (state.linking && sel?.kind === "node") { const from = state.linking; state.linking = null; if (from !== sel.name) linkNodes(from, sel.name); select({ kind: "node", name: from }); return; }
       select(sel);
@@ -108,7 +111,7 @@ watch(() => outlined.value && `${outlined.value.name}/${outlined.value.md.kind}`
 });
 // (undone, or changed elsewhere: the outline follows)
 watch(() => outlined.value && JSON.stringify([outlined.value.md.points, outlined.value.md.curve]), () => { if (outline && outlined.value) outline.set(outlined.value.md.points, !!outlined.value.md.curve); });
-watch(() => state.placing, (p) => vp?.setPlacing(p === "@node" ? "floor" : !!p));
+watch(() => state.placing, (p) => vp?.setPlacing(p === "@node" ? "floor" : !!p && !p.startsWith("@mat:")));
 watch(() => state.show, (s) => vp?.setShow(s), { deep: true });
 watch(() => state.mode, (m) => {
   state.tool = null; state.draft = null; state.placing = null;
@@ -164,6 +167,7 @@ defineExpose({ frame });
         <button :class="{ on: state.mode === 'walls' }" title="Its plan: rooms, walls, doors, windows" @click="state.mode = 'walls'">🧱 Walls</button>
       </span>
       <span v-else-if="state.doc === 'asset'" class="what">🧩 {{ state.scene?.label }} <small>· the 🐱 shows how big it is · blue: its front</small></span>
+      <span v-else-if="state.doc === 'material'" class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· on a ball, a cube, a pot, a board and a wall · grid squares: 10 cm</small></span>
       <span v-else class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· {{ CHAR_POSES[state.charPose]?.label }}</small></span>
       <template v-if="state.mode === 'walls'">
         <button class="btn" :class="{ on: state.tool === 'wall' }" title="Draw walls: click where one starts, then where it ends; it goes on from there (Esc stops)" @click="tool('wall')">＋ Wall</button>
@@ -190,6 +194,7 @@ defineExpose({ frame });
     <p v-else-if="state.tool === 'room'" class="banner">{{ state.draft ? "Click the opposite corner" : "Click one corner of the room" }} · <kbd>Esc</kbd> stops</p>
     <p v-else-if="state.linking" class="banner">Click the walking point to link {{ state.linking }} to · <kbd>Esc</kbd> stops</p>
     <p v-else-if="state.placing === '@node'" class="banner">Click where the walking point goes{{ state.placeInto ? ` (linked to ${state.placeInto})` : "" }} · <kbd>Esc</kbd> stops</p>
+    <p v-else-if="state.placing?.startsWith('@mat:')" class="banner">🎨 Click a part: it's made of {{ state.placing.slice(5) }} · <kbd>Esc</kbd> stops</p>
     <p v-else-if="state.placing" class="banner">Click where it goes{{ state.placeInto ? ` (in ${state.placeInto})` : "" }} · <kbd>Esc</kbd> to stop</p>
     <p v-else-if="state.sel && state.sel.kind !== 'scene'" class="banner soft">Drag the arrows to move · <kbd>R</kbd> turn{{ state.sel.kind === "part" || state.sel.kind === "group" ? " · S size" : "" }} · <kbd>W</kbd> move · <kbd>Shift</kbd> no snapping</p>
     <pre v-if="state.error || failed" class="error">{{ state.error || failed }}</pre>

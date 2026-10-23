@@ -1,0 +1,12 @@
+{
+  "id": "chop",
+  "emoji": "🔪",
+  "label": "Chop",
+  "pose": "stand",
+  "loop": 0.698,
+  "keys": [
+    { "at": 0, "shoulder.forward": [34.4, 40.1], "elbow.bend": [51.6, 68.8], "head.nod": 28.6 },
+    { "at": 0.175, "elbow.bend": [51.6, 43] },
+    { "at": 0.349, "elbow.bend": [51.6, 68.8] }
+  ]
+}

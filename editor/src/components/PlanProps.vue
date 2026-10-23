@@ -1,9 +1,12 @@
 <script setup>
 // The settings of a wall (its kind, its ends, its doors and windows) or a room (its id, name, where and how big,
-// its floor). Part of the properties panel, in walls mode.
+// its floor: a colour, or a material it tints). The walls' material (all of them). Part of the properties panel, in
+// walls mode.
 import { computed } from "vue";
 import { state, select } from "../store.js";
 import * as A from "../actions.js";
+import { MATERIALS } from "@engine/index.js";
+import MaterialPick from "./MaterialPick.vue";
 
 const sel = computed(() => state.sel);
 const wall = computed(() => (sel.value?.kind === "wall" ? state.scene?.walls?.[sel.value.i] : null));
@@ -32,6 +35,13 @@ const setRect = (k, e) => {
   r[k] = v;
   A.setRoom(sel.value.id, { rect: r });
 };
+// a floor's material: it starts in the material's colour (then a tint); the walls': in theirs
+const setFloorMaterial = (v) => A.setRoom(sel.value.id, { material: v || undefined, ...(v ? { floor: MATERIALS[v.slice(1)]?.color, tiles: undefined } : {}) }, `${sel.value.id}: its floor`);
+const setWallMaterial = (v) => {
+  const ws = { ...state.scene.wallStyle, material: v || undefined };
+  if (v) delete ws.color;
+  A.setSceneProp("wallStyle", Object.values(ws).some((x) => x !== undefined) ? ws : undefined);
+};
 const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
 </script>
 
@@ -46,6 +56,8 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
         <option value="int">Inside: cut low</option>
       </select>
       <label>Length</label><input type="number" step="0.05" min="0.1" :value="len.toFixed(2)" @change="setLength">
+      <label title="all the walls (their tops stay dark, like a cut)">All walls</label>
+      <MaterialPick :value="state.scene.wallStyle?.material || ''" none="— plain" @pick="setWallMaterial" />
     </div>
     <h2>Ends</h2>
     <div class="grid ends">
@@ -89,8 +101,9 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
     <div class="grid">
       <label>Id</label><input type="text" :value="sel.id" title="the app finds the room by it (to-dos, shopping lists…)" @change="A.renameRoom(sel.id, $event.target.value.trim())">
       <label>Name</label><input type="text" :value="room.label" @change="A.setRoom(sel.id, { label: $event.target.value })">
-      <label>Floor</label><input type="color" :value="room.floor || '#D8B48A'" @change="A.setRoom(sel.id, { floor: $event.target.value.toUpperCase() })">
-      <label>Tiles</label><input type="checkbox" class="check" :checked="!!room.tiles" @change="A.setRoom(sel.id, { tiles: $event.target.checked })">
+      <label>Floor</label><MaterialPick :value="room.material || ''" none="— a colour (planks)" :tint="room.floor || ''" @pick="setFloorMaterial" />
+      <label>{{ room.material ? "Tint" : "Colour" }}</label><input type="color" :value="room.floor || '#D8B48A'" @change="A.setRoom(sel.id, { floor: $event.target.value.toUpperCase() })">
+      <template v-if="!room.material"><label>Tiles</label><input type="checkbox" class="check" :checked="!!room.tiles" @change="A.setRoom(sel.id, { tiles: $event.target.checked })"></template>
     </div>
     <h2>Where · how big</h2>
     <div class="grid xyz">

@@ -1,0 +1,12 @@
+{
+  "id": "playground",
+  "emoji": "👾",
+  "label": "Playground",
+  "pose": "stand",
+  "loop": 1,
+  "keys": [
+    { "at": 0, "shoulder.out": [3.4, 27], "shoulder.forward": [0, 168.3], "shoulder.twist": [0, 89.7], "elbow.bend": [6.9, 21.9], "wrist.bend": [0, 0], "head.nod": 0, "head.turn": 0, "head.tilt": 0, "hip.forward": [0, 0], "hip.out": [0, 0], "hip.twist": [0, 0], "knee.bend": [0, 0], "ankle.bend": [0, 0], "ankle.side": [0, 0], "elbow.twist": [0, 0] },
+    { "at": 0.221, "shoulder.out": [63.4, 33.1], "shoulder.forward": [0, 170.8], "shoulder.twist": [45, 90.3], "elbow.bend": [36.9, 13.7], "wrist.bend": [0, 2], "head.nod": -2, "head.turn": 44, "head.tilt": -20, "hip.forward": [28, 0], "hip.out": [46, 0], "hip.twist": [-39, 0], "knee.bend": [59, 0], "ankle.bend": [-50, 0], "ankle.side": [-1, 0], "elbow.twist": [20, 0] },
+    { "at": 0.502, "shoulder.out": [3.4, 41.9], "shoulder.forward": [0, 174.5], "shoulder.twist": [0, 91.2], "elbow.bend": [6.9, 1.9], "wrist.bend": [0, 5], "head.nod": 0, "head.turn": 0, "head.tilt": 0, "hip.forward": [0, 0], "hip.out": [0, 0], "hip.twist": [0, 0], "knee.bend": [0, 0], "ankle.bend": [0, 0], "ankle.side": [0, 0], "elbow.twist": [0, 0] }
+  ]
+}

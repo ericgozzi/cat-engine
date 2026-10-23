@@ -1,0 +1,8 @@
+{
+  "id": "grass",
+  "emoji": "🌿",
+  "label": "Grass",
+  "group": "nature",
+  "color": "#8FBF6A",
+  "pattern": { "kind": "speckle", "size": 0.4, "color2": "#6FA052" }
+}

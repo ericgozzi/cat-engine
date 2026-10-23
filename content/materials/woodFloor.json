@@ -1,0 +1,8 @@
+{
+  "id": "woodFloor",
+  "emoji": "🟫",
+  "label": "Wooden floor",
+  "group": "wood",
+  "color": "#C9A57A",
+  "pattern": { "kind": "planks", "size": 0.8 }
+}

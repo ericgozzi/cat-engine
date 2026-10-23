@@ -7,7 +7,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createMover } from "@engine/workshops/edit3d.js";
-import { buildCharacter, playMove, basePose, applyPose, CHANNELS, normalizeLook, defaultLook } from "@engine/index.js";
+import { buildCharacter, playMove, basePose, applyPose, CHANNELS, SKELETONS, normalizeLook, defaultLook } from "@engine/index.js";
 import { state, clone } from "../store.js";
 import { M, live } from "../moves.js";
 import * as A from "../actions.js";
@@ -23,6 +23,7 @@ const ticks = computed(() => {
 });
 const dragAt = ref(null);   // a ◆ being dragged: where it is now
 
+let shown = null;   // the version whose holds are shown
 let renderer, scene, camera, controls, mover, ro, holder = null, ch = null, seat = null, work = null, t = 0, dragging = false, raf = 0, last = performance.now();
 const st = { seed: 0.3, blink: 2, twitch: 3, phase: 0 };
 const pose = () => mv.value.pose || "stand";
@@ -38,13 +39,8 @@ function character() {
   scene.add(holder);
   ch = buildCharacter(holder, "cat", normalizeLook({ ...defaultLook("cat"), animal: M.animal, fur: undefined }, "cat"));
   ch.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  // the joints a click can pick
-  ch.arms.forEach((a, j) => { a.shoulder.userData.joint = { name: "shoulder", j }; a.elbow.userData.joint = { name: "elbow", j }; });
-  ch.legs.forEach((l, j) => { l.hip.userData.joint = { name: "hip", j }; l.knee.userData.joint = { name: "knee", j }; });
-  ch.head.userData.joint = { name: "head" };
-  ch.torso.userData.joint = { name: "torso" };
-  ch.body.userData.joint = { name: "body" };
-  pickJoint(null);
+  shown = null;
+  pickJoint(null);   // (the joints a click can pick: every bone, its userData.bone)
 }
 function seatProp() {
   if (seat) { scene.remove(seat); seat.geometry.dispose(); seat = null; }
@@ -70,10 +66,11 @@ function tick() {
   last = n;
   if (ch && work) {
     if (M.playing) t = (t + dt * M.speed) % (work.loop || 2);
+    if (shown !== (live.work || work)) {   // what they hold (the animation's holds)
+      shown = live.work || work;
+      for (const [name, o] of Object.entries(ch.props)) o.visible = (shown.holds || []).includes(name);
+    }
     if (!dragging) {
-      for (const a of ch.arms) { a.shoulder.rotation.y = 0; a.elbow.rotation.y = a.elbow.rotation.z = 0; }
-      for (const l of ch.legs) { l.hip.rotation.y = 0; l.knee.rotation.y = l.knee.rotation.z = 0; }
-      ch.head.rotation.z = 0; ch.torso.rotation.y = ch.torso.rotation.z = 0;
       applyPose(ch, playMove(live.work || work, basePose(pose()), now(), 0), st, n / 1000, dt);
     }
     head.value = (now() / (work.loop || 2)) * 100;
@@ -83,32 +80,36 @@ function tick() {
   renderer.render(scene, camera);
 }
 
-// ── bending joints with the rings ──
-const RINGS = { shoulder: "xz", elbow: "x", hip: "xz", knee: "x", head: "xy", torso: "x" };
+// ── bending joints with the rings: each bone shows the rings of the ways it turns (the skeleton's); the body moves up ──
+const boneOf = (id) => SKELETONS.body.bones.find((b) => b.id === id);
 let selJoint = null;
 function pickJoint(obj) {
   selJoint = obj;
+  M.joint = obj?.userData.bone.id ?? null;
   if (!obj) return mover?.detach();
-  const j = obj.userData.joint;
-  if (j.name === "body") { mover.setMode("translate"); mover.attach(obj, { move: false, lift: true }); }
-  else { mover.setMode("rotate"); mover.attach(obj, { rings: RINGS[j.name] }); }
+  const b = boneOf(obj.userData.bone.id), turns = Object.values(b.axes).map((a) => a.turn).filter(Boolean).join("");
+  if (b.id === "body") { mover.setMode("translate"); mover.attach(obj, { move: false, lift: true }); }
+  else { mover.setMode("rotate"); mover.attach(obj, { rings: turns }); }
 }
 const r1 = (v) => Math.round(v * 10) / 10, r3 = (v) => Math.round(v * 1000) / 1000;
+// let go: every way of that bone that changed goes into the picked key (in the channel's numbers)
 function commitJoint(obj) {
   dragging = false;
-  const j = obj.userData.joint;
-  if (!j || M.key === null) return;
-  const deg = (rad, name) => r1(rad / CHANNELS[name].k), side = j.j === 0 ? -1 : 1, baseY = basePose(pose()).y;
-  const what = j.j === undefined ? j.name : `${j.j ? "left" : "right"} ${j.name}`;
+  const jb = obj.userData.bone;
+  if (!jb || M.key === null) return;
+  const b = boneOf(jb.id), s = jb.j === 0 ? -1 : 1, base = basePose(pose()), at = mv.value.keys[M.key].at;
+  const what = jb.j === undefined ? b.label : `${jb.j ? "left" : "right"} ${b.label.toLowerCase()}`;
   A.editMoveKey((k, ensure) => {
-    for (const name of { shoulder: ["arm", "armOut"], hip: ["leg", "legOut"], head: ["nod", "turn"], torso: ["waist"], body: ["up"] }[j.name] || [j.name]) ensure(name);
-    if (j.name === "shoulder") { k.arm[j.j] = deg(obj.rotation.x, "arm"); k.armOut[j.j] = deg(obj.rotation.z * side, "armOut"); }
-    if (j.name === "elbow") k.elbow[j.j] = deg(obj.rotation.x, "elbow");
-    if (j.name === "hip") { k.leg[j.j] = deg(obj.rotation.x, "leg"); k.legOut[j.j] = deg(obj.rotation.z * side, "legOut"); }
-    if (j.name === "knee") k.knee[j.j] = deg(obj.rotation.x, "knee");
-    if (j.name === "head") { k.nod = deg(obj.rotation.x, "nod"); k.turn = deg(obj.rotation.y, "turn"); }
-    if (j.name === "torso") k.waist = deg(obj.rotation.x, "waist");
-    if (j.name === "body") k.up = r3(obj.position.y - baseY);
+    for (const axis of Object.keys(b.axes)) {
+      const name = `${b.id}.${axis}`, c = CHANNELS[name], sign = c.k * (c.mirror ? s : 1);
+      let v = c.turn ? obj.rotation[c.turn] / (Math.PI / 180) / sign : (obj.position[c.move] - c.at) / sign;
+      if (c.add) v -= base[name];
+      v = c.move ? r3(v) : r1(v);
+      const was = A.channelAt(mv.value, name, at), old = c.pair ? was[jb.j] : was;
+      if (Math.abs(v - old) < (c.move ? 0.002 : 0.2)) continue;
+      ensure(name);
+      if (c.pair) k[name][jb.j] = v; else k[name] = v;
+    }
   }, `${what} in key ${M.key + 1}`);
 }
 // a click on them: that joint (a key is made at the playhead if none is picked)
@@ -120,7 +121,7 @@ function onUp(e) {
   ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
   const hit = ray.intersectObject(ch.root, true).find((h) => h.object.isMesh);
   let joint = null;
-  for (let x = hit?.object; x && !joint; x = x.parent) if (x.userData.joint) joint = x;
+  for (let x = hit?.object; x && !joint; x = x.parent) if (x.userData.bone) joint = x;
   if (!joint) return pickJoint(null);
   if (M.key === null) A.addMoveKey(now());
   M.playing = false;

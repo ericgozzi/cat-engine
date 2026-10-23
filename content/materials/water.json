@@ -1,0 +1,10 @@
+{
+  "id": "water",
+  "emoji": "💧",
+  "label": "Water",
+  "group": "nature",
+  "color": "#6FB7D9",
+  "finish": "glass",
+  "rough": 0.05,
+  "opacity": 0.7
+}

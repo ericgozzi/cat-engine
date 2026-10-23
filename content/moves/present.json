@@ -1,0 +1,14 @@
+{
+  "id": "present",
+  "emoji": "👉",
+  "label": "Present",
+  "pose": "stand",
+  "loop": 8.98,
+  "keys": [
+    { "at": 0, "head.turn": 20, "shoulder.forward": [91.7, 22.9], "elbow.bend": [5.7, 68.8] }
+  ],
+  "waves": [
+    { "joint": "head.turn", "amp": 11.5, "period": 8.98 },
+    { "joint": "shoulder.forward", "amp": [-8.6, 0], "period": 4.19 }
+  ]
+}

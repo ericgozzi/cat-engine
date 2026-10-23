@@ -40,7 +40,7 @@ function addPlace(places, name, p) {
 
 /**
  * Everything a scene says is where, in the scene's numbers:
- * { rooms: { id: { id, label, x, z, w, d, floor, tiles } }, spots: { name: { x, z, rot, pose, node, … } },
+ * { rooms: { id: { id, label, x, z, w, d, floor, tiles, material } }, spots: { name: { x, z, rot, pose, node, … } },
  *   nodes: { name: [x, z] }, edges: [[a, b]], places: { name: { x, y, z, turn, points: [{ x, y, z, … }], … } },
  *   center: { x, z }, size: { w, d } }
  */
@@ -48,7 +48,7 @@ export function resolveScene(json) {
   const rooms = {};
   for (const [id, r] of Object.entries(json.rooms || {})) {
     const [x, z, w, d] = r.rect;
-    rooms[id] = { id, label: r.label || id, x, z, w, d, floor: r.floor, tiles: !!r.tiles };
+    rooms[id] = { id, label: r.label || id, x, z, w, d, floor: r.floor, tiles: !!r.tiles, material: r.material };
   }
   const spots = {}, nodes = { ...json.paths?.nodes }, places = {};
   for (const [k, v] of Object.entries(json.paths?.spots || {})) spots[k] = spot(v, NONE);
@@ -98,7 +98,7 @@ export function upgradeScene(json) {
 
 // ── Checking a file ─────────────────────────────────────────────────────────
 const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "rooms", "slabs", "walls", "wallStyle", "layout",
-  "groups", "parts", "meshes", "assets", "locals", "steps", "steps2", "solo", "props", "paths", "places", "motions", "timeline",
+  "groups", "parts", "meshes", "assets", "materials", "locals", "steps", "steps2", "solo", "props", "paths", "places", "motions", "timeline",
   "build", "routine"]);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const isPt = (v, n = [2]) => Array.isArray(v) && n.includes(v.length) && v.every(isNum);

@@ -1,0 +1,59 @@
+{
+  "id": "body",
+  "label": "Everyone's body",
+  "bones": [
+    { "id": "body", "label": "Body", "at": [0, 0, 0], "order": "YXZ", "axes": {
+      "up": { "move": "y", "label": "Up / down (m, − = crouching)", "min": -0.8, "max": 0.5, "step": 0.01, "add": true },
+      "forward": { "move": "z", "label": "Forward / back (m)", "min": -0.5, "max": 0.5, "step": 0.01, "add": true },
+      "side": { "move": "x", "label": "Sideways (m, + = to their left)", "min": -0.5, "max": 0.5, "step": 0.01, "add": true },
+      "lie": { "turn": "x", "k": -1, "label": "Lie back (90 = on the back, −90 = face down)", "min": -90, "max": 90 },
+      "turn": { "turn": "y", "label": "Turn round (+ = to their left)", "min": -180, "max": 180 },
+      "tilt": { "turn": "z", "k": -1, "label": "Tip sideways (+ = to their left)", "min": -45, "max": 45 }
+    } },
+    { "id": "spine", "label": "Waist", "parent": "body", "at": [0, 0, 0], "order": "YXZ", "axes": {
+      "lean": { "turn": "x", "label": "Lean forward", "min": -45, "max": 100 },
+      "twist": { "turn": "y", "label": "Twist (+ = to their left)", "min": -60, "max": 60 },
+      "side": { "turn": "z", "k": -1, "label": "Bend sideways (+ = to their left)", "min": -40, "max": 40 }
+    } },
+    { "id": "neck", "label": "Neck", "parent": "spine", "at": [0, 0.4, 0], "order": "XZY", "axes": {
+      "lean": { "turn": "x", "label": "Forward (chin out)", "min": -30, "max": 40 },
+      "side": { "turn": "z", "k": -1, "label": "Sideways (+ = to their left)", "min": -30, "max": 30 }
+    } },
+    { "id": "head", "label": "Head", "parent": "neck", "at": [0, 0.1, 0], "order": "YXZ", "axes": {
+      "nod": { "turn": "x", "label": "Look down (− = up)", "min": -50, "max": 50 },
+      "turn": { "turn": "y", "label": "Turn (+ = to their left)", "min": -90, "max": 90 },
+      "tilt": { "turn": "z", "k": -1, "label": "Tilt (+ = to their left)", "min": -40, "max": 40 }
+    } },
+    { "id": "shoulder", "label": "Shoulder", "pair": true, "parent": "spine", "at": [0.2, 0.34, 0], "order": "XZY", "axes": {
+      "forward": { "turn": "x", "k": -1, "label": "Arm forward / up (90 = ahead, 180 = straight up)", "min": -90, "max": 200 },
+      "out": { "turn": "z", "mirror": true, "label": "Arm out to the side", "min": -40, "max": 170 },
+      "twist": { "turn": "y", "k": -1, "mirror": true, "label": "Arm twist (+ = a bent forearm swings in)", "min": -90, "max": 90 }
+    } },
+    { "id": "elbow", "label": "Elbow", "pair": true, "parent": "shoulder", "at": [0, -0.25, 0], "order": "XYZ", "axes": {
+      "bend": { "turn": "x", "k": -1, "label": "Bend", "min": -10, "max": 160 },
+      "twist": { "turn": "y", "k": -1, "mirror": true, "label": "Forearm twist (+ = in)", "min": -90, "max": 90 }
+    } },
+    { "id": "wrist", "label": "Hand", "pair": true, "parent": "elbow", "at": [0, -0.27, 0], "order": "XZY", "axes": {
+      "bend": { "turn": "x", "k": -1, "label": "Bend forward", "min": -70, "max": 70 },
+      "side": { "turn": "z", "mirror": true, "label": "Bend out to the side", "min": -40, "max": 40 }
+    } },
+    { "id": "hip", "label": "Leg", "pair": true, "parent": "body", "at": [0.09, 0, 0], "order": "XZY", "axes": {
+      "forward": { "turn": "x", "k": -1, "label": "Leg forward (90 = like sitting)", "min": -70, "max": 140 },
+      "out": { "turn": "z", "mirror": true, "label": "Leg out to the side", "min": -20, "max": 90 },
+      "twist": { "turn": "y", "k": -1, "mirror": true, "label": "Leg twist (+ = toes in)", "min": -45, "max": 45 }
+    } },
+    { "id": "knee", "label": "Knee", "pair": true, "parent": "hip", "at": [0, -0.34, 0], "order": "XYZ", "axes": {
+      "bend": { "turn": "x", "label": "Bend", "min": -5, "max": 160 }
+    } },
+    { "id": "ankle", "label": "Foot", "pair": true, "parent": "knee", "at": [0, -0.48, 0], "order": "XZY", "axes": {
+      "bend": { "turn": "x", "k": -1, "label": "Toes up (− = pointed)", "min": -50, "max": 40 },
+      "side": { "turn": "z", "mirror": true, "label": "Roll out", "min": -30, "max": 30 }
+    } }
+  ],
+  "rest": {
+    "stand": { "label": "🧍 Standing", "pose": { "body.up": 0.82, "shoulder.out": [3.4, 3.4], "elbow.bend": [6.9, 6.9] } },
+    "chair": { "label": "🪑 On a chair", "pose": { "body.up": 0.57, "hip.forward": [90, 90], "knee.bend": [84.3, 84.3] } },
+    "sofa": { "label": "🛋️ On a sofa", "pose": { "body.up": 0.62, "hip.forward": [90, 90], "knee.bend": [84.3, 84.3] } },
+    "bed": { "label": "🛏️ In bed", "pose": { "body.up": 0.68, "body.lie": 90, "shoulder.forward": [0, 0], "elbow.bend": [0, 0] } }
+  }
+}

@@ -1,18 +1,22 @@
 <script setup>
 // What's picked, and its settings: a placed thing (where, its asset's settings, what it carries), one of the scene's
-// own parts (shape, where, size, turn, colour, finish), a local (look, what they do, where), a spot or a place.
+// own parts (shape, where, size, turn, what it's made of, colour, finish), a local (look, what they do, where), a spot
+// or a place. A material, a character, an animation or an asset being edited: theirs.
 // Nothing picked: the scene's own settings.
 import { computed } from "vue";
 import { state, select, isCast, open, tlOf } from "../store.js";
 import { ANIMALS, TOPS, PANTS, HATS, ACCS, TOP_COLORS, PANTS_COLORS, animalOf, normalizeLook, CHARACTER_LIST } from "@engine/index.js";
 import * as A from "../actions.js";
-import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, CODE_ACTS, paramsDef, paramsOf, validateScene, animationsOf, defaultAnimation, animationLength, STILL } from "@engine/index.js";
+import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, paramsDef, paramsOf, validateScene, animationsOf, defaultAnimation, animationLength, STILL } from "@engine/index.js";
 import PlanProps from "./PlanProps.vue";
 import RouteProps from "./RouteProps.vue";
 import NodeProps from "./NodeProps.vue";
 import MeshProps from "./MeshProps.vue";
 import MoveProps from "./MoveProps.vue";
 import TimelineProps from "./TimelineProps.vue";
+import MaterialProps from "./MaterialProps.vue";
+import MaterialPick from "./MaterialPick.vue";
+import { MATERIALS } from "@engine/index.js";
 
 const sel = computed(() => state.sel);
 const item = computed(() => (sel.value?.kind === "item" ? state.scene?.layout?.[sel.value.i] : null));
@@ -46,7 +50,7 @@ const defs = computed(() => (asset.value ? Object.entries(paramsDef(asset.value)
 const values = computed(() => (asset.value ? paramsOf(asset.value, item.value) : {}));
 const library = computed(() => LIBRARY.filter((a) => !a.wear));
 const rooms = computed(() => Object.entries(state.scene?.rooms || {}));
-const acts = computed(() => [...new Set(["idle", ...CODE_ACTS, ...MOVE_LIST.map((m) => m.id)])]);
+const acts = computed(() => [...new Set(["idle", ...MOVE_LIST.map((m) => m.id)])]);
 const POSES = ["stand", "chair", "sofa", "bed"];
 const FINISHES = ["matte", "shiny", "metal", "glass", "glow"];
 
@@ -77,9 +81,19 @@ const setVec = (key, k, e, fallback) => {
 const isHex = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
 // colours as settings (an asset's: each placed copy can have its own)
 const colorSettings = computed(() => Object.entries(state.scene?.params || {}).filter(([, d]) => d.type === "color"));
-const ownColor = computed(() => isHex(part.value?.color) || !part.value?.color);
-const colorFrom = (id) => A.setPart(i(), { color: id || state.scene.params[part.value.color]?.default || "#C8B8A0" });
+const ownColor = computed(() => isHex(part.value?.color) || (!part.value?.color && !part.value?.material));
+// where its colour is from: the material's ("@mat": none of its own), its own (""), or a colour setting
+const colorMode = computed(() => (!part.value?.color && part.value?.material ? "@mat" : ownColor.value ? "" : part.value.color));
+const partMaterial = computed(() => { const v = part.value?.material; return v && !v.startsWith("@") ? state.scene.params?.[v]?.default : v; });
+const colorFrom = (id) => A.setPart(i(), { color: id === "@mat" ? undefined : id || state.scene.params?.[part.value.color]?.default || MATERIALS[partMaterial.value?.slice(1)]?.color || "#C8B8A0" });
+// materials as settings (an asset's: each placed copy can be made of another)
+const materialSettings = computed(() => Object.entries(state.scene?.params || {}).filter(([, d]) => d.type === "material"));
+const makeMaterialSetting = () => { const label = prompt("A name for this material setting (Cover, Frame…)")?.trim(); if (label) A.makeMaterialSetting(i(), label); };
+const madeOf = computed(() => !["light", "character", "text", "picture"].includes(part.value?.shape));
+const addSetting = (type) => { const label = prompt(type === "color" ? "A name for the colour setting (Fabric, Wood…)" : "A name for the material setting (Cover, Frame…)")?.trim(); if (label) A.addSetting(type, label); };
 const makeSetting = () => { const label = prompt("A name for this colour setting (Fabric, Wood…)")?.trim(); if (label) A.makeColorSetting(i(), label); };
+// the ground's material (an island): it starts in the material's colour
+const setGroundMaterial = (v) => A.setSceneProp("ground", { ...state.scene.ground, material: v || undefined, ...(v ? { color: MATERIALS[v.slice(1)]?.color, tiles: undefined, planks: undefined } : {}) });
 // a character's look (as the engine will show it: complete)
 const look = computed(() => (state.doc === "character" ? normalizeLook(state.scene?.look, state.scene?.id) : {}));
 // a local's look: a made-up one (a number), a character ("@grandma"; not the cast: they're us), or their very own
@@ -186,6 +200,7 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
           <template v-for="[key, def] in defs" :key="key">
             <label :title="key">{{ def.label || key }}</label>
             <input v-if="def.type === 'color'" type="color" :value="values[key]" @change="A.setParam(i(), key, $event.target.value.toUpperCase())">
+            <MaterialPick v-else-if="def.type === 'material'" :value="values[key]" :none="null" @pick="(v) => A.setParam(i(), key, v)" />
             <select v-else-if="def.type === 'select'" :value="values[key]" @change="A.setParam(i(), key, $event.target.value)">
               <option v-for="o in opts(def)" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
@@ -222,19 +237,27 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
           <button v-else class="btn small" title="A new group where it is, with it in it" @click="A.groupPart(i())">⊞ New</button>
         </span>
         <template v-if="part.shape === 'text'"><label>Text</label><input type="text" :value="part.text" @change="A.setPart(i(), { text: $event.target.value })"></template>
-        <template v-if="part.shape !== 'character'">
-          <label>Colour</label>
+        <template v-if="madeOf">
+          <label>Material</label>
           <span class="inline">
-            <select v-if="colorSettings.length" class="from" :value="ownColor ? '' : part.color" title="its own, or a setting each placed copy can change" @change="colorFrom($event.target.value)">
+            <MaterialPick :value="part.material || ''" none="— none: a colour, a finish" :settings="state.doc === 'asset' ? materialSettings.map(([id, d]) => [id, d.label || id]) : []" :tint="isHex(part.color) ? part.color : ''" title="what it's made of (its finish, its pattern); a colour of its own tints it" @pick="(v) => A.setPartMaterial(i(), v)" />
+            <button v-if="state.doc === 'asset' && part.material?.startsWith('@')" class="btn small" title="Make this material a setting each placed copy can change (every part of it joins it)" @click="makeMaterialSetting">⚙</button>
+          </span>
+        </template>
+        <template v-if="part.shape !== 'character'">
+          <label>{{ part.material ? "Tint" : "Colour" }}</label>
+          <span class="inline">
+            <select v-if="colorSettings.length || part.material" class="from" :value="colorMode" title="its own, or a setting each placed copy can change" @change="colorFrom($event.target.value)">
+              <option v-if="part.material" value="@mat">the material's</option>
               <option value="">its own</option>
               <option v-for="[id, d] in colorSettings" :key="id" :value="id">⚙ {{ d.label || id }}</option>
             </select>
             <input v-if="ownColor" type="color" :value="part.color || '#C8B8A0'" @change="A.setPart(i(), { color: $event.target.value.toUpperCase() })">
-            <code v-else-if="!colorSettings.length" :title="'one of the settings'">{{ part.color }}</code>
-            <button v-if="state.doc === 'asset' && isHex(part.color)" class="btn small" title="Make this colour a setting each placed copy can change (every part of this colour joins it)" @click="makeSetting">⚙ Setting</button>
+            <code v-else-if="!colorSettings.length && !part.material" :title="'one of the settings'">{{ part.color }}</code>
+            <button v-if="state.doc === 'asset' && (isHex(part.color) || (!part.color && part.material?.startsWith('@')))" class="btn small" title="Make this colour a setting each placed copy can change (every part of this colour joins it)" @click="makeSetting">⚙ Setting</button>
           </span>
         </template>
-        <template v-if="!['light', 'character', 'text', 'picture'].includes(part.shape)">
+        <template v-if="madeOf && !part.material">
           <label>Finish</label>
           <select :value="part.finish || 'matte'" @change="A.setPart(i(), { finish: $event.target.value === 'matte' ? undefined : $event.target.value })">
             <option v-for="f in FINISHES" :key="f">{{ f }}</option>
@@ -413,6 +436,9 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
     <!-- an animation -->
     <MoveProps v-else-if="state.doc === 'move' && state.scene" />
 
+    <!-- a material -->
+    <MaterialProps v-else-if="state.doc === 'material' && state.scene" />
+
     <!-- a character -->
     <template v-else-if="state.doc === 'character' && state.scene">
       <h2>{{ state.scene.emoji }} {{ state.scene.label }} <small class="kind">{{ isCast(state.scene.id) ? "one of the cast" : "a character" }}</small></h2>
@@ -485,13 +511,22 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
         </select>
         <label>Stretch</label><input type="checkbox" class="check" :checked="!!state.scene.stretch" title="where it's placed it can be made wider, taller or deeper on its own" @change="A.setSceneProp('stretch', $event.target.checked || undefined)">
       </div>
-      <h2>Colour settings · {{ colorSettings.length }}</h2>
+      <h2>Colour settings · {{ colorSettings.length }} <button class="btn small add" title="A new colour setting; then a part's Colour (or Tint) can be it" @click="addSetting('color')">＋</button></h2>
       <div v-for="[id, d] in colorSettings" :key="id" class="setting">
         <input type="color" :value="d.default" title="its colour unless a placed copy says otherwise" @change="A.setSetting(id, { default: $event.target.value.toUpperCase() })">
         <input type="text" :value="d.label" :title="id" @change="A.setSetting(id, { label: $event.target.value.trim() || id })">
         <button class="x" title="Not a setting any more: its parts keep the colour" @click="A.removeSetting(id)">✕</button>
       </div>
-      <p class="hint pad">{{ colorSettings.length ? "Each copy placed in a scene can have its own." : "None yet: pick a part, then ⚙ Setting next to its colour." }} Every asset also gets a Size where it's placed.</p>
+      <p class="hint pad">{{ colorSettings.length ? "Each copy placed in a scene can have its own." : "None yet: ＋ here (then pick it in a part's Colour), or pick a part and ⚙ Setting next to its colour: every part of that colour joins it." }} Every asset also gets a Size where it's placed.</p>
+      <h2>Material settings · {{ materialSettings.length }} <button class="btn small add" title="A new material setting; then a part's Material can be it" @click="addSetting('material')">＋</button></h2>
+      <template v-if="materialSettings.length">
+        <div v-for="[id, d] in materialSettings" :key="id" class="setting">
+          <MaterialPick class="grow" :value="d.default" :none="null" title="what it's made of unless a placed copy says otherwise" @pick="(v) => A.setSetting(id, { default: v })" />
+          <input type="text" :value="d.label" :title="id" @change="A.setSetting(id, { label: $event.target.value.trim() || id })">
+          <button class="x" title="Not a setting any more: its parts keep the material" @click="A.removeSetting(id)">✕</button>
+        </div>
+      </template>
+      <p v-else class="hint pad">None yet: ＋ here, or pick a part made of a material and ⚙ next to it. Each placed copy can then be made of another (a sofa in linen or wool).</p>
       <h2>Animations · {{ anims.length }}</h2>
       <div class="anims">
         <div class="anim" :class="{ on: !state.anim }">
@@ -571,7 +606,9 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
           <select :value="state.scene.ground.shape || 'disc'" @change="A.setSceneProp('ground', { ...state.scene.ground, shape: $event.target.value })">
             <option v-for="sh in ['disc', 'hex', 'blob', 'square', 'long']" :key="sh">{{ sh }}</option>
           </select>
-          <label>Colour</label>
+          <label>Material</label>
+          <MaterialPick :value="state.scene.ground.material || ''" none="— none: a colour" @pick="setGroundMaterial" />
+          <label>{{ state.scene.ground.material ? "Tint" : "Colour" }}</label>
           <input type="color" :value="state.scene.ground.color || '#8FBF6A'" @change="A.setSceneProp('ground', { ...state.scene.ground, color: $event.target.value.toUpperCase() })">
         </div>
       </template>
@@ -613,6 +650,8 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
 .setting { display: flex; gap: 6px; align-items: center; padding: 2px 12px; }
 .setting input[type=color] { width: 40px; flex: none; }
 .setting input[type=text] { flex: 1; min-width: 0; }
+.setting .grow { flex: 1.4; }
+h2 .add { float: right; text-transform: none; padding: 0 7px; }
 .setting .x { border: 0; background: none; color: var(--ink-2); cursor: pointer; }
 .anims { display: flex; flex-direction: column; gap: 2px; padding: 0 12px; }
 .anim { display: flex; align-items: center; border-radius: 6px; }

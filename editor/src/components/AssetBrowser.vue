@@ -1,20 +1,15 @@
 <script setup>
-// The asset library, to place things: pick one, then click in the view where it goes (Esc stops).
+// The asset library, to place things: pick one, then click in the view where it goes (Esc stops). The materials: pick
+// one, then click parts to make them of it (Esc stops); in 🎨 Materials, click one to open it.
 import { computed, ref } from "vue";
 import { state, select } from "../store.js";
 import { LIBRARY, ANIMALS, TOPS, PANTS, HATS, ACCS, normalizeLook } from "@engine/index.js";
-import { NEW_SHAPES, NEW_MESHES, sharedMeshes, setLook, makeMoveEditable } from "../actions.js";
-import { MOVE_LIST, CODE_ACTS } from "@engine/index.js";
+import { NEW_SHAPES, NEW_MESHES, sharedMeshes, setLook } from "../actions.js";
+import { MOVE_LIST, MATERIAL_LIST, MATERIAL_GROUPS, materialSwatch } from "@engine/index.js";
 import { open } from "../store.js";
-import { CODE_LOOPS } from "../moves.js";
-// an animation: the others (the engine's), and the code ones that have no file yet
+// an animation: the others (the engine's)
 const moveList = computed(() => (state.version, MOVE_LIST.filter((m) => !find.value || `${m.label} ${m.id}`.toLowerCase().includes(find.value.toLowerCase()))));
-const codeActs = computed(() => (state.version, CODE_ACTS.filter((a) => !MOVE_LIST.some((m) => m.id === a) && (!find.value || a.includes(find.value.toLowerCase())))));
 const openMove = (id) => open(`${state.config.content.moves}/${id}.json`);
-function editable(act) {
-  const L = Number(prompt(`${act}: one round lasts how long, in seconds? (the code's: ${CODE_LOOPS[act] || 2})`, CODE_LOOPS[act] || 2));
-  if (L > 0) makeMoveEditable(act, L, ["eat", "dine", "type", "read"].includes(act) ? "chair" : act === "movie" ? "sofa" : act === "sleep" ? "bed" : "stand");
-}
 // a character: what they can wear (a hat or an extra clicked again comes off)
 const look = computed(() => (state.doc === "character" ? normalizeLook(state.scene?.look, state.scene?.id) : null));
 const wardrobe = computed(() => [["animal", "🐾 Animals", ANIMALS], ["top", "👕 Tops", TOPS], ["pants", "👖 Trousers", PANTS], ["hat", "🎩 Hats", HATS], ["acc", "✨ Extras", ACCS]]
@@ -25,6 +20,13 @@ const wear = (key, id) => setLook({ [key]: (key === "hat" || key === "acc") && l
 const shared = computed(() => (state.version, sharedMeshes()));
 
 const find = ref("");
+// the materials, by shelf, each with its swatch (drawn again only when it changes)
+const swatches = new Map();
+const swatchOf = (m) => { const k = JSON.stringify(m); if (!swatches.has(k)) swatches.set(k, materialSwatch(m, 48)); return swatches.get(k); };
+const materials = computed(() => (state.version, Object.entries(MATERIAL_GROUPS)
+  .map(([g, label]) => ({ g, label, items: MATERIAL_LIST.filter((m) => (m.group || "made") === g && (!find.value || `${m.label} ${m.id}`.toLowerCase().includes(find.value.toLowerCase()))) }))
+  .filter((x) => x.items.length)));
+const openMaterial = (id) => { const f = state.materials.find((m) => m.id === id)?.file; if (f) open(f); };
 const GROUPS = { nature: "🌳 Nature", furniture: "🪑 Furniture", home: "🏠 Home", lights: "💡 Lights", people: "🙂 People", made: "🧩 Made" };
 const groups = computed(() => {
   const g = {};
@@ -53,11 +55,11 @@ const pick = (id) => {
         <button class="on">📚 Library</button>
         <button :title="state.doc === 'asset' ? 'Its animations: what moves, when' : `The scene's timeline: who goes where and does what, when`" @click="state.bottom = 'timeline'">🎬 {{ state.doc === "asset" ? "Animation" : "Timeline" }}</button>
       </span>
-      <h2 v-else>{{ { character: "Wardrobe", move: "Animations", asset: "Library" }[state.doc] }}</h2>
+      <h2 v-else>{{ { character: "Wardrobe", move: "Animations", asset: "Library", material: "Materials" }[state.doc] }}</h2>
       <input v-model="find" type="text" :placeholder="state.doc === 'character' ? 'Find something to wear…' : 'Find a thing…'" aria-label="Find in the library">
-      <span class="hint">{{ state.doc === "move" ? "Click one to open it · ＋ New animation at the top" : state.doc === "character" ? "Click one: they wear it (again: they take it off)" : state.doc === "asset" ? "Pick a shape, then click the floor or a part: it sits on what you click" : "Pick one, then click where it goes · the 🧩 Assets at the top make them" }}</span>
+      <span class="hint">{{ state.doc === "material" ? "Click one to open it · ＋ New material at the top" : state.doc === "move" ? "Click one to open it · ＋ New animation at the top" : state.doc === "character" ? "Click one: they wear it (again: they take it off)" : state.doc === "asset" ? "Pick a shape, then click the floor or a part: it sits on what you click" : "Pick one, then click where it goes · the 🧩 Assets at the top make them" }}</span>
     </div>
-    <!-- an animation: the others, and the ones in code (to make one editable: it becomes keys) -->
+    <!-- an animation: the others -->
     <div v-if="state.doc === 'move'" class="groups">
       <div class="group">
         <div class="glabel">🕺 Animations</div>
@@ -67,11 +69,14 @@ const pick = (id) => {
           </button>
         </div>
       </div>
-      <div class="group">
-        <div class="glabel">💻 In code: click to make one editable (it becomes keys, here)</div>
+    </div>
+    <!-- the materials: click one to open it -->
+    <div v-else-if="state.doc === 'material'" class="groups">
+      <div v-for="sh in materials" :key="sh.g" class="group">
+        <div class="glabel">{{ sh.label }}</div>
         <div class="tiles">
-          <button v-for="a in codeActs" :key="a" class="tile" :title="`${a}: written in code (engine/characters/character.js); click: a file of keys that does the same, then yours to change`" @click="editable(a)">
-            <span class="em">💻</span><small>{{ a }}</small>
+          <button v-for="m in sh.items" :key="m.id" class="tile" :class="{ on: state.scene?.id === m.id }" :title="m.label" @click="openMaterial(m.id)">
+            <img class="sw" :src="swatchOf(m)" alt=""><small>{{ m.label }}</small>
           </button>
         </div>
       </div>
@@ -115,6 +120,14 @@ const pick = (id) => {
           </button>
         </div>
       </div>
+      <div class="group">
+        <div class="glabel">🎨 Materials <small>then click parts</small></div>
+        <div class="tiles">
+          <button v-for="m in materials.flatMap((x) => x.items)" :key="m.id" class="tile" :class="{ on: state.placing === `@mat:${m.id}` }" :title="`${m.label}: click it, then the parts to make of it (Esc stops)`" @click="pick(`@mat:${m.id}`)">
+            <img class="sw" :src="swatchOf(m)" alt=""><small>{{ m.label }}</small>
+          </button>
+        </div>
+      </div>
       <div v-for="(list, g) in state.doc === 'scene' ? groups : {}" :key="g" class="group">
         <div class="glabel">{{ GROUPS[g] || g }}</div>
         <div class="tiles">
@@ -143,5 +156,6 @@ const pick = (id) => {
 .tile:hover { border-color: var(--accent); }
 .tile.on { border-color: var(--accent); background: var(--accent-soft); }
 .em { font-size: 18px; line-height: 1; }
+.sw { width: 24px; height: 24px; }
 .tile small { font-size: 10px; max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
 </style>

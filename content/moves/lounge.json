@@ -1,0 +1,10 @@
+{
+  "id": "lounge",
+  "emoji": "😎",
+  "label": "Lounge",
+  "pose": "stand",
+  "loop": 2,
+  "keys": [
+    { "at": 0, "body.up": -0.37, "body.lie": 49.5, "shoulder.forward": [154.7, 154.7], "shoulder.out": [31.5, 31.5], "elbow.bend": [120.3, 120.3], "hip.forward": [41.3, 41.3], "knee.bend": [8.6, 8.6], "head.nod": 17.2 }
+  ]
+}

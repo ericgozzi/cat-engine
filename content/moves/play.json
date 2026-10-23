@@ -1,0 +1,16 @@
+{
+  "id": "play",
+  "emoji": "🎲",
+  "label": "Play",
+  "pose": "chair",
+  "loop": 11.1,
+  "keys": [
+    { "at": 0, "shoulder.forward": [37.2, 37.2], "elbow.bend": [48.7, 48.7], "head.nod": 17.2 },
+    { "at": 1.0, "shoulder.forward": [37.2, 68.8], "elbow.bend": [48.7, 14.3], "head.nod": 25.8 },
+    { "at": 2.0, "shoulder.forward": [37.2, 37.2], "elbow.bend": [48.7, 48.7], "head.nod": 17.2 },
+    { "at": 6.0, "shoulder.forward": [37.2, 37.2], "elbow.bend": [48.7, 48.7], "head.nod": 17.2 },
+    { "at": 6.2, "shoulder.forward": [137.5, 137.5], "elbow.bend": [17.2, 17.2], "head.nod": -11.5 },
+    { "at": 6.8, "shoulder.forward": [137.5, 137.5], "elbow.bend": [17.2, 17.2], "head.nod": -11.5 },
+    { "at": 7.0, "shoulder.forward": [37.2, 37.2], "elbow.bend": [48.7, 48.7], "head.nod": 17.2 }
+  ]
+}

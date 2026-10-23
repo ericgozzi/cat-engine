@@ -1,0 +1,15 @@
+{
+  "id": "swing",
+  "emoji": "🎠",
+  "label": "Swing",
+  "pose": "stand",
+  "loop": 3.49,
+  "keys": [
+    { "at": 0, "body.up": -0.25, "spine.lean": -5.7, "shoulder.forward": [154.7, 154.7], "shoulder.out": [8.6, 8.6], "elbow.bend": [8.6, 8.6], "hip.forward": [74.5, 74.5], "knee.bend": [74.5, 74.5] }
+  ],
+  "waves": [
+    { "joint": "spine.lean", "amp": -8.6, "period": 3.49 },
+    { "joint": "hip.forward", "amp": -20, "period": 3.49 },
+    { "joint": "knee.bend", "amp": -34.4, "period": 3.49 }
+  ]
+}

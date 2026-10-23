@@ -1,6 +1,6 @@
 // The workshops' side of a dev server: the project's settings (engine.config.json), the live link to the pages
 // (/__events: Server-Sent Events after a watched file is saved, once it's checked), and what the workshops and the
-// editor read and save with (/__scenes, /__assets, /__characters, /__file, /__set, /__new, /__json, /__export). Used by engine/server.mjs (the workshops)
+// editor read and save with (/__scenes, /__assets, /__materials, /__characters, /__file, /__set, /__new, /__delete, /__json, /__export). Used by engine/server.mjs (the workshops)
 // and by the editor's Vite plugin (engine/editor/vite.config.js). Only on your computer.
 import { readFile, writeFile, unlink, cp, rm, mkdir, readdir } from "node:fs/promises";
 import { watch, existsSync, readFileSync, readdirSync } from "node:fs";
@@ -15,7 +15,7 @@ export const ROOT = normalize((process.env.ENGINE_PROJECT || process.cwd()) + se
 const ENGINE = relative(ROOT, fileURLToPath(new URL("..", import.meta.url))).split(sep).join("/") || ".";
 /**
  * engine.config.json: { setup: a module that registers the project's own content (loaded with the engine),
- *   content: { wardrobe, moves, assets, meshes, islands }: the folders the workshops edit,
+ *   content: { wardrobe, moves, assets, meshes, materials, islands }: the folders the workshops edit,
  *   workshops: [{ emoji, label, page, edits: [folders] }]: the project's own workshops (in the menu; they can edit those),
  *   watch: [folders]: saving there rebuilds the workshops (default: the engine and the content folders),
  *   cast: [{ id, emoji, label, look? }]: the two people the island workshop puts on an island,
@@ -25,7 +25,7 @@ export const CONFIG = (() => {
   let c = {};
   try { c = JSON.parse(readFileSync(join(ROOT, "engine.config.json"), "utf8")); } catch (e) { if (e.code !== "ENOENT") throw e; }
   const content = { wardrobe: `${ENGINE}/content/wardrobe`, moves: `${ENGINE}/content/moves`, assets: `${ENGINE}/content/assets`,
-    meshes: `${ENGINE}/content/assets/meshes`, islands: `${ENGINE}/content/islands`, ...c.content };
+    meshes: `${ENGINE}/content/assets/meshes`, materials: `${ENGINE}/content/materials`, islands: `${ENGINE}/content/islands`, ...c.content };
   const workshops = c.workshops || [];
   const edits = [...Object.values(content), ...workshops.flatMap((w) => w.edits || [])];
   const watch = c.watch || [ENGINE, ...edits];
@@ -57,9 +57,11 @@ export async function handle(req, res) {
   if (path === "/__scenes") { answer(res, 200, await sceneList()); return true; }
   if (path === "/__assets") { answer(res, 200, assetFiles()); return true; }
   if (path === "/__characters") { answer(res, 200, characterFiles()); return true; }
+  if (path === "/__materials") { answer(res, 200, materialFiles()); return true; }
   if (path === "/__file") { await readProjectFile(req, res); return true; }
   if (path === "/__set" && req.method === "POST") { await setProps(req, res); return true; }
   if (path === "/__new" && req.method === "POST") { await newItem(req, res); return true; }
+  if (path === "/__delete" && req.method === "POST") { await deleteItem(req, res); return true; }
   if (path === "/__export" && req.method === "POST") { await exportScene(req, res); return true; }
   if (path === "/__json" && req.method === "POST") { await toJson(req, res); return true; }
   return false;
@@ -219,7 +221,7 @@ async function setProps(req, res) {
 // POST /__new { kind, id: "picnic", emoji: "🧺", label: "Picnic" }: a new file from a workshop, added to its folder's
 // index.js (an import + a line in its list). It shows in the workshop at once. Each is a .json file.
 // island: a ground and an empty layout · asset: no parts yet · move: no keys yet · mesh: a shared mesh, its shape
-// saved right after (/__set). Each in its content folder (engine.config.json).
+// saved right after (/__set) · material: plain, a colour. Each in its content folder (engine.config.json).
 const KINDS = {
   island: {
     dir: CONFIG.content.islands, list: "ISLAND_LIST", a: "an island", emoji: "🏝️",
@@ -232,6 +234,10 @@ const KINDS = {
   mesh: {
     dir: CONFIG.content.meshes, list: "MESH_LIST", a: "a shared mesh", emoji: "🔷",
     json: { kind: "poly", verts: [], faces: [] },
+  },
+  material: {
+    dir: CONFIG.content.materials, list: "MATERIAL_LIST", a: "a material", emoji: "🎨",
+    json: { color: "#C8B8A0" },
   },
   move: {
     dir: CONFIG.content.moves, list: "MOVE_LIST", a: "an animation", emoji: "🕺", suffix: "Move",   // (throw, …: not names JS allows)
@@ -272,6 +278,31 @@ async function newItem(req, res) {
   await writeFile(index, lines.join(eol));
   console.log(`✚ new ${kind} ${id}`);
   answer(res, 200, { ok: true, file: `${dir}/${id}.${ext}` });
+}
+
+// POST /__delete { kind: "move", id: "cheer" }: an animation's file goes, and its import + line in index.js. (Only
+// animations, for now; idle and walk stay: everyone stands about and walks with them.)
+const KEEP = { move: ["idle", "walk"] };
+async function deleteItem(req, res) {
+  let body;
+  try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
+  const { kind, id } = body || {}, K = kind === "move" ? KINDS.move : null;
+  if (!K || typeof id !== "string" || !/^[a-z][A-Za-z0-9]{1,30}$/.test(id)) return answer(res, 400, { error: "only an animation, by its name" });
+  if (KEEP[kind]?.includes(id)) return answer(res, 409, { error: `${id} stays: everyone uses it` });
+  const file = join(ROOT, K.dir, `${id}.json`), index = join(ROOT, K.dir, "index.js");
+  if (!(await exists(file))) return answer(res, 404, { error: `there's no ${K.a.replace(/^an? /, "")} called ${id}` });
+  const idx = await readFile(index, "utf8"), eol = idx.includes("\r\n") ? "\r\n" : "\n";
+  const lines = idx.split(/\r?\n/), imp = lines.findIndex((l) => l.startsWith("import ") && l.includes(`from "./${id}.json"`));
+  if (imp >= 0) {
+    const name = lines[imp].match(/^import (\w+)/)[1];
+    lines.splice(imp, 1);
+    const at = lines.findIndex((l) => l.trim() === `${name},`);
+    if (at >= 0) lines.splice(at, 1);
+  }
+  await writeFile(index, lines.join(eol));
+  await unlink(file);
+  console.log(`✖ deleted ${kind} ${id}`);
+  answer(res, 200, { ok: true, file: `${K.dir}/${id}.json` });
 }
 
 // POST /__json { file: "<assets folder>/bench.js", data: { … } }: an asset written as code becomes data ("Make it editable"
@@ -366,6 +397,12 @@ function assetFiles() {
 function characterFiles() {
   const dir = CONFIG.content.characters;
   try { return dir ? readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(".json")).map((f) => ({ id: f.replace(/\.json$/, ""), file: `${dir}/${f}` })) : []; }
+  catch { return []; }
+}
+// GET /__materials: [{ id, file }] the materials' files
+function materialFiles() {
+  const dir = CONFIG.content.materials;
+  try { return readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(".json")).map((f) => ({ id: f.replace(/\.json$/, ""), file: `${dir}/${f}` })); }
   catch { return []; }
 }
 function assetIds() {

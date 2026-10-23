@@ -4,7 +4,7 @@
 // Also the things a character can carry on an outing (a bike, a beer, a racket…).
 import * as THREE from "three";
 import { box, cyl, rod, group, mat } from "../core/kit.js";
-import { poseFor, blendPose, applyPose } from "./character.js";
+import { poseFor, blendPose, applyPose, showHolds } from "./character.js";
 
 const PI = Math.PI;
 const turn = (from, to, k) => from + ((((to - from) % (2 * PI)) + 3 * PI) % (2 * PI) - PI) * k;
@@ -58,8 +58,7 @@ export function stepWalker(w, t, dt, { props = null } = {}) {
     const want = new Set(st.props || props || []);
     for (const [name, v] of Object.entries(w.extra)) [].concat(v).forEach((o) => { o.visible = want.has(name); });
   }
-  w.c.props.book.visible = st.act === "read";
-  w.c.props.spoon.visible = w.c.props.knife.visible = false;
+  showHolds(w.c, st.act);   // (a book to read: the animation's holds)
   return st;
 }
 

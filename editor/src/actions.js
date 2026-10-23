@@ -1,10 +1,10 @@
 // What you can do to a scene, each one undoable and saved at once (store.js change()).
 import * as THREE from "three";
 import { state, change, select, status, clone, open as openFile, tlOf } from "./store.js";
-import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normalizeLook, randomLook, animalOf, CHANNELS, channelOf, playMove, basePose, codePose,
+import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normalizeLook, randomLook, animalOf, CHANNELS, channelOf, playMove, basePose,
   castStart, personSteps } from "@engine/index.js";
 import { M } from "./moves.js";
-import { MESH_LIST, register } from "@engine/registry.js";
+import { MESH_LIST, MATERIALS, register } from "@engine/registry.js";
 import * as api from "./api.js";
 import { rawGeometry, fitOf } from "@engine/core/mesh.js";
 import * as ME from "@engine/workshops/meshedit.js";
@@ -928,26 +928,78 @@ export function floorPart(i) {
   if (p.in) return status("It's in a group: move the group instead", false);
   setPart(i, { at: [atOf(p)[0], r3((p.size?.[1] ?? 0.3) / 2), atOf(p)[2]] }, `put ${partLabel(p, i)} on the floor`);
 }
-/** A part's colour as a setting each placed copy can change ("Fabric"): every part of that colour joins it. */
+const settingId = (label) => label.trim().toLowerCase().replace(/[^a-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : "")).replace(/^[^a-z]+/, "");
+/**
+ * A part's colour as a setting each placed copy can change ("Fabric"): every part of that colour joins it. A part made
+ * of a material with no colour of its own: the setting tints it (it starts in the material's colour), it alone.
+ */
 export function makeColorSetting(i, label) {
-  const color = state.scene.parts[i].color;
-  const id = label.trim().toLowerCase().replace(/[^a-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : "")).replace(/^[^a-z]+/, "");
+  const part = state.scene.parts[i], own = typeof part.color === "string" && part.color.startsWith("#");
+  const color = own ? part.color : !part.color && part.material?.startsWith("@") ? MATERIALS[part.material.slice(1)]?.color : null;
+  const id = settingId(label);
   if (!id || state.scene.params?.[id]) return status(`"${label}": a new name for a setting, please`, false);
-  if (typeof color !== "string" || !color.startsWith("#")) return status("Give it a colour first", false);
+  if (!color) return status("Give it a colour first", false);
   change(`colour setting ${label}`, (s) => {
     (s.params ??= {})[id] = { label: label.trim(), type: "color", default: color };
-    for (const p of s.parts) if (p.color === color) p.color = id;
+    if (own) { for (const p of s.parts) if (p.color === color) p.color = id; } else s.parts[i].color = id;
+  });
+}
+/** A new setting with nothing using it yet ("color": a colour; "material": what it's made of): parts pick it then. */
+export function addSetting(type, label) {
+  const id = settingId(label);
+  if (!id || state.scene.params?.[id]) return status(`"${label}": a new name for a setting, please`, false);
+  change(`${type} setting ${label}`, (s) => {
+    (s.params ??= {})[id] = { label: label.trim(), type, default: type === "color" ? "#C8B8A0" : `@${MATERIALS.linen ? "linen" : Object.keys(MATERIALS)[0]}` };
+  });
+}
+// ── Materials (engine/core/materials.js): what a part is made of, "@oak"; or a setting of type "material" ──
+// (its finish is the material's: the part's own goes; its own colour goes too, unless it's a setting: that tints it)
+const madeOf = (t, material) => {
+  t.material = material;
+  for (const k of ["finish", "rough", "metal", "opacity", "emissive"]) delete t[k];
+  if (typeof t.color === "string" && t.color.startsWith("#")) delete t.color;
+};
+/** Paint a part with a material of the library (its id): it's made of it. */
+export function paintPart(i, id) {
+  const p = state.scene.parts?.[i];
+  if (!p || p.material === `@${id}`) return;
+  if (["light", "character", "text", "picture"].includes(p.shape)) return status(`A ${p.shape} isn't made of anything`, false);
+  change(`${partLabel(p, i)}: made of ${id}`, (s) => madeOf(s.parts[i], `@${id}`));
+}
+/** A part's material: "@oak", a material setting's name, or "" (none: a colour and a finish of its own again). */
+export function setPartMaterial(i, value) {
+  const p = state.scene.parts[i];
+  if (!value) {
+    const was = p.material?.startsWith("@") ? MATERIALS[p.material.slice(1)] : null;
+    return change(`${partLabel(p, i)}: no material`, (s) => {
+      const t = s.parts[i];
+      delete t.material;
+      if (t.color === undefined) t.color = was?.color || "#C8B8A0";
+      if (was?.finish) t.finish = was.finish;
+    });
+  }
+  change(`${partLabel(p, i)}: made of ${value.replace(/^@/, "")}`, (s) => madeOf(s.parts[i], value));
+}
+/** A part's material as a setting each placed copy can change ("Cover"): every part of that material joins it. */
+export function makeMaterialSetting(i, label) {
+  const material = state.scene.parts[i].material;
+  const id = label.trim().toLowerCase().replace(/[^a-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : "")).replace(/^[^a-z]+/, "");
+  if (!id || state.scene.params?.[id]) return status(`"${label}": a new name for a setting, please`, false);
+  if (typeof material !== "string" || !material.startsWith("@")) return status("Give it a material first", false);
+  change(`material setting ${label}`, (s) => {
+    (s.params ??= {})[id] = { label: label.trim(), type: "material", default: material };
+    for (const p of s.parts) if (p.material === material) p.material = id;
   });
 }
 /** A setting's label or default (undefined: left as it is). */
 export function setSetting(id, patch) {
   change(`setting ${id}`, (s) => { const d = s.params[id]; for (const [k, v] of Object.entries(patch)) if (v !== undefined) d[k] = v; });
 }
-/** No longer a setting: its parts get its colour back. */
+/** No longer a setting: its parts get its colour (or material) back. */
 export function removeSetting(id) {
   change(`took out setting ${id}`, (s) => {
     const d = s.params[id];
-    for (const p of s.parts || []) for (const k of ["color", "fg", "shirt"]) if (p[k] === id) p[k] = d.default;
+    for (const p of s.parts || []) for (const k of ["color", "fg", "shirt", "material"]) if (p[k] === id) p[k] = d.default;
     delete s.params[id];
   });
 }
@@ -1136,9 +1188,9 @@ export function removeMotion(name, j) {
 }
 
 // ── An animation (🕺 Moves): { id, emoji, label, pose (what it starts from), loop (seconds), keys: [{ at, arm: [their
-// right, their left], … }] } (engine/content/moves/README.md). M.key: the picked key ──
+// right, their left], … }], waves: [{ joint, amp, period, phase }], holds } (engine/content/moves/README.md). M.key: the picked key ──
 const mr1 = (v) => Math.round(v * 10) / 10;
-const roundCh = (name, v) => { const f = CHANNELS[name].step ? r3 : mr1; return Array.isArray(v) ? v.map(f) : f(v); };
+const roundCh = (name, v) => { const f = CHANNELS[name].move ? r3 : mr1; return Array.isArray(v) ? v.map(f) : f(v); };
 const poseIn = (mv, at) => playMove({ ...clone(mv), keys: [...mv.keys].sort((a, b) => a.at - b.at) }, basePose(mv.pose || "stand"), at, 0);
 /** What a joint shows at a moment of the animation (a key's "following" value). */
 export const channelAt = (mv, name, at) => channelOf(poseIn(mv, at), name, basePose(mv.pose || "stand"));
@@ -1187,7 +1239,7 @@ export function moveKeyOp(op) {
   if (i === null || !mv.keys[i]) return;
   if (op === "del") { M.key = null; return change(`deleted key ${i + 1}`, (s) => { s.keys.splice(i, 1); }); }
   if (op === "mirror") return editMoveKey((k) => {
-    for (const name of Object.keys(k)) { if (CHANNELS[name]?.pair) k[name] = [k[name][1], k[name][0]]; if (name === "turn") k[name] = -k[name]; }
+    for (const name of Object.keys(k)) { if (CHANNELS[name]?.pair) k[name] = [k[name][1], k[name][0]]; else if (CHANNELS[name]?.flip) k[name] = -k[name]; }
   }, `mirrored key ${i + 1}`);
   if (op === "copy") {
     let tt = M.t;
@@ -1203,53 +1255,32 @@ export function setMoveLoop(L) {
   change(`loop ${r3(L)} s`, (s) => { for (const k of s.keys) k.at = r3(k.at * f); s.loop = r3(L); });
   M.t = Math.min(M.t * f, L);
 }
-/**
- * An animation written in code (engine/characters/character.js) → a file of keys of the same name (it then wins over
- * the code one, for everyone): sampled finely, then every key the others can make up for (within 2.5°) left out.
- */
-export async function makeMoveEditable(act, L, pose = "stand") {
-  const keys = sampleCode(act, L, pose);
-  try {
-    const { file } = await api.newItem("move", act, "🕺", act[0].toUpperCase() + act.slice(1));
-    await api.save(file, { pose, loop: r3(L), keys });
-    await openFile(file);
-  } catch (e) { status(`Couldn't make ${act} editable: ${e.message}`, false); }
+/** How the picked key goes on to the next: "smooth" (the default), "linear" (steady), "hold" (stays, then jumps). */
+export function setMoveKeyEase(ease) {
+  editMoveKey((k) => { if (!ease || ease === "smooth") delete k.ease; else k.ease = ease; }, `key ${M.key + 1}: ${ease || "smooth"}`);
 }
-function sampleCode(act, L, pose) {
-  const names = Object.keys(CHANNELS), base = basePose(pose), dt = Math.max(0.05, L / 150), n = Math.max(2, Math.round(L / dt));
-  const raw = [];
-  for (let i = 0; i < n; i++) {
-    const p = codePose(act, pose, (i * L) / n, 0), v = {};
-    for (const name of names) v[name] = channelOf(p, name, base);
-    raw.push({ at: (i * L) / n, v });
-  }
-  const zero = (name) => channelOf(base, name, base), tol = (name) => (CHANNELS[name].step ? 0.012 : 2.5), flat = (x) => [].concat(x);
-  const used = names.filter((name) => raw.some((s) => flat(s.v[name]).some((x, j) => Math.abs(x - flat(zero(name))[j]) > tol(name) / 4)));
-  const keep = raw.map(() => true), kept = () => keep.reduce((a, k, i) => (k ? [...a, i] : a), []);
-  const err = (ia, ib) => {   // the worst miss between keys ia and ib (round the loop) if only they were kept
-    const span = ((raw[ib].at - raw[ia].at + L) % L) || L;
-    let worst = 0;
-    for (let i = (ia + 1) % n; i !== ib; i = (i + 1) % n) {
-      const f = ((raw[i].at - raw[ia].at + L) % L) / span, sm = f * f * (3 - 2 * f);
-      for (const name of used) {
-        const a = flat(raw[ia].v[name]), b = flat(raw[ib].v[name]), x = flat(raw[i].v[name]);
-        for (let j = 0; j < a.length; j++) worst = Math.max(worst, Math.abs(a[j] + (b[j] - a[j]) * sm - x[j]) / tol(name));
-      }
-    }
-    return worst;
-  };
-  for (let changed = true; changed;) {
-    changed = false;
-    const ks = kept();
-    for (let q = 0; q < ks.length && ks.length > 2; q++) {
-      const now = kept();
-      if (now.length <= 2) break;
-      const pos = now.indexOf(ks[q]);
-      if (pos < 0) continue;
-      if (err(now[(pos - 1 + now.length) % now.length], now[(pos + 1) % now.length]) <= 1) { keep[ks[q]] = false; changed = true; }
-    }
-  }
-  return kept().map((i) => { const k = { at: r3(raw[i].at) }; for (const name of used) k[name] = roundCh(name, raw[i].v[name]); return k; });
+/** Waves: a sway added on top of the keys ({ joint, amp: degrees (a pair: [their right, their left]), period: s, phase: 0 … 1 }). */
+export function addMoveWave(joint = "head.turn") {
+  const c = CHANNELS[joint];
+  change(`a wave on ${joint}`, (s) => { (s.waves ??= []).push({ joint, amp: c?.pair ? [10, 10] : 10, period: s.loop || 2 }); });
+}
+export function setMoveWave(i, patch) {
+  change(`wave ${i + 1}`, (s) => {
+    const w = s.waves[i];
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "" || (k === "phase" && !v)) delete w[k]; else w[k] = v; }
+    if (patch.joint) { const pair = CHANNELS[patch.joint]?.pair, a = [].concat(w.amp); w.amp = pair ? [a[0], a[1] ?? a[0]] : a[0]; }
+  });
+}
+export function removeMoveWave(i) {
+  change(`took out wave ${i + 1}`, (s) => { s.waves.splice(i, 1); if (!s.waves.length) delete s.waves; });
+}
+/** What they hold doing it (a book…: engine/characters/character.js HOLDS). */
+export function toggleMoveHold(name, on) {
+  change(`${on ? "holds" : "lets go of"} the ${name}`, (s) => {
+    const h = new Set(s.holds || []);
+    if (on) h.add(name); else h.delete(name);
+    if (h.size) s.holds = [...h]; else delete s.holds;
+  });
 }
 
 /** A top-level setting of the scene (label, emoji, about…). */

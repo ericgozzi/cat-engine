@@ -1,0 +1,15 @@
+{
+  "id": "toast",
+  "emoji": "🥂",
+  "label": "Toast",
+  "pose": "stand",
+  "loop": 6.67,
+  "keys": [
+    { "at": 0, "shoulder.forward": [5.7, 31.5], "elbow.bend": [11.5, 74.5], "head.nod": 0 },
+    { "at": 0.83, "shoulder.forward": [5.7, 71.6], "elbow.bend": [11.5, 114.6], "head.nod": -14.3 },
+    { "at": 1.67, "shoulder.forward": [5.7, 31.5], "elbow.bend": [11.5, 74.5], "head.nod": 0 }
+  ],
+  "waves": [
+    { "joint": "head.turn", "amp": 20, "period": 12.57 }
+  ]
+}

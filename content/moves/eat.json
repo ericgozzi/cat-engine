@@ -1,8 +1,12 @@
 {
   "id": "eat",
-  "emoji": "🕺",
+  "emoji": "🍽️",
   "label": "Eat",
-  "pose": "stand",
+  "pose": "chair",
   "loop": 4.55,
-  "keys": [{ "at": 1, "arm": [31.5, 31.5], "elbow": [57.3, 57.3], "nod": 8.6 }]
+  "keys": [
+    { "at": 0, "shoulder.forward": [31.5, 31.5], "elbow.bend": [57.3, 57.3], "head.nod": 8.6 },
+    { "at": 0.5, "shoulder.forward": [31.5, 71.6], "elbow.bend": [57.3, 120.3], "head.nod": -5.7 },
+    { "at": 1.0, "shoulder.forward": [31.5, 31.5], "elbow.bend": [57.3, 57.3], "head.nod": 8.6 }
+  ]
 }

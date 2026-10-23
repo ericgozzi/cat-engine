@@ -71,14 +71,15 @@ angles: `turn` / `face` in radians around the vertical (0 faces +z), a part's `r
 | `format` | the format's version (1). `upgradeScene()` brings an older file up to date when the format changes | new |
 | `id`, `emoji`, `label`, `about` | its name | islands: same |
 | `view` | how it's shown by default: `fit` [w, d] (what must fit on screen), `target` [x, y, z], `center` [x, z] (the point the camera turns round: the house's isn't the middle of its rectangle), `float: true` (an island bobs, with a soft shadow under it) | islands: in outings.js; house: `CENTER` in plan.js, camera in scene.js |
-| `ground` | an island's ground: `shape` disc / hex / blob / square / long, `color`, `size`, `tiles` / `planks` | islands: same |
-| `rooms` | `{ id: { label, rect: [x, z, w, d], floor: colour, tiles } }`: a floor each, and what a tap / `roomAt(x, z)` finds | plan.js `ROOMS` (x, z, w, d as separate keys) |
+| `ground` | an island's ground: `shape` disc / hex / blob / square / long, `color`, `size`, `tiles` / `planks`, `material` (`"@grass"`: `color` tints it) | islands: same |
+| `rooms` | `{ id: { label, rect: [x, z, w, d], floor: colour, tiles, material } }` (`material: "@woodFloor"`: `floor` tints it): a floor each, and what a tap / `roomAt(x, z)` finds | plan.js `ROOMS` (x, z, w, d as separate keys) |
 | `slabs` | floors that aren't rooms (the stair landing): `{ rect, color }` | plan.js `LANDING` |
 | `walls` | `{ a, b, kind: "ext" \| "int", openings: [{ from, to, type: "door" \| "window", sill, top }] }`. `ext` = full height, folds down when it faces the camera; exterior walls go round clockwise (outside on the left of a → b) | plan.js `WALLS`, built in scene.js |
-| `wallStyle` | the walls' colours and heights | constants in scene.js |
+| `wallStyle` | the walls' colours and heights; `material` (`"@brick"`): what they're made of | constants in scene.js |
 | `layout` | things from the asset library, placed: `asset`, `name`, `x, y, z`, `turn`, `p` (settings), `room`, `anim` (which of its animations it plays: a name, or `"still"`; none: its default); and what comes with the thing, in its own numbers so it moves with it: `spots`, `nodes`, `places` | house layout.json; islands `layout` (same) |
 | `groups`, `parts`, `meshes` | the scene's own things, made of shapes, exactly like an asset's | islands: same |
 | `assets` | asset definitions only this scene uses (`{ id: asset }`), found before the library: makes a scene file self-contained | new |
+| `materials` | materials only this scene uses (`{ id: material }`), found before the library's (engine/content/materials/README.md); `"@id"` everywhere | new |
 | `locals` | people who live there (a look, a look number or a character: `"@grandma"`, `at`, `turn`, `act`, `pose`, `props`, `steps`, held `parts`) | islands: same |
 | `steps`, `steps2`, `solo`, `props` | what the cast (the two people a scene is shown with) do there, on a loop | islands: same |
 | `paths` | the walking network: `nodes` `{ name: [x, z] }`, `edges` `[[a, b]]`, and `spots` that aren't on a thing | house paths.js |

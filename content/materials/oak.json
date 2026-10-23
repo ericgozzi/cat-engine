@@ -1,0 +1,8 @@
+{
+  "id": "oak",
+  "emoji": "🪵",
+  "label": "Oak",
+  "group": "wood",
+  "color": "#C99A66",
+  "pattern": { "kind": "grain", "size": 0.3 }
+}

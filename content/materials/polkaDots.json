@@ -1,0 +1,9 @@
+{
+  "id": "polkaDots",
+  "emoji": "🔴",
+  "label": "Polka dots",
+  "group": "fabric",
+  "color": "#F0BE1E",
+  "rough": 0.9,
+  "pattern": { "kind": "dots", "size": 0.08, "color2": "#FAF5EC" }
+}

@@ -5,7 +5,7 @@
   "pose": "stand",
   "loop": 0.9,
   "keys": [
-    { "at": 0, "arm": [25, 25], "armOut": [10, 10], "elbow": [110, 110], "leg": [12, 12], "knee": [25, 25], "up": -0.05, "nod": 5 },
-    { "at": 0.45, "arm": [165, 165], "armOut": [30, 30], "elbow": [10, 10], "leg": [0, 0], "knee": [0, 0], "up": 0.08, "nod": -20 }
+    { "at": 0, "shoulder.forward": [25, 25], "shoulder.out": [10, 10], "elbow.bend": [110, 110], "hip.forward": [12, 12], "knee.bend": [25, 25], "body.up": -0.05, "head.nod": 5 },
+    { "at": 0.45, "shoulder.forward": [165, 165], "shoulder.out": [30, 30], "elbow.bend": [10, 10], "hip.forward": [0, 0], "knee.bend": [0, 0], "body.up": 0.08, "head.nod": -20 }
   ]
 }

@@ -7,7 +7,7 @@ import { computed } from "vue";
 import { state, select, tlOf } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
-import { CODE_ACTS, MOVE_LIST, TIMELINE_PROPS, resolveScene } from "@engine/index.js";
+import { MOVE_LIST, TIMELINE_PROPS, resolveScene } from "@engine/index.js";
 
 const sel = computed(() => state.sel);
 const tl = computed(() => tlOf());
@@ -16,7 +16,7 @@ const clip = computed(() => (sel.value.kind === "clip" ? track.value?.clips?.[se
 const key = computed(() => (sel.value.kind === "tkey" ? track.value?.keys?.[sel.value.i] : null));
 const person = computed(() => /^(cast|local):/.test(track.value?.target || ""));
 const label = computed(() => A.trackTargets().find((x) => x.target === track.value?.target)?.label || track.value?.target);
-const ACTS = computed(() => [...new Set(["idle", ...CODE_ACTS, ...MOVE_LIST.map((m) => m.id)])]);
+const ACTS = computed(() => [...new Set(["idle", ...MOVE_LIST.map((m) => m.id)])]);
 const POSES = ["stand", "chair", "sofa", "bed"];
 const WAYS = ["walk", "run", "swim", "bike", "climb"];
 // where a clip can go: a point, or something named (spots, places, walking points)

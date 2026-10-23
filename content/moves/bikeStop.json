@@ -1,0 +1,13 @@
+{
+  "id": "bikeStop",
+  "emoji": "🚲",
+  "label": "Bike, stopped",
+  "pose": "stand",
+  "loop": 10.47,
+  "keys": [
+    { "at": 0, "body.up": -0.02, "spine.lean": 5.7, "shoulder.forward": [20, 65.9], "shoulder.out": [5.7, 5.7], "elbow.bend": [17.2, 14.3], "hip.forward": [0, 68.8], "knee.bend": [0, 74.5] }
+  ],
+  "waves": [
+    { "joint": "head.turn", "amp": 28.6, "period": 10.47 }
+  ]
+}

@@ -23,6 +23,7 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
   root.name = json.id || "";
   const lamps = [], glows = [], ticks = [];
   const ctx = {
+    materials: json.materials,   // (its own materials: found before the library's)
     tick: (fn) => ticks.push(fn),
     light(x, y, z, color, intensity, distance, part) {
       const l = new THREE.PointLight(color, 0, distance, part?.decay ?? 1.4);
@@ -36,7 +37,7 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
   };
 
   // what's there: the ground or the rooms, its own code (a code island), its own things, then the layout
-  if (json.ground) buildGround(root, json.ground);
+  if (json.ground) buildGround(root, json.ground, json.materials);
   const interior = json.rooms || json.walls ? buildRooms(root, json, data.rooms, data.center) : null;
   json.build?.({ g: root, ctx }, KIT);
   buildScene(root, ctx, json);
@@ -61,7 +62,7 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
           a.add(l);
           return l;
         },
-        glow: () => {}, tick: ctx.tick, on: () => {},
+        glow: () => {}, tick: ctx.tick, on: () => {}, materials: ctx.materials,
       };
     } else {
       // lights go in the scene's group (switched with the evening): where the thing is

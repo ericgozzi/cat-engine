@@ -3,11 +3,12 @@
 // of a routine (go, stay). Island files never import this: engine/scene/view.js passes it in.
 import * as THREE from "three";
 import { box, cyl, sphere, rod, group, mat, ownMat, floorTexture } from "../core/kit.js";
-import { buildCharacter, poseFor, blendPose, applyPose } from "../characters/character.js";
+import { buildCharacter, poseFor, blendPose, applyPose, showHolds } from "../characters/character.js";
 import { makeWalker, startWalker, stepWalker, addProps } from "../characters/walker.js";
 import { ball, shade, mix, lum } from "../characters/wardrobe-kit.js";
 import { LIBRARY_BY_ID, LOOKS, CHARACTERS } from "../registry.js";
 import { buildParts } from "../core/parts.js";
+import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
 import { timelineRoutine, localTrack, trackFor, castStart } from "./timeline.js";
 import { animator, animationsOf } from "./animations.js";
 import { normalizeLook, ANIMALS, TOPS, PANTS, TOP_COLORS, PANTS_COLORS, HATS, ACCS } from "../looks.js";
@@ -21,8 +22,9 @@ export const stay = (wait, x, z, act, face = null, pose = "stand", y = 0, props 
 export const toward = (x, z, tx, tz) => Math.atan2(tx - x, tz - z);
 
 // ── Building blocks ─────────────────────────────────────────────────────────
-export function base(g, shape, top, { size = [3.4, 3.4], tiles = false, planks = false } = {}) {
-  const m = tiles || planks ? (() => {
+export function base(g, shape, top, { size = [3.4, 3.4], tiles = false, planks = false, material = null } = {}) {
+  // (a material: its look, in the ground's colour; its pattern laid on in metres)
+  const m = material ? standardMaterial(material, { tint: top }) : tiles || planks ? (() => {
     const tex = floorTexture(top, tiles);
     tex.repeat.set(size[0] * (tiles ? 1.4 : 0.8), size[1] * (tiles ? 1.4 : 0.8));
     return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
@@ -44,6 +46,7 @@ export function base(g, shape, top, { size = [3.4, 3.4], tiles = false, planks =
     u.rotation.y = PI / 4;
     u.scale.set(size[0] / Math.max(...size), 1, size[1] / Math.max(...size));
   }
+  if (material && hasPattern(material)) g.traverse((o) => { if (o.material === m) metreUVs(o.geometry, [1, 1, 1], o.position.toArray()); });
 }
 export function tree(g, x, z, s = 1, color = "#6BA368") {
   cyl(g, 0.07 * s, 0.09 * s, 0.6 * s, "#7A5A3A", x, 0, z, { seg: 8 });
@@ -147,6 +150,7 @@ export function npc(g, x, z, rot, { shirt, pants, sit = false, i = 0, hair, hat,
   const P = pose || (sit ? "chair" : "stand");
   const cur = poseFor(act || "idle", P, 0, s.seed);
   applyPose(c, cur, s, 0, 0);
+  showHolds(c, act);
   const local = { c, cur, s, act, pose: P, props };
   const home = g.userData.localsIn || g;            // (a local placed as an asset belongs to the island, not the asset)
   if (routine?.length) {
@@ -257,9 +261,13 @@ export function routineOf(def, { n, solo }) {
 }
 
 // ── Islands made in the builder: ground + layout (plain data the island workshop writes) ──
-/** ground: { shape: "disc" | "hex" | "blob" | "square" | "long", color, size: [w, d], tiles, planks } */
-export function buildGround(g, ground) {
-  base(g, ground.shape || "disc", ground.color || "#8FBF6A", { size: ground.size, tiles: ground.tiles, planks: ground.planks });
+/**
+ * ground: { shape: "disc" | "hex" | "blob" | "square" | "long", color, size: [w, d], tiles, planks, material: "@grass" }
+ * (a material: color tints it). materials: the scene's own.
+ */
+export function buildGround(g, ground, materials) {
+  const material = typeof ground.material === "string" ? findMaterial(ground.material.replace(/^@/, ""), materials) : null;
+  base(g, ground.shape || "disc", ground.color || material?.color || "#8FBF6A", { size: ground.size, tiles: ground.tiles, planks: ground.planks, material });
 }
 /**
  * An island's own things (plain data, like an asset's): parts (its scenery: shapes, lights, text, pictures, in groups)
@@ -270,7 +278,7 @@ export function buildGround(g, ground) {
 export function buildScene(g, ctx, def) {
   const glow = (m, part) => ctx.glow(m, part.bright?.[0] ?? 0, part.bright?.[1] ?? 1.4);
   if (def.parts) buildParts(g, def, {}, {
-    glow,
+    glow, materials: def.materials,
     light: (at, part) => { const l = ctx.light(at[0], at[1], at[2], part.color, part.power ?? 2, part.reach ?? 3.5, part); if (l && part.name) l.name = part.name; return l; },
     character: someone(g),
   });
@@ -284,7 +292,7 @@ export function buildScene(g, ctx, def) {
     if (l.name) who.name = l.name;
     who.userData.local = index;   // (which one: the editor finds them by it)
     // what they hold (their own parts: they go where they go)
-    if (l.parts) buildParts(who, { parts: l.parts, groups: l.groups, meshes: def.meshes }, {}, { glow });
+    if (l.parts) buildParts(who, { parts: l.parts, groups: l.groups, meshes: def.meshes }, {}, { glow, materials: def.materials });
   });
   if (def.motions?.length) ctx.tick(motions(g, def.motions));
 }
@@ -412,6 +420,7 @@ export function buildAsset(g, ctx, asset, p, { anim } = {}) {
     glow: (m, part) => ctx.glow(m, part.bright?.[0] ?? day, part.bright?.[1] ?? night),
     light: (at, part) => ctx.light(at[0], at[1], at[2], part.color, part.power ?? 2, part.reach ?? 3.5, part),
     character: someone(g),
+    materials: ctx.materials,
   });
   // what moves (a fan's blades, a flame, a door that opens): its animations, in this copy of it
   if (Object.keys(animationsOf(asset)).length) {

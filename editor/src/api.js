@@ -11,11 +11,15 @@ export const getConfig = () => fetch("/__config").then(json);
 export const getScenes = () => fetch("/__scenes").then(json);
 /** [{ id, file, data }] the asset library's files (data: a .json the editor can change; else code). */
 export const getAssets = () => fetch("/__assets", { cache: "no-store" }).then(json);
-/** A new content file (and its line in its folder's index.js) → { file }. kind: "asset" | "mesh" (a shared mesh). */
+/** A new content file (and its line in its folder's index.js) → { file }. kind: "asset" | "mesh" (a shared mesh) | "material" | "move" | "character". */
 export const newItem = (kind, id, emoji, label) => fetch("/__new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, id, emoji, label }) }).then(json);
 export const newAsset = (id, emoji, label) => newItem("asset", id, emoji, label);
+/** An animation's file deleted (and its lines in index.js): deleteItem("move", "cheer"). */
+export const deleteItem = (kind, id) => fetch("/__delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, id }) }).then(json);
 /** A web page that plays the scene, in exports/<id>/ → { dir, page }. */
 export const exportScene = (file) => fetch("/__export", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ file }) }).then(json);
+/** [{ id, file }] the materials' files. */
+export const getMaterials = () => fetch("/__materials", { cache: "no-store" }).then(json);
 /** [{ id, file }] the characters' files (the project's: engine.config.json content.characters). */
 export const getCharacters = () => fetch("/__characters", { cache: "no-store" }).then(json);
 /** A scene file, as it is on disk now. */

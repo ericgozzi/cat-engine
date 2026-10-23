@@ -1,0 +1,14 @@
+{
+  "id": "read",
+  "emoji": "📖",
+  "label": "Read",
+  "pose": "chair",
+  "loop": 15.7,
+  "holds": ["book"],
+  "keys": [
+    { "at": 0, "shoulder.forward": [43, 43], "shoulder.out": [14.3, 14.3], "elbow.bend": [71.6, 71.6], "head.nod": 20 }
+  ],
+  "waves": [
+    { "joint": "head.turn", "amp": 6.9, "period": 15.7 }
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "type",
+  "emoji": "⌨️",
+  "label": "Type",
+  "pose": "chair",
+  "loop": 20,
+  "keys": [
+    { "at": 0, "shoulder.forward": [34.4, 34.4], "elbow.bend": [48.7, 48.7], "head.nod": 17.2 },
+    { "at": 0.3, "shoulder.forward": [149, 149], "elbow.bend": [17.2, 17.2], "head.nod": -11.5 },
+    { "at": 1.4, "shoulder.forward": [149, 149], "elbow.bend": [17.2, 17.2], "head.nod": -11.5 },
+    { "at": 1.8, "shoulder.forward": [34.4, 34.4], "elbow.bend": [48.7, 48.7], "head.nod": 17.2 }
+  ],
+  "waves": [
+    { "joint": "elbow.bend", "amp": [3.4, 0], "period": 0.419 },
+    { "joint": "elbow.bend", "amp": [0, 3.4], "period": 0.483, "phase": 0.207 }
+  ]
+}

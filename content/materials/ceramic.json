@@ -1,0 +1,9 @@
+{
+  "id": "ceramic",
+  "emoji": "🍵",
+  "label": "Ceramic",
+  "group": "glass",
+  "color": "#FAF7F0",
+  "finish": "shiny",
+  "rough": 0.2
+}

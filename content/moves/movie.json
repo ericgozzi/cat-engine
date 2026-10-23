@@ -1,0 +1,12 @@
+{
+  "id": "movie",
+  "emoji": "🍿",
+  "label": "Movie",
+  "pose": "sofa",
+  "loop": 5.56,
+  "keys": [
+    { "at": 0, "spine.lean": -12.6, "shoulder.forward": [11.5, 11.5], "elbow.bend": [68.8, 68.8], "head.nod": -2.9 },
+    { "at": 0.56, "shoulder.forward": [11.5, 63], "elbow.bend": [68.8, 120.3] },
+    { "at": 1.11, "shoulder.forward": [11.5, 11.5], "elbow.bend": [68.8, 68.8] }
+  ]
+}

@@ -5,6 +5,7 @@ export * from "./core/kit.js";
 export * from "./core/stage.js";
 export * from "./core/mesh.js";
 export * from "./core/parts.js";
+export * from "./core/materials.js";
 export * from "./core/sun.js";
 export * from "./characters/character.js";
 export * from "./characters/walker.js";

@@ -1,0 +1,9 @@
+{
+  "id": "terracotta",
+  "emoji": "🏺",
+  "label": "Terracotta",
+  "group": "stone",
+  "color": "#B9603F",
+  "rough": 0.9,
+  "pattern": { "kind": "speckle", "size": 0.1 }
+}

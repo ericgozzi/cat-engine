@@ -1,0 +1,9 @@
+{
+  "id": "wool",
+  "emoji": "🧣",
+  "label": "Wool",
+  "group": "fabric",
+  "color": "#E8DCC6",
+  "rough": 1,
+  "pattern": { "kind": "weave", "size": 0.025 }
+}

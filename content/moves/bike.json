@@ -1,0 +1,14 @@
+{
+  "id": "bike",
+  "emoji": "🚲",
+  "label": "Bike",
+  "pose": "stand",
+  "loop": 0.898,
+  "keys": [
+    { "at": 0, "body.up": -0.02, "spine.lean": 25.8, "head.nod": -22.9, "shoulder.forward": [65.9, 65.9], "shoulder.out": [5.7, 5.7], "elbow.bend": [14.3, 14.3], "hip.forward": [68.8, 68.8], "knee.bend": [74.5, 74.5] }
+  ],
+  "waves": [
+    { "joint": "hip.forward", "amp": [-20, 20], "period": 0.898 },
+    { "joint": "knee.bend", "amp": [22.9, -22.9], "period": 0.898, "phase": 0.25 }
+  ]
+}

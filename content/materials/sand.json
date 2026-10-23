@@ -1,0 +1,8 @@
+{
+  "id": "sand",
+  "emoji": "🏝️",
+  "label": "Sand",
+  "group": "nature",
+  "color": "#E8D6A8",
+  "pattern": { "kind": "speckle", "size": 0.3 }
+}

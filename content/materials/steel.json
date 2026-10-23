@@ -1,0 +1,9 @@
+{
+  "id": "steel",
+  "emoji": "🔩",
+  "label": "Steel",
+  "group": "metal",
+  "color": "#B8BCC2",
+  "finish": "metal",
+  "rough": 0.4
+}

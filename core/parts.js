@@ -7,6 +7,8 @@
 // the evening). A "character" part is someone (a local: look, act, pose, shirt), standing with their feet at `at`.
 // A "picture" part is a picture on a board (src: a .png, e.g. "scenes/islands/pictures/menu.png"); billboard: true =
 // it always faces the camera, see-through where the .png is (a round sign).
+// material: "@oak" = what it's made of (engine/core/materials.js: its finish and pattern; the part's own colour, if it
+// has one, tints it), or the name of one of the asset's settings of type "material".
 // Any of a part's settings can be one of the asset's settings: { "param": "act" } (a colour: just its name).
 // Groups: parts with in: "wheel" sit in the asset's groups.wheel ({ at, rot, scale, in }) and move with it (a motion).
 // Guide: engine/content/assets/README.md
@@ -14,6 +16,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mat, ownMat } from "./kit.js";
 import { meshGeometry } from "./mesh.js";
+import { materialOf, finishOf, hasPattern, patternTexture, metreUVs } from "./materials.js";
 import { MESHES, SETTINGS } from "../registry.js";
 export { MESHES };
 
@@ -54,11 +57,14 @@ function unitGeometry(p) {
 /** A mesh part's mesh: one of the asset's (model.meshes) or a shared one ("@name"; shared: newer copies, the workshop's). */
 export const meshOf = (model, name, shared) =>
   typeof name !== "string" ? null : name.startsWith("@") ? shared?.[name.slice(1)] ?? MESHES[name.slice(1)] ?? null : model.meshes?.[name] ?? null;
+const FINISH_KEYS = ["finish", "rough", "metal", "opacity", "emissive"];   // (a material's win; bright: the part's, unless the material says)
+const patterned = new Map();   // (shared materials with a pattern: by colour, finish and pattern)
 /**
  * One part → a mesh. color: the colour to use (already worked out); glow(m): a glowing material to switch at night.
- * mesh: a mesh part's mesh data (meshOf).
+ * mesh: a mesh part's mesh data (meshOf). material: what it's made of (materialOf): its finish wins over the part's.
  */
-export function partMesh(p, color, glow, mesh) {
+export function partMesh(p, color, glow, mesh, material = null) {
+  if (material) { p = { ...p }; for (const k of FINISH_KEYS) delete p[k]; Object.assign(p, finishOf(material)); }
   const [w, h, d] = p.size || [0.3, 0.3, 0.3];
   const f = p.finish || "matte";
   // the finish, unless the part says exactly how rough / metal / see-through it is (assets turned from code do)
@@ -68,11 +74,22 @@ export function partMesh(p, color, glow, mesh) {
   if (p.opacity != null) Object.assign(o, { transparent: true, opacity: p.opacity });
   if (p.opacity === 0) o.depthWrite = false;   // (an invisible target, to make something easy to tap)
   if (p.shape === "mesh" && mesh?.double) Object.assign(o, { side: THREE.DoubleSide, shadowSide: THREE.BackSide });   // (an open vase: its inside shows; no stripes of its own shadow)
+  // a pattern (wood grain, tiles…): drawn in the colour, on a white material
+  const pat = hasPattern(material) ? material.pattern : null, tint = pat ? "#FFFFFF" : color;
+  if (pat) o.map = patternTexture(pat, color);
+  const shared = () => {
+    if (!pat) return mat(color, o);
+    const key = JSON.stringify([color, pat, { ...o, map: undefined }]);
+    if (!patterned.has(key)) patterned.set(key, ownMat(tint, { roughness: 0.82, ...o }));
+    return patterned.get(key);
+  };
   // a named part gets its own material: code may change it (the TV screen lights up, a lamp shade glows)
-  const m = f === "glow" ? ownMat(color, { emissive: p.emissive || color, emissiveIntensity: 0.6, ...o }) : p.name ? ownMat(color, { roughness: 0.82, ...o }) : mat(color, o);
+  const m = f === "glow" ? ownMat(tint, { emissive: p.emissive || color, emissiveIntensity: 0.6, ...o }) : p.name ? ownMat(tint, { roughness: 0.82, ...o }) : shared();
   if (f === "glow") glow?.(m, p);   // (p.bright: [by day, at night], how much it glows)
   const r = p.shape === "box" ? Math.min(p.round || 0, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001) : 0;
-  const geo = p.shape === "mesh" ? meshGeometry(mesh, !!p.flip) : r > 0.004 ? new RoundedBoxGeometry(w, h, d, 2, r) : unitGeometry(p);
+  let geo = p.shape === "mesh" ? meshGeometry(mesh, !!p.flip) : r > 0.004 ? new RoundedBoxGeometry(w, h, d, 2, r) : unitGeometry(p);
+  // (the pattern in metres; parts side by side line up, unless they're turned)
+  if (pat) geo = metreUVs(p.shape === "mesh" ? geo.clone() : geo, r > 0.004 ? [1, 1, 1] : [w, h, d], p.rot && p.rot.some(Boolean) ? [0, 0, 0] : p.at || [0, 0, 0]);
   const out = new THREE.Mesh(geo, m);
   if (!(r > 0.004)) out.scale.set(w, h, d);
   if (p.shape === "mesh") out.userData.fit = geo.userData.fit;   // (where the mesh's own box was: the editor needs it)
@@ -156,10 +173,10 @@ function pictureMesh(part, glow) {
  * without it, a plain PointLight. markers: a light part also gets a little bulb to click (the workshop).
  * shared: { name: mesh data } used instead of engine/content/assets/meshes/ (the workshop's copies, before they're saved).
  * character(g, at, rot, { look, act, pose, shirt }): makes a "character" part's someone in g (the islands' npc);
- * without it, there's no one.
+ * without it, there's no one. materials: the scene's own materials ({ id: material }), found before the library's.
  * → per part, what was made (the mesh; for a light, its marker or the light; for someone, them), userData.part = which part
  */
-export function buildParts(g, model, p = {}, { glow, light, scale = 1, markers = false, shared, character } = {}) {
+export function buildParts(g, model, p = {}, { glow, light, scale = 1, markers = false, shared, character, materials } = {}) {
   const s = Array.isArray(scale) ? scale : [scale, scale, scale];
   let into = g;
   if (s.some((v) => v !== 1)) { into = new THREE.Group(); into.scale.set(...s); g.add(into); }
@@ -212,7 +229,10 @@ export function buildParts(g, model, p = {}, { glow, light, scale = 1, markers =
       into.add(mesh);
       return mesh;
     }
-    const mesh = partMesh(part, colorOf(model, part, p), glow, part.shape === "mesh" ? meshOf(model, part.mesh, shared) : null);
+    // made of a material: its colour, unless the part has one of its own (a tint)
+    const material = materialOf(model, part, p, materials);
+    const color = material && part.color === undefined ? material.color || "#C8B8A0" : colorOf(model, part, p);
+    const mesh = partMesh(part, color, glow, part.shape === "mesh" ? meshOf(model, part.mesh, shared) : null, material);
     mesh.userData.part = i;
     into.add(mesh);
     return mesh;

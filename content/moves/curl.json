@@ -1,0 +1,13 @@
+{
+  "id": "curl",
+  "emoji": "🏋️",
+  "label": "Curl",
+  "pose": "stand",
+  "loop": 2.513,
+  "keys": [
+    { "at": 0, "shoulder.forward": [8.6, 8.6], "elbow.bend": [71.6, 71.6] }
+  ],
+  "waves": [
+    { "joint": "elbow.bend", "amp": [54.4, -54.4], "period": 2.513 }
+  ]
+}

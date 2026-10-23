@@ -47,7 +47,7 @@ function listen(port, tries = 10) {
     server.off("error", busy);
     server.on("error", (e) => console.error("server:", e.message));
     const url = `http://localhost:${port}${PAGE}`;
-    console.log(`\n  🎭 Workshops: ${url}  (switch at the top: characters, islands, assets, moves${CONFIG.workshops.map((w) => `, ${w.label.toLowerCase()}`).join("")})\n     The project itself: http://localhost:${port}/\n     ${describe()} Ctrl+C to stop.\n`);
+    console.log(`\n  🎭 Workshops: ${url}  (switch at the top: characters, islands, assets${CONFIG.workshops.map((w) => `, ${w.label.toLowerCase()}`).join("")})\n     The project itself: http://localhost:${port}/\n     ${describe()} Ctrl+C to stop.\n`);
     if (!process.argv.includes("--no-open")) {
       const cmd = process.platform === "win32" ? `start "" "${url}"` : process.platform === "darwin" ? `open "${url}"` : `xdg-open "${url}"`;
       exec(cmd, () => {});

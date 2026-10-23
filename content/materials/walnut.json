@@ -1,0 +1,9 @@
+{
+  "id": "walnut",
+  "emoji": "🌰",
+  "label": "Walnut",
+  "group": "wood",
+  "color": "#7A5236",
+  "rough": 0.6,
+  "pattern": { "kind": "grain", "size": 0.3 }
+}

@@ -1,0 +1,9 @@
+{
+  "id": "terrazzo",
+  "emoji": "🪨",
+  "label": "Terrazzo",
+  "group": "stone",
+  "color": "#EDE6DA",
+  "rough": 0.5,
+  "pattern": { "kind": "speckle", "size": 0.2, "color2": "#8A8F99" }
+}

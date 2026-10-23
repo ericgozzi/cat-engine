@@ -1,0 +1,9 @@
+{
+  "id": "concrete",
+  "emoji": "🏗️",
+  "label": "Concrete",
+  "group": "stone",
+  "color": "#B9B6B0",
+  "rough": 0.95,
+  "pattern": { "kind": "speckle", "size": 0.3 }
+}

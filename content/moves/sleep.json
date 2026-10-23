@@ -1,0 +1,11 @@
+{
+  "id": "sleep",
+  "emoji": "😴",
+  "label": "Sleep",
+  "pose": "bed",
+  "loop": 48.3,
+  "keys": [],
+  "waves": [
+    { "joint": "head.turn", "amp": 14.3, "period": 48.3 }
+  ]
+}

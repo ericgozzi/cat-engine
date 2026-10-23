@@ -1,0 +1,16 @@
+{
+  "id": "kick",
+  "emoji": "⚽",
+  "label": "Kick",
+  "pose": "stand",
+  "loop": 1.571,
+  "keys": [
+    { "at": 0, "spine.lean": 6.9, "head.nod": 14.3, "shoulder.out": [20, 20], "elbow.bend": [22.9, 22.9], "hip.forward": [-5.7, 0], "knee.bend": [8.6, 11.5] },
+    { "at": 0.393, "hip.forward": [-5.7, 74.5], "knee.bend": [8.6, 11.5] },
+    { "at": 0.785, "hip.forward": [-5.7, 0], "knee.bend": [8.6, 11.5] },
+    { "at": 1.178, "hip.forward": [-5.7, -28.6], "knee.bend": [8.6, 63.1] }
+  ],
+  "waves": [
+    { "joint": "shoulder.forward", "amp": [-28.6, 28.6], "period": 1.571 }
+  ]
+}

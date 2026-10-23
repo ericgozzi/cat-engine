@@ -1,0 +1,9 @@
+{
+  "id": "bathroomTiles",
+  "emoji": "🔲",
+  "label": "Bathroom tiles",
+  "group": "stone",
+  "color": "#F2F4F2",
+  "finish": "shiny",
+  "pattern": { "kind": "tiles", "size": 0.15, "color2": "#C9CFCC" }
+}

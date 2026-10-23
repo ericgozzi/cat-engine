@@ -1,0 +1,9 @@
+{
+  "id": "gingham",
+  "emoji": "🧺",
+  "label": "Gingham",
+  "group": "fabric",
+  "color": "#FAF5EC",
+  "rough": 0.95,
+  "pattern": { "kind": "checks", "size": 0.06, "color2": "#D33A2C" }
+}

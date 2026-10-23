@@ -1,8 +1,0 @@
-{
-  "id": "tryOut",
-  "emoji": "🕺",
-  "label": "TryOut",
-  "pose": "stand",
-  "loop": 2,
-  "keys": [{ "at": 0 }]
-}
