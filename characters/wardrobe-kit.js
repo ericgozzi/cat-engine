@@ -3,7 +3,7 @@
 // on the skull or hug the torso, colour helpers. Item files never import this: engine/characters/character.js
 // passes it in, so engine/looks.js can list the items without loading 3D (the app opens before three.js does).
 import * as THREE from "three";
-import { box, cyl, sphere, rod, group, mat } from "../core/kit.js";
+import { box, cyl, sphere, rod, group, mat, sharedGeometry } from "../core/kit.js";
 import { buildParts, wearGroup, lookColors } from "../core/parts.js";
 
 export const PI = Math.PI;
@@ -19,7 +19,7 @@ export const mix = (a, b, k) => { const x = rgb(a), y = rgb(b); return hex(x.map
 export const lum = (h) => { const [r, g, b] = rgb(h); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
 
 export function capsule(parent, r, len, color, x, y, z, m) {
-  const mesh = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 4, 12), m || mat(color));
+  const mesh = new THREE.Mesh(sharedGeometry(`capsule ${r} ${len}`, () => new THREE.CapsuleGeometry(r, len, 4, 12)), m || mat(color));
   mesh.position.set(x, y, z);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -49,7 +49,7 @@ export function chain(parent, pts, color) {
 const SKULL_UP = new THREE.Vector3(0, 0, 1);
 export function onSkull(head, az, el, r, color, w, h, tilt = 0) {
   const n = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-  const m = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8), mat(color));
+  const m = new THREE.Mesh(sharedGeometry(`sphere ${r} 12 8`, () => new THREE.SphereGeometry(r, 12, 8)), mat(color));
   m.position.set(n.x * 0.17, 0.15 + n.y * 0.17, n.z * 0.153);
   m.quaternion.setFromUnitVectors(SKULL_UP, n.normalize());
   m.rotateZ(tilt);

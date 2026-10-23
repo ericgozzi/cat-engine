@@ -5,7 +5,7 @@
 // engine/content/moves/), blending, breathing, blinking.
 //
 import * as THREE from "three";
-import { box, cyl, sphere, rod, group, mat } from "../core/kit.js";
+import { box, cyl, sphere, rod, group, mat, disposeTree, sharedGeometry } from "../core/kit.js";
 import { KIT, headTools, topTools, hatTools, PI, INK, THIGH, SHIN, capsule, ball, shade, lum } from "./wardrobe-kit.js";
 import { normalizeLook, lookKey, animalOf, TOPS, PANTS, HATS, ACCS } from "../looks.js";
 import { MOVES, CAST, SKELETONS, CHANNELS } from "../registry.js";
@@ -42,7 +42,7 @@ export function buildCharacter(parent, kind, lookIn) {
   box(torso, 0.36, 0.46, 0.22, L.topColor, 0, -0.04, 0, { r: 0.09 });
   if (top.hem !== false) box(torso, 0.37, 0.05, 0.23, trim, 0, -0.06, 0, { r: 0.02 });
   const [cr, ct] = top.collar || [0.06, 0.018];
-  const collar = new THREE.Mesh(new THREE.TorusGeometry(cr, ct, 8, 20), mat(trim));
+  const collar = new THREE.Mesh(sharedGeometry(`torus ${cr} ${ct} 8 20`, () => new THREE.TorusGeometry(cr, ct, 8, 20)), mat(trim));
   collar.rotation.x = PI / 2;
   collar.position.y = 0.42;
   torso.add(collar);
@@ -164,10 +164,10 @@ function buildBones(root, sk) {
   }
   return bones;
 }
-/** Take a character out of the scene and free its geometry (materials are shared, see kit.js mat()). */
+/** Take a character out of the scene and free what is only theirs (shared geometries and materials stay, see kit.js). */
 export function disposeCharacter(c) {
   c.root.parent?.remove(c.root);
-  c.root.traverse((o) => o.geometry?.dispose());
+  disposeTree(c.root);
 }
 
 // ── Poses: every channel of the skeleton (CHANNELS: "shoulder.forward", "head.nod", "body.up"…) in its friendly

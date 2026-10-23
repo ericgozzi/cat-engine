@@ -61,7 +61,7 @@ export function buildRooms(root, json, rooms, center) {
       if (!(e - s > 0.001 && y1 - y0 > 0.001)) return false;
       const own = wallM && color === S.color;
       const mesh = box(parent, e - s, y1 - y0, thick, color, (s + e) / 2, y0, 0, { r: 0, m: own ? wallM : undefined });
-      if (own && hasPattern(wallMat)) metreUVs(mesh.geometry, [1, 1, 1], mesh.position.toArray());   // (along the wall: bricks line up)
+      if (own && hasPattern(wallMat)) mesh.geometry = metreUVs(mesh.geometry, [1, 1, 1], mesh.position.toArray());   // (along the wall: bricks line up)
       return mesh;
     };
 

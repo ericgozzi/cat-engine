@@ -2,7 +2,7 @@
 // interior), its own things (parts, locals, motions), and what its layout places from the asset library, each in
 // its own group named after its line. Then: find things by name, the walking network, day and night.
 import * as THREE from "three";
-import { group } from "../core/kit.js";
+import { group, disposeTree } from "../core/kit.js";
 import { LIBRARY_BY_ID } from "../registry.js";
 import { KIT, buildGround, buildScene, buildAsset, paramsOf, tickLocals } from "./kit.js";
 import { timelinePlayer } from "./timeline.js";
@@ -110,6 +110,6 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
     },
     faceCamera: interior ? interior.faceCamera : () => {},
     floors: interior?.floors || {}, catcher: interior?.catcher || null, glass: interior?.glass || null,
-    dispose() { root.parent?.remove(root); root.traverse((o) => o.geometry?.dispose()); },
+    dispose() { root.parent?.remove(root); disposeTree(root); },
   };
 }

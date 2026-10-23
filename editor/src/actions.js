@@ -208,7 +208,7 @@ export function toMeshPart(i) {
   if (!part || ["mesh", "light", "text", "picture", "character"].includes(part.shape)) return;
   const made = partMesh({ ...part, round: 0 }, "#FFFFFF");   // (a box: a clean cube, 6 faces)
   const g = made.geometry.clone().scale(made.scale.x, made.scale.y, made.scale.z);
-  made.geometry.dispose();
+  if (!made.geometry.userData.shared) made.geometry.dispose();
   const md = ME.toData(ME.fromGeometry(g));
   g.dispose();
   change(`part ${i + 1} is a mesh now`, (s) => {

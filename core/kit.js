@@ -1,4 +1,4 @@
-// Tiny modelling kit: rounded boxes, cylinders, spheres and rods with shared materials.
+// Tiny modelling kit: rounded boxes, cylinders, spheres and rods with shared materials and geometries.
 // All helpers take the BOTTOM y of the object, which makes stacking furniture easy.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
@@ -6,14 +6,35 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 const mats = new Map();
 export function mat(color, opts = {}) {
   const key = color + JSON.stringify(opts);
-  if (!mats.has(key)) {
-    mats.set(key, new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, ...opts }));
-  }
+  if (!mats.has(key)) mats.set(key, shared(new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, ...opts })));
   return mats.get(key);
 }
 // A material that is not shared (for things that glow / change at runtime).
 export const ownMat = (color, opts = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0, ...opts });
+
+// Geometries are shared too: the same shape and size, the same geometry (a house has hundreds of the same legs and
+// shelves). userData.shared: never change one in place (copy it), and disposeTree leaves it for the next scene.
+const shared = (o) => { o.userData.shared = true; return o; };
+const geos = new Map();
+/** The geometry for key, made once (make()). */
+export function sharedGeometry(key, make) {
+  if (!geos.has(key)) geos.set(key, shared(make()));
+  return geos.get(key);
+}
+/** Take everything in root off the GPU: its geometries, materials and their textures, except the shared ones. */
+export function disposeTree(root) {
+  const done = new Set();
+  root.traverse((o) => {
+    if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
+    for (const m of [].concat(o.material || [])) {
+      if (m.userData.shared || done.has(m)) continue;
+      done.add(m);
+      for (const v of Object.values(m)) if (v?.isTexture && !v.userData.shared) v.dispose();
+      m.dispose();
+    }
+  });
+}
 
 function finish(mesh, parent, shadow = true) {
   mesh.castShadow = shadow;
@@ -24,7 +45,8 @@ function finish(mesh, parent, shadow = true) {
 
 export function box(parent, w, h, d, color, x, y, z, { r = 0.03, m, rotY = 0, shadow } = {}) {
   const rr = Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001);
-  const geo = rr > 0.004 ? new RoundedBoxGeometry(w, h, d, 2, rr) : new THREE.BoxGeometry(w, h, d);
+  const geo = rr > 0.004 ? sharedGeometry(`rbox ${w} ${h} ${d} ${rr}`, () => new RoundedBoxGeometry(w, h, d, 2, rr))
+    : sharedGeometry(`box ${w} ${h} ${d}`, () => new THREE.BoxGeometry(w, h, d));
   const mesh = new THREE.Mesh(geo, m || mat(color));
   mesh.position.set(x, y + h / 2, z);
   mesh.rotation.y = rotY;
@@ -32,13 +54,13 @@ export function box(parent, w, h, d, color, x, y, z, { r = 0.03, m, rotY = 0, sh
 }
 
 export function cyl(parent, rTop, rBot, h, color, x, y, z, { seg = 20, m, shadow } = {}) {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, seg), m || mat(color));
+  const mesh = new THREE.Mesh(sharedGeometry(`cyl ${rTop} ${rBot} ${h} ${seg}`, () => new THREE.CylinderGeometry(rTop, rBot, h, seg)), m || mat(color));
   mesh.position.set(x, y + h / 2, z);
   return finish(mesh, parent, shadow);
 }
 
 export function sphere(parent, r, color, x, y, z, { seg = 16, m, shadow } = {}) {
-  const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, seg, Math.max(8, seg * 0.75)), m || mat(color));
+  const mesh = new THREE.Mesh(sharedGeometry(`sphere ${r} ${seg}`, () => new THREE.SphereGeometry(r, seg, Math.max(8, seg * 0.75))), m || mat(color));
   mesh.position.set(x, y + r, z);
   return finish(mesh, parent, shadow);
 }
@@ -48,7 +70,8 @@ const UP = new THREE.Vector3(0, 1, 0);
 export function rod(parent, a, b, r, color, { m } = {}) {
   const va = new THREE.Vector3(...a), vb = new THREE.Vector3(...b);
   const dir = vb.clone().sub(va);
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, dir.length(), 10), m || mat(color));
+  const len = dir.length();
+  const mesh = new THREE.Mesh(sharedGeometry(`cyl ${r} ${r} ${len} 10`, () => new THREE.CylinderGeometry(r, r, len, 10)), m || mat(color));
   mesh.position.copy(va).add(vb).multiplyScalar(0.5);
   mesh.quaternion.setFromUnitVectors(UP, dir.normalize());
   return finish(mesh, parent);

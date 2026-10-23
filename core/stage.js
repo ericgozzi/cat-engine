@@ -3,6 +3,7 @@
 // Tap targets: set userData.tap = () => … on any object (or a parent of it).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { disposeTree } from "./kit.js";
 
 const POLAR = 0.96; // same view angle as the apartment
 
@@ -95,7 +96,7 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
     dispose() {
       renderer.setAnimationLoop(null);
       ro.disconnect(); io.disconnect(); controls.dispose();
-      scene.traverse((o) => o.geometry?.dispose());
+      disposeTree(scene);   // (not the shared geometries: other stages still draw them)
       renderer.dispose(); renderer.forceContextLoss();
       renderer.domElement.remove();
     },

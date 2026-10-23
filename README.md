@@ -41,7 +41,7 @@ three.js comes from an import map (the engine is tested with 0.186.1):
 | `index.js` / `engine.js` | the public API (everything below) |
 | `registry.js` | what the engine knows about: wardrobe, animations, assets, meshes, the cast. `register(…)` adds to it |
 | `looks.js` | a look `{ animal, fur, top, topColor, pants, pantsColor, hat, acc }`: `normalizeLook`, `randomLook`, `lookKey`… (no three.js) |
-| `core/kit.js` | shapes: `box`, `cyl`, `sphere`, `rod`, `group`, shared materials (`mat`) |
+| `core/kit.js` | shapes: `box`, `cyl`, `sphere`, `rod`, `group`, shared materials (`mat`) and geometries (`sharedGeometry`: the same shape and size, the same geometry; `userData.shared`: never change one in place, copy it), `disposeTree(root)` (frees what is only that tree's) |
 | `core/stage.js` | `createStage(el, { fit, target })`: renderer, an isometric camera, a gentle orbit, taps (`userData.tap`), a frame loop |
 | `core/parts.js`, `core/mesh.js` | an asset's parts (shapes, meshes, text, pictures, lights, someone) → 3D |
 | `core/sun.js` | `sunAt(date, latitude)`: where the sun is (no three.js) |

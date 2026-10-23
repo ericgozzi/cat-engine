@@ -29,3 +29,28 @@ for (const { file, json } of scenes) {
     assert.deepEqual(warned, []);
   });
 }
+
+test("scenes share geometries, a pattern never changes a shared one, and dispose leaves them", () => {
+  const { json } = scenes.find((s) => (s.json.layout || []).length > 10) || scenes[0];
+  const shared = (s) => { const out = new Set(); s.root.traverse((o) => { if (o.geometry?.userData.shared) out.add(o.geometry); }); return out; };
+  const a = E.loadScene(json), first = shared(a);
+  assert.ok(first.size > 0, "nothing shared");
+  const uvs = new Map([...first].map((g) => [g, g.attributes.uv]));
+  let gone = 0;
+  for (const g of first) g.addEventListener("dispose", () => gone++);
+  a.dispose();
+  assert.equal(gone, 0, "dispose threw away shared geometries");
+  const b = E.loadScene(json);
+  assert.ok([...shared(b)].every((g) => !uvs.has(g) || g.attributes.uv === uvs.get(g)), "a shared geometry's UVs were changed");
+  assert.ok([...first].every((g) => shared(b).has(g)), "the same scene built again made new geometries");
+  // a patterned part copies its shape before laying the pattern on
+  const patterned = R.MATERIAL_LIST.find((m) => m.pattern?.kind && m.pattern.kind !== "none");
+  if (patterned) {
+    const s = E.loadScene({ format: 1, id: "pattern", parts: [{ shape: "box", size: [1, 1, 1], at: [0, 0.5, 0], material: `@${patterned.id}` }, { shape: "box", size: [1, 1, 1], at: [3, 0.5, 0] }] });
+    const meshes = []; s.root.traverse((o) => { if (o.isMesh && o.geometry.type === "BoxGeometry") meshes.push(o); });
+    const [own, plain] = [meshes.find((m) => m.material.map), meshes.find((m) => !m.material.map)];
+    assert.ok(own && plain && own.geometry !== plain.geometry && !own.geometry.userData.shared && plain.geometry.userData.shared);
+    s.dispose();
+  }
+  b.dispose();
+});

@@ -722,7 +722,7 @@ function toMesh() {
   if (!part || part.shape === "mesh" || part.shape === "light") return;
   const made = P.partMesh({ ...part, round: 0 }, "#FFFFFF");   // (a box: a clean cube, 6 faces; Smooth all rounds it)
   const g = made.geometry.clone().scale(made.scale.x, made.scale.y, made.scale.z);   // (in metres)
-  made.geometry.dispose();
+  if (!made.geometry.userData.shared) made.geometry.dispose();
   const mesh = ME.toData(ME.fromGeometry(g));
   g.dispose();
   const { shape, round, top, sides, thick, ...rest } = part;

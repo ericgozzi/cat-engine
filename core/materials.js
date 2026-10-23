@@ -111,6 +111,7 @@ export function patternTexture(pattern, base) {
     const s = 1 / Math.max(0.01, pattern.size || 0.5);   // (the UVs are in metres)
     tex.repeat.set(s, s);
     if (pattern.turn) tex.rotation = THREE.MathUtils.degToRad(pattern.turn);
+    tex.userData.shared = true;   // (core/kit.js disposeTree leaves it)
     textures.set(key, tex);
   }
   return textures.get(key);
@@ -119,11 +120,12 @@ export const hasPattern = (m) => !!m?.pattern?.kind && m.pattern.kind !== "none"
 
 /**
  * Lay a pattern on in metres: each point's UV from where it is (scale: the mesh's, at: its place, so pieces side by
- * side line up), seen along the way its face points (a box projection). Changes geo (pass a copy if it's shared).
+ * side line up), seen along the way its face points (a box projection). Changes geo, or a copy if it's shared: use what it returns.
  */
 export function metreUVs(geo, scale = [1, 1, 1], at = [0, 0, 0]) {
   const pos = geo.attributes.position, nor = geo.attributes.normal;
   if (!pos || !nor) return geo;
+  if (geo.userData.shared) { geo = geo.clone(); geo.userData = { ...geo.userData, shared: false }; }   // (core/kit.js: never changed in place; a clone's userData is the same object)
   const uv = new Float32Array(pos.count * 2);
   for (let i = 0; i < pos.count; i++) {
     const X = pos.getX(i) * scale[0] + at[0], Y = pos.getY(i) * scale[1] + at[1], Z = pos.getZ(i) * scale[2] + at[2];

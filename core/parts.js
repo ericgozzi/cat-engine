@@ -14,7 +14,7 @@
 // Guide: engine/content/assets/README.md
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { mat, ownMat } from "./kit.js";
+import { mat, ownMat, sharedGeometry } from "./kit.js";
 import { meshGeometry } from "./mesh.js";
 import { materialOf, finishOf, hasPattern, patternTexture, metreUVs } from "./materials.js";
 import { MESHES, SETTINGS } from "../registry.js";
@@ -39,8 +39,9 @@ export const SHAPES = [
 export const FINISHES = ["matte", "shiny", "metal", "glass", "glow"];
 
 const D = THREE.MathUtils.degToRad;
-// the shape, as a geometry that fills -0.5 … 0.5 on each side (stretched to `size` by the mesh's scale)
-function unitGeometry(p) {
+// the shape, as a geometry that fills -0.5 … 0.5 on each side (stretched to `size` by the mesh's scale; shared)
+const unitGeometry = (p) => sharedGeometry(`unit ${p.shape} ${p.top} ${p.sides} ${p.thick}`, () => makeUnit(p));
+function makeUnit(p) {
   if (p.shape === "cylinder") return new THREE.CylinderGeometry(0.5 * (p.top ?? 1), 0.5, 1, p.sides || 24);
   if (p.shape === "ball") return new THREE.SphereGeometry(0.5, p.sides || 24, p.sides ? Math.max(8, p.sides * 0.75) : 16);
   if (p.shape === "dome") return new THREE.SphereGeometry(0.5, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 2, 1).translate(0, -0.5, 0);
@@ -87,9 +88,10 @@ export function partMesh(p, color, glow, mesh, material = null) {
   const m = f === "glow" ? ownMat(tint, { emissive: p.emissive || color, emissiveIntensity: 0.6, ...o }) : p.name ? ownMat(tint, { roughness: 0.82, ...o }) : shared();
   if (f === "glow") glow?.(m, p);   // (p.bright: [by day, at night], how much it glows)
   const r = p.shape === "box" ? Math.min(p.round || 0, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001) : 0;
-  let geo = p.shape === "mesh" ? meshGeometry(mesh, !!p.flip) : r > 0.004 ? new RoundedBoxGeometry(w, h, d, 2, r) : unitGeometry(p);
+  let geo = p.shape === "mesh" ? meshGeometry(mesh, !!p.flip)
+    : r > 0.004 ? sharedGeometry(`rbox ${w} ${h} ${d} ${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r)) : unitGeometry(p);
   // (the pattern in metres; parts side by side line up, unless they're turned)
-  if (pat) geo = metreUVs(p.shape === "mesh" ? geo.clone() : geo, r > 0.004 ? [1, 1, 1] : [w, h, d], p.rot && p.rot.some(Boolean) ? [0, 0, 0] : p.at || [0, 0, 0]);
+  if (pat) geo = metreUVs(geo, r > 0.004 ? [1, 1, 1] : [w, h, d], p.rot && p.rot.some(Boolean) ? [0, 0, 0] : p.at || [0, 0, 0]);
   const out = new THREE.Mesh(geo, m);
   if (!(r > 0.004)) out.scale.set(w, h, d);
   if (p.shape === "mesh") out.userData.fit = geo.userData.fit;   // (where the mesh's own box was: the editor needs it)
@@ -141,7 +143,7 @@ function textMesh(part, text, bg, fg, glow, sx = 1, sy = 1) {
   tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, emissive: "#FFFFFF", emissiveMap: tex, emissiveIntensity: 0 });
   glow?.(m, { ...part, bright: part.bright || [0, 0.6] });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
+  const mesh = new THREE.Mesh(sharedGeometry("plane", () => new THREE.PlaneGeometry(1, 1)), m);
   mesh.scale.set(w, h, 1);
   return mesh;
 }
@@ -152,6 +154,7 @@ function pictureMesh(part, glow) {
   if (!pictures.has(part.src)) {
     const tex = new THREE.TextureLoader().load(new URL(part.src, SETTINGS.root).href);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.userData.shared = true;
     pictures.set(part.src, tex);
   }
   const tex = pictures.get(part.src);
@@ -162,7 +165,7 @@ function pictureMesh(part, glow) {
   }
   const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, emissive: "#FFFFFF", emissiveMap: tex, emissiveIntensity: 0 });
   glow?.(m, { ...part, bright: part.bright || [0, 0.6] });
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m);
+  const mesh = new THREE.Mesh(sharedGeometry("plane", () => new THREE.PlaneGeometry(1, 1)), m);
   mesh.scale.set(w, h, 1);
   return mesh;
 }

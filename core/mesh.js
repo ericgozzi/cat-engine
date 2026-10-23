@@ -140,5 +140,6 @@ export function meshGeometry(m, flip = false) {
   if (!m) return new THREE.BoxGeometry(1, 1, 1);
   let c = cache.get(m);
   if (!c) cache.set(m, (c = {}));
-  return (c[flip ? 1 : 0] ||= normalize(rawGeometry(m, flip)));
+  if (!c[flip ? 1 : 0]) (c[flip ? 1 : 0] = normalize(rawGeometry(m, flip))).userData.shared = true;   // (core/kit.js: never changed in place)
+  return c[flip ? 1 : 0];
 }
