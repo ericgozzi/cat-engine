@@ -3,10 +3,10 @@
 // own parts (shape, where, size, turn, colour, finish), a local (look, what they do, where), a spot or a place.
 // Nothing picked: the scene's own settings.
 import { computed } from "vue";
-import { state, select, isCast, open } from "../store.js";
+import { state, select, isCast, open, tlOf } from "../store.js";
 import { ANIMALS, TOPS, PANTS, HATS, ACCS, TOP_COLORS, PANTS_COLORS, animalOf, normalizeLook, CHARACTER_LIST } from "@engine/index.js";
 import * as A from "../actions.js";
-import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, CODE_ACTS, paramsDef, paramsOf, validateScene } from "@engine/index.js";
+import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, CODE_ACTS, paramsDef, paramsOf, validateScene, animationsOf, defaultAnimation, animationLength, STILL } from "@engine/index.js";
 import PlanProps from "./PlanProps.vue";
 import RouteProps from "./RouteProps.vue";
 import NodeProps from "./NodeProps.vue";
@@ -23,8 +23,8 @@ const groupNames = computed(() => Object.keys(state.scene?.groups || {}));
 // a group's parts, the groups in it, and the motions that move it
 const inGroup = computed(() => (group.value ? (state.scene.parts || []).map((p, j) => ({ p, j })).filter(({ p }) => p.in === sel.value.name) : []));
 const subGroups = computed(() => (group.value ? groupNames.value.filter((g) => state.scene.groups[g].in === sel.value.name) : []));
-const motionsOf = (name) => (state.scene?.motions || []).filter((m) => [].concat(m.what).includes(name));
-const motionText = (m) => ["spin", "wave", "circle", "color", "blink"].filter((k) => m[k] !== undefined).map((k) => `${k} ${typeof m[k] === "string" ? m[k] : ""}`.trim()).join(", ") || "moves";
+const motionsOf = (name) => (state.doc === "asset" ? [...(tlOf()?.motions || []), ...(tlOf()?.tracks || []).map((tr) => ({ what: tr.target, keys: tr.prop }))] : state.scene?.motions || []).filter((m) => [].concat(m.what).includes(name));
+const motionText = (m) => ["spin", "wave", "circle", "color", "blink", "keys"].filter((k) => m[k] !== undefined).map((k) => `${k} ${typeof m[k] === "string" ? m[k] : ""}`.trim()).join(", ") || "moves";
 const setGroupVec = (key, k, e, fallback) => {
   const v = num(e);
   if (v === undefined) return;
@@ -87,6 +87,26 @@ const lookChoices = computed(() => (state.version, CHARACTER_LIST.filter((c) => 
 const lookKind = (l) => (typeof l === "number" || l === undefined ? "number" : typeof l === "string" ? l : "own");
 const setLocalLook = (v) => A.setLocal(i(), { look: v === "number" ? 0 : v === "own" ? normalizeLook(null) : v }, "their look");
 const editCharacter = (l) => { const c = state.characters.find((x) => `@${x.id}` === l); if (c) open(c.file); };
+// an asset's animations (engine/scene/animations.js): the one shown and edited (state.anim), what it plays where it's placed
+const anims = computed(() => (state.doc === "asset" && state.scene?.animations ? Object.entries(state.scene.animations) : []));
+const anim = computed(() => (state.anim ? state.scene?.animations?.[state.anim] : null));
+const placedAnim = computed(() => (state.scene?.default && state.scene.animations?.[state.scene.default] ? state.scene.default : null));
+const renameAnim = (e) => { const v = e.target.value.trim(); A.renameAnimation(state.anim, v); if (state.anim !== v) e.target.value = state.anim; };
+// a motion of the animation shown: what it moves, how (spins round an axis, or a wave of one of its settings), how
+// fast, how far
+const MOTION_KINDS = { "spin:y": "↻ spins (round)", "spin:x": "↻ spins (x)", "spin:z": "↻ spins (z)", "wave:rotation.z": "〰 sways", "wave:rotation.x": "〰 rocks",
+  "wave:rotation.y": "〰 turns to and fro", "wave:position.y": "↕ bobs", "wave:position.x": "↔ drifts (x)", "wave:scale": "⤢ pulses", "wave:scale.y": "⤒ flickers (taller)",
+  "wave:glow": "✨ glows", "wave:opacity": "👻 fades" };
+const kindOf = (m) => (m.spin ? `spin:${m.spin}` : m.wave && MOTION_KINDS[`wave:${m.wave}`] ? `wave:${m.wave}` : null);
+const targetNames = computed(() => (state.doc === "asset" ? A.trackTargets().map((x) => x.target) : []));
+const setMotionKind = (j, m, v) => {
+  const [k, p] = v.split(":");
+  A.setMotion(state.anim, j, k === "spin" ? { spin: p, wave: undefined, by: undefined, shape: undefined, base: undefined } : { wave: p, spin: undefined, by: m.by ?? 0.1 }, "how it moves");
+};
+const newMotion = (e) => { const what = e.target.value; e.target.value = ""; if (what) A.addMotion(state.anim, { what, spin: "y", speed: 1 }); };
+// a placed thing's: its asset's animations, and which one it plays
+const itemAnims = computed(() => (asset.value ? Object.keys(animationsOf(asset.value)) : []));
+const itemDefault = computed(() => (asset.value ? defaultAnimation(asset.value) : STILL));
 // an asset's own settings
 const ASSET_GROUPS = ["nature", "furniture", "home", "lights", "people", "build", "made"];
 const WEAR = { "": "not worn: placed", head: "on the head (a hat)", face: "on the face", chest: "on the chest", back: "on the back", hand: "in the hand", waist: "at the waist" };
@@ -151,6 +171,14 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
         <label>z</label><input type="number" step="0.05" :value="item.z" @change="A.setItem(i(), { z: num($event) ?? 0 })">
         <label>y</label><input type="number" step="0.05" :value="item.y || 0" title="raised (on a stand…)" @change="A.setItem(i(), { y: num($event) })">
         <label>turn °</label><input type="number" step="15" :value="toDeg(item.turn)" @change="A.setItem(i(), { turn: toRad($event) })">
+      </div>
+      <div v-if="itemAnims.length" class="grid">
+        <label>Animation</label>
+        <select :value="item.anim || ''" title="what it does here (▶ Play to see it)" @change="A.setItem(i(), { anim: $event.target.value || undefined }, 'its animation')">
+          <option value="">{{ itemDefault === STILL ? "🧊 still" : `▶ ${itemDefault}` }} (its default)</option>
+          <option value="still">🧊 still</option>
+          <option v-for="n in itemAnims" :key="n" :value="n">{{ animationsOf(asset)[n].loop === false ? "▶" : "🔁" }} {{ n }}</option>
+        </select>
       </div>
       <template v-if="defs.length">
         <h2>Settings</h2>
@@ -464,6 +492,60 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
         <button class="x" title="Not a setting any more: its parts keep the colour" @click="A.removeSetting(id)">✕</button>
       </div>
       <p class="hint pad">{{ colorSettings.length ? "Each copy placed in a scene can have its own." : "None yet: pick a part, then ⚙ Setting next to its colour." }} Every asset also gets a Size where it's placed.</p>
+      <h2>Animations · {{ anims.length }}</h2>
+      <div class="anims">
+        <div class="anim" :class="{ on: !state.anim }">
+          <button class="pick" title="Nothing moves" @click="A.showAnimation(null)">🧊 Still</button>
+          <button class="star" :class="{ on: !placedAnim }" title="Where it's placed it stays still (unless the place says otherwise)" @click="A.setDefaultAnimation(null)">{{ placedAnim ? "☆" : "⭐" }}</button>
+        </div>
+        <div v-for="[n, a] in anims" :key="n" class="anim" :class="{ on: state.anim === n }">
+          <button class="pick" :title="a.loop === false ? 'Plays once' : 'Over and over'" @click="A.showAnimation(n)">{{ a.loop === false ? "▶" : "🔁" }} {{ n }}</button>
+          <button class="star" :class="{ on: placedAnim === n }" title="What it plays where it's placed (unless the place says otherwise)" @click="A.setDefaultAnimation(n)">{{ placedAnim === n ? "⭐" : "☆" }}</button>
+        </div>
+      </div>
+      <div class="actions"><button class="btn small" @click="A.addAnimation()">＋ New animation</button></div>
+      <template v-if="anim">
+        <div class="grid">
+          <label>Name</label><input type="text" :value="state.anim" @change="renameAnim">
+          <label>Plays</label>
+          <select :value="anim.loop === false ? 'once' : 'loop'" @change="A.setAnimation(state.anim, { loop: $event.target.value === 'loop' ? undefined : false }, 'loops or once')">
+            <option value="loop">🔁 over and over</option>
+            <option value="once">▶ once</option>
+          </select>
+          <template v-if="anim.loop === false">
+            <label>Then</label>
+            <select :value="anim.end || 'hold'" @change="A.setAnimation(state.anim, { end: $event.target.value === 'still' ? 'still' : undefined }, 'what it does at its end')">
+              <option value="hold">stays like that</option>
+              <option value="still">goes back to still</option>
+            </select>
+          </template>
+          <label>Length</label><span class="inline"><input type="number" min="0.1" step="0.1" :value="animationLength(anim)" @change="A.setAnimation(state.anim, { length: Math.max(0.1, num($event) || 2) }, 'its length')"> s</span>
+        </div>
+        <h2>Moves on its own · {{ (anim.motions || []).length }}</h2>
+        <div v-for="(m, j) in anim.motions || []" :key="j" class="motion">
+          <template v-if="kindOf(m)">
+            <select :value="[].concat(m.what)[0]" title="what it moves" @change="A.setMotion(state.anim, j, { what: $event.target.value }, 'what it moves')">
+              <option v-for="n in [...new Set([...targetNames, ...[].concat(m.what)])]" :key="n">{{ n }}</option>
+            </select>
+            <select :value="kindOf(m)" @change="setMotionKind(j, m, $event.target.value)">
+              <option v-for="(t, k) in MOTION_KINDS" :key="k" :value="k">{{ t }}</option>
+            </select>
+            <input type="number" step="0.1" :value="m.speed ?? 1" title="how fast (once round: 6.3)" @change="A.setMotion(state.anim, j, { speed: num($event) }, 'how fast')">
+            <input v-if="m.wave" type="number" step="0.01" :value="m.by ?? 0.1" title="how far: metres, a turn in radians, times its size, or how bright" @change="A.setMotion(state.anim, j, { by: num($event) }, 'how far')">
+          </template>
+          <code v-else :title="JSON.stringify(m)">{{ [].concat(m.what).join(", ") }}: {{ motionText(m) }}</code>
+          <button class="x" title="Take it out" @click="A.removeMotion(state.anim, j)">✕</button>
+        </div>
+        <select v-if="targetNames.length" class="add-motion" @change="newMotion">
+          <option value="">＋ Something that moves on its own…</option>
+          <option v-for="n in targetNames" :key="n" :value="n">{{ n }}</option>
+        </select>
+        <p class="hint pad">The timeline below: keys that move its named parts and groups at given moments. Moving on its own: round and round (a fan's blades, a flame), with the keys. ⭐: what it plays where it's placed.{{ targetNames.length ? "" : " To move a part, give it a name first (click it: Name)." }}</p>
+        <div class="actions">
+          <button class="btn small" @click="A.copyAnimation(state.anim)">⧉ Copy</button>
+          <button class="btn small danger" @click="A.removeAnimation(state.anim)">🗑 Delete</button>
+        </div>
+      </template>
       <div class="actions">
         <label class="btn" title="A model from another program (Blender…): .glb, .gltf (one file) or .obj; a part per colour">📥 Import a model…
           <input type="file" accept=".glb,.gltf,.obj" hidden @change="(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) A.importModel(f); }">
@@ -532,6 +614,19 @@ const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
 .setting input[type=color] { width: 40px; flex: none; }
 .setting input[type=text] { flex: 1; min-width: 0; }
 .setting .x { border: 0; background: none; color: var(--ink-2); cursor: pointer; }
+.anims { display: flex; flex-direction: column; gap: 2px; padding: 0 12px; }
+.anim { display: flex; align-items: center; border-radius: 6px; }
+.anim.on { background: var(--accent-soft); }
+.anim .pick { flex: 1; text-align: left; border: 0; background: none; padding: 3px 6px; cursor: pointer; font-weight: 600; }
+.anim.on .pick { color: var(--accent); }
+.anim .star { border: 0; background: none; cursor: pointer; opacity: 0.45; }
+.anim .star.on { opacity: 1; }
+.motion { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 4px 12px; border-bottom: 1px solid var(--line); }
+.motion select { flex: 1 1 40%; min-width: 0; }
+.motion input { flex: 1 1 25%; min-width: 0; }
+.motion code { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.motion .x { border: 0; background: none; color: var(--ink-2); cursor: pointer; }
+.add-motion { margin: 4px 12px; width: calc(100% - 24px); }
 .room { font-size: 11px; font-weight: 700; color: var(--ink-2); padding: 6px 12px 2px; }
 .pt { display: flex; gap: 6px; align-items: center; margin: 0 12px; padding: 2px 6px; border-radius: 6px; font-size: 12px; cursor: pointer; }
 .pt:hover { background: var(--panel-2); }

@@ -1,0 +1,11 @@
+{
+  "id": "coat",
+  "emoji": "🧥",
+  "label": "Coat on a hook",
+  "group": "home",
+  "params": { "coat": { "label": "Coat", "type": "color", "default": "#E07A5F" } },
+  "parts": [
+    { "shape": "cylinder", "top": 0, "sides": 12, "size": [0.32, 0.72, 0.32], "at": [0, 0.36, 0], "color": "coat", "rough": 0.8, "name": "coat" },
+    { "shape": "ball", "sides": 10, "size": [0.12, 0.12, 0.12], "at": [0, 0.7, 0], "color": "coat", "rough": 0.8, "name": "coat" }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "id": "balconyPumpkins",
+  "emoji": "🏮",
+  "label": "Pumpkins and a lantern",
+  "group": "decor",
+  "parts": [
+    { "shape": "ball", "sides": 14, "size": [0.36, 0.259, 0.36], "at": [0, 0.13, 0], "color": "#E8792B" },
+    { "shape": "ball", "sides": 10, "size": [0.123, 0.254, 0.353], "at": [0, 0.13, 0], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.123, 0.254, 0.353], "at": [0, 0.13, 0], "rot": [0, 30, 0], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.123, 0.254, 0.353], "at": [0, 0.13, 0], "rot": [0, 60, 0], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.123, 0.254, 0.353], "at": [0, 0.13, 0], "rot": [0, 90, 0], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.123, 0.254, 0.353], "at": [0, 0.13, 0], "rot": [-180, 60, -180], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.123, 0.254, 0.353], "at": [0, 0.13, 0], "rot": [-180, 30, -180], "color": "#D96A22" },
+    { "shape": "cylinder", "top": 0.667, "sides": 6, "size": [0.06, 0.08, 0.06], "at": [0, 0.292, 0], "color": "#4E7A35" },
+    { "shape": "ball", "sides": 14, "size": [0.24, 0.173, 0.24], "at": [0.35, 0.086, -0.2], "color": "#E8792B" },
+    { "shape": "ball", "sides": 10, "size": [0.082, 0.169, 0.235], "at": [0.35, 0.086, -0.2], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.082, 0.169, 0.235], "at": [0.35, 0.086, -0.2], "rot": [0, 30, 0], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.082, 0.169, 0.235], "at": [0.35, 0.086, -0.2], "rot": [0, 60, 0], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.082, 0.169, 0.235], "at": [0.35, 0.086, -0.2], "rot": [0, 90, 0], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.082, 0.169, 0.235], "at": [0.35, 0.086, -0.2], "rot": [-180, 60, -180], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.082, 0.169, 0.235], "at": [0.35, 0.086, -0.2], "rot": [-180, 30, -180], "color": "#D96A22" },
+    { "shape": "cylinder", "top": 0.667, "sides": 6, "size": [0.06, 0.08, 0.06], "at": [0.35, 0.208, -0.2], "color": "#4E7A35" },
+    { "shape": "ball", "sides": 14, "size": [0.2, 0.144, 0.2], "at": [-0.3, 0.072, 0.3], "color": "#E8792B" },
+    { "shape": "ball", "sides": 10, "size": [0.069, 0.141, 0.196], "at": [-0.3, 0.072, 0.3], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.069, 0.141, 0.196], "at": [-0.3, 0.072, 0.3], "rot": [0, 30, 0], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.069, 0.141, 0.196], "at": [-0.3, 0.072, 0.3], "rot": [0, 60, 0], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.069, 0.141, 0.196], "at": [-0.3, 0.072, 0.3], "rot": [0, 90, 0], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.069, 0.141, 0.196], "at": [-0.3, 0.072, 0.3], "rot": [-180, 60, -180], "color": "#D96A22" },
+    { "shape": "ball", "sides": 10, "size": [0.069, 0.141, 0.196], "at": [-0.3, 0.072, 0.3], "rot": [-180, 30, -180], "color": "#D96A22" },
+    { "shape": "cylinder", "top": 0.667, "sides": 6, "size": [0.06, 0.08, 0.06], "at": [-0.3, 0.18, 0.3], "color": "#4E7A35" },
+    { "shape": "box", "round": 0.02, "size": [0.18, 0.28, 0.18], "at": [0.3, 0.14, 0.35], "color": "#2F3A40" },
+    { "shape": "box", "round": 0.01, "size": [0.13, 0.18, 0.19], "at": [0.3, 0.14, 0.35], "color": "#FFC062", "finish": "glow", "emissive": "#FF9A2E", "bright": [0.3, 1.6], "shadow": true, "name": "lantern" },
+    { "shape": "cylinder", "top": 0, "sides": 4, "size": [0.26, 0.08, 0.26], "at": [0.3, 0.32, 0.35], "color": "#2F3A40" }
+  ],
+  "default": "moving",
+  "animations": {
+    "moving": {
+      "loop": true,
+      "motions": [{ "what": "lantern", "wave": "glow", "base": 1.6, "by": 0.3, "speed": 11, "when": "night" }]
+    }
+  }
+}

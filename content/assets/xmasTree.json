@@ -1,0 +1,40 @@
+{
+  "id": "xmasTree",
+  "emoji": "🎄",
+  "label": "Christmas tree",
+  "group": "decor",
+  "parts": [
+    { "shape": "cylinder", "top": 0.75, "sides": 8, "size": [0.16, 0.25, 0.16], "at": [0, 0.125, 0], "color": "#7A5A3A" },
+    { "shape": "cylinder", "top": 0, "sides": 10, "size": [1.24, 0.7, 1.24], "at": [0, 0.55, 0], "color": "#2F7A4A" },
+    { "shape": "cylinder", "top": 0, "sides": 10, "size": [0.96, 0.6, 0.96], "at": [0, 0.95, 0], "color": "#2F7A4A" },
+    { "shape": "cylinder", "top": 0, "sides": 10, "size": [0.64, 0.5, 0.64], "at": [0, 1.3, 0], "color": "#2F7A4A" },
+    { "shape": "ball", "sides": 8, "size": [0.16, 0.208, 0.08], "at": [0, 1.6, 0], "color": "#FFD447", "finish": "glow", "emissive": "#FFC21A", "bright": [1.5, 1.5] },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0.454, 0.345, 0], "color": "#D64541", "finish": "glow", "bright": [0.3, 0.3], "rough": 0.3, "metal": 0.3, "name": "bauble" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [-0.283, 0.565, 0.259], "color": "#FFD447", "finish": "glow", "bright": [0.3, 0.3], "rough": 0.3, "metal": 0.3, "name": "bauble" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0.027, 0.785, -0.312], "color": "#3D7DCA", "finish": "glow", "bright": [0.3, 0.3], "rough": 0.3, "metal": 0.3, "name": "bauble" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0.148, 1.005, 0.193], "color": "#FFFFFF", "finish": "glow", "bright": [0.3, 0.3], "rough": 0.3, "metal": 0.3, "name": "bauble" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [-0.17, 1.225, -0.03], "color": "#C95C93", "finish": "glow", "bright": [0.3, 0.3], "rough": 0.3, "metal": 0.3, "name": "bauble" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0.383, 0.345, -0.244], "color": "#D64541", "finish": "glow", "bright": [0.3, 0.3], "rough": 0.3, "metal": 0.3, "name": "bauble" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [-0.1, 0.565, 0.37], "color": "#FFD447", "finish": "glow", "bright": [0.3, 0.3], "rough": 0.3, "metal": 0.3, "name": "bauble" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [-0.144, 0.785, -0.278], "color": "#3D7DCA", "finish": "glow", "bright": [0.3, 0.3], "rough": 0.3, "metal": 0.3, "name": "bauble" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0.228, 1.005, 0.083], "color": "#FFFFFF", "finish": "glow", "bright": [0.3, 0.3], "rough": 0.3, "metal": 0.3, "name": "bauble" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [-0.159, 1.225, 0.066], "color": "#C95C93", "finish": "glow", "bright": [0.3, 0.3], "rough": 0.3, "metal": 0.3, "name": "bauble" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0.193, 0.345, -0.411], "color": "#D64541", "finish": "glow", "bright": [0.3, 0.3], "rough": 0.3, "metal": 0.3, "name": "bauble" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0.115, 0.565, 0.366], "color": "#FFD447", "finish": "glow", "bright": [0.3, 0.3], "rough": 0.3, "metal": 0.3, "name": "bauble" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [-0.271, 0.785, -0.157], "color": "#3D7DCA", "finish": "glow", "bright": [0.3, 0.3], "rough": 0.3, "metal": 0.3, "name": "bauble" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0.237, 1.005, -0.052], "color": "#FFFFFF", "finish": "glow", "bright": [0.3, 0.3], "rough": 0.3, "metal": 0.3, "name": "bauble" },
+    { "shape": "box", "round": 0.02, "size": [0.24, 0.18, 0.2], "at": [-0.45, 0.09, 0.35], "color": "#D64541" },
+    { "shape": "box", "round": 0.02, "size": [0.2, 0.15, 0.2], "at": [0.15, 0.075, 0.55], "rot": [0, 22.9, 0], "color": "#3D7DCA" },
+    { "shape": "box", "size": [0.26, 0.012, 0.03], "at": [-0.45, 0.186, 0.35], "color": "#FFD447" }
+  ],
+  "default": "moving",
+  "animations": {
+    "moving": {
+      "loop": true,
+      "motions": [
+        { "what": "bauble", "wave": "glow", "base": 0.35, "by": 0.25, "speed": 2, "step": 1.7 },
+        { "what": "bauble", "wave": "glow", "base": 0.95, "by": 0.7, "speed": 2, "step": 1.7, "when": "night" }
+      ]
+    }
+  }
+}

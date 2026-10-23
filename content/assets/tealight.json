@@ -1,0 +1,14 @@
+{
+  "id": "tealight",
+  "emoji": "🕯️",
+  "label": "Candle",
+  "group": "party",
+  "parts": [
+    { "shape": "cylinder", "sides": 12, "size": [0.09, 0.06, 0.09], "at": [0, 0.03, 0], "color": "#FBF2DE" },
+    { "shape": "ball", "sides": 8, "size": [0.025, 0.05, 0.025], "at": [0, 0.093, 0], "color": "#FFC34D", "finish": "glow", "emissive": "#FFB02E", "bright": [2, 2], "name": "flame" }
+  ],
+  "default": "moving",
+  "animations": {
+    "moving": { "loop": true, "motions": [{ "what": "flame", "wave": "scale.y", "base": 1, "by": 0.129, "speed": 13 }] }
+  }
+}

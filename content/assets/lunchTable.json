@@ -1,0 +1,13 @@
+{
+  "id": "lunchTable",
+  "emoji": "🥖",
+  "label": "Bread and water",
+  "group": "moments",
+  "parts": [
+    { "shape": "cylinder", "top": 0.778, "sides": 16, "size": [0.18, 0.06, 0.18], "at": [-0.12, 0.03, 0], "rot": [180, 0, 0], "color": "#B5824F" },
+    { "shape": "ball", "sides": 8, "size": [0.07, 0.07, 0.07], "at": [-0.15, 0.075, 0.02], "color": "#E2B676" },
+    { "shape": "ball", "sides": 8, "size": [0.07, 0.07, 0.07], "at": [-0.09, 0.075, -0.02], "color": "#E2B676" },
+    { "shape": "ball", "sides": 8, "size": [0.07, 0.07, 0.07], "at": [-0.12, 0.075, 0.04], "color": "#E2B676" },
+    { "shape": "cylinder", "top": 0.9, "sides": 14, "size": [0.1, 0.2, 0.1], "at": [0.12, 0.1, 0], "color": "#E9F4F8", "rough": 0.1, "opacity": 0.55 }
+  ]
+}

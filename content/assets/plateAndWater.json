@@ -1,0 +1,10 @@
+{
+  "id": "plateAndWater",
+  "emoji": "🍽️",
+  "label": "Plate and water (one person)",
+  "group": "moments",
+  "parts": [
+    { "shape": "cylinder", "top": 0.846, "size": [0.26, 0.014, 0.26], "at": [0, 0.007, 0], "rot": [180, 0, 0], "color": "#FFFFFF" },
+    { "shape": "cylinder", "top": 0.875, "sides": 12, "size": [0.064, 0.09, 0.064], "at": [0.17, 0.045, 0], "rot": [180, 0, 0], "color": "#E9F4F8", "rough": 0.1, "opacity": 0.55 }
+  ]
+}

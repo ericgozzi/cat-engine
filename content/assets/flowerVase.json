@@ -1,0 +1,21 @@
+{
+  "id": "flowerVase",
+  "emoji": "💐",
+  "label": "Vase of flowers",
+  "group": "party",
+  "parts": [
+    { "shape": "cylinder", "top": 0.714, "sides": 12, "size": [0.14, 0.18, 0.14], "at": [0, 0.09, 0], "rot": [180, 0, 0], "color": "#9FC6E8" },
+    { "shape": "cylinder", "sides": 10, "size": [0.012, 0.122, 0.012], "at": [0, 0.2, 0.035], "rot": [35, 0, 0], "color": "#5DAA68" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0, 0.275, 0.07], "color": "#F08DB0" },
+    { "shape": "cylinder", "sides": 10, "size": [0.012, 0.166, 0.012], "at": [0.03, 0.225, 0.017], "rot": [12.2, -2.3, -21.5], "color": "#5DAA68" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0.061, 0.325, 0.035], "color": "#FFE07A" },
+    { "shape": "cylinder", "sides": 10, "size": [0.012, 0.212, 0.012], "at": [0.03, 0.25, -0.018], "rot": [-9.6, 1.4, -16.6], "color": "#5DAA68" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0.06, 0.375, -0.035], "color": "#FFFFFF" },
+    { "shape": "cylinder", "sides": 10, "size": [0.012, 0.122, 0.012], "at": [0, 0.2, -0.035], "rot": [-35, -0.1, 0.3], "color": "#5DAA68" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [-0.001, 0.275, -0.07], "color": "#B79CFF" },
+    { "shape": "cylinder", "sides": 10, "size": [0.012, 0.166, 0.012], "at": [-0.031, 0.225, -0.017], "rot": [-12, -2.3, 21.6], "color": "#5DAA68" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [-0.061, 0.325, -0.034], "color": "#E0743A" },
+    { "shape": "cylinder", "sides": 10, "size": [0.012, 0.212, 0.012], "at": [-0.03, 0.25, 0.018], "rot": [9.7, 1.4, 16.5], "color": "#5DAA68" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [-0.06, 0.375, 0.036], "color": "#F08DB0" }
+  ]
+}

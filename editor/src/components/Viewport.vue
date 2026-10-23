@@ -2,7 +2,7 @@
 // The 3D view (viewport.js), kept in step with the store: it rebuilds when the scene changes, follows the selection,
 // and turns clicks into picking, moving and placing.
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
-import { state, select, clone } from "../store.js";
+import { state, select, clone, tlOf } from "../store.js";
 import { moveItem, movePart, moveLocal, movePlace, moveSpot, placeAsset, addLocal, addPart, moveGroup, moveStep, movePlacePoint, moveNode, addNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom,
   meshPick, meshMoved, setMesh, CHAR_POSES, setClip } from "../actions.js";
 import { defaultLook, timelineTime, withCast as castIn } from "@engine/index.js";
@@ -20,7 +20,7 @@ const keys = (e) => {
   if (e.key === " ") {
     e.preventDefault();
     // (paused in a scene with a timeline: the playhead stays where it was)
-    if (state.playing && state.scene?.timeline && vp) state.tl.t = Math.round(timelineTime(state.scene.timeline, vp.time) * 100) / 100;
+    if (state.playing && tlOf() && vp) state.tl.t = Math.round(timelineTime(tlOf(), vp.time) * 100) / 100;
     state.playing = !state.playing;
   }
 };
@@ -120,29 +120,33 @@ const tool = (t) => { state.draft = null; state.tool = state.tool === t ? null :
 // ▶ Play: the locals and what moves on its own run, and the cast walk their steps; stopped, everything goes back to
 // its first pose
 // (a scene with a timeline: ▶ goes on from the playhead; paused, it shows that moment)
+// (an asset: the same, with the animation being shown)
 watch(() => state.playing, (on) => {
   if (!vp || !state.scene) return;
-  const scene = state.doc === "scene", from = on && scene && state.scene.timeline ? state.tl.t : 0;
-  if (!on && scene && state.scene.timeline && state.tl.t > 0) seekNow();
-  else if (from > 0) vp.seek(withCast(clone(state.scene)), from, showing(true));
+  const scene = state.doc === "scene", from = on && timed() ? state.tl.t : 0;
+  if (!on && timed() && state.tl.t > 0) seekNow();
+  else if (from > 0) vp.seek(forView(clone(state.scene)), from, showing(true));
   else vp.show(on && scene ? withCast(clone(state.scene)) : clone(state.scene), showing(true));
   vp.select(state.sel);
   vp.setPlaying(on, from);
 });
 // the timeline's playhead, moved (paused): the scene at that moment
 function seekNow() {
-  try { vp.seek(withCast(clone(state.scene)), state.tl.t, showing(true)); failed.value = null; } catch (e) { failed.value = `Couldn't build the scene: ${e.message}`; }
+  try { vp.seek(forView(clone(state.scene)), state.tl.t, showing(true)); failed.value = null; } catch (e) { failed.value = `Couldn't build the scene: ${e.message}`; }
   vp.select(state.sel);
 }
-const seeking = () => state.doc === "scene" && !!state.scene?.timeline && state.tl.t > 0 && !state.playing;
+// a timeline to play and seek: a scene's, or an asset's animation
+const timed = () => (state.doc === "scene" || state.doc === "asset") && !!tlOf();
+const forView = (json) => (state.doc === "scene" ? withCast(json) : json);
+const seeking = () => timed() && state.tl.t > 0 && !state.playing;
 watch(() => state.tl.t, () => {
-  if (!vp || !state.scene || state.playing || state.doc !== "scene") return;
+  if (!vp || !state.scene || state.playing || !timed()) return;
   if (seeking()) seekNow(); else { vp.show(clone(state.scene), showing(true)); vp.select(state.sel); }
 });
 watch(() => state.tl.cam, (on) => vp?.setFollowCamera(on));
 watch(() => state.doc, (d) => { if (d !== "scene") state.tl.cam = false; });
 // how the file is shown: a scene, an asset on its own, a character in a pose
-const showing = (keepCamera) => ({ keepCamera, doc: state.doc, pose: CHAR_POSES[state.charPose] });
+const showing = (keepCamera) => ({ keepCamera, doc: state.doc, pose: CHAR_POSES[state.charPose], anim: state.anim });
 watch(() => state.charPose, () => { if (vp && state.doc === "character") { vp.show(clone(state.scene), showing(true)); vp.setPlaying(state.playing); } });
 // the cast (engine.config.json), as the app shows them: their timeline track, else their steps (the second one: steps2,
 // else the first's from halfway)

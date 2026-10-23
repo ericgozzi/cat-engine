@@ -1,0 +1,12 @@
+{
+  "id": "utilitySink",
+  "emoji": "🚰",
+  "label": "Utility sink",
+  "group": "furniture",
+  "parts": [
+    { "shape": "box", "round": 0.02, "size": [0.7, 0.8, 0.5], "at": [0, 0.4, 0], "color": "#AEB6BC" },
+    { "shape": "box", "round": 0.009, "size": [0.56, 0.02, 0.36], "at": [0, 0.81, 0], "color": "#6E7980", "shadow": false },
+    { "shape": "cylinder", "sides": 10, "size": [0.03, 0.3, 0.03], "at": [0, 0.97, -0.22], "color": "#B8C2C8" },
+    { "shape": "cylinder", "sides": 10, "size": [0.03, 0.161, 0.03], "at": [0, 1.11, -0.14], "rot": [97.1, 0, 0], "color": "#B8C2C8" }
+  ]
+}

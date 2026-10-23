@@ -1,0 +1,11 @@
+{
+  "id": "roundTree",
+  "emoji": "🌳",
+  "label": "Round tree",
+  "group": "nature",
+  "parts": [
+    { "shape": "cylinder", "top": 0.75, "sides": 8, "size": [0.16, 0.7, 0.16], "at": [0, 0.35, 0], "color": "#7A5A3A" },
+    { "shape": "ball", "sides": 12, "size": [0.9, 0.9, 0.9], "at": [0, 1, 0], "color": "#6BA368" },
+    { "shape": "ball", "sides": 10, "size": [0.64, 0.64, 0.64], "at": [0.2, 1.27, -0.1], "color": "#5E9E5A" }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "ghost",
+  "emoji": "👻",
+  "label": "Ghost",
+  "group": "decor",
+  "parts": [
+    { "shape": "ball", "sides": 16, "size": [0.4, 0.4, 0.4], "at": [0, 0.35, 0], "color": "#FFFFFF", "finish": "glow", "emissive": "#DDE6FF", "bright": [0.3, 0.9], "opacity": 0.85, "in": "body" },
+    { "shape": "cylinder", "top": 0.769, "sides": 16, "size": [0.52, 0.35, 0.52], "at": [0, 0.055, 0], "color": "#FFFFFF", "finish": "glow", "emissive": "#DDE6FF", "bright": [0.3, 0.9], "opacity": 0.85, "in": "body" },
+    { "shape": "ball", "sides": 6, "size": [0.06, 0.06, 0.06], "at": [0.17, 0.35, -0.07], "color": "#1C1D22", "shadow": false, "in": "body" },
+    { "shape": "ball", "sides": 6, "size": [0.06, 0.06, 0.06], "at": [0.17, 0.35, 0.07], "color": "#1C1D22", "shadow": false, "in": "body" },
+    { "shape": "ball", "sides": 6, "size": [0.032, 0.104, 0.08], "at": [0.18, 0.24, 0], "color": "#1C1D22", "shadow": false, "in": "body" }
+  ],
+  "groups": { "body": { "at": [0, 0, 0] } },
+  "default": "moving",
+  "animations": {
+    "moving": {
+      "loop": true,
+      "motions": [
+        { "what": "body", "wave": "position.y", "by": 0.12, "speed": 1.6 },
+        { "what": "body", "wave": "rotation.y", "by": 0.6, "speed": 0.5 }
+      ]
+    }
+  }
+}

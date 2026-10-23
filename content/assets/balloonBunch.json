@@ -1,0 +1,29 @@
+{
+  "id": "balloonBunch",
+  "emoji": "🎈",
+  "label": "Bunch of balloons",
+  "group": "party",
+  "params": {
+    "b1": { "label": "Balloon 1", "type": "color", "default": "#F08DB0" },
+    "b2": { "label": "Balloon 2", "type": "color", "default": "#E8B04B" },
+    "b3": { "label": "Balloon 3", "type": "color", "default": "#3D7DCA" },
+    "b4": { "label": "Balloon 4", "type": "color", "default": "#5DAA68" }
+  },
+  "parts": [
+    { "shape": "ball", "sides": 14, "size": [0.3, 0.354, 0.3], "at": [0, 1.85, 0.16], "color": "b1", "name": "balloon" },
+    { "shape": "cylinder", "sides": 10, "size": [0.008, 1.211, 0.008], "at": [0, 1.1, 0.08], "rot": [7.6, 0, 0], "color": "#FFFFFF" },
+    { "shape": "ball", "sides": 14, "size": [0.3, 0.354, 0.3], "at": [0.16, 2.07, 0], "color": "b2", "name": "balloon" },
+    { "shape": "cylinder", "sides": 10, "size": [0.008, 1.429, 0.008], "at": [0.08, 1.21, 0], "rot": [0, 0, -6.4], "color": "#FFFFFF" },
+    { "shape": "ball", "sides": 14, "size": [0.3, 0.354, 0.3], "at": [0, 1.85, -0.16], "color": "b3", "name": "balloon" },
+    { "shape": "cylinder", "sides": 10, "size": [0.008, 1.211, 0.008], "at": [0, 1.1, -0.08], "rot": [-7.6, 0, 0], "color": "#FFFFFF" },
+    { "shape": "ball", "sides": 14, "size": [0.3, 0.354, 0.3], "at": [-0.16, 2.07, 0], "color": "b4", "name": "balloon" },
+    { "shape": "cylinder", "sides": 10, "size": [0.008, 1.429, 0.008], "at": [-0.08, 1.21, 0], "rot": [0, 0, 6.4], "color": "#FFFFFF" }
+  ],
+  "default": "moving",
+  "animations": {
+    "moving": {
+      "loop": true,
+      "motions": [{ "what": "balloon", "wave": "position.y", "by": 0.034, "speed": 1.4, "step": 1 }]
+    }
+  }
+}

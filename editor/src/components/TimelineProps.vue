@@ -4,13 +4,13 @@
 // or standing, the way they face, what they hold). A key: when, its value (a thing's: what it is in the view now, or
 // a number; the camera's: 📷 from the view).
 import { computed } from "vue";
-import { state, select } from "../store.js";
+import { state, select, tlOf } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
 import { CODE_ACTS, MOVE_LIST, TIMELINE_PROPS, resolveScene } from "@engine/index.js";
 
 const sel = computed(() => state.sel);
-const tl = computed(() => state.scene?.timeline);
+const tl = computed(() => tlOf());
 const track = computed(() => tl.value?.tracks?.[sel.value.t]);
 const clip = computed(() => (sel.value.kind === "clip" ? track.value?.clips?.[sel.value.i] : null));
 const key = computed(() => (sel.value.kind === "tkey" ? track.value?.keys?.[sel.value.i] : null));
@@ -124,7 +124,8 @@ const props = (e) => { const l = e.target.value.split(",").map((x) => x.trim()).
       <p class="hint pad">{{ person ? `${(track.clips || []).length} clips. Double-click their lane to add one; with a track, they follow it instead of their own steps.` : `${(track.keys || []).length} keys. Double-click its lane to add one (what it is in the view now).` }}</p>
       <div class="actions">
         <button class="btn danger" @click="A.removeTrack(sel.t)">🗑 Take the track out</button>
-        <button class="btn danger" title="All of it: the scene lives on its own again" @click="A.removeTimeline()">🗑 The whole timeline</button>
+        <button v-if="state.doc === 'asset'" class="btn danger" :title="`The animation ${state.anim}, all of it`" @click="A.removeTimeline()">🗑 The whole animation</button>
+        <button v-else class="btn danger" title="All of it: the scene lives on its own again" @click="A.removeTimeline()">🗑 The whole timeline</button>
       </div>
     </template>
   </template>

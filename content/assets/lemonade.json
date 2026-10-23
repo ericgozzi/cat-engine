@@ -1,0 +1,14 @@
+{
+  "id": "lemonade",
+  "emoji": "🍋",
+  "label": "Lemonade",
+  "group": "decor",
+  "parts": [
+    { "shape": "cylinder", "top": 0.833, "sides": 14, "size": [0.12, 0.2, 0.12], "at": [0, 0.1, 0], "rot": [180, 0, 0], "color": "#FFF3A8", "rough": 0.1, "opacity": 0.8 },
+    { "shape": "ball", "sides": 8, "size": [0.06, 0.018, 0.06], "at": [0.05, 0.23, 0], "color": "#FFD23F" },
+    { "shape": "cylinder", "top": 0.867, "sides": 10, "size": [0.06, 0.09, 0.06], "at": [0.14, 0.045, 0.1], "rot": [180, 0, 0], "color": "#FFF3A8", "rough": 0.1, "opacity": 0.8 },
+    { "shape": "cylinder", "sides": 10, "size": [0.008, 0.102, 0.008], "at": [0.15, 0.1, 0.1], "rot": [0, 0, -11.3], "color": "#E0475E" },
+    { "shape": "cylinder", "top": 0.867, "sides": 10, "size": [0.06, 0.09, 0.06], "at": [-0.12, 0.045, -0.1], "rot": [180, 0, 0], "color": "#FFF3A8", "rough": 0.1, "opacity": 0.8 },
+    { "shape": "cylinder", "sides": 10, "size": [0.008, 0.102, 0.008], "at": [-0.11, 0.1, -0.1], "rot": [0, 0, -11.3], "color": "#E0475E" }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "id": "tram",
+  "emoji": "🚋",
+  "label": "Tram",
+  "group": "town",
+  "parts": [
+    { "shape": "box", "round": 0.06, "size": [1.45, 0.66, 0.68], "at": [-1.55, 0.41, 0], "color": "#F7F5F0" },
+    { "shape": "box", "round": 0.03, "size": [1.46, 0.14, 0.69], "at": [-1.55, 0.17, 0], "color": "#1F5FAD" },
+    { "shape": "box", "round": 0.02, "size": [1.3, 0.24, 0.69], "at": [-1.55, 0.52, 0], "color": "#2B3440", "rough": 0.25 },
+    { "shape": "box", "round": 0.06, "size": [1.45, 0.66, 0.68], "at": [0, 0.41, 0], "color": "#F7F5F0" },
+    { "shape": "box", "round": 0.03, "size": [1.46, 0.14, 0.69], "at": [0, 0.17, 0], "color": "#1F5FAD" },
+    { "shape": "box", "round": 0.02, "size": [1.3, 0.24, 0.69], "at": [0, 0.52, 0], "color": "#2B3440", "rough": 0.25 },
+    { "shape": "box", "round": 0.06, "size": [1.45, 0.66, 0.68], "at": [1.55, 0.41, 0], "color": "#F7F5F0" },
+    { "shape": "box", "round": 0.03, "size": [1.46, 0.14, 0.69], "at": [1.55, 0.17, 0], "color": "#1F5FAD" },
+    { "shape": "box", "round": 0.02, "size": [1.3, 0.24, 0.69], "at": [1.55, 0.52, 0], "color": "#2B3440", "rough": 0.25 },
+    { "shape": "box", "round": 0.01, "size": [0.04, 0.3, 0.56], "at": [2.27, 0.51, 0], "color": "#2B3440", "rough": 0.25 },
+    { "shape": "cylinder", "sides": 10, "size": [0.024, 0.398, 0.024], "at": [0.125, 0.895, 0], "rot": [0, 0, -38.9], "color": "#3A3F45" },
+    { "shape": "cylinder", "sides": 10, "size": [0.024, 0.308, 0.024], "at": [0.1, 1.085, 0], "rot": [0, 0, 76.9], "color": "#3A3F45" }
+  ]
+}

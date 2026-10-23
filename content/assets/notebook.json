@@ -1,0 +1,10 @@
+{
+  "id": "notebook",
+  "emoji": "📓",
+  "label": "Notebook and pen",
+  "group": "moments",
+  "parts": [
+    { "shape": "box", "size": [0.14, 0.012, 0.2], "at": [0, 0.006, 0], "rot": [0, 17.2, 0], "color": "#3D6FC4" },
+    { "shape": "cylinder", "sides": 10, "size": [0.01, 0.113, 0.01], "at": [0.08, 0.016, 0.02], "rot": [54.7, -30, -54.7], "color": "#2F3A40" }
+  ]
+}

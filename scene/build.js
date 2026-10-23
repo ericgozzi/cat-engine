@@ -24,8 +24,8 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
   const lamps = [], glows = [], ticks = [];
   const ctx = {
     tick: (fn) => ticks.push(fn),
-    light(x, y, z, color, intensity, distance) {
-      const l = new THREE.PointLight(color, 0, distance, 1.4);
+    light(x, y, z, color, intensity, distance, part) {
+      const l = new THREE.PointLight(color, 0, distance, part?.decay ?? 1.4);
       l.position.set(x, y, z);
       l.userData = { max: intensity, flicker: 1 };
       root.add(l);
@@ -61,14 +61,14 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
           a.add(l);
           return l;
         },
-        glow: () => {}, tick: () => {}, on: () => {},
+        glow: () => {}, tick: ctx.tick, on: () => {},
       };
     } else {
       // lights go in the scene's group (switched with the evening): where the thing is
       const at = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(a.matrix);
       actx = { ...ctx, light: (x, y, z, ...rest) => { const v = at(x, y, z); return ctx.light(v.x, v.y, v.z, ...rest); } };
     }
-    buildAsset(a, actx, asset, paramsOf(asset, item));
+    buildAsset(a, actx, asset, paramsOf(asset, item), { anim: item.anim });
   });
 
   const graph = walkGraph(data.nodes, data.edges);

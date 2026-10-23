@@ -3,15 +3,17 @@
 // go, what they do: a block from when it starts to when it's done, as it will play). A thing's or the camera's: its
 // keys (◆). Click the ruler or an empty lane: the playhead goes there (the view shows that moment); double-click a
 // lane: a clip or a key there; drag a clip or a key in time; click one to change it on the right. ▶ plays from the
-// playhead (🎥: through the timeline's camera).
+// playhead (🎥: through the timeline's camera). An asset: the same, for the animation being shown (its named parts'
+// and groups' keys; its list is on the right).
 import { computed, ref, onMounted, onBeforeUnmount } from "vue";
-import { state, select } from "../store.js";
+import { state, select, tlOf } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
-import { timelineTime, TIMELINE_PROPS } from "@engine/index.js";
+import { timelineTime, TIMELINE_PROPS, animationLength } from "@engine/index.js";
 
-const tl = computed(() => state.scene?.timeline || null);
-const L = computed(() => tl.value?.length || 10);
+const isAsset = computed(() => state.doc === "asset");
+const tl = computed(() => tlOf());
+const L = computed(() => (isAsset.value ? animationLength(tl.value) : tl.value?.length || 10));
 const targets = computed(() => (state.version, A.trackTargets()));
 const label = (tr) => targets.value.find((x) => x.target === tr.target)?.label || tr.target;
 const rows = computed(() => (tl.value?.tracks || []).map((tr, t) => {
@@ -31,7 +33,7 @@ const hasCamera = computed(() => (tl.value?.tracks || []).some((tr) => tr.target
 // the playhead: while ▶, the view's time; paused, where it was put
 const now = ref(0);
 let raf = 0;
-const loop = () => { raf = requestAnimationFrame(loop); now.value = state.playing && view.vp && tl.value ? timelineTime(tl.value, view.vp.time) : state.tl.t; };
+const loop = () => { raf = requestAnimationFrame(loop); now.value = state.playing && view.vp && tl.value ? timelineTime({ ...tl.value, length: L.value }, view.vp.time) : state.tl.t; };
 onMounted(loop);
 onBeforeUnmount(() => cancelAnimationFrame(raf));
 function play() {
@@ -93,30 +95,41 @@ const PROPS = Object.entries(TIMELINE_PROPS);
     <div class="head">
       <span class="tabs">
         <button title="Things to place" @click="state.bottom = 'library'">📚 Library</button>
-        <button class="on">🎬 Timeline</button>
+        <button class="on">🎬 {{ isAsset ? "Animation" : "Timeline" }}</button>
       </span>
+      <b v-if="isAsset && tl" class="anim">{{ state.anim }}</b>
       <template v-if="tl">
         <button class="btn" :title="state.playing ? 'Pause (it stays there)' : 'Play from the playhead (Space)'" @click="play">{{ state.playing ? "⏸" : "▶" }}</button>
         <button class="btn" title="Back to the start" @click="toStart">⏮</button>
         <code class="time">{{ now.toFixed(1) }} / {{ L }} s</code>
-        <label>Length <input type="number" min="1" max="600" step="1" :value="tl.length" @change="A.setTimeline({ length: Math.max(1, Number($event.target.value) || 10) }, 'its length')"> s</label>
-        <label title="Off: it plays once and stays at its end"><input type="checkbox" :checked="tl.loop !== false" @change="A.setTimeline({ loop: $event.target.checked ? undefined : false }, 'looping')"> Loop</label>
+        <label>Length <input type="number" :min="isAsset ? 0.1 : 1" max="600" :step="isAsset ? 0.1 : 1" :value="L" @change="A.setTimeline({ length: Math.max(0.1, Number($event.target.value) || 2) }, 'its length')"> s</label>
+        <label title="Off: it plays once"><input type="checkbox" :checked="tl.loop !== false" @change="A.setTimeline({ loop: $event.target.checked ? undefined : false }, 'looping')"> Loop</label>
+        <label v-if="tl.loop === false" title="When it's played to its end">then
+          <select :value="tl.end || 'hold'" @change="A.setTimeline({ end: $event.target.value === 'still' ? 'still' : undefined }, 'what it does at its end')">
+            <option value="hold">stays like that</option>
+            <option value="still">goes back to still</option>
+          </select>
+        </label>
         <label v-if="hasCamera" title="▶ through the timeline's camera (its keys)"><input v-model="state.tl.cam" type="checkbox"> 🎥 Its camera</label>
         <select class="add" @change="addTrack">
           <option value="">＋ Track…</option>
-          <optgroup label="Someone: where they go, what they do">
+          <optgroup v-if="!isAsset" label="Someone: where they go, what they do">
             <option v-for="x in targets.filter((x) => x.person)" :key="x.target" :value="x.target" :disabled="tl.tracks.some((tr) => tr.target === x.target)">{{ x.label }}</option>
           </optgroup>
           <optgroup v-for="x in targets.filter((x) => !x.person && x.target !== 'camera')" :key="x.target" :label="`${x.label}: how it…`">
             <option v-for="[p, P] in PROPS" :key="p" :value="`${x.target}|${p}`">{{ x.label }} · {{ P.label }}</option>
           </optgroup>
-          <option value="camera" :disabled="hasCamera">🎥 The camera</option>
+          <option v-if="!isAsset" value="camera" :disabled="hasCamera">🎥 The camera</option>
         </select>
       </template>
+      <span v-else-if="isAsset" class="hint">Still: nothing moves. Pick one of its animations on the right, or make one.</span>
       <span v-else class="hint">A timeline: who goes where and does what, when; things that move; the camera. On top of the living scene.</span>
     </div>
 
-    <div v-if="!tl" class="empty"><button class="btn" @click="A.addTimeline()">＋ A timeline for this scene</button></div>
+    <div v-if="!tl" class="empty">
+      <button v-if="isAsset" class="btn" @click="A.addAnimation()">＋ A new animation</button>
+      <button v-else class="btn" @click="A.addTimeline()">＋ A timeline for this scene</button>
+    </div>
     <div v-else ref="lanes" class="lanes" @pointermove="move" @pointerup="up">
       <div class="ruler" @pointerdown="laneDown">
         <span class="name" />
@@ -142,7 +155,8 @@ const PROPS = Object.entries(TIMELINE_PROPS);
           <div class="head-line" :style="{ left: pct(now) }" />
         </div>
       </div>
-      <p v-if="!rows.length" class="hint pad">No tracks yet: ＋ Track (someone, a named thing, the camera).</p>
+      <p v-if="!rows.length && isAsset" class="hint pad">{{ targets.length ? "No keys yet: ＋ Track, then double-click its lane where a key goes (move the part first: the key is how it is then)." : "To move a part, give it a name first (click it: Name), or put it in a group." }}{{ tl.motions?.length ? ` It also has ${tl.motions.length} motion${tl.motions.length > 1 ? "s" : ""} (on the right).` : "" }}</p>
+      <p v-else-if="!rows.length" class="hint pad">No tracks yet: ＋ Track (someone, a named thing, the camera).</p>
     </div>
   </section>
 </template>
@@ -154,6 +168,7 @@ const PROPS = Object.entries(TIMELINE_PROPS);
 .head input[type=number] { width: 60px; }
 .head label { display: flex; gap: 4px; align-items: center; color: var(--ink-2); }
 .time { color: var(--ink-2); }
+.anim { color: var(--accent); }
 .add { width: auto; max-width: 220px; }
 .tabs { display: inline-flex; background: var(--panel-2); border-radius: 999px; padding: 2px; }
 .tabs button { border: 0; background: none; padding: 2px 10px; border-radius: 999px; font-weight: 600; cursor: pointer; color: var(--ink-2); }

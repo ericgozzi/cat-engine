@@ -49,9 +49,9 @@ const pick = (id) => {
 <template>
   <section class="panel library">
     <div class="head">
-      <span v-if="state.doc === 'scene'" class="tabs">
+      <span v-if="state.doc === 'scene' || state.doc === 'asset'" class="tabs">
         <button class="on">📚 Library</button>
-        <button title="The scene's timeline: who goes where and does what, when" @click="state.bottom = 'timeline'">🎬 Timeline</button>
+        <button :title="state.doc === 'asset' ? 'Its animations: what moves, when' : `The scene's timeline: who goes where and does what, when`" @click="state.bottom = 'timeline'">🎬 {{ state.doc === "asset" ? "Animation" : "Timeline" }}</button>
       </span>
       <h2 v-else>{{ { character: "Wardrobe", move: "Animations", asset: "Library" }[state.doc] }}</h2>
       <input v-model="find" type="text" :placeholder="state.doc === 'character' ? 'Find something to wear…' : 'Find a thing…'" aria-label="Find in the library">

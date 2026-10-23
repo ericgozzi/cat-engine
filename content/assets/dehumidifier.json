@@ -1,0 +1,19 @@
+{
+  "id": "dehumidifier",
+  "emoji": "💨",
+  "label": "Dehumidifier",
+  "group": "furniture",
+  "parts": [
+    { "shape": "box", "round": 0.04, "size": [0.5, 0.6, 0.22], "at": [0, 0.3, 0], "color": "#F7F5F0" },
+    { "shape": "box", "size": [0.36, 0.015, 0.01], "at": [0, 0.108, 0.115], "color": "#B8C2C8", "shadow": false },
+    { "shape": "box", "size": [0.36, 0.015, 0.01], "at": [0, 0.178, 0.115], "color": "#B8C2C8", "shadow": false },
+    { "shape": "box", "size": [0.36, 0.015, 0.01], "at": [0, 0.248, 0.115], "color": "#B8C2C8", "shadow": false },
+    { "shape": "box", "size": [0.36, 0.015, 0.01], "at": [0, 0.318, 0.115], "color": "#B8C2C8", "shadow": false },
+    { "shape": "box", "size": [0.36, 0.015, 0.01], "at": [0, 0.388, 0.115], "color": "#B8C2C8", "shadow": false },
+    { "shape": "ball", "sides": 8, "size": [0.04, 0.04, 0.04], "at": [0.18, 0.5, 0.115], "color": "#5CC97A", "finish": "glow", "emissive": "#2FB050", "bright": [1, 1], "name": "led" }
+  ],
+  "default": "moving",
+  "animations": {
+    "moving": { "loop": true, "motions": [{ "what": "led", "wave": "glow", "base": 0.6, "by": 0.4, "speed": 2 }] }
+  }
+}

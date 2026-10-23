@@ -1,0 +1,44 @@
+{
+  "id": "butterfly",
+  "emoji": "🦋",
+  "label": "Butterfly",
+  "group": "decor",
+  "params": { "wings": { "label": "Wings", "type": "color", "default": "#FFB347" } },
+  "parts": [
+    { "shape": "mesh", "mesh": "mesh1", "size": [0.18, 0.18, 0.001], "at": [0, 0, -0.08], "rot": [-90, 0, 0], "color": "wings", "shadow": false, "in": "wingL" },
+    { "shape": "mesh", "mesh": "mesh1", "size": [0.18, 0.18, 0.001], "at": [0, 0, 0.08], "rot": [-90, 0, 0], "color": "wings", "shadow": false, "in": "wingR" },
+    { "shape": "cylinder", "sides": 6, "size": [0.024, 0.12, 0.024], "at": [0, 0.06, 0], "rot": [90, 0, 0], "color": "#2F3A40", "shadow": false, "in": "fly" }
+  ],
+  "groups": {
+    "fly": { "at": [0, 0, 0] },
+    "wingL": { "at": [0, 0, 0], "in": "fly" },
+    "wingR": { "at": [0, 0, 0], "in": "fly" }
+  },
+  "meshes": {
+    "mesh1": {
+      "kind": "poly",
+      "verts": [
+        0, 0, 0,   0.09, 0, 0,   0.078, 0.045, 0,   0.045, 0.078, 0,
+        0, 0.09, 0,   -0.045, 0.078, 0,   -0.078, 0.045, 0,   -0.09, 0, 0,
+        -0.078, -0.045, 0,   -0.045, -0.078, 0,   0, -0.09, 0,   0.045, -0.078, 0,
+        0.078, -0.045, 0
+      ],
+      "faces": [[1, 2, 3, 0], [3, 4, 5, 0], [5, 6, 7, 0], [7, 8, 9, 0], [9, 10, 11, 0], [11, 12, 1, 0]],
+      "double": true
+    }
+  },
+  "default": "moving",
+  "animations": {
+    "moving": {
+      "loop": true,
+      "motions": [
+        { "what": "fly", "wave": "position.x", "by": 0.6, "speed": 0.6 },
+        { "what": "fly", "wave": "position.y", "by": 0.25, "speed": 1.3 },
+        { "what": "fly", "wave": "position.z", "by": 0.5, "speed": 0.45, "phase": 1.571 },
+        { "what": "fly", "spin": "y", "speed": -0.6 },
+        { "what": "wingL", "wave": "rotation.x", "by": -1.1, "speed": 16, "shape": "bounce" },
+        { "what": "wingR", "wave": "rotation.x", "by": 1.1, "speed": 16, "shape": "bounce" }
+      ]
+    }
+  }
+}

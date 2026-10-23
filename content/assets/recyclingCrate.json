@@ -1,0 +1,14 @@
+{
+  "id": "recyclingCrate",
+  "emoji": "♻️",
+  "label": "Recycling crate",
+  "group": "reminders",
+  "parts": [
+    { "shape": "box", "round": 0.02, "size": [0.44, 0.22, 0.32], "at": [0, 0.11, 0], "color": "#3D7DCA" },
+    { "shape": "cylinder", "sides": 10, "size": [0.08, 0.3, 0.08], "at": [-0.13, 0.2, -0.05], "color": "#7BC47F", "rough": 0.15, "opacity": 0.8 },
+    { "shape": "cylinder", "sides": 10, "size": [0.08, 0.3, 0.08], "at": [-0.045, 0.2, -0.05], "color": "#7BC47F", "rough": 0.15, "opacity": 0.8 },
+    { "shape": "cylinder", "sides": 10, "size": [0.08, 0.3, 0.08], "at": [0.04, 0.2, -0.05], "color": "#7BC47F", "rough": 0.15, "opacity": 0.8 },
+    { "shape": "cylinder", "sides": 10, "size": [0.08, 0.3, 0.08], "at": [0.125, 0.2, -0.05], "color": "#7BC47F", "rough": 0.15, "opacity": 0.8 },
+    { "shape": "box", "round": 0.005, "size": [0.36, 0.26, 0.03], "at": [0, 0.25, 0.1], "rot": [0, 5.7, 0], "color": "#C9A16E" }
+  ]
+}

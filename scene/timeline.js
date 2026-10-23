@@ -1,5 +1,6 @@
 // A scene's timeline (scene-format.md, "The timeline"): an authored sequence played on top of the living scene.
-// { length (seconds), loop (default true; false: it plays once and stays at its end), tracks: [
+// { length (seconds), loop (default true; false: it plays once and stays at its end, or with end: "still" goes back
+//   to how it was), tracks: [
 //   { target: "cast:0" | "cast:1" | "local:<name or number>", from: [x, z] (the cast: where they start), clips: [
 //       { at, go: [x, z] | [x, z, y] | "<spot, place or walking point>", as: "walk" | "run" | "swim" | "bike" | "climb", face },
 //       { at, act: "read", for: seconds, pose, face, props } ] },     people: where they go, what they do, when
@@ -113,21 +114,44 @@ export function timelineRoutine(json, track, start) {
 }
 
 // ── things: their keys, every frame ──
+/** How a thing was built, before keys moved it: what a "scale" key multiplies, what going back to still restores. */
+export function restOf(o) {
+  return (o.userData.rest ??= { position: o.position.clone(), rotation: o.rotation.clone(), scale: o.scale.clone(), visible: o.visible });
+}
+/**
+ * The thing tracks of a timeline (a scene's, or an asset's animation: the same keys): find(name) → the object.
+ * → { apply(tt): each track's value at that moment (the timeline's seconds) set on its thing, reset(): back as they
+ * were built, count }. scale is times its own size (a part is a shape stretched to its size).
+ */
+export function thingTracks(tl, find) {
+  const tracks = (tl?.tracks || []).filter((tr) => tr.prop && TIMELINE_PROPS[tr.prop] && tr.keys?.length).map((tr) => ({ tr, o: find(tr.target) })).filter((x) => x.o);
+  for (const { o } of tracks) restOf(o);
+  return {
+    count: tracks.length,
+    apply(tt) {
+      for (const { tr, o } of tracks) {
+        const P = TIMELINE_PROPS[tr.prop], v = valueAt(tr.keys, tt);
+        if (tr.prop === "scale") o.scale.copy(restOf(o).scale).multiplyScalar(v);
+        else if (tr.prop === "show") o.visible = v >= 0.5;
+        else o[P.path[0]][P.path[1]] = P.deg ? v * DEG : v;
+      }
+    },
+    reset() {
+      for (const { o } of tracks) { const r = restOf(o); o.position.copy(r.position); o.rotation.copy(r.rotation); o.scale.copy(r.scale); o.visible = r.visible; }
+    },
+  };
+}
 /**
  * Plays a scene's thing tracks: find(name) → the object (loadScene's find). → tick(dt): its own clock (from when the
- * scene was built), each track's value at that moment set on its thing.
+ * scene was built), each track's value at that moment set on its thing. Once (loop: false), at its end it stays,
+ * or with end: "still" everything goes back to how it was built.
  */
 export function timelinePlayer(tl, find) {
-  const tracks = (tl?.tracks || []).filter((tr) => tr.prop && TIMELINE_PROPS[tr.prop] && tr.keys?.length).map((tr) => ({ tr, o: find(tr.target) })).filter((x) => x.o);
+  const things = thingTracks(tl, find), L = tl?.length || 10;
   let t = 0;
   function apply() {
-    const tt = timelineTime(tl, t);
-    for (const { tr, o } of tracks) {
-      const P = TIMELINE_PROPS[tr.prop], v = valueAt(tr.keys, tt);
-      if (tr.prop === "scale") o.scale.setScalar(v);
-      else if (tr.prop === "show") o.visible = v >= 0.5;
-      else o[P.path[0]][P.path[1]] = P.deg ? v * DEG : v;
-    }
+    if (tl?.loop === false && tl.end === "still" && t > L) return things.reset();
+    things.apply(timelineTime(tl, t));
   }
-  return { tick(dt) { t += dt; apply(); }, get time() { return t; }, count: tracks.length };
+  return { tick(dt) { t += dt; apply(); }, get time() { return t; }, count: things.count };
 }

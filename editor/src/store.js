@@ -6,6 +6,7 @@
 import { reactive, markRaw } from "vue";
 import * as api from "./api.js";
 import { register, LIBRARY_BY_ID } from "@engine/registry.js";
+import { defaultAnimation, STILL } from "@engine/scene/animations.js";
 import { M } from "./moves.js";
 
 export const state = reactive({
@@ -18,6 +19,7 @@ export const state = reactive({
   charPose: "stand",   // a character: how it's shown (a pose of CHAR_POSES)
   bottom: "library",   // a scene: what's under the view: "library" (things to place) | "timeline" (its timeline)
   tl: { t: 0, cam: false },   // the timeline: where the playhead is (s), and whether ▶ plays through its camera
+  anim: null,          // an asset: which of its animations is shown and edited (null: still)
   scene: null,         // its working copy (plain JSON)
   version: 0,          // bumped on every change (the viewport rebuilds)
   sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot" | "group", name } | { kind: "room", id } | { kind: "route", key, j }
@@ -38,6 +40,11 @@ const MAX_UNDO = 100;
 const U = [], R = [];   // the scene before each step (plain copies: not reactive, so they cost nothing)
 let lastSaved = "";   // the file as we last wrote it (the watcher's echo of our own save is ignored)
 
+/**
+ * The timeline being edited: a scene's (timeline), or an asset's animation being shown (animations[state.anim]: the
+ * same tracks and keys, of its named parts and groups). null: none.
+ */
+export const tlOf = (s = state.scene) => (!s ? null : state.doc === "asset" ? (state.anim && s.animations?.[state.anim]) || null : s.timeline || null);
 // a plain deep copy (scenes are JSON; Vue's proxies, even nested in a plain object, are read through)
 export const clone = (x) => JSON.parse(JSON.stringify(x));
 const say = (text, ok = true) => { state.status = { ok, text }; };
@@ -93,6 +100,8 @@ export async function open(file) {
   state.mesh = null;
   M.key = null; M.t = 0; M.playing = true;
   state.tl.t = 0;
+  state.anim = state.doc === "asset" && defaultAnimation(json) !== STILL ? defaultAnimation(json) : null;
+  if (state.doc === "asset") state.bottom = state.anim ? "timeline" : "library";
   lastSaved = JSON.stringify(json);
   state.sel = null;
   state.placing = null;
@@ -183,9 +192,10 @@ function stillThere(sel, s) {
   if (sel.kind === "wall") return !!s.walls?.[sel.i];
   if (sel.kind === "room") return !!s.rooms?.[sel.id];
   if (sel.kind === "group") return !!s.groups?.[sel.name];
-  if (sel.kind === "track") return !!s.timeline?.tracks?.[sel.t];
-  if (sel.kind === "clip") return !!s.timeline?.tracks?.[sel.t]?.clips?.[sel.i];
-  if (sel.kind === "tkey") return !!s.timeline?.tracks?.[sel.t]?.keys?.[sel.i];
+  if (state.doc === "asset" && state.anim && !s.animations?.[state.anim]) state.anim = null;   // (an animation: undone)
+  if (sel.kind === "track") return !!tlOf(s)?.tracks?.[sel.t];
+  if (sel.kind === "clip") return !!tlOf(s)?.tracks?.[sel.t]?.clips?.[sel.i];
+  if (sel.kind === "tkey") return !!tlOf(s)?.tracks?.[sel.t]?.keys?.[sel.i];
   if (sel.kind === "node") return s.paths?.nodes?.[sel.name] !== undefined || (s.layout || []).some((it) => it.nodes?.[sel.name] !== undefined);
   if (sel.kind === "place" && sel.k !== undefined) {
     const pts = (sel.owner === null || sel.owner === undefined ? s.places : s.layout?.[sel.owner]?.places)?.[sel.name]?.points;

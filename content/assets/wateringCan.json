@@ -1,0 +1,11 @@
+{
+  "id": "wateringCan",
+  "emoji": "🪴",
+  "label": "Watering can",
+  "group": "moments",
+  "parts": [
+    { "shape": "cylinder", "top": 0.9, "sides": 14, "size": [0.2, 0.16, 0.2], "at": [0, 0.08, 0], "color": "#5DAA68" },
+    { "shape": "cylinder", "sides": 10, "size": [0.024, 0.18, 0.024], "at": [0.145, 0.15, 0], "rot": [0, 0, -56.3], "color": "#5DAA68" },
+    { "shape": "cylinder", "sides": 10, "size": [0.02, 0.082, 0.02], "at": [-0.07, 0.2, 0], "rot": [0, 0, 14], "color": "#5DAA68" }
+  ]
+}

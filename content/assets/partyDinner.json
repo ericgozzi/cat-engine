@@ -1,0 +1,12 @@
+{
+  "id": "partyDinner",
+  "emoji": "🍽️",
+  "label": "Party plate (dinner)",
+  "group": "party",
+  "parts": [
+    { "shape": "cylinder", "top": 0.846, "sides": 22, "size": [0.26, 0.014, 0.26], "at": [0, 0.007, 0], "rot": [180, 0, 0], "color": "#FFFFFF" },
+    { "shape": "cylinder", "top": 0.875, "sides": 16, "size": [0.16, 0.02, 0.16], "at": [0, 0.024, 0], "rot": [180, 0, 0], "color": "#E8B04B" },
+    { "shape": "box", "size": [0.05, 0.008, 0.16], "at": [0.17, 0.004, 0], "color": "#C9534A" },
+    { "shape": "cylinder", "top": 0.8, "sides": 12, "size": [0.07, 0.1, 0.07], "at": [-0.16, 0.05, 0.1], "rot": [180, 0, 0], "color": "#E9F4F8", "rough": 0.1, "opacity": 0.55, "shadow": false }
+  ]
+}

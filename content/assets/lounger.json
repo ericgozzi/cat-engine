@@ -1,0 +1,18 @@
+{
+  "id": "lounger",
+  "emoji": "🏖️",
+  "label": "Sun lounger and parasol",
+  "group": "decor",
+  "parts": [
+    { "shape": "box", "round": 0.02, "size": [0.55, 0.06, 1.5], "at": [0, 0.31, 0], "color": "#F4F1E8" },
+    { "shape": "box", "round": 0.02, "size": [0.5, 0.05, 1], "at": [0, 0.365, -0.2], "color": "#5FB6D9" },
+    { "shape": "box", "round": 0.02, "size": [0.5, 0.05, 0.5], "at": [0, 0.52, 0.55], "rot": [-45.8, 90, 0], "color": "#5FB6D9" },
+    { "shape": "cylinder", "sides": 6, "size": [0.04, 0.28, 0.04], "at": [-0.22, 0.14, 0.6], "rot": [0, 90, 0], "color": "#B8C2C8" },
+    { "shape": "cylinder", "sides": 6, "size": [0.04, 0.28, 0.04], "at": [0.22, 0.14, 0.6], "rot": [0, 90, 0], "color": "#B8C2C8" },
+    { "shape": "cylinder", "sides": 6, "size": [0.04, 0.28, 0.04], "at": [-0.22, 0.14, -0.6], "rot": [0, 90, 0], "color": "#B8C2C8" },
+    { "shape": "cylinder", "sides": 6, "size": [0.04, 0.28, 0.04], "at": [0.22, 0.14, -0.6], "rot": [0, 90, 0], "color": "#B8C2C8" },
+    { "shape": "cylinder", "sides": 8, "size": [0.03, 2, 0.03], "at": [-0.55, 1, 0.45], "color": "#E8E2D8" },
+    { "shape": "cylinder", "top": 0, "sides": 8, "size": [1.7, 0.35, 1.7], "at": [-0.55, 1.925, 0.45], "color": "#E07A5F" },
+    { "shape": "cylinder", "top": 0.8, "sides": 12, "size": [0.3, 0.06, 0.3], "at": [-0.55, 0.03, 0.45], "color": "#8A8F94" }
+  ]
+}

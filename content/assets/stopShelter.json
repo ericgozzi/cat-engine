@@ -1,0 +1,17 @@
+{
+  "id": "stopShelter",
+  "emoji": "🚏",
+  "label": "Stop shelter",
+  "group": "town",
+  "parts": [
+    { "shape": "box", "round": 0.02, "size": [1.6, 0.06, 0.62], "at": [0, 1.58, 0], "color": "#3A3F45" },
+    { "shape": "box", "size": [1.5, 1.4, 0.02], "at": [0, 0.85, -0.28], "color": "#BFE3F2", "rough": 0.1, "opacity": 0.35, "shadow": false },
+    { "shape": "cylinder", "sides": 8, "size": [0.06, 1.55, 0.06], "at": [-0.75, 0.775, -0.28], "color": "#3A3F45" },
+    { "shape": "cylinder", "sides": 8, "size": [0.06, 1.55, 0.06], "at": [0.75, 0.775, -0.28], "color": "#3A3F45" },
+    { "shape": "box", "round": 0.01, "size": [1.1, 0.05, 0.3], "at": [0, 0.445, -0.12], "color": "#C79A6B" },
+    { "shape": "box", "size": [0.05, 0.42, 0.05], "at": [-0.45, 0.21, -0.12], "color": "#3A3F45" },
+    { "shape": "box", "size": [0.05, 0.42, 0.05], "at": [0.45, 0.21, -0.12], "color": "#3A3F45" },
+    { "shape": "cylinder", "sides": 8, "size": [0.05, 2.2, 0.05], "at": [1, 1.1, 0.15], "color": "#7D868E" },
+    { "shape": "picture", "billboard": true, "size": [0.5, 0.5, 0.01], "at": [1, 2.3, 0.15], "src": "engine/content/assets/pictures/stopSign.png" }
+  ]
+}

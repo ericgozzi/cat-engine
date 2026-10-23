@@ -1,0 +1,76 @@
+{
+  "id": "bats",
+  "emoji": "🦇",
+  "label": "Bats",
+  "group": "decor",
+  "parts": [
+    { "shape": "ball", "sides": 8, "size": [0.12, 0.12, 0.12], "at": [0, 0, 0], "color": "#1C1D22", "shadow": false, "in": "bat0" },
+    { "shape": "mesh", "mesh": "mesh1", "size": [0.208, 0.28, 0.036], "at": [-0.15, 0, 0.006], "rot": [0, 0, -90], "color": "#1C1D22", "shadow": false, "in": "bat0L" },
+    { "shape": "mesh", "mesh": "mesh1", "size": [0.208, 0.28, 0.036], "at": [0.15, 0, 0.006], "rot": [0, 0, 90], "color": "#1C1D22", "shadow": false, "in": "bat0R" },
+    { "shape": "ball", "sides": 8, "size": [0.12, 0.12, 0.12], "at": [0, 0, 0], "color": "#1C1D22", "shadow": false, "in": "bat1" },
+    { "shape": "mesh", "mesh": "mesh1", "size": [0.208, 0.28, 0.036], "at": [-0.15, 0, 0.006], "rot": [0, 0, -90], "color": "#1C1D22", "shadow": false, "in": "bat1L" },
+    { "shape": "mesh", "mesh": "mesh1", "size": [0.208, 0.28, 0.036], "at": [0.15, 0, 0.006], "rot": [0, 0, 90], "color": "#1C1D22", "shadow": false, "in": "bat1R" },
+    { "shape": "ball", "sides": 8, "size": [0.12, 0.12, 0.12], "at": [0, 0, 0], "color": "#1C1D22", "shadow": false, "in": "bat2" },
+    { "shape": "mesh", "mesh": "mesh1", "size": [0.208, 0.28, 0.036], "at": [-0.15, 0, 0.006], "rot": [0, 0, -90], "color": "#1C1D22", "shadow": false, "in": "bat2L" },
+    { "shape": "mesh", "mesh": "mesh1", "size": [0.208, 0.28, 0.036], "at": [0.15, 0, 0.006], "rot": [0, 0, 90], "color": "#1C1D22", "shadow": false, "in": "bat2R" },
+    { "shape": "ball", "sides": 8, "size": [0.12, 0.12, 0.12], "at": [0, 0, 0], "color": "#1C1D22", "shadow": false, "in": "bat3" },
+    { "shape": "mesh", "mesh": "mesh1", "size": [0.208, 0.28, 0.036], "at": [-0.15, 0, 0.006], "rot": [0, 0, -90], "color": "#1C1D22", "shadow": false, "in": "bat3L" },
+    { "shape": "mesh", "mesh": "mesh1", "size": [0.208, 0.28, 0.036], "at": [0.15, 0, 0.006], "rot": [0, 0, 90], "color": "#1C1D22", "shadow": false, "in": "bat3R" },
+    { "shape": "ball", "sides": 8, "size": [0.12, 0.12, 0.12], "at": [0, 0, 0], "color": "#1C1D22", "shadow": false, "in": "bat4" },
+    { "shape": "mesh", "mesh": "mesh1", "size": [0.208, 0.28, 0.036], "at": [-0.15, 0, 0.006], "rot": [0, 0, -90], "color": "#1C1D22", "shadow": false, "in": "bat4L" },
+    { "shape": "mesh", "mesh": "mesh1", "size": [0.208, 0.28, 0.036], "at": [0.15, 0, 0.006], "rot": [0, 0, 90], "color": "#1C1D22", "shadow": false, "in": "bat4R" }
+  ],
+  "groups": {
+    "bat0": { "at": [0, 0, 0] },
+    "bat0L": { "at": [0, 0, 0], "in": "bat0" },
+    "bat0R": { "at": [0, 0, 0], "in": "bat0" },
+    "bat1": { "at": [0, 0, 0] },
+    "bat1L": { "at": [0, 0, 0], "in": "bat1" },
+    "bat1R": { "at": [0, 0, 0], "in": "bat1" },
+    "bat2": { "at": [0, 0, 0] },
+    "bat2L": { "at": [0, 0, 0], "in": "bat2" },
+    "bat2R": { "at": [0, 0, 0], "in": "bat2" },
+    "bat3": { "at": [0, 0, 0] },
+    "bat3L": { "at": [0, 0, 0], "in": "bat3" },
+    "bat3R": { "at": [0, 0, 0], "in": "bat3" },
+    "bat4": { "at": [0, 0, 0] },
+    "bat4L": { "at": [0, 0, 0], "in": "bat4" },
+    "bat4R": { "at": [0, 0, 0], "in": "bat4" }
+  },
+  "meshes": {
+    "mesh1": {
+      "kind": "poly",
+      "verts": [0, 0.14, 0, 0, -0.14, 0.024, 0.104, -0.14, -0.012, -0.104, -0.14, -0.012, 0, -0.14, 0],
+      "faces": [[1, 2, 0], [2, 3, 0], [3, 1, 0], [2, 1, 4], [3, 2, 4], [1, 3, 4]],
+      "double": true
+    }
+  },
+  "default": "moving",
+  "animations": {
+    "moving": {
+      "loop": true,
+      "motions": [
+        { "what": "bat0", "circle": [2.2, 1.76], "speed": 0.5, "phase": 0, "face": 0 },
+        { "what": "bat0", "wave": "position.y", "base": 0, "by": 0.15, "speed": 2, "phase": 0 },
+        { "what": "bat0L", "wave": "rotation.z", "by": -0.6, "speed": 14, "phase": 0 },
+        { "what": "bat0R", "wave": "rotation.z", "by": 0.6, "speed": 14, "phase": 0 },
+        { "what": "bat1", "circle": [3.1, 2.48], "speed": 0.75, "phase": 1.3, "face": 0 },
+        { "what": "bat1", "wave": "position.y", "base": 0.35, "by": 0.15, "speed": 2, "phase": 1.3 },
+        { "what": "bat1L", "wave": "rotation.z", "by": -0.6, "speed": 14, "phase": 1.3 },
+        { "what": "bat1R", "wave": "rotation.z", "by": 0.6, "speed": 14, "phase": 1.3 },
+        { "what": "bat2", "circle": [4, 3.2], "speed": 0.5, "phase": 2.6, "face": 0 },
+        { "what": "bat2", "wave": "position.y", "base": 0.7, "by": 0.15, "speed": 2, "phase": 2.6 },
+        { "what": "bat2L", "wave": "rotation.z", "by": -0.6, "speed": 14, "phase": 2.6 },
+        { "what": "bat2R", "wave": "rotation.z", "by": 0.6, "speed": 14, "phase": 2.6 },
+        { "what": "bat3", "circle": [2.2, 1.76], "speed": 0.75, "phase": 3.9, "face": 0 },
+        { "what": "bat3", "wave": "position.y", "base": 0, "by": 0.15, "speed": 2, "phase": 3.9 },
+        { "what": "bat3L", "wave": "rotation.z", "by": -0.6, "speed": 14, "phase": 3.9 },
+        { "what": "bat3R", "wave": "rotation.z", "by": 0.6, "speed": 14, "phase": 3.9 },
+        { "what": "bat4", "circle": [3.1, 2.48], "speed": 0.5, "phase": 5.2, "face": 0 },
+        { "what": "bat4", "wave": "position.y", "base": 0.35, "by": 0.15, "speed": 2, "phase": 5.2 },
+        { "what": "bat4L", "wave": "rotation.z", "by": -0.6, "speed": 14, "phase": 5.2 },
+        { "what": "bat4R", "wave": "rotation.z", "by": 0.6, "speed": 14, "phase": 5.2 }
+      ]
+    }
+  }
+}

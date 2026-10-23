@@ -1,0 +1,17 @@
+{
+  "id": "lunchPlate",
+  "emoji": "🥗",
+  "label": "Lunch (one person)",
+  "group": "moments",
+  "parts": [
+    { "shape": "cylinder", "top": 0.846, "size": [0.26, 0.014, 0.26], "at": [0, 0.007, 0], "rot": [180, 0, 0], "color": "#FFFFFF" },
+    { "shape": "ball", "sides": 6, "size": [0.06, 0.06, 0.06], "at": [0.05, 0.042, 0], "color": "#4F9A47" },
+    { "shape": "ball", "sides": 6, "size": [0.06, 0.06, 0.06], "at": [0.027, 0.042, 0.045], "color": "#7BC47F" },
+    { "shape": "ball", "sides": 6, "size": [0.06, 0.06, 0.06], "at": [-0.021, 0.042, -0.038], "color": "#7BC47F" },
+    { "shape": "ball", "sides": 6, "size": [0.06, 0.06, 0.06], "at": [-0.049, 0.042, -0.014], "color": "#4F9A47" },
+    { "shape": "ball", "sides": 6, "size": [0.06, 0.06, 0.06], "at": [-0.033, 0.042, 0.049], "color": "#7BC47F" },
+    { "shape": "ball", "sides": 6, "size": [0.06, 0.06, 0.06], "at": [0.014, 0.042, -0.027], "color": "#7BC47F" },
+    { "shape": "ball", "sides": 8, "size": [0.044, 0.044, 0.044], "at": [0.03, 0.052, -0.02], "color": "#D64541" },
+    { "shape": "cylinder", "top": 0.875, "sides": 12, "size": [0.064, 0.09, 0.064], "at": [0.17, 0.045, 0], "rot": [180, 0, 0], "color": "#E9F4F8", "rough": 0.1, "opacity": 0.55 }
+  ]
+}

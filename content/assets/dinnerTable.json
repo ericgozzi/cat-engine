@@ -1,0 +1,19 @@
+{
+  "id": "dinnerTable",
+  "emoji": "🍷",
+  "label": "Wine and a candle",
+  "group": "moments",
+  "parts": [
+    { "shape": "cylinder", "sides": 12, "size": [0.07, 0.22, 0.07], "at": [-0.15, 0.11, 0.05], "color": "#2E5E3E" },
+    { "shape": "cylinder", "top": 0.4, "sides": 12, "size": [0.06, 0.08, 0.06], "at": [-0.15, 0.26, 0.05], "color": "#2E5E3E" },
+    { "shape": "cylinder", "sides": 12, "size": [0.05, 0.13, 0.05], "at": [0.03, 0.065, -0.02], "color": "#F6EEDC" },
+    { "shape": "ball", "sides": 6, "size": [0.036, 0.058, 0.036], "at": [0.03, 0.148, -0.02], "color": "#FFC062", "finish": "glow", "emissive": "#FF9A2E", "bright": [2.5, 2.5], "name": "flame" }
+  ],
+  "default": "moving",
+  "animations": {
+    "moving": {
+      "loop": true,
+      "motions": [{ "what": "flame", "wave": "scale.y", "base": 0.875, "by": 0.19, "speed": 13, "step": 1 }]
+    }
+  }
+}

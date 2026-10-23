@@ -1,0 +1,12 @@
+{
+  "id": "laundryBasket",
+  "emoji": "🧺",
+  "label": "Laundry basket",
+  "group": "furniture",
+  "parts": [
+    { "shape": "cylinder", "top": 0.833, "sides": 18, "size": [0.6, 0.36, 0.6], "at": [0, 0.18, 0], "rot": [180, 0, 0], "color": "#E8D3B0" },
+    { "shape": "ball", "sides": 10, "size": [0.26, 0.13, 0.26], "at": [-0.08, 0.41, 0.02], "color": "#F2C6C2" },
+    { "shape": "ball", "sides": 10, "size": [0.26, 0.13, 0.26], "at": [0.1, 0.41, -0.06], "color": "#BFD5E8" },
+    { "shape": "ball", "sides": 10, "size": [0.26, 0.13, 0.26], "at": [0, 0.41, 0.1], "color": "#F4F1E8" }
+  ]
+}

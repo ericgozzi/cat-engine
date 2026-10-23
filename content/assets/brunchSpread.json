@@ -1,0 +1,19 @@
+{
+  "id": "brunchSpread",
+  "emoji": "🧺",
+  "label": "Juice, bread and fruit",
+  "group": "party",
+  "parts": [
+    { "shape": "cylinder", "top": 0.857, "sides": 14, "size": [0.14, 0.2, 0.14], "at": [0.45, 0.112, -0.1], "color": "#FFD27A", "rough": 0.2, "opacity": 0.8 },
+    { "shape": "cylinder", "top": 0.667, "sides": 16, "size": [0.3, 0.07, 0.3], "at": [0.95, 0.047, 0.1], "rot": [180, 0, 0], "color": "#C79A6B" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0.9, 0.115, 0.06], "color": "#D99A4E" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0.98, 0.115, 0.06], "color": "#D99A4E" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0.9, 0.115, 0.14], "color": "#D99A4E" },
+    { "shape": "ball", "sides": 8, "size": [0.09, 0.09, 0.09], "at": [0.98, 0.115, 0.14], "color": "#D99A4E" },
+    { "shape": "cylinder", "top": 0.643, "sides": 16, "size": [0.28, 0.06, 0.28], "at": [0.1, 0.042, 0.15], "rot": [180, 0, 0], "color": "#FFFFFF" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [0.1, 0.1, 0.15], "color": "#E0473A" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [0.17, 0.1, 0.19], "color": "#F2A33A" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [0.04, 0.1, 0.2], "color": "#5DAA68" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [0.12, 0.1, 0.08], "color": "#B79CFF" }
+  ]
+}

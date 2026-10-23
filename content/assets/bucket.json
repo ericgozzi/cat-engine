@@ -1,0 +1,11 @@
+{
+  "id": "bucket",
+  "emoji": "🪣",
+  "label": "Bucket and mop",
+  "group": "reminders",
+  "parts": [
+    { "shape": "cylinder", "top": 0.765, "sides": 20, "size": [0.34, 0.26, 0.34], "at": [0, 0.13, 0], "rot": [180, 0, 0], "color": "#4FA3D1" },
+    { "shape": "cylinder", "sides": 20, "size": [0.3, 0.01, 0.3], "at": [0, 0.225, 0], "color": "#E8F6FF" },
+    { "shape": "cylinder", "sides": 10, "size": [0.036, 1.23, 0.036], "at": [0.125, 0.65, -0.05], "rot": [-4.7, 0.5, -11.7], "color": "#E8B04B" }
+  ]
+}

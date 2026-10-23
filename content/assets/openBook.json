@@ -1,0 +1,11 @@
+{
+  "id": "openBook",
+  "emoji": "📖",
+  "label": "Open book",
+  "group": "moments",
+  "parts": [
+    { "shape": "box", "size": [0.13, 0.012, 0.19], "at": [-0.065, 0.006, 0], "rot": [0, 0, 6.9], "color": "#FBF7EE" },
+    { "shape": "box", "size": [0.13, 0.012, 0.19], "at": [0.065, 0.006, 0], "rot": [0, 0, -6.9], "color": "#FBF7EE" },
+    { "shape": "box", "size": [0.28, 0.01, 0.2], "at": [0, -0.003, 0], "color": "#C95C93" }
+  ]
+}

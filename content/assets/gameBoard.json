@@ -1,0 +1,18 @@
+{
+  "id": "gameBoard",
+  "emoji": "🎲",
+  "label": "Board game",
+  "group": "party",
+  "parts": [
+    { "shape": "box", "size": [0.5, 0.02, 0.5], "at": [0, 0.01, 0], "color": "#FBF2DE" },
+    { "shape": "cylinder", "top": 0.733, "sides": 10, "size": [0.06, 0.05, 0.06], "at": [-0.17, 0.045, 0.17], "color": "#E0473A" },
+    { "shape": "ball", "sides": 8, "size": [0.04, 0.04, 0.04], "at": [-0.17, 0.08, 0.17], "color": "#E0473A" },
+    { "shape": "cylinder", "top": 0.733, "sides": 10, "size": [0.06, 0.05, 0.06], "at": [0.17, 0.045, 0.17], "color": "#3D7DCA" },
+    { "shape": "ball", "sides": 8, "size": [0.04, 0.04, 0.04], "at": [0.17, 0.08, 0.17], "color": "#3D7DCA" },
+    { "shape": "cylinder", "top": 0.733, "sides": 10, "size": [0.06, 0.05, 0.06], "at": [-0.17, 0.045, -0.17], "color": "#E8B04B" },
+    { "shape": "ball", "sides": 8, "size": [0.04, 0.04, 0.04], "at": [-0.17, 0.08, -0.17], "color": "#E8B04B" },
+    { "shape": "cylinder", "top": 0.733, "sides": 10, "size": [0.06, 0.05, 0.06], "at": [0.17, 0.045, -0.17], "color": "#5DAA68" },
+    { "shape": "ball", "sides": 8, "size": [0.04, 0.04, 0.04], "at": [0.17, 0.08, -0.17], "color": "#5DAA68" },
+    { "shape": "picture", "size": [0.49, 0.49, 0.01], "at": [0, 0.021, 0], "rot": [-90, 0, 0], "src": "engine/content/assets/pictures/gameboard.png", "bright": [0, 0] }
+  ]
+}

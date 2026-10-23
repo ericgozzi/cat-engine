@@ -1,0 +1,15 @@
+{
+  "id": "waterDrop",
+  "emoji": "💧",
+  "label": "Water drop",
+  "group": "reminders",
+  "parts": [
+    { "shape": "ball", "sides": 16, "size": [0.18, 0.18, 0.18], "at": [0, 0.09, 0], "color": "#5FB6D9", "finish": "glow", "emissive": "#1E6F95", "bright": [0.35, 0.35], "rough": 0.15, "shadow": true, "in": "drop" },
+    { "shape": "cylinder", "top": 0, "sides": 16, "size": [0.174, 0.14, 0.174], "at": [0, 0.19, 0], "color": "#5FB6D9", "finish": "glow", "emissive": "#1E6F95", "bright": [0.35, 0.35], "rough": 0.15, "shadow": true, "in": "drop" }
+  ],
+  "groups": { "drop": { "at": [0, 0, 0] } },
+  "default": "moving",
+  "animations": {
+    "moving": { "loop": true, "motions": [{ "what": "drop", "wave": "position.y", "by": 0.07, "speed": 2.4 }] }
+  }
+}

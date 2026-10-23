@@ -1,0 +1,15 @@
+{
+  "id": "choppingBoard",
+  "emoji": "🥕",
+  "label": "Chopping board",
+  "group": "moments",
+  "parts": [
+    { "shape": "box", "round": 0.008, "size": [0.26, 0.02, 0.4], "at": [0, 0.01, 0], "color": "#C79A6B" },
+    { "shape": "cylinder", "top": 0, "sides": 8, "size": [0.036, 0.14, 0.036], "at": [-0.06, 0.1, -0.08], "rot": [-90, 0, 0], "color": "#F28C28" },
+    { "shape": "cylinder", "top": 0, "sides": 8, "size": [0.036, 0.14, 0.036], "at": [-0.01, 0.1, -0.08], "rot": [-90, 0, 0], "color": "#F28C28" },
+    { "shape": "cylinder", "top": 0, "sides": 8, "size": [0.036, 0.14, 0.036], "at": [0.04, 0.1, -0.08], "rot": [-90, 0, 0], "color": "#F28C28" },
+    { "shape": "ball", "sides": 10, "size": [0.07, 0.07, 0.07], "at": [0.05, 0.055, 0.1], "color": "#D64541" },
+    { "shape": "ball", "sides": 10, "size": [0.06, 0.06, 0.06], "at": [-0.04, 0.05, 0.12], "color": "#D64541" },
+    { "shape": "box", "size": [0.02, 0.006, 0.18], "at": [0.08, 0.023, -0.05], "color": "#B8C2C8" }
+  ]
+}

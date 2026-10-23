@@ -1,0 +1,12 @@
+{
+  "id": "laundryPile",
+  "emoji": "🧺",
+  "label": "Laundry pile",
+  "group": "reminders",
+  "parts": [
+    { "shape": "ball", "sides": 10, "size": [0.44, 0.198, 0.44], "at": [0, 0.22, 0], "color": "#F4F1E8" },
+    { "shape": "ball", "sides": 10, "size": [0.34, 0.153, 0.34], "at": [0.15, 0.17, 0.12], "color": "#9DB8A6" },
+    { "shape": "ball", "sides": 10, "size": [0.32, 0.144, 0.32], "at": [-0.12, 0.16, 0.15], "color": "#E9CFCF" },
+    { "shape": "ball", "sides": 10, "size": [0.3, 0.135, 0.3], "at": [0.05, 0.15, -0.16], "color": "#BFD5E8" }
+  ]
+}

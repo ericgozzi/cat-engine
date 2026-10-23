@@ -1,0 +1,12 @@
+{
+  "id": "vacuum",
+  "emoji": "🧹",
+  "label": "Vacuum cleaner",
+  "group": "reminders",
+  "parts": [
+    { "shape": "box", "round": 0.02, "size": [0.3, 0.06, 0.14], "at": [0, 0.03, 0], "color": "#2F3A40" },
+    { "shape": "box", "round": 0.05, "size": [0.2, 0.32, 0.18], "at": [-0.04, 0.22, -0.12], "color": "#D2694D" },
+    { "shape": "cylinder", "sides": 10, "size": [0.032, 0.948, 0.032], "at": [0.06, 0.53, 0], "rot": [0, 0, -7.3], "color": "#B8C2C8" },
+    { "shape": "box", "round": 0.015, "size": [0.05, 0.12, 0.05], "at": [0.12, 1.02, 0], "color": "#2F3A40" }
+  ]
+}

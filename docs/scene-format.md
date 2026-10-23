@@ -76,7 +76,7 @@ angles: `turn` / `face` in radians around the vertical (0 faces +z), a part's `r
 | `slabs` | floors that aren't rooms (the stair landing): `{ rect, color }` | plan.js `LANDING` |
 | `walls` | `{ a, b, kind: "ext" \| "int", openings: [{ from, to, type: "door" \| "window", sill, top }] }`. `ext` = full height, folds down when it faces the camera; exterior walls go round clockwise (outside on the left of a → b) | plan.js `WALLS`, built in scene.js |
 | `wallStyle` | the walls' colours and heights | constants in scene.js |
-| `layout` | things from the asset library, placed: `asset`, `name`, `x, y, z`, `turn`, `p` (settings), `room`; and what comes with the thing, in its own numbers so it moves with it: `spots`, `nodes`, `places` | house layout.json; islands `layout` (same) |
+| `layout` | things from the asset library, placed: `asset`, `name`, `x, y, z`, `turn`, `p` (settings), `room`, `anim` (which of its animations it plays: a name, or `"still"`; none: its default); and what comes with the thing, in its own numbers so it moves with it: `spots`, `nodes`, `places` | house layout.json; islands `layout` (same) |
 | `groups`, `parts`, `meshes` | the scene's own things, made of shapes, exactly like an asset's | islands: same |
 | `assets` | asset definitions only this scene uses (`{ id: asset }`), found before the library: makes a scene file self-contained | new |
 | `locals` | people who live there (a look, a look number or a character: `"@grandma"`, `at`, `turn`, `act`, `pose`, `props`, `steps`, held `parts`) | islands: same |
@@ -160,6 +160,10 @@ furniture (`furniture.js` goes), the walking network. It calls `loadScene(house)
 `scene.route()`.
 
 ## What stays app code, and a known gap
+
+(2026-10-23: what `decor.js`, `moments.js`, `reminders.js` and `people.js` show is assets now, group decor / moments /
+reminders, with motions; the modules only say when, with `createProps()`. `party3d.js`'s tables and decorations too
+(group party), and the laundry room and the stops diorama are scenes: scenes/laundryroom.json, scenes/stops.json.)
 
 These stay in `js/apartment/` and work on top of the loaded scene: `moments.js` (breakfast plates, laptops…),
 `decor.js` (seasonal decorations), `party3d.js`, `reminders.js`, `weather3d.js`, `people.js`, `plant.js`, `fish.js`,

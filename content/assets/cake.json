@@ -1,0 +1,28 @@
+{
+  "id": "cake",
+  "emoji": "🎂",
+  "label": "Birthday cake",
+  "group": "decor",
+  "parts": [
+    { "shape": "cylinder", "size": [0.34, 0.12, 0.34], "at": [0, 0.06, 0], "color": "#F7E1C6" },
+    { "shape": "cylinder", "size": [0.35, 0.03, 0.35], "at": [0, 0.115, 0], "color": "#FF8AB5" },
+    { "shape": "cylinder", "size": [0.24, 0.08, 0.24], "at": [0, 0.17, 0], "color": "#F7E1C6" },
+    { "shape": "cylinder", "sides": 6, "size": [0.016, 0.07, 0.016], "at": [0.07, 0.245, 0], "color": "#3D7DCA" },
+    { "shape": "ball", "sides": 6, "size": [0.024, 0.038, 0.024], "at": [0.07, 0.292, 0], "color": "#FFC062", "finish": "glow", "emissive": "#FF9A2E", "bright": [2, 2], "name": "flame" },
+    { "shape": "cylinder", "sides": 6, "size": [0.016, 0.07, 0.016], "at": [0.022, 0.245, 0.067], "color": "#3D7DCA" },
+    { "shape": "ball", "sides": 6, "size": [0.024, 0.038, 0.024], "at": [0.022, 0.292, 0.067], "color": "#FFC062", "finish": "glow", "emissive": "#FF9A2E", "bright": [2, 2], "name": "flame" },
+    { "shape": "cylinder", "sides": 6, "size": [0.016, 0.07, 0.016], "at": [-0.057, 0.245, 0.041], "color": "#3D7DCA" },
+    { "shape": "ball", "sides": 6, "size": [0.024, 0.038, 0.024], "at": [-0.057, 0.292, 0.041], "color": "#FFC062", "finish": "glow", "emissive": "#FF9A2E", "bright": [2, 2], "name": "flame" },
+    { "shape": "cylinder", "sides": 6, "size": [0.016, 0.07, 0.016], "at": [-0.057, 0.245, -0.041], "color": "#3D7DCA" },
+    { "shape": "ball", "sides": 6, "size": [0.024, 0.038, 0.024], "at": [-0.057, 0.292, -0.041], "color": "#FFC062", "finish": "glow", "emissive": "#FF9A2E", "bright": [2, 2], "name": "flame" },
+    { "shape": "cylinder", "sides": 6, "size": [0.016, 0.07, 0.016], "at": [0.022, 0.245, -0.067], "color": "#3D7DCA" },
+    { "shape": "ball", "sides": 6, "size": [0.024, 0.038, 0.024], "at": [0.022, 0.292, -0.067], "color": "#FFC062", "finish": "glow", "emissive": "#FF9A2E", "bright": [2, 2], "name": "flame" }
+  ],
+  "default": "moving",
+  "animations": {
+    "moving": {
+      "loop": true,
+      "motions": [{ "what": "flame", "wave": "scale.y", "base": 0.875, "by": 0.19, "speed": 14, "step": 1 }]
+    }
+  }
+}

@@ -2,7 +2,7 @@
 // The editor's layout: the bar at the top, the scene's things on the left, the 3D view in the middle with the asset
 // library under it, the selected thing's settings on the right. Keys: Ctrl Z / Ctrl Y undo and redo, Del deletes,
 // Ctrl D copies, M mirrors a part (an asset), Tab edits a mesh's shape, Esc lets go, F frames.
-import { onMounted, onBeforeUnmount } from "vue";
+import { computed, onMounted, onBeforeUnmount } from "vue";
 import { state, start, undo, redo, select } from "./store.js";
 import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep, removeNode, removePlacePoint, mirrorPart, editMesh, setEmode, meshOp,
   removeClip, removeTlKey, removeTrack } from "./actions.js";
@@ -14,6 +14,8 @@ import Properties from "./components/Properties.vue";
 import AssetBrowser from "./components/AssetBrowser.vue";
 import TimelinePanel from "./components/TimelinePanel.vue";
 
+// under the view: a scene's timeline, or an asset's animation (else the library)
+const timeline = computed(() => (state.doc === "scene" || state.doc === "asset") && state.bottom === "timeline");
 const COPY = { item: copyItem, part: copyPart, local: copyLocal, group: copyGroup };
 const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom, group: removeGroup, route: (_, s) => removeStep(s.key, s.j), node: removeNode,
   place: (_, s) => s.k !== undefined && removePlacePoint(s.name, s.owner, s.k),
@@ -53,12 +55,12 @@ onBeforeUnmount(() => removeEventListener("keydown", keys));
 </script>
 
 <template>
-  <div class="app" :class="{ tall: state.doc === 'scene' && state.bottom === 'timeline' }">
+  <div class="app" :class="{ tall: timeline }">
     <TopBar class="top" />
     <Outliner class="left" />
     <Viewport v-show="state.doc !== 'move'" class="view" />
     <MovesView v-if="state.doc === 'move'" class="view" />
-    <TimelinePanel v-if="state.doc === 'scene' && state.bottom === 'timeline'" class="bottom" />
+    <TimelinePanel v-if="timeline" class="bottom" />
     <AssetBrowser v-else class="bottom" />
     <Properties class="right" />
   </div>

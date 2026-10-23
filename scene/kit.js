@@ -9,6 +9,7 @@ import { ball, shade, mix, lum } from "../characters/wardrobe-kit.js";
 import { LIBRARY_BY_ID, LOOKS, CHARACTERS } from "../registry.js";
 import { buildParts } from "../core/parts.js";
 import { timelineRoutine, localTrack, trackFor, castStart } from "./timeline.js";
+import { animator, animationsOf } from "./animations.js";
 import { normalizeLook, ANIMALS, TOPS, PANTS, TOP_COLORS, PANTS_COLORS, HATS, ACCS } from "../looks.js";
 
 export const PI = Math.PI, FACE = PI / 4; // FACE: turned towards the camera
@@ -289,7 +290,7 @@ export function buildScene(g, ctx, def) {
 }
 
 // ── Motions: things that move on their own, as data (an island's or an asset's "motions") ──
-// [{ what: "g1" or ["a1", "a2"] (the names of parts, groups, lights or locals), and one of:
+// [{ what: "g1" or ["a1", "a2"] (the names of parts, groups, lights or locals: every one called that), and one of:
 //   spin: "y", speed                      turning round and round (speed: radians a second; − = the other way)
 //   wave: "rotation.z" | "position.y" | "scale.y" | "scale" | "flicker" (a light) | "glow" | "opacity", by, speed
 //                                         back and forth: base + by × shape (a scale: times the size it has); a
@@ -312,18 +313,23 @@ const WHEN = { night: (dark) => dark, "!night": (dark) => !dark, swing: (_, who)
 /** The motions of g's things (names, see above) → a tick(t, dark) that moves them. */
 export function motions(g, list = []) {
   const jobs = [];
-  for (const m of list) [].concat(m.what).forEach((name, i) => {
-    const o = g.getObjectByName(name);
-    if (o) jobs.push({ m, o, i }); else console.warn(`motion: nothing called ${name}`);
-  });
+  for (const m of list) {
+    // (several things with one name, the bulbs of a string of lights: each is the next one, for step)
+    const found = [].concat(m.what).flatMap((name) => {
+      const all = g.getObjectsByProperty("name", name);
+      if (!all.length) console.warn(`motion: nothing called ${name}`);
+      return all;
+    });
+    found.forEach((o, i) => jobs.push({ m, o, i }));
+  }
   // where each thing starts (a wave goes round it; a scale is times it)
   const start = new Map();
   const at = (o, prop) => {
     const k = `${o.id}|${prop}`;
-    if (!start.has(k)) start.set(k, read(o, prop));
-    return start.get(k);
+    if (!start.has(k)) start.set(k, { o, prop, v: read(o, prop) });
+    return start.get(k).v;
   };
-  return (t, dark, who) => {
+  const tick = (t, dark, who) => {
     const sums = new Map();
     for (const { m, o, i } of jobs) {
       if (m.when && !WHEN[m.when]?.(dark, who)) continue;
@@ -356,6 +362,9 @@ export function motions(g, list = []) {
       write(s.o, s.prop, s.prop.startsWith("scale") ? (Array.isArray(own) ? own : [own]).map((v) => v * ((s.base ?? 1) + s.sum)) : (s.base ?? own) + s.sum);
     }
   };
+  /** Everything back where it was before it moved (another animation plays). */
+  tick.reset = () => { for (const { o, prop, v } of start.values()) write(o, prop, v); };
+  return tick;
 }
 // a setting of a thing, by name ("position.y", "scale" (all three), "flicker", "glow", "opacity")
 function read(o, prop) {
@@ -390,16 +399,26 @@ export const someone = (g) => (into, at, rot, o) => {
   if (into !== g) into.userData.localsIn ||= g.userData.localsIn || g;
   return npc(into, at[0], at[2], rot, { y: at[1], i: o.look, act: o.act === "idle" ? null : o.act, pose: o.pose, sit: false, shirt: o.shirt });
 };
-/** Build an asset of the library (engine/content/assets/) in g: its shapes (parts), or its code (build). ctx: the island's. */
-export function buildAsset(g, ctx, asset, p) {
+/**
+ * Build an asset of the library (engine/content/assets/) in g: its shapes (parts), or its code (build). ctx: the island's.
+ * anim: which of its animations it plays (engine/scene/animations.js; "still": none; nothing: its default). The copy's
+ * animator is g.userData.animator (playAnimation(g, name) plays another).
+ */
+export function buildAsset(g, ctx, asset, p, { anim } = {}) {
   if (!asset.parts) return asset.build({ g, ctx, p }, KIT);
   const [day, night] = [0, 1.4];
-  return buildParts(g, asset, p, {
+  const made = buildParts(g, asset, p, {
     scale: [(p.size ?? 1) * (p.sx ?? 1), (p.size ?? 1) * (p.sy ?? 1), (p.size ?? 1) * (p.sz ?? 1)],
     glow: (m, part) => ctx.glow(m, part.bright?.[0] ?? day, part.bright?.[1] ?? night),
     light: (at, part) => ctx.light(at[0], at[1], at[2], part.color, part.power ?? 2, part.reach ?? 3.5, part),
     character: someone(g),
   });
+  // what moves (a fan's blades, a flame, a door that opens): its animations, in this copy of it
+  if (Object.keys(animationsOf(asset)).length) {
+    const a = (g.userData.animator = animator(g, asset, anim));
+    ctx.tick?.((t, dark, who) => a.tick(t, dark, who));
+  }
+  return made;
 }
 /**
  * layout: [{ asset: "tree", x, z, y?, turn?, p?: { settings } }]: each one built by its asset (engine/content/assets/) in its
@@ -417,6 +436,6 @@ export function buildLayout(g, ctx, layout = []) {
     // lights are added to the island (they're switched with it at night): put them where the asset is
     const at = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(a.matrix);
     const actx = { ...ctx, light: (x, y, z, ...rest) => { const v = at(x, y, z); return ctx.light(v.x, v.y, v.z, ...rest); } };
-    buildAsset(a, actx, asset, paramsOf(asset, item));
+    buildAsset(a, actx, asset, paramsOf(asset, item), { anim: item.anim });
   });
 }

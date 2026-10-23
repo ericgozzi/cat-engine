@@ -110,6 +110,45 @@ has things that aren't shapes (a picture, a character, a setting that's a choice
 becomes `<name>.json` (and its `.js` goes); to get the code back: `git checkout engine/content/assets/<name>.js engine/content/assets/index.js`
 and delete the `.json`.
 
+## Animations: what moves
+
+Every asset can be **still** (nothing moves), and it can have **animations**, as many as you like, each with a name:
+the fan's blades turning (`moving`, over and over), a lid that flies off (`open`, once). In the editor: the asset's
+settings (click on nothing) → **Animations**. 🧊 Still is always first; **＋ New animation**, then click one to show and
+edit it:
+
+- **Plays**: 🔁 over and over, or ▶ once. Once: **Then** it stays like that, or goes back to still.
+- **The timeline** under the view (🎬 Animation): **＋ Track** picks a named part or group (give a part a **Name**
+  first) and what changes: where it is (x, y, z), how it's turned, its size (× its own), shown or not. Double-click
+  its lane: a key there, how the part is now (move it first); click a key to type its value; drag it in time. Between
+  keys it goes smoothly. ▶ plays it.
+- **Moves on its own**: round and round, with no keys: spins, sways, bobs, pulses, glows, fades (how fast; how far).
+- **⭐**: what it plays where it's placed. A placed copy can play another (or be still): the placed thing's
+  **Animation**. App code: `playAnimation(scene.find("fridge"), "open")`, or a prop's `play("open")`.
+
+In the file:
+
+```json
+"default": "moving",
+"animations": {
+  "moving": { "motions": [{ "what": "blades", "spin": "y", "speed": 14 }, { "what": "swivel", "wave": "rotation.y", "base": -0.6, "by": 0.7, "speed": 0.5 }] },
+  "open": { "length": 1.2, "loop": false, "end": "still", "tracks": [{ "target": "lid", "prop": "turnX", "keys": [[0, 0], [1.2, -110]] }] }
+}
+```
+
+`loop` (default true), `end` (`"hold"`, the default, or `"still"`), `tracks` (the keys of a scene's timeline:
+`x`, `y`, `z`, `turnX`, `turnY`, `turnZ`, `scale`, `show`; [seconds, value]), `motions` (a scene's motions,
+[docs/scene-format.md](../../docs/scene-format.md): every part called that name moves, each a `step` later). The
+engine: [engine/scene/animations.js](../../scene/animations.js). An older asset with just `motions` plays them as one
+animation, `moving`.
+
+The groups `decor`, `moments`, `reminders` and `party` are things the app shows now and then (the Christmas tree, the plates at
+breakfast, the rent's golden key): it puts them at places of the house with `createProps()` (engine/scene/props.js),
+which pops them in and out. Change how they look here; where they go is the house's places.
+
+A picture part with `"billboard": true` always faces the camera, see-through where its .png is (the stop shelter's
+round sign).
+
 ## Worn by the characters
 
 Under the asset's name, choose where it's **worn**: on the head (then it's a hat), on the face, the chest, the back, in

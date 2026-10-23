@@ -1,0 +1,11 @@
+{
+  "id": "bareBulb",
+  "emoji": "💡",
+  "label": "Bare bulb",
+  "group": "lights",
+  "parts": [
+    { "shape": "cylinder", "sides": 10, "size": [0.012, 0.38, 0.012], "at": [0, -0.19, 0], "rot": [0, 0, -180], "color": "#2F3A40" },
+    { "shape": "ball", "sides": 12, "size": [0.14, 0.14, 0.14], "at": [0, -0.45, 0], "color": "#FFF3D6", "finish": "glow", "emissive": "#FFD58A", "bright": [1.6, 1.6] },
+    { "shape": "light", "size": [0.08, 0.08, 0.08], "at": [0, -0.6, 0], "color": "#FFD9A0", "power": 2.2, "reach": 8, "decay": 1.2, "name": "light" }
+  ]
+}

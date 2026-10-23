@@ -1,0 +1,29 @@
+{
+  "id": "pots",
+  "emoji": "🍲",
+  "label": "Pot and pan",
+  "group": "moments",
+  "parts": [
+    { "shape": "cylinder", "top": 0.917, "sides": 20, "size": [0.24, 0.14, 0.24], "at": [-0.12, 0.07, -0.1], "rot": [180, 0, 0], "color": "#5B6B7D" },
+    { "shape": "cylinder", "sides": 20, "size": [0.25, 0.012, 0.25], "at": [-0.12, 0.146, -0.1], "color": "#7D8C9C" },
+    { "shape": "ball", "sides": 8, "size": [0.036, 0.036, 0.036], "at": [-0.12, 0.168, -0.1], "color": "#2F3A40" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [-0.12, 0.18, -0.1], "color": "#FFFFFF", "finish": "glow", "bright": [0.4, 0.4], "opacity": 0.5, "name": "puff" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [-0.12, 0.18, -0.1], "color": "#FFFFFF", "finish": "glow", "bright": [0.4, 0.4], "opacity": 0.5, "name": "puff" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [-0.12, 0.18, -0.1], "color": "#FFFFFF", "finish": "glow", "bright": [0.4, 0.4], "opacity": 0.5, "name": "puff" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [-0.12, 0.18, -0.1], "color": "#FFFFFF", "finish": "glow", "bright": [0.4, 0.4], "opacity": 0.5, "name": "puff" },
+    { "shape": "ball", "sides": 8, "size": [0.08, 0.08, 0.08], "at": [-0.12, 0.18, -0.1], "color": "#FFFFFF", "finish": "glow", "bright": [0.4, 0.4], "opacity": 0.5, "name": "puff" },
+    { "shape": "cylinder", "top": 0.909, "sides": 18, "size": [0.22, 0.03, 0.22], "at": [0.13, 0.015, 0.12], "rot": [180, 0, 0], "color": "#2F3A40" },
+    { "shape": "cylinder", "sides": 10, "size": [0.024, 0.16, 0.024], "at": [0.3, 0.025, 0.12], "rot": [0, 0, -86.4], "color": "#2F3A40" }
+  ],
+  "default": "moving",
+  "animations": {
+    "moving": {
+      "loop": true,
+      "motions": [
+        { "what": "puff", "wave": "position.y", "by": 0.3, "speed": 2.827, "step": 1.257, "shape": "saw" },
+        { "what": "puff", "wave": "scale", "by": 1, "base": 0.6, "speed": 2.827, "step": 1.257, "shape": "saw" },
+        { "what": "puff", "wave": "opacity", "by": 0.45, "base": 0, "speed": 2.827, "step": 1.257, "shape": "arc" }
+      ]
+    }
+  }
+}

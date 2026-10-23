@@ -1,0 +1,11 @@
+{
+  "id": "breakfastTable",
+  "emoji": "🍯",
+  "label": "Juice and jam",
+  "group": "moments",
+  "parts": [
+    { "shape": "cylinder", "top": 0.889, "sides": 14, "size": [0.09, 0.16, 0.09], "at": [-0.16, 0.08, 0], "rot": [180, 0, 0], "color": "#F7A541", "rough": 0.2, "opacity": 0.85 },
+    { "shape": "cylinder", "sides": 12, "size": [0.07, 0.06, 0.07], "at": [0.06, 0.03, 0], "color": "#B83B4B" },
+    { "shape": "cylinder", "sides": 12, "size": [0.074, 0.015, 0.074], "at": [0.06, 0.068, 0], "color": "#E8D3B0" }
+  ]
+}

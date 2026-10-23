@@ -52,6 +52,8 @@ three.js comes from an import map (the engine is tested with 0.186.1):
 | `scene/build.js` | `loadScene(json)`: a scene file → 3D, with `find(name)`, `route()`, day and night |
 | `scene/rooms.js` | an interior's floors and walls (they fold down when they face the camera) |
 | `scene/kit.js` | what a scene's things are built with: ground, parts, assets, locals, steps, motions (`sceneKit`, also `islandKit`) |
+| `scene/animations.js` | an asset's animations (still, or one of its own: keys and motions, a loop or once): `animator`, `playAnimation(thing, name)` |
+| `scene/props.js` | `createProps(parent)` → `add(asset, place, { p, scale, offset, phase })`: things an app shows now and then, popping in and out (`show(on)`), their motions running |
 | `scene/view.js` | `createSceneView(el, { scenes })` → `show(id, kinds, looks)`: one scene at a time on a stage, day and night |
 | `docs/scene-format.md` | the scene file format |
 | `content/` | the starter pack |

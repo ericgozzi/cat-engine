@@ -8,7 +8,7 @@
 // drawing tools: a wall click by click, a room corner to corner; snaps to 5 cm and to the walls' ends).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { loadScene, placer, defaultLook, timelineCamera, TIMELINE_PROPS } from "@engine/index.js";
+import { loadScene, placer, defaultLook, timelineCamera, TIMELINE_PROPS, restOf, animationLength } from "@engine/index.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { createMeshView } from "./meshview.js";
 
@@ -117,15 +117,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   // ── the scene ──
   /**
    * Show a scene file (keepCamera: after an edit, stay where you were); doc "asset": an asset of the library, shown on
-   * its own (as a scene of its parts) with the cat beside it, to see how big it is; "character": someone, on their
-   * own, in a pose (pose: { act, pose, walk }).
+   * its own (as a scene of its parts) with the cat beside it, to see how big it is, playing anim (one of its
+   * animations; null: still); "character": someone, on their own, in a pose (pose: { act, pose, walk }).
    */
-  function showScene(json, { keepCamera = false, doc = "scene", pose = null } = {}) {
+  function showScene(json, { keepCamera = false, doc = "scene", pose = null, anim = null } = {}) {
     mover.detach();
     if (current) current.dispose();
     current = null;
     isAsset = doc !== "scene";
-    if (doc === "asset") json = assetScene(json);
+    if (doc === "asset") json = assetScene(json, anim);
     if (doc === "character") json = characterScene(json, pose || {});
     try {
       const interior = !!(json.rooms || json.walls);
@@ -140,10 +140,13 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       select(sel);
     }
   }
-  // an asset as a scene: its parts (their colour settings at their defaults), and the cat to its left
-  function assetScene(a) {
+  // an asset as a scene: its parts (their colour settings at their defaults), and the cat to its left; one of its
+  // animations as the scene's timeline and motions (the same keys)
+  function assetScene(a, anim) {
     const left = Math.min(-0.2, ...(a.parts || []).map((p) => (p.at?.[0] ?? 0) - (p.size?.[0] ?? 0.3) / 2));
-    return { format: 1, id: a.id, parts: a.parts || [], groups: a.groups, meshes: a.meshes, params: a.params, motions: a.motions,
+    const an = anim && a.animations?.[anim];
+    const timeline = an ? { length: animationLength(an), loop: an.loop !== false, end: an.end, tracks: an.tracks || [] } : undefined;
+    return { format: 1, id: a.id, parts: a.parts || [], groups: a.groups, meshes: a.meshes, params: a.params, motions: an ? an.motions : a.animations ? undefined : a.motions, timeline,
       locals: [{ look: defaultLook("cat"), at: [r3(left - 0.4), 0.15], turn: 0.5 }] };
   }
   // a character as a scene: them, in the middle (walking: a little loop), on a round of floor
@@ -568,7 +571,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     readProp(target, prop) {
       const o = current?.find(target), P = TIMELINE_PROPS[prop];
       if (!o || !P) return 0;
-      if (prop === "scale") return r3(o.scale.x);
+      if (prop === "scale") return r3(o.scale.x / (restOf(o).scale.x || 1));   // (times its own size)
       if (prop === "show") return o.visible ? 1 : 0;
       const v = o[P.path[0]][P.path[1]];
       return P.deg ? Math.round(v * D * 10) / 10 : r3(v);

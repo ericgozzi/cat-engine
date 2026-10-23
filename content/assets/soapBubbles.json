@@ -1,0 +1,29 @@
+{
+  "id": "soapBubbles",
+  "emoji": "🫧",
+  "label": "Soap bubbles",
+  "group": "reminders",
+  "parts": [
+    { "shape": "ball", "sides": 12, "size": [0.1, 0.1, 0.1], "at": [0.6, 0.2, 0], "color": "#E8F6FF", "finish": "glow", "emissive": "#9FD8F5", "bright": [0.3, 0.3], "rough": 0.05, "opacity": 0.45, "name": "bubble" },
+    { "shape": "ball", "sides": 12, "size": [0.15, 0.15, 0.15], "at": [-0.442, 0.2, 0.473], "color": "#E8F6FF", "finish": "glow", "emissive": "#9FD8F5", "bright": [0.3, 0.3], "rough": 0.05, "opacity": 0.45, "name": "bubble" },
+    { "shape": "ball", "sides": 12, "size": [0.2, 0.2, 0.2], "at": [0.052, 0.2, -0.697], "color": "#E8F6FF", "finish": "glow", "emissive": "#9FD8F5", "bright": [0.3, 0.3], "rough": 0.05, "opacity": 0.45, "name": "bubble" },
+    { "shape": "ball", "sides": 12, "size": [0.1, 0.1, 0.1], "at": [0.365, 0.2, 0.556], "color": "#E8F6FF", "finish": "glow", "emissive": "#9FD8F5", "bright": [0.3, 0.3], "rough": 0.05, "opacity": 0.45, "name": "bubble" },
+    { "shape": "ball", "sides": 12, "size": [0.15, 0.15, 0.15], "at": [-0.591, 0.2, -0.122], "color": "#E8F6FF", "finish": "glow", "emissive": "#9FD8F5", "bright": [0.3, 0.3], "rough": 0.05, "opacity": 0.45, "name": "bubble" },
+    { "shape": "ball", "sides": 12, "size": [0.2, 0.2, 0.2], "at": [0.506, 0.2, -0.376], "color": "#E8F6FF", "finish": "glow", "emissive": "#9FD8F5", "bright": [0.3, 0.3], "rough": 0.05, "opacity": 0.45, "name": "bubble" },
+    { "shape": "ball", "sides": 12, "size": [0.1, 0.1, 0.1], "at": [-0.156, 0.2, 0.676], "color": "#E8F6FF", "finish": "glow", "emissive": "#9FD8F5", "bright": [0.3, 0.3], "rough": 0.05, "opacity": 0.45, "name": "bubble" },
+    { "shape": "ball", "sides": 12, "size": [0.15, 0.15, 0.15], "at": [-0.276, 0.2, -0.621], "color": "#E8F6FF", "finish": "glow", "emissive": "#9FD8F5", "bright": [0.3, 0.3], "rough": 0.05, "opacity": 0.45, "name": "bubble" },
+    { "shape": "ball", "sides": 12, "size": [0.2, 0.2, 0.2], "at": [0.564, 0.2, 0.24], "color": "#E8F6FF", "finish": "glow", "emissive": "#9FD8F5", "bright": [0.3, 0.3], "rough": 0.05, "opacity": 0.45, "name": "bubble" },
+    { "shape": "ball", "sides": 12, "size": [0.1, 0.1, 0.1], "at": [-0.555, 0.2, 0.267], "color": "#E8F6FF", "finish": "glow", "emissive": "#9FD8F5", "bright": [0.3, 0.3], "rough": 0.05, "opacity": 0.45, "name": "bubble" }
+  ],
+  "default": "moving",
+  "animations": {
+    "moving": {
+      "loop": true,
+      "motions": [
+        { "what": "bubble", "wave": "position.y", "by": 1.6, "speed": 1.131, "step": 0.628, "shape": "saw" },
+        { "what": "bubble", "wave": "scale", "by": 1, "base": 0, "speed": 1.131, "step": 0.628, "shape": "arc" },
+        { "what": "bubble", "wave": "position.x", "by": 0.1, "speed": 1.4, "step": 1.7 }
+      ]
+    }
+  }
+}

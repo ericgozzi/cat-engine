@@ -1,6 +1,6 @@
 // What you can do to a scene, each one undoable and saved at once (store.js change()).
 import * as THREE from "three";
-import { state, change, select, status, clone, open as openFile } from "./store.js";
+import { state, change, select, status, clone, open as openFile, tlOf } from "./store.js";
 import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normalizeLook, randomLook, animalOf, CHANNELS, channelOf, playMove, basePose, codePose,
   castStart, personSteps } from "@engine/index.js";
 import { M } from "./moves.js";
@@ -104,8 +104,10 @@ export function movePart(i, { at, rot, size }) {
 /** Some of a part's settings ({ color, finish, name, text, at, size, rot… }; undefined / "" = taken out). */
 export function setPart(i, patch, what) {
   change(what || `changed ${partLabel(state.scene.parts[i], i)}`, (s) => {
-    const t = s.parts[i];
+    const t = s.parts[i], was = t.name;
     for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete t[k]; else t[k] = v; }
+    // a new name: what moves it follows (unless other parts still have the old one)
+    if ("name" in patch && was && t.name && was !== t.name && !s.parts.some((p) => p.name === was)) renameTarget(s, was, t.name);
   });
 }
 export function copyPart(i) {
@@ -116,7 +118,8 @@ export function copyPart(i) {
   change(`copied ${partLabel(state.scene.parts[i], i)}`, (s) => { j = s.parts.push(p) - 1; });
   select({ kind: "part", i: j });
 }
-const moving = (name) => !!name && (state.scene.motions || []).some((m) => [].concat(m.what).includes(name));
+const moving = (name) => !!name && [...(state.scene.motions || []), ...Object.values(state.scene.animations || {}).flatMap((a) => [...(a.motions || []), ...(a.tracks || []).map((tr) => ({ what: tr.target }))])]
+  .some((m) => [].concat(m.what).includes(name));
 export function removePart(i) {
   const p = state.scene.parts[i];
   if (moving(p.name)) return status(`${p.name} moves (a motion uses it): take the motion out first`, false);
@@ -482,6 +485,16 @@ export function setGroupParent(name, to) {
   if (to && family(state.scene, name).includes(to)) return status(`${to} is in ${name}: it can't hold it`, false);
   change(to ? `put ${name} in ${to}` : `took ${name} out of its group`, (s) => rehome(s, s.groups[name], to || null, { sized: false }));
 }
+/** What moves a thing by its name (motions, timeline tracks, an asset's animations) follows it to its new name. */
+function renameTarget(s, name, to) {
+  const re = (m) => { m.what = Array.isArray(m.what) ? m.what.map((w) => (w === name ? to : w)) : m.what === name ? to : m.what; };
+  for (const m of s.motions || []) re(m);
+  for (const tr of s.timeline?.tracks || []) if (tr.target === name) tr.target = to;
+  for (const a of Object.values(s.animations || {})) {
+    for (const m of a.motions || []) re(m);
+    for (const tr of a.tracks || []) if (tr.target === name) tr.target = to;
+  }
+}
 /** A new name: what's in it, and the motions that move it, follow. */
 export function renameGroup(name, to) {
   if (to === name) return;
@@ -490,7 +503,7 @@ export function renameGroup(name, to) {
     s.groups = Object.fromEntries(Object.entries(s.groups).map(([k, v]) => [k === name ? to : k, v]));
     for (const g of Object.values(s.groups)) if (g.in === name) g.in = to;
     for (const p of s.parts || []) if (p.in === name) p.in = to;
-    for (const m of s.motions || []) m.what = Array.isArray(m.what) ? m.what.map((w) => (w === name ? to : w)) : m.what === name ? to : m.what;
+    renameTarget(s, name, to);
   });
   select({ kind: "group", name: to });
 }
@@ -962,21 +975,24 @@ export function randomOutfit() {
 
 // ── A scene's timeline (engine/scene/timeline.js): { length, loop, tracks: [people's clips, things' keys, the camera's] } ──
 // The picked one: { kind: "track", t } | { kind: "clip", t, i } | { kind: "tkey", t, i } (t: the track's number).
-const tlOf = (s) => s.timeline;
+// An asset: the same, on the animation being shown (store.js tlOf).
 /** A timeline for the scene (20 s, looping): then tracks. */
 export function addTimeline() {
   change("a timeline", (s) => { s.timeline = { length: 20, loop: true, tracks: [] }; });
 }
 export function setTimeline(patch, what = "the timeline") {
-  change(what, (s) => { for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete s.timeline[k]; else s.timeline[k] = v; } });
+  change(what, (s) => { const tl = tlOf(s); for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete tl[k]; else tl[k] = v; } });
 }
-/** No timeline any more (the scene lives on its own again). */
+/** No timeline any more (the scene lives on its own again); an asset: the animation being shown goes. */
 export function removeTimeline() {
+  if (state.doc === "asset") return removeAnimation(state.anim);
   select(null);
   change("took out the timeline", (s) => { delete s.timeline; });
 }
 /** Who or what a track can be: the cast, the locals, the named things (parts, groups, placed things), the camera. */
 export function trackTargets(s = state.scene) {
+  // an asset's animation: its named parts and groups
+  if (state.doc === "asset") return [...new Set([...Object.keys(s.groups || {}), ...(s.parts || []).map((p) => p.name)].filter(Boolean))].map((n) => ({ target: n, label: `▣ ${n}`, person: false }));
   const cast = (state.config?.cast || []).slice(0, 2).map((c, n) => ({ target: `cast:${n}`, label: `${c.emoji} ${c.label}`, person: true }));
   const locals = (s.locals || []).map((l, i) => ({ target: `local:${l.name || i}`, label: `🙂 ${l.name || `local ${i + 1}`}`, person: true }));
   const things = [...new Set([...(s.layout || []).map((it) => it.name), ...Object.keys(s.groups || {}), ...(s.parts || []).map((p) => p.name)].filter(Boolean))]
@@ -989,15 +1005,15 @@ export function addTrack(target, prop = "turnY") {
   const tr = person ? { target, clips: [] } : target === "camera" ? { target, keys: [] } : { target, prop, keys: [] };
   if (target.startsWith("cast:")) tr.from = castStart(null, Number(target.slice(5)));
   let t;
-  change(`a track: ${target}`, (s) => { t = (s.timeline.tracks ??= []).push(tr) - 1; });
+  change(`a track: ${target}`, (s) => { t = (tlOf(s).tracks ??= []).push(tr) - 1; });
   select({ kind: "track", t });
 }
 export function setTrack(t, patch, what = "a track") {
-  change(what, (s) => { const tr = s.timeline.tracks[t]; for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete tr[k]; else tr[k] = v; } });
+  change(what, (s) => { const tr = tlOf(s).tracks[t]; for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete tr[k]; else tr[k] = v; } });
 }
 export function removeTrack(t) {
   select(null);
-  change(`took out a track`, (s) => { s.timeline.tracks.splice(t, 1); });
+  change(`took out a track`, (s) => { tlOf(s).tracks.splice(t, 1); });
 }
 const rt = (v) => Math.round(v * 100) / 100;
 /** A clip at a moment: someone does something there for 2 s (go: they go somewhere, a little further on). */
@@ -1005,25 +1021,25 @@ export function addClip(t, at, type = "act") {
   const tr = tlOf(state.scene).tracks[t], start = personStart(state.scene, tr);
   const clip = type === "go" ? { at: rt(at), go: [r3(start[0] + 0.6), r3(start[1])] } : { at: rt(at), act: "wave", for: 2 };
   let i;
-  change(`a clip at ${clip.at} s`, (s) => { i = (s.timeline.tracks[t].clips ??= []).push(clip) - 1; });
+  change(`a clip at ${clip.at} s`, (s) => { i = (tlOf(s).tracks[t].clips ??= []).push(clip) - 1; });
   select({ kind: "clip", t, i });
 }
 export function setClip(t, i, patch, what = "a clip") {
   change(what, (s) => {
-    const k = s.timeline.tracks[t].clips[i];
+    const k = tlOf(s).tracks[t].clips[i];
     for (const [key, v] of Object.entries(patch)) { if (v === undefined || v === "") delete k[key]; else k[key] = v; }
     if (k.go !== undefined) { delete k.act; delete k.for; delete k.pose; delete k.props; } else delete k.as;
   });
 }
 /** A clip to a go (they walk somewhere: where they are, a little further on) or an act (they do something there). */
 export function setClipType(t, i, type) {
-  const k = state.scene.timeline.tracks[t].clips[i];
-  if (type === "go" && k.go === undefined) setClip(t, i, { go: [r3(personStart(state.scene, state.scene.timeline.tracks[t])[0] + 0.6), r3(personStart(state.scene, state.scene.timeline.tracks[t])[1])] }, "now a walk");
+  const k = tlOf(state.scene).tracks[t].clips[i];
+  if (type === "go" && k.go === undefined) setClip(t, i, { go: [r3(personStart(state.scene, tlOf(state.scene).tracks[t])[0] + 0.6), r3(personStart(state.scene, tlOf(state.scene).tracks[t])[1])] }, "now a walk");
   if (type === "act" && k.go !== undefined) setClip(t, i, { go: undefined, act: "wave", for: 2 }, "now something to do");
 }
 export function removeClip(t, i) {
   select({ kind: "track", t });
-  change(`took out a clip`, (s) => { s.timeline.tracks[t].clips.splice(i, 1); });
+  change(`took out a clip`, (s) => { tlOf(s).tracks[t].clips.splice(i, 1); });
 }
 /** Where someone is at 0: the cast's track's from, a local's own place. */
 export function personStart(s, tr) {
@@ -1036,23 +1052,87 @@ export function personStart(s, tr) {
 export function addTlKey(t, at, value) {
   let i;
   change(`a key at ${rt(at)} s`, (s) => {
-    const keys = (s.timeline.tracks[t].keys ??= []);
+    const keys = (tlOf(s).tracks[t].keys ??= []);
     const same = keys.findIndex((k) => Math.abs(k[0] - at) < 0.02);
     if (same >= 0) { keys[same][1] = value; i = same; } else i = keys.push([rt(at), value]) - 1;
   });
   select({ kind: "tkey", t, i });
 }
 export function setTlKey(t, i, at, value, what = "a key") {
-  change(what, (s) => { s.timeline.tracks[t].keys[i] = [rt(at), value]; });
+  change(what, (s) => { tlOf(s).tracks[t].keys[i] = [rt(at), value]; });
 }
 export function removeTlKey(t, i) {
   select({ kind: "track", t });
-  change(`took out a key`, (s) => { s.timeline.tracks[t].keys.splice(i, 1); });
+  change(`took out a key`, (s) => { tlOf(s).tracks[t].keys.splice(i, 1); });
 }
 /** Every clip's [start, end] (the timeline's seconds) for someone's track, as it will play. */
 export function clipSpans(s, tr) {
-  const tl = s.timeline;
+  const tl = tlOf(s);
   return personSteps(tr, { start: personStart(s, tr), length: tl.length || 10, loop: tl.loop !== false, data: resolveScene(s) }).spans;
+}
+
+// ── An asset's animations (engine/scene/animations.js): animations: { name: { length, loop, end, tracks, motions } },
+// default: the one it plays where it's placed. state.anim: the one shown and edited (null: still) ──
+const ANIM_NAME = /^[A-Za-z][\w-]*$/;
+/** Show (and edit) one of them, or still (null). */
+export function showAnimation(name) {
+  state.anim = name && state.scene.animations?.[name] ? name : null;
+  state.tl.t = 0;
+  state.playing = false;
+  if (["track", "clip", "tkey"].includes(state.sel?.kind)) select(null);
+  state.bottom = state.anim ? "timeline" : state.bottom;
+  state.version++;
+}
+const freeAnimName = (base = "move") => { let n = 1; while (state.scene.animations?.[`${base}${n}`]) n++; return `${base}${n}`; };
+/** A new animation (2 s, once): then keys on the timeline. The first one is what it plays where it's placed. */
+export function addAnimation(name = freeAnimName()) {
+  if (!ANIM_NAME.test(name) || name === "still" || state.scene.animations?.[name]) return status(`"${name}": an animation's name is letters and numbers, and one it doesn't have yet`, false);
+  change(`an animation: ${name}`, (s) => {
+    const first = !s.animations || !Object.keys(s.animations).length;
+    (s.animations ??= {})[name] = { length: 2, loop: false, tracks: [] };
+    if (first && s.motions?.length) { s.animations.moving = { loop: true, motions: s.motions }; delete s.motions; s.default ??= "moving"; }   // (an older one: its motions too)
+  });
+  showAnimation(name);
+}
+export function setAnimation(name, patch, what = `the animation ${name}`) {
+  change(what, (s) => { const a = s.animations[name]; for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete a[k]; else a[k] = v; } });
+}
+export function renameAnimation(name, to) {
+  if (to === name) return;
+  if (!ANIM_NAME.test(to) || to === "still" || state.scene.animations?.[to]) return status(`"${to}": letters and numbers, and a name it doesn't have yet`, false);
+  change(`renamed ${name} to ${to}`, (s) => {
+    s.animations = Object.fromEntries(Object.entries(s.animations).map(([k, v]) => [k === name ? to : k, v]));
+    if (s.default === name) s.default = to;
+  });
+  if (state.anim === name) state.anim = to;
+}
+export function removeAnimation(name) {
+  if (!name) return;
+  if (state.anim === name) { state.anim = null; select(null); }
+  change(`took out the animation ${name}`, (s) => {
+    delete s.animations[name];
+    if (s.default === name) delete s.default;
+    if (!Object.keys(s.animations).length) delete s.animations;
+  });
+}
+export function copyAnimation(name) {
+  const to = freeAnimName(name.replace(/\d+$/, ""));
+  change(`copied ${name}`, (s) => { s.animations[to] = clone(s.animations[name]); });
+  showAnimation(to);
+}
+/** What it plays where it's placed (unless the place says otherwise): a name, or still. */
+export function setDefaultAnimation(name) {
+  change(name ? `plays ${name} where it's placed` : "still where it's placed", (s) => { if (name) s.default = name; else delete s.default; });
+}
+/** A motion in an animation (what turns or sways on its own), or one changed / taken out. */
+export function addMotion(name, m) {
+  change(`a motion in ${name}`, (s) => { (s.animations[name].motions ??= []).push(m); });
+}
+export function setMotion(name, j, patch, what = "a motion") {
+  change(what, (s) => { const m = s.animations[name].motions[j]; for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete m[k]; else m[k] = v; } });
+}
+export function removeMotion(name, j) {
+  change("took out a motion", (s) => { const a = s.animations[name]; a.motions.splice(j, 1); if (!a.motions.length) delete a.motions; });
 }
 
 // ── An animation (🕺 Moves): { id, emoji, label, pose (what it starts from), loop (seconds), keys: [{ at, arm: [their
