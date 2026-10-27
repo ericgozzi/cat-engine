@@ -7,6 +7,7 @@ import { reactive, markRaw } from "vue";
 import * as api from "./api.js";
 import { register, LIBRARY_BY_ID, MATERIALS, MOVE_LIST, MOVES } from "@engine/registry.js";
 import { defaultAnimation, STILL } from "@engine/scene/animations.js";
+import { camerasOf } from "@engine/scene/lighting.js";
 import { M } from "./moves.js";
 
 export const state = reactive({
@@ -19,23 +20,27 @@ export const state = reactive({
   doc: "scene",        // what it is: "scene" | "asset" | "material" | "character" | "move" (an animation)
   charPose: "stand",   // a character: how it's shown (a pose of CHAR_POSES)
   bottom: "library",   // a scene: what's under the view: "library" (things to place) | "timeline" (its timeline)
-  tl: { t: 0, cam: false },   // the timeline: where the playhead is (s), and whether ▶ plays through its camera
+  tl: { t: 0, cam: false, auto: false },   // the timeline: where the playhead is (s), seen through a camera (true: the live one; a camera's name: that one), ⏺ auto key (a move keys it)
   anim: null,          // an asset: which of its animations is shown and edited (null: still)
   scene: null,         // its working copy (plain JSON)
   version: 0,          // bumped on every change (the viewport rebuilds)
   sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot" | "group", name } | { kind: "room", id } | { kind: "route", key, j }
+  hidden: [],          // hidden in the view (H; not saved): "item:3", "part:5", "local:1", "group:legs"
+  multi: [],           // picked too (Shift-click, a box, A), besides sel (the active one): things only (MULTI kinds)
   placing: null,       // an asset id while placing one (click in the viewport); "@local": a new local; "@shape:box": a new part
   placeInto: null,     // a new part goes in this group; a new walking point ("@node") is linked from this one
   linking: null,       // a walking point's name: the next one clicked gets linked to it
   mesh: null,          // ✏️ a mesh part's shape being edited: { part, emode: "point" | "face", sel: [numbers], sym, xray }
   playing: false,      // ▶ the scene runs (locals, motions); stopped while editing
-  mode: "things",      // "things" (what's in the scene) | "walls" (its plan: rooms, walls, doors, windows)
-  tool: null,          // drawing in walls mode: "wall" | "room"
+  mode: "things",      // "things" (what's in the scene) | "walls" (its plan: rooms, walls, doors, windows) | "paths" (network, spots, places, routes)
+  tool: null,          // drawing in walls mode: "wall" | "room"; in paths mode: "node" (walking points, linked one by one) | "link"
+  draftNode: null,     // paths mode's tools: the walking point the next one gets linked to
   draft: null,         // the first point of what's being drawn ([x, z])
   status: { ok: true, text: "Loading…" },
   error: null,         // a problem with the file (from the server's check), or a failed save
   undo: [], redo: [],  // what each step was ("moved sofa"): the scenes themselves are kept outside (U, R)
-  show: { paths: true, spots: true, places: false, grid: true },
+  show: { paths: true, spots: true, places: false, grid: true, roofs: true, stage: true },   // (stage: the camera, the sun, the lights)
+  roomWalls: true,     // walls mode's ＋ Room: its walls too
 });
 const MAX_UNDO = 100;
 const U = [], R = [];   // the scene before each step (plain copies: not reactive, so they cost nothing)
@@ -116,7 +121,7 @@ export async function open(file) {
   state.anim = state.doc === "asset" && defaultAnimation(json) !== STILL ? defaultAnimation(json) : null;
   if (state.doc === "asset") state.bottom = state.anim ? "timeline" : "library";
   lastSaved = JSON.stringify(json);
-  state.sel = null;
+  state.sel = null; state.multi = []; state.hidden = [];
   state.placing = null;
   state.tool = null; state.draft = null;
   state.undo = []; state.redo = []; U.length = 0; R.length = 0;
@@ -133,9 +138,26 @@ export async function open(file) {
  * → the save's promise.
  */
 export function change(what, fn) {
+  if (batching) { fn(state.scene); return Promise.resolve(); }   // (inside batch(): one step for all of them)
   const before = clone(state.scene);
   fn(state.scene);
   if (JSON.stringify(before) === JSON.stringify(state.scene)) return Promise.resolve();
+  U.push(before); state.undo.push(what);
+  toLibrary();
+  if (U.length > MAX_UNDO) { U.shift(); state.undo.shift(); }
+  R.length = 0; state.redo = [];
+  state.version++;
+  return write(before, state.scene, what);
+}
+/** Several changes as one step (one undo, one save): fn() calls change() as often as it likes; what: or () => what (after). */
+let batching = false;
+export function batch(what, fn) {
+  if (batching) return void fn();
+  const before = clone(state.scene);
+  batching = true;
+  try { fn(); } finally { batching = false; }
+  if (JSON.stringify(before) === JSON.stringify(state.scene)) return Promise.resolve();
+  if (typeof what === "function") what = what();
   U.push(before); state.undo.push(what);
   toLibrary();
   if (U.length > MAX_UNDO) { U.shift(); state.undo.shift(); }
@@ -152,6 +174,7 @@ function step([fromScenes, fromWhat], [toScenes, toWhat], word) {
   const before = clone(state.scene);
   state.scene = scene;
   if (!stillThere(state.sel, state.scene)) state.sel = null;
+  state.multi = state.multi.filter((m) => stillThere(m, state.scene));
   toLibrary();
   state.version++;
   return write(before, clone(state.scene), `${word}: ${what}`);
@@ -187,6 +210,7 @@ async function onFileChanged({ file, error }) {
     lastSaved = JSON.stringify(json);
     state.scene = json;
     if (!stillThere(state.sel, json)) state.sel = null;
+    state.multi = state.multi.filter((m) => stillThere(m, json));
     toLibrary();
     state.version++;
     say(`Reloaded: ${file} changed`);
@@ -208,6 +232,10 @@ function stillThere(sel, s) {
   if (sel.kind === "local") return !!s.locals?.[sel.i];
   if (sel.kind === "wall") return !!s.walls?.[sel.i];
   if (sel.kind === "room") return !!s.rooms?.[sel.id];
+  if (sel.kind === "roof") return !!s.roofs?.[sel.i];
+  if (sel.kind === "camera") return !!camerasOf(s)[sel.i ?? 0];
+  if (sel.kind === "light") return !!s.lights?.[sel.i];
+  if (sel.kind === "stairs") return !!s.stairs?.[sel.i];
   if (sel.kind === "group") return !!s.groups?.[sel.name];
   if (state.doc === "asset" && state.anim && !s.animations?.[state.anim]) state.anim = null;   // (an animation: undone)
   if (sel.kind === "track") return !!tlOf(s)?.tracks?.[sel.t];
@@ -228,6 +256,59 @@ function stillThere(sel, s) {
 }
 export const select = (sel) => {
   if (state.mesh && !(sel?.kind === "part" && sel.i === state.mesh.part)) state.mesh = null;   // (something else: the shape's done)
-  state.sel = sel; state.placing = null; state.placeInto = null; state.linking = null;
+  state.sel = sel; state.multi = []; state.placing = null; state.placeInto = null; state.linking = null;
 };
+// ── several picked at once (like Blender: the last one picked is the active one, its settings on the right) ──
+/** What can be picked together: the scene's things. */
+export const MULTI = ["item", "part", "local", "group"];
+export const sameSel = (a, b) => !!a && !!b && a.kind === b.kind && (a.i ?? a.name ?? a.id) === (b.i ?? b.name ?? b.id);
+/** Everything picked: the active one first. */
+export const picked = () => (state.sel ? [state.sel, ...state.multi] : [...state.multi]);
+export const isPicked = (sel) => picked().some((p) => sameSel(p, sel));
+/** Shift-click: in (and the active one) if it wasn't, out if it was the active one (the one before takes over). */
+export function togglePick(sel) {
+  if (!sel || !MULTI.includes(sel.kind) || !MULTI.includes(state.sel?.kind)) return select(sel);
+  if (sameSel(sel, state.sel)) { const [next, ...rest] = state.multi; state.sel = next || null; state.multi = rest; return; }
+  state.multi = [state.sel, ...state.multi.filter((m) => !sameSel(m, sel))];
+  state.sel = sel;
+}
+/** Several at once (a box, A): add = to what's picked; the first is the active one (unless one's active already). */
+export function pickMany(list, add = false) {
+  list = list.filter((s) => MULTI.includes(s.kind));
+  const all = add ? [...picked().filter((s) => MULTI.includes(s.kind)), ...list] : list;
+  const uniq = all.filter((s, k) => all.findIndex((t) => sameSel(s, t)) === k);
+  if (state.mesh) state.mesh = null;
+  state.sel = uniq[0] || null; state.multi = uniq.slice(1); state.placing = null; state.linking = null;
+}
+/** Out of what's picked (Ctrl + a box). */
+export function unpick(list) {
+  const rest = picked().filter((p) => !list.some((s) => sameSel(s, p)));
+  state.sel = rest[0] || null; state.multi = rest.slice(1);
+}
+// ── hidden in the view (Blender's H): only here, never saved ──
+const hideKey = (sel) => `${sel.kind}:${sel.i ?? sel.name}`;
+export const isHidden = (sel) => state.hidden.includes(hideKey(sel));
+export function toggleHidden(sel) {
+  const k = hideKey(sel);
+  state.hidden = state.hidden.includes(k) ? state.hidden.filter((h) => h !== k) : [...state.hidden, k];
+  if (!isHidden(sel)) return;
+  const rest = picked().filter((p) => !sameSel(p, sel));   // (hidden: not picked any more)
+  if (rest.length !== picked().length) { state.sel = rest[0] || null; state.multi = rest.slice(1); }
+}
+/** H: what's picked, hidden (and let go of). */
+export function hidePicked() {
+  const list = picked().filter((s) => MULTI.includes(s.kind)).map(hideKey);
+  if (!list.length) return;
+  state.hidden = [...new Set([...state.hidden, ...list])];
+  select(null);
+}
+/** Shift H: everything else hidden (all: the things in the view). */
+export function hideOthers(all) {
+  const keep = new Set(picked().map(hideKey));
+  state.hidden = [...new Set([...state.hidden, ...all.map(hideKey).filter((k) => !keep.has(k))])];
+}
+/** Alt H: all shown again. */
+export const showAll = () => { state.hidden = []; };
+/** A click on a row or in the view: Shift (or Ctrl) adds it, else it's the one picked. */
+export const pickFrom = (e, sel) => (e?.shiftKey || e?.ctrlKey || e?.metaKey ? togglePick(sel) : select(sel));
 export const status = say;

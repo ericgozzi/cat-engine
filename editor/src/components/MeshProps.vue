@@ -51,9 +51,9 @@ const share = () => { const label = prompt("A name for the shared mesh (every as
           <label>Brush size</label><span class="range"><input v-model.number="state.mesh.radius" type="range" min="0.005" max="0.3" step="0.005"><output>{{ Math.round(state.mesh.radius * 100) }} cm</output></span>
           <label>Strength</label><span class="range"><input v-model.number="state.mesh.strength" type="range" min="0.05" max="1" step="0.05"><output>{{ state.mesh.strength }}</output></span>
         </div>
-        <p class="hint">Drag on the mesh to sculpt (off it: turn the view). Few points? <b>Subdivide</b> or <b>Smooth all</b> first: the brush moves points.</p>
+        <p class="hint">Drag on the mesh to sculpt (<kbd>Alt</kbd>-drag or middle-drag: turn the view). Few points? <b>Subdivide</b> or <b>Smooth all</b> first: the brush moves points.</p>
       </template>
-      <p v-else class="hint">{{ counts.v }} points, {{ counts.f }} faces · {{ picked ? `${picked} picked` : "nothing picked" }}. Click to pick (<kbd>Shift</kbd>: more, <kbd>Ctrl</kbd>-drag: a box), then drag the arrows: <kbd>W</kbd> move, <kbd>R</kbd> turn, <kbd>S</kbd> size.</p>
+      <p v-else class="hint">{{ counts.v }} points, {{ counts.f }} faces · {{ picked ? `${picked} picked` : "nothing picked" }}. Click to pick (<kbd>Shift</kbd>: more, drag: a box), then drag the arrows (<kbd>G</kbd> move, <kbd>R</kbd> turn, <kbd>S</kbd> size).</p>
       <div class="row">
         <button class="btn" title="Pull the picked faces out (new sides round them)" :disabled="!faces || !picked" @click="A.meshOp('extrude')">⇡ Extrude <kbd>E</kbd></button>
         <button class="btn" title="A smaller face inside each picked one" :disabled="!faces || !picked" @click="A.meshOp('inset')">⧈ Inset <kbd>I</kbd></button>
@@ -62,10 +62,13 @@ const share = () => { const label = prompt("A name for the shared mesh (every as
         <button class="btn" title="Cut the picked faces (or all) into four" @click="A.meshOp('subdivide')">✂ Subdivide</button>
         <button class="btn" title="Subdivide and round it all off (a cube becomes a pebble)" @click="A.meshOp('smooth')">🫧 Smooth all</button>
         <button class="btn" title="Turn the picked faces (or all) inside out: for faces you only see from behind" @click="A.meshOp('flip')">⇄ Flip</button>
+        <button class="btn" title="A new ring of edges round it, through the picked edge (on through the four-sided faces)" :disabled="sculpt || !(state.mesh.emode === 'edge' ? picked : state.mesh.emode === 'point' && picked === 2)" @click="A.meshOp('loopcut')">⫼ Loop cut <kbd>Ctrl R</kbd></button>
         <button class="btn" title="Pick all / nothing" :disabled="sculpt" @click="A.meshOp('all')">☐ All <kbd>A</kbd></button>
       </div>
       <label class="check"><input v-model="state.mesh.sym" type="checkbox"> ⇋ Symmetry: left = right <small>(x = 0 the middle)</small></label>
       <label class="check"><input v-model="state.mesh.xray" type="checkbox"> 👁 X-ray: see and pick through it</label>
+      <label class="check"><input v-model="state.mesh.soft" type="checkbox"> ◎ Soft: the points nearby follow, less the further they are <kbd>O</kbd></label>
+      <div v-if="state.mesh.soft" class="grid"><label>How far</label><span class="range"><input v-model.number="state.mesh.softRadius" type="range" min="0.01" max="0.5" step="0.01"><output>{{ Math.round(state.mesh.softRadius * 100) }} cm</output></span></div>
     </template>
 
     <template v-else>

@@ -1,18 +1,18 @@
 <script setup>
 // ⤓ Export a scene: 📸 a picture, 🎬 a video (it plays, recorded: .webm), 🌐 a web page (a folder that plays it, with the
 // engine: exports/<id>/). The preview is the engine's own player (engine/scene/player.js): no grid, no handles, the cast
-// in it, its timeline playing, from the view's camera (or the timeline's).
+// in it, its timeline playing, through the scene's camera (the live one: keyed, cut to), or from the view.
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { state, clone, status } from "../store.js";
 import * as api from "../api.js";
 import { view } from "../viewapi.js";
-import { createPlayer, defaultLook, trackFor } from "@engine/index.js";
+import { createPlayer, defaultLook, cameraAt } from "@engine/index.js";
 
 const emit = defineEmits(["close"]);
 const SIZES = { "1280×720": [1280, 720], "1920×1080": [1920, 1080], "1080×1080 (square)": [1080, 1080], "1080×1920 (portrait)": [1080, 1920] };
 const size = ref("1280×720");
 const tl = computed(() => state.scene?.timeline || null);
-const hasCam = computed(() => !!trackFor(tl.value, "camera")?.keys?.length);
+const hasCam = computed(() => !!cameraAt(state.scene, 0));
 const follow = ref(hasCam.value);
 const from = ref(state.tl.t || 0);
 const seconds = ref(tl.value?.length || 10);
@@ -24,7 +24,7 @@ const id = () => state.scene?.id || "scene";
 function make() {
   player?.dispose();
   const cast = (state.config?.cast || []).map((c) => ({ id: c.id, look: defaultLook(c.id) }));
-  player = createPlayer(box.value, clone(state.scene), { cast, size: SIZES[size.value], view: view.vp?.cameraPose(), follow: follow.value });
+  player = createPlayer(box.value, clone(state.scene), { cast, size: SIZES[size.value], view: follow.value && hasCam.value ? cameraAt(state.scene, from.value) : view.vp?.cameraPose(), follow: follow.value });
   player.seek(from.value);
 }
 const esc = (e) => { if (e.key === "Escape") { e.stopPropagation(); emit("close"); } };
@@ -88,7 +88,7 @@ async function webPage() {
         <span class="inline"><input v-model.number="from" type="number" min="0" step="0.5"> s <small>(the scene at that moment)</small></span>
         <template v-if="hasCam">
           <label>Camera</label>
-          <label class="check"><input v-model="follow" type="checkbox"> 🎥 the timeline's (else the view's, as it is now)</label>
+          <label class="check"><input v-model="follow" type="checkbox"> 📷 through the scene's camera (as keyed and cut; else from the view, as it is now)</label>
         </template>
       </div>
       <div class="ways">

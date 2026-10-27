@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { state, change, select, status, clone, open as openFile, tlOf } from "./store.js";
 import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normalizeLook, randomLook, animalOf, CHANNELS, channelOf, playMove, basePose,
-  castStart, personSteps } from "@engine/index.js";
+  castStart, personSteps, walkGraph, camerasOf, trackFor, CAMERA_FOV } from "@engine/index.js";
 import { M } from "./moves.js";
 import { MESH_LIST, MATERIALS, register } from "@engine/registry.js";
 import * as api from "./api.js";
@@ -33,6 +33,18 @@ export function placeAsset(id, { x, y, z }) {
   let i;
   change(`placed ${a.label}`, (s) => { i = layout(s).push(item) - 1; });
   select({ kind: "item", i });
+}
+/**
+ * Something new where at is ({ x, y, z }, the scene's numbers): what = an asset's id, "@local", "@node", "@spot",
+ * "@place" or "@shape:box" (into: the group a new part goes in, or the walking point a new one / a spot comes from).
+ */
+export function addAt(what, at, into = null) {
+  if (what === "@local") addLocal(at);
+  else if (what === "@node") addNode([at.x, at.z], into);
+  else if (what === "@spot") addSpot([at.x, at.z], into);
+  else if (what === "@place") addPlace(at);
+  else if (what?.startsWith("@shape:")) addPart(what.slice(7), at, into);
+  else if (what) placeAsset(what, at);
 }
 export function roomAt(x, z) {
   for (const [id, r] of Object.entries(state.scene.rooms || {})) {
@@ -317,7 +329,8 @@ export function editMesh(on = !state.mesh) {
   if (p?.shape !== "mesh") return status("Only a mesh's shape can be edited: 🔨 Turn into a mesh first", false);
   if (p.mesh?.startsWith("@")) return status("A shared mesh: ⧉ Its own mesh first, to change it here", false);
   const was = state.mesh || {};
-  state.mesh = { part: i, emode: was.emode || "point", sel: [], sym: was.sym ?? true, xray: !!was.xray, brush: was.brush || "pull", radius: was.radius || 0.05, strength: was.strength || 0.5 };
+  state.mesh = { part: i, emode: was.emode || "point", sel: [], sym: was.sym ?? true, xray: !!was.xray, brush: was.brush || "pull", radius: was.radius || 0.05, strength: was.strength || 0.5,
+    soft: !!was.soft, softRadius: was.softRadius || 0.1 };
 }
 /** Points, edges, faces or sculpting: what's picked stays picked, as the new kind of thing (faces → their points…). */
 export function setEmode(emode) {
@@ -350,7 +363,7 @@ export function meshMoved(points, what) {
   const e = editing(), m = state.mesh;
   if (e) commitPoly({ v: points, f: ME.fromData(e.md).f }, what || `moved ${m.sel.length} ${m.emode}${m.sel.length > 1 ? "s" : ""}`);
 }
-/** The tools: extrude, inset (faces), merge (points), delete, subdivide, smooth, flip, all, bake (an outline → points and faces). */
+/** The tools: extrude, inset (faces), merge (points), delete, subdivide, smooth, flip, loopcut (an edge), all, bake (an outline → points and faces). */
 export function meshOp(op) {
   const e = editing();
   if (!e) return;
@@ -390,6 +403,15 @@ export function meshOp(op) {
     return commitPoly(r.P, op === "smooth" ? "smoothed (subdivided)" : `subdivided ${faces.length || "all"} faces`, m.emode === "face" && faces.length && op === "subdivide" ? r.faces : []);
   }
   if (op === "flip") return commitPoly(ME.flip(P, faces), `turned ${faces.length || "all"} faces inside out`);
+  if (op === "loopcut") {   // (Ctrl R: through the picked edge, or the two picked points' edge)
+    const pts = m.emode === "point" ? m.sel : [];
+    const e = m.emode === "edge" ? m.sel[0]?.split("_").map(Number) : pts.length === 2 ? pts : null;
+    if (!need(e, "Loop cut: pick an edge first (2)")) return;
+    const r = ME.loopCut(P, e[0], e[1]);
+    if (!need(r.edges.length, "Loop cut: that edge isn't between four-sided faces")) return;
+    if (m.emode !== "edge") m.emode = "edge";
+    return commitPoly(r.P, `a loop cut (${r.edges.length} new edges)`, r.edges);
+  }
   if (op === "delete") {
     if (!need(m.sel.length, "Delete: pick something first")) return;
     const Q = m.emode === "point" ? ME.deletePoints(P, m.sel) : m.emode === "edge" ? ME.deleteEdges(P, m.sel.map((k) => k.split("_").map(Number))) : ME.deleteFaces(P, m.sel);
@@ -591,7 +613,7 @@ export function ownerOf(kind, name) {
   const key = kind === "place" ? "places" : "spots";
   const i = (state.scene.layout || []).findIndex((it) => it[key]?.[name] !== undefined);
   if (i >= 0) return { item: i };
-  const own = kind === "place" ? state.scene.places?.[name] : state.scene.paths?.spots?.[name];
+  const own = kind === "place" ? state.scene.places?.[name] : state.scene.spots?.[name];
   return own !== undefined ? { item: null } : undefined;
 }
 // scene numbers → a placed thing's own (the reverse of engine/scene/data.js placer)
@@ -619,14 +641,15 @@ export function movePlace(name, at) {
 export function moveSpot(name, at) {
   const o = ownerOf("spot", name);
   if (!o) return;
-  change(`moved spot ${name}`, (s) => {
-    if (o.item === null) { const sp = s.paths.spots[name]; Object.assign(sp, { x: at.x, z: at.z, rot: at.turn }); }
-    else {
-      const it = s.layout[o.item], sp = it.spots[name], l = toItem(it, at.x, 0, at.z, at.turn);
-      sp.at = [l.x, l.z];
-      if (Math.abs(l.turn) > 1e-3) sp.face = l.turn; else delete sp.face;
-    }
-  });
+  change(`moved spot ${name}`, (s) => writeSpot(s, o, name, at));
+}
+// a spot at { x, y, z, turn } (the scene's numbers; turn undefined: the way it faces stays)
+function writeSpot(s, o, name, { x, y = 0, z, turn }) {
+  const it = o.item === null ? null : s.layout[o.item], sp = it ? it.spots[name] : s.spots[name];
+  const l = it ? toItem(it, x, 0, z, turn ?? 0) : { x: r3(x), z: r3(z), turn: turn === undefined ? 0 : r3(turn) };
+  sp.at = [l.x, l.z];
+  if (turn !== undefined) { if (Math.abs(l.turn) > 1e-3 || (sp.face !== undefined && !it)) sp.face = l.turn; else delete sp.face; }
+  if (y > 0.005) sp.y = r3(y); else delete sp.y;
 }
 // ── A place made of several points (candles, lights along a rail; the same name on several things adds them up):
 // a point is picked by who has it (owner: a layout index, or null: the scene's own) and which one (k) ──
@@ -696,6 +719,23 @@ export function addNode(at, from = null) {
   });
   select({ kind: "node", name });
 }
+/** A new walking point at [x, z], linked to from (if given) → its name (it isn't picked: the tool goes on). */
+export function addNodeFrom(at, from = null) {
+  const name = freeNodeName();
+  change(from ? `a walking point from ${from}` : `a walking point`, (s) => {
+    const paths = (s.paths ??= {});
+    (paths.nodes ??= {})[name] = [r2(at[0]), r2(at[1])];
+    if (from) (paths.edges ??= []).push([from, name]);
+  });
+  return name;
+}
+/** The walking point (or a place on the network) within d of [x, z], or null. */
+export function nodeNear([x, z], d = 0.15) {
+  const nodes = resolveScene(state.scene).nodes;
+  let best = null, bd = d;
+  for (const [n, [nx, nz]] of Object.entries(nodes)) { const k = Math.hypot(nx - x, nz - z); if (k < bd) { best = n; bd = k; } }
+  return best;
+}
 const linked = (edges, a, b) => (edges || []).some(([p, q]) => (p === a && q === b) || (p === b && q === a));
 export function linkNodes(a, b) {
   if (a === b) return status("A point can't be linked to itself", false);
@@ -706,7 +746,7 @@ export function unlinkNodes(a, b) {
   change(`unlinked ${a} and ${b}`, (s) => { s.paths.edges = s.paths.edges.filter(([p, q]) => !((p === a && q === b) || (p === b && q === a))); });
 }
 // the spots that come from a walking point (theirs, and the things')
-const spotsFrom = (s, name) => [...Object.entries(s.paths?.spots || {}), ...(s.layout || []).flatMap((it) => Object.entries(it.spots || {}))].filter(([, sp]) => sp.node === name).map(([k]) => k);
+const spotsFrom = (s, name) => [...Object.entries(s.spots || {}), ...(s.layout || []).flatMap((it) => Object.entries(it.spots || {}))].filter(([, sp]) => sp.node === name).map(([k]) => k);
 /** A new name: its links and the spots that come from it follow. */
 export function renameNode(name, to) {
   if (to === name) return;
@@ -716,7 +756,7 @@ export function renameNode(name, to) {
     const holder = o === null ? s.paths : s.layout[o];
     holder.nodes = Object.fromEntries(Object.entries(holder.nodes).map(([k, v]) => [k === name ? to : k, v]));
     if (s.paths?.edges) s.paths.edges = s.paths.edges.map((e) => e.map((n) => (n === name ? to : n)));
-    for (const sp of [...Object.values(s.paths?.spots || {}), ...(s.layout || []).flatMap((it) => Object.values(it.spots || {}))]) if (sp.node === name) sp.node = to;
+    for (const sp of [...Object.values(s.spots || {}), ...(s.layout || []).flatMap((it) => Object.values(it.spots || {}))]) if (sp.node === name) sp.node = to;
   });
   select({ kind: "node", name: to });
 }
@@ -731,12 +771,72 @@ export function removeNode(name) {
   });
 }
 
+// ── New spots and places, and taking them out ──
+const unused = (taken, base) => { let k = base, n = 1; while (taken.has(k)) k = `${base}${++n}`; return k; };
+/** A new spot of the scene's own at [x, z]; node: the walking point they come from (else the nearest one, if any). */
+export function addSpot(at, node = null) {
+  const d = resolveScene(state.scene), name = unused(new Set(Object.keys(d.spots)), "spot");
+  const from = node ?? (Object.keys(d.nodes).length ? walkGraph(d.nodes, d.edges).nearest(at[0], at[1]) : null);
+  change(`a new spot ${name}`, (s) => { (s.spots ??= {})[name] = { at: [r3(at[0]), r3(at[1])], ...(from ? { node: from } : {}) }; });
+  select({ kind: "spot", name });
+}
+// who uses a spot: the routes' steps that stay there, the timeline's clips that go there
+function spotUsers(s, name) {
+  const out = [];
+  for (const key of [...Object.keys(CAST_ROUTES), ...(s.locals || []).map((_, i) => `local:${i}`)]) {
+    (routeOf(s, key) || []).forEach((st, j) => { if (st.spot === name) out.push(`${key.startsWith("local:") ? localLabel(s.locals[Number(key.slice(6))], Number(key.slice(6))) : key} step ${j + 1}`); });
+  }
+  (s.timeline?.tracks || []).forEach((tr) => (tr.clips || []).forEach((k) => { if (k.go === name) out.push(`the timeline (${tr.target})`); }));
+  return out;
+}
+export function removeSpot(name) {
+  const o = ownerOf("spot", name), used = spotUsers(state.scene, name);
+  if (!o) return;
+  if (used.length) return status(`${used.join(", ")} stay${used.length > 1 ? "" : "s"} at ${name}: give ${used.length > 1 ? "them" : "it"} another spot first`, false);
+  select(null);
+  change(`deleted spot ${name}`, (s) => {
+    const holder = o.item === null ? s : s.layout[o.item];
+    delete holder.spots[name];
+    if (!Object.keys(holder.spots).length) delete holder.spots;
+  });
+}
+/** A new place of the scene's own at { x, y, z }. */
+export function addPlace(at) {
+  const name = unused(new Set(Object.keys(resolveScene(state.scene).places)), "place");
+  change(`a new place ${name}`, (s) => { (s.places ??= {})[name] = [r3(at.x), r3(at.y || 0), r3(at.z)]; });
+  select({ kind: "place", name });
+}
+/** A place out (the scene's own and the things'), and its links on the walking network. */
+export function removePlace(name) {
+  const d = resolveScene(state.scene), from = Object.entries(d.spots).filter(([, sp]) => sp.node === name).map(([k]) => k);
+  if (from.length) return status(`${from.join(", ")} come${from.length > 1 ? "" : "s"} from ${name}: give ${from.length > 1 ? "them" : "it"} another walking point first`, false);
+  select(null);
+  change(`deleted place ${name}`, (s) => {
+    for (const holder of [s, ...(s.layout || [])]) if (holder.places?.[name] !== undefined) { delete holder.places[name]; if (!Object.keys(holder.places).length) delete holder.places; }
+    if (s.paths?.edges) s.paths.edges = s.paths.edges.filter((e) => !e.includes(name));
+  });
+}
+
+/** A new name for a spot: the steps that stay there and the timeline's clips that go there follow. */
+export function renameSpot(name, to) {
+  if (to === name) return;
+  if (!/^[A-Za-z][\w-]*$/.test(to) || resolveScene(state.scene).spots[to]) return status(`"${to}": a spot's name is letters and numbers, and one no other has`, false);
+  const o = ownerOf("spot", name);
+  if (!o) return;
+  change(`renamed spot ${name} to ${to}`, (s) => {
+    const holder = o.item === null ? s : s.layout[o.item];
+    holder.spots = Object.fromEntries(Object.entries(holder.spots).map(([k, v]) => [k === name ? to : k, v]));
+    for (const list of [s.steps, s.steps2, s.solo, ...(s.locals || []).map((l) => l.steps)]) for (const st of list || []) if (st.spot === name) st.spot = to;
+    for (const tr of s.timeline?.tracks || []) for (const k of tr.clips || []) if (k.go === name) k.go = to;
+  });
+  select({ kind: "spot", name: to });
+}
 /** A spot's other settings (pose, node, act…). */
 export function setSpot(name, patch) {
   const o = ownerOf("spot", name);
   if (!o) return;
   change(`spot ${name}`, (s) => {
-    const sp = o.item === null ? s.paths.spots[name] : s.layout[o.item].spots[name];
+    const sp = o.item === null ? s.spots[name] : s.layout[o.item].spots[name];
     for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete sp[k]; else sp[k] = v; }
   });
 }
@@ -803,13 +903,95 @@ export function freeRoomId(base = "room") {
   while (ids.has(`${base}${n}`)) n++;
   return `${base}${n}`;
 }
-/** A room from two opposite corners. */
-export function addRoom(p, q) {
+/** A room from two opposite corners; withWalls: inside walls round it too (where there isn't one already). */
+export function addRoom(p, q, withWalls = false) {
   const x = r2(Math.min(p[0], q[0])), z = r2(Math.min(p[1], q[1])), w = r2(Math.abs(q[0] - p[0])), d = r2(Math.abs(q[1] - p[1]));
   if (w < 0.2 || d < 0.2) return;
   const id = freeRoomId();
-  change(`a new room`, (s) => { (s.rooms ??= {})[id] = { label: "Room", rect: [x, z, w, d], floor: "#D8B48A" }; });
+  const sides = [[[x, z], [x + w, z]], [[x + w, z], [x + w, z + d]], [[x + w, z + d], [x, z + d]], [[x, z + d], [x, z]]].map((e) => e.map((pt) => pt.map(r2)));
+  change(withWalls ? `a new room and its walls` : `a new room`, (s) => {
+    (s.rooms ??= {})[id] = { label: "Room", rect: [x, z, w, d], floor: "#D8B48A" };
+    if (withWalls) for (const [a, b] of sides) if (!covered(s.walls || [], a, b)) (s.walls ??= []).push({ a, b, kind: "int", openings: [] });
+  });
   select({ kind: "room", id });
+}
+// is a → b already (mostly) along a wall that's there?
+function covered(walls, a, b) {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ux = (b[0] - a[0]) / len, uz = (b[1] - a[1]) / len;
+  return walls.some((w) => {
+    const off = (pt) => Math.abs((pt[0] - a[0]) * uz - (pt[1] - a[1]) * ux);   // (how far off the line)
+    if (off(w.a) > 0.05 || off(w.b) > 0.05) return false;
+    const t = (pt) => (pt[0] - a[0]) * ux + (pt[1] - a[1]) * uz, [t0, t1] = [t(w.a), t(w.b)].sort((m, n) => m - n);
+    return Math.min(t1, len) - Math.max(t0, 0) > len * 0.5;
+  });
+}
+/** A door or a window where the wall was clicked (along: metres from a), as wide as usual, kept inside the wall. */
+export function addOpeningAt(i, type, along) {
+  const w = state.scene.walls[i], len = wallLength(w), width = Math.min(type === "door" ? 0.9 : 1.2, len - 0.1);
+  const from = r2(Math.max(0.05, Math.min(len - width - 0.05, along - width / 2)));
+  const o = { from, to: r2(from + width), type };
+  if (type === "window") o.sill = 0.9;
+  let j;
+  change(`a ${type}`, (s) => { const ws = s.walls[i]; (ws.openings ??= []).push(o); ws.openings.sort((p, q) => p.from - q.from); j = ws.openings.indexOf(o); });
+  select({ kind: "wall", i, opening: j });
+}
+/** A door or a window dragged: its middle as near the point [x, z] as the wall lets it (as wide as it was). */
+export function moveOpening(i, j, [x, z]) {
+  const w = state.scene.walls[i], o = w.openings[j], len = wallLength(w), width = o.to - o.from;
+  const along = ((x - w.a[0]) * (w.b[0] - w.a[0]) + (z - w.a[1]) * (w.b[1] - w.a[1])) / len;
+  const from = r2(Math.max(0, Math.min(len - width, along - width / 2)));
+  setOpening(i, j, { from, to: r2(from + width) });
+}
+/** A wall in two (at: metres from a; the middle if not given): its doors and windows go with their half. */
+export function splitWall(i, at) {
+  const w = state.scene.walls[i], len = wallLength(w), t = Math.max(0.1, Math.min(len - 0.1, at ?? len / 2));
+  const cut = (o) => o.from < t && o.to > t;
+  if ((w.openings || []).some(cut)) return status("A door or a window is where it would be cut: move it first", false);
+  const m = [r2(w.a[0] + ((w.b[0] - w.a[0]) * t) / len), r2(w.a[1] + ((w.b[1] - w.a[1]) * t) / len)];
+  change(`split a wall`, (s) => {
+    const ws = s.walls[i], ops = ws.openings || [];
+    s.walls.splice(i, 1,
+      { ...clone(ws), b: m, openings: ops.filter((o) => o.to <= t).map(clone) },
+      { ...clone(ws), a: m, openings: ops.filter((o) => o.from >= t).map((o) => ({ ...clone(o), from: r2(o.from - t), to: r2(o.to - t) })) });
+  });
+  select({ kind: "wall", i });
+}
+
+// ── Roofs (a rectangle: gable, hip or flat, on the outside walls' tops) and stairs (a straight flight from its foot) ──
+/** A roof over the rectangle from two opposite corners. */
+export function addRoof(p, q) {
+  const x = r2(Math.min(p[0], q[0])), z = r2(Math.min(p[1], q[1])), w = r2(Math.abs(q[0] - p[0])), d = r2(Math.abs(q[1] - p[1]));
+  if (w < 0.3 || d < 0.3) return;
+  let i;
+  change(`a roof`, (s) => { i = (s.roofs ??= []).push({ rect: [x, z, w, d], style: "gable" }) - 1; });
+  select({ kind: "roof", i });
+}
+export function setRoof(i, patch, what = "changed a roof") {
+  change(what, (s) => { const r = s.roofs[i]; for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete r[k]; else r[k] = v; } });
+}
+/** Moved with the gizmo: its middle is now at x, z. */
+export function moveRoof(i, x, z) {
+  change(`moved a roof`, (s) => { const r = s.roofs[i].rect; s.roofs[i].rect = [r2(x - r[2] / 2), r2(z - r[3] / 2), r[2], r[3]]; });
+}
+export function removeRoof(i) {
+  select(null);
+  change(`deleted a roof`, (s) => { s.roofs.splice(i, 1); if (!s.roofs.length) delete s.roofs; });
+}
+/** Stairs whose foot is at [x, z], going up one storey (13 steps, 3 m long). */
+export function addStairs(at) {
+  let i;
+  change(`stairs`, (s) => { i = (s.stairs ??= []).push({ at: [r2(at[0]), r2(at[1])], width: 0.9, length: 3, rise: 2.6, steps: 13 }) - 1; });
+  select({ kind: "stairs", i });
+}
+export function setStairs(i, patch, what = "changed the stairs") {
+  change(what, (s) => { const st = s.stairs[i]; for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete st[k]; else st[k] = v; } });
+}
+export function moveStairs(i, { x, z, turn }) {
+  change(`moved the stairs`, (s) => { const st = s.stairs[i]; st.at = [r2(x), r2(z)]; if (Math.abs(turn) > 1e-3) st.turn = Math.round(turn * 1000) / 1000; else delete st.turn; });
+}
+export function removeStairs(i) {
+  select(null);
+  change(`deleted the stairs`, (s) => { s.stairs.splice(i, 1); if (!s.stairs.length) delete s.stairs; });
 }
 export function setRoom(id, patch, what = `changed ${id}`) {
   change(what, (s) => {
@@ -839,7 +1021,8 @@ export function removeRoom(id) {
 }
 
 // ── Routes: what someone does, step by step, on a loop (engine/scene/kit.js toStep) ──
-// { go: [x, z], act?, y?, face? } walk (or run, swim… as act says) there · { stay: seconds, at: [x, z], act?, face?, pose?, y?, props? }
+// { go: [x, z], act?, y?, face? } walk (or run, swim… as act says) there · { stay: seconds, spot: name, act?, props? }
+// (where they stay, which way they face, sitting or standing: the spot's, the same spots as the house's)
 // A route's key: "steps" (the cast's first one), "steps2" (the second; else the first's, from halfway), "solo" (one
 // there alone; else steps), "local:3" (locals[3]'s).
 export const CAST_ROUTES = { steps: "the first one", steps2: "the second one", solo: "one alone" };
@@ -848,52 +1031,91 @@ export function routeOf(s, key) {
   return CAST_ROUTES[key] ? s[key] : undefined;
 }
 const routeLabel = (key) => (key.startsWith("local:") ? `${localLabel(state.scene.locals[Number(key.slice(6))], Number(key.slice(6)))}'s route` : `the cast's ${key}`);
-/** Where a step is: [x, z, y]. */
-export const stepPoint = (st) => [...(st.go || st.at || [0, 0]), st.y || 0];
+/** A stay's spot, as it is in the scene: { x, z, y, rot, face, pose, … } (resolveScene's), or null. */
+export const stepSpot = (st, s = state.scene) => (st?.spot ? resolveScene(s).spots[st.spot] || null : null);
+/** Where a step is: [x, z, y] (a stay: its spot's). */
+export function stepPoint(st, s = state.scene) {
+  if (st.go) return [...st.go, st.y || 0];
+  const sp = stepSpot(st, s);
+  return sp ? [sp.x, sp.z, sp.y || 0] : [0, 0, 0];
+}
+// a new spot of the scene's own, for a stay: { at, face?, pose?, y? } → its name (stand, stand2…)
+function newSpot(s, sp, base = "stand") {
+  const taken = new Set(Object.keys(resolveScene(s).spots));
+  let k = base, n = 2;
+  while (taken.has(k)) k = `${base}${n++}`;
+  (s.spots ??= {})[k] = sp;
+  return k;
+}
 function setRoute(s, key, list) {
   if (key.startsWith("local:")) { const l = s.locals[Number(key.slice(6))]; if (list) l.steps = list; else delete l.steps; }
   else if (list) s[key] = list; else delete s[key];
 }
 /** A new route: the cast's starts standing in the middle (steps2: a copy of steps), a local's from where they stand. */
 export function addRoute(key) {
-  const s0 = state.scene;
-  let list;
-  if (key.startsWith("local:")) {
-    const l = s0.locals[Number(key.slice(6))], [x, z] = l.at || [0, 0], x2 = r3(x + 0.6);
-    list = [{ stay: 5, at: [x, z], ...(l.turn ? { face: l.turn } : {}) }, { go: [x2, z] }, { stay: 5, at: [x2, z] }, { go: [x, z] }];
-  } else list = key !== "steps" && s0.steps?.length ? clone(s0.steps) : [{ stay: 9, at: [key === "steps2" ? 0.35 : -0.35, 0.5], face: 3.142 }];
-  change(`a route: ${routeLabel(key)}`, (s) => setRoute(s, key, list));
+  change(`a route: ${routeLabel(key)}`, (s) => {
+    let list;
+    if (key.startsWith("local:")) {
+      const l = s.locals[Number(key.slice(6))], [x, z] = l.at || [0, 0], x2 = r3(x + 0.6);
+      const a = newSpot(s, { at: [x, z], ...(l.turn ? { face: l.turn } : {}) }), b = newSpot(s, { at: [x2, z] });
+      list = [{ stay: 5, spot: a }, { go: [x2, z] }, { stay: 5, spot: b }, { go: [x, z] }];
+    } else list = key !== "steps" && s.steps?.length ? clone(s.steps) : [{ stay: 9, spot: newSpot(s, { at: [key === "steps2" ? 0.35 : -0.35, 0.5], face: 3.142 }) }];
+    setRoute(s, key, list);
+  });
   select({ kind: "route", key, j: 0 });
 }
 export function removeRoute(key) {
   select(null);
   change(`took out ${routeLabel(key)}`, (s) => setRoute(s, key, null));
 }
-const changeStep = (key, what, fn) => change(`${routeLabel(key)}: ${what}`, (s) => fn(routeOf(s, key)));
-/** Moved (or turned: its face) with the gizmo: { x, y, z, turn } in the scene's numbers. */
+const changeStep = (key, what, fn) => change(`${routeLabel(key)}: ${what}`, (s) => fn(routeOf(s, key), s));
+/** Moved (or turned: its face) with the gizmo: { x, y, z, turn } in the scene's numbers. A stay moves its spot. */
 export function moveStep(key, j, { x, y, z, turn }) {
+  const st0 = routeOf(state.scene, key)?.[j];
+  if (st0 && !st0.go) {
+    const o = ownerOf("spot", st0.spot);
+    if (!o) return status(`step ${j + 1}: no spot called ${st0.spot}`, false);
+    // (a spot that faces no way keeps it that way, unless it's turned)
+    const turned = turn !== undefined && (stepSpot(st0)?.face !== null || Math.abs(turn) > 1e-3) ? turn : undefined;
+    return changeStep(key, `moved step ${j + 1} (spot ${st0.spot})`, (_l, s) => writeSpot(s, o, st0.spot, { x, y, z, turn: turned }));
+  }
   changeStep(key, `moved step ${j + 1}`, (list) => {
     const st = list[j];
-    if (st.go) st.go = [r3(x), r3(z)]; else st.at = [r3(x), r3(z)];
+    st.go = [r3(x), r3(z)];
     if (y > 0.005) st.y = r3(y); else delete st.y;
     if (turn !== undefined && (st.face !== undefined || Math.abs(turn) > 1e-3)) st.face = r3(turn);
   });
 }
-/** Some of a step's settings (undefined / "" = taken out; type: "go" | "stay" turns one into the other). */
+/**
+ * Some of a step's settings (undefined / "" = taken out; type: "go" | "stay" turns one into the other; spot: another
+ * spot). A stay's pose and face are its spot's.
+ */
 export function setStep(key, j, patch) {
-  changeStep(key, `step ${j + 1}`, (list) => {
+  const st0 = routeOf(state.scene, key)?.[j], o = st0?.spot ? ownerOf("spot", st0.spot) : null;
+  changeStep(key, `step ${j + 1}`, (list, s) => {
     const st = list[j];
-    if (patch.type === "go" && !st.go) { st.go = st.at; delete st.at; delete st.stay; delete st.pose; delete st.props; }
-    if (patch.type === "stay" && st.go) { list[j] = { stay: 5, at: st.go, ...(st.face !== undefined ? { face: st.face } : {}), ...(st.y ? { y: st.y } : {}) }; return; }
-    for (const [k, v] of Object.entries(patch)) { if (k === "type") continue; if (v === undefined || v === "" || v === null) delete st[k]; else st[k] = v; }
+    if (patch.type === "go" && !st.go) { const [x, z, y] = stepPoint(st, s); list[j] = { go: [r3(x), r3(z)], ...(y ? { y: r3(y) } : {}) }; return; }
+    if (patch.type === "stay" && st.go) {
+      list[j] = { stay: 5, spot: newSpot(s, { at: st.go, ...(st.face !== undefined ? { face: st.face } : {}), ...(st.y ? { y: st.y } : {}) }) };
+      return;
+    }
+    const sp = !st.go && o ? (o.item === null ? s.spots[st.spot] : s.layout[o.item].spots[st.spot]) : null;
+    for (const [k, v] of Object.entries(patch)) {
+      if (k === "type") continue;
+      const into = sp && (k === "pose" || k === "face") ? sp : st;
+      if (v === undefined || v === "" || v === null) delete into[k]; else into[k] = v;
+    }
   });
 }
-/** A new step after step j (or at the end): a walk a little further, or a stay where the last one ended. */
+/** A new step after step j (or at the end): a walk a little further, or a stay (a new spot) where the last one ended. */
 export function addStep(key, type, j = null) {
-  const list = routeOf(state.scene, key) || [], at = j ?? list.length - 1, from = list[at] ? stepPoint(list[at]) : [0, 0];
-  const st = type === "go" ? { go: [r3(from[0] + 0.5), from[1]] } : { stay: 5, at: [from[0], from[1]] };
-  if (from[2]) st.y = from[2];
-  changeStep(key, `a new step`, (l) => l.splice(at + 1, 0, st));
+  const list = routeOf(state.scene, key) || [], at = j ?? list.length - 1, from = list[at] ? stepPoint(list[at]) : [0, 0, 0];
+  changeStep(key, `a new step`, (l, s) => {
+    const st = type === "go"
+      ? { go: [r3(from[0] + 0.5), r3(from[1])], ...(from[2] ? { y: from[2] } : {}) }
+      : { stay: 5, spot: newSpot(s, { at: [r3(from[0]), r3(from[1])], ...(from[2] ? { y: from[2] } : {}) }) };
+    l.splice(at + 1, 0, st);
+  });
   select({ kind: "route", key, j: at + 1 });
 }
 export function removeStep(key, j) {
@@ -1047,14 +1269,18 @@ export function trackTargets(s = state.scene) {
   if (state.doc === "asset") return [...new Set([...Object.keys(s.groups || {}), ...(s.parts || []).map((p) => p.name)].filter(Boolean))].map((n) => ({ target: n, label: `▣ ${n}`, person: false }));
   const cast = (state.config?.cast || []).slice(0, 2).map((c, n) => ({ target: `cast:${n}`, label: `${c.emoji} ${c.label}`, person: true }));
   const locals = (s.locals || []).map((l, i) => ({ target: `local:${l.name || i}`, label: `🙂 ${l.name || `local ${i + 1}`}`, person: true }));
-  const things = [...new Set([...(s.layout || []).map((it) => it.name), ...Object.keys(s.groups || {}), ...(s.parts || []).map((p) => p.name)].filter(Boolean))]
+  const things = [...new Set([...(s.layout || []).map((it) => it.name), ...Object.keys(s.groups || {}), ...(s.parts || []).map((p) => p.name), ...(s.lights || []).map((l) => l.name)].filter(Boolean))]
     .map((n) => ({ target: n, label: `▣ ${n}`, person: false }));
-  return [...(s.rooms ? [] : cast), ...locals, ...things, { target: "camera", label: "🎥 The camera", person: false }];
+  const cams = camerasOf(s).map((c) => ({ target: c.name, label: `📷 ${c.name}`, person: false, camera: true }));
+  if (!cams.length) cams.push({ target: "camera", label: "🎥 The camera", person: false, camera: true });   // (an older timeline's)
+  return [...(s.rooms ? [] : cast), ...locals, ...things.filter((x) => !cams.some((c) => c.target === x.target)), ...cams,
+    ...(camerasOf(s).length > 1 ? [{ target: "cuts", label: "🎬 Cuts", person: false, cuts: true }] : [])];
 }
 /** A new track: someone's (clips), a thing's (keys of one of its settings: prop), the camera's (keys). */
 export function addTrack(target, prop = "turnY") {
   const person = /^(cast|local):/.test(target);
-  const tr = person ? { target, clips: [] } : target === "camera" ? { target, keys: [] } : { target, prop, keys: [] };
+  const camera = target === "camera" || target === "cuts" || camerasOf(state.scene).some((c) => c.name === target);
+  const tr = person ? { target, clips: [] } : camera ? { target, keys: [] } : { target, prop, keys: [] };
   if (target.startsWith("cast:")) tr.from = castStart(null, Number(target.slice(5)));
   let t;
   change(`a track: ${target}`, (s) => { t = (tlOf(s).tracks ??= []).push(tr) - 1; });
@@ -1109,6 +1335,27 @@ export function addTlKey(t, at, value) {
     if (same >= 0) { keys[same][1] = value; i = same; } else i = keys.push([rt(at), value]) - 1;
   });
   select({ kind: "tkey", t, i });
+}
+/** The name a picked thing goes by on the timeline (a placed thing, a part, a group), or null (no name: it can't have keys). */
+export function targetName(sel, s = state.scene) {
+  if (sel?.kind === "item") return s.layout?.[sel.i]?.name || null;
+  if (sel?.kind === "part") return s.parts?.[sel.i]?.name || null;
+  if (sel?.kind === "group") return sel.name;
+  if (sel?.kind === "light") return s.lights?.[sel.i]?.name || null;
+  return null;
+}
+/** Keys at a moment for a named thing: values { x: 1.2, turnY: 90… } (each setting its own track: made if it isn't there). */
+export function keyThing(target, values, at) {
+  if (!tlOf(state.scene)) return status(state.doc === "asset" ? "No animation shown: pick or make one first (🎬 Animation)" : "No timeline yet: 🎬 Timeline, then ＋ Timeline", false);
+  change(`keyed ${target} at ${rt(at)} s`, (s) => {
+    const tracks = (tlOf(s).tracks ??= []);
+    for (const [prop, v] of Object.entries(values)) {
+      let tr = tracks.find((x) => x.target === target && x.prop === prop);
+      if (!tr) tracks.push((tr = { target, prop, keys: [] }));
+      const same = tr.keys.findIndex((k) => Math.abs(k[0] - at) < 0.02);
+      if (same >= 0) tr.keys[same][1] = v; else tr.keys.push([rt(at), v]);
+    }
+  });
 }
 export function setTlKey(t, i, at, value, what = "a key") {
   change(what, (s) => { tlOf(s).tracks[t].keys[i] = [rt(at), value]; });
@@ -1286,4 +1533,140 @@ export function toggleMoveHold(name, on) {
 /** A top-level setting of the scene (label, emoji, about…). */
 export function setSceneProp(key, value) {
   change(`scene ${key}`, (s) => { if (value === "" || value === undefined) delete s[key]; else s[key] = value; });
+}
+
+// ── The stage: the cameras ([{ name, at, look, fov, main }]), the sun and the sky (lighting), the scene's own lights ──
+// A camera's keys: a track of its name ({ at, look, fov }); the cuts: a track "cuts" ([t, a camera's name]: from then on,
+// that one is seen through). An older file's one camera ({ camera }) becomes cameras[0], "camera", the first time one changes.
+const v3 = (v) => v.map((x) => Math.round(x * 100) / 100);
+const camsIn = (s) => {
+  if (!s.cameras && s.camera?.at) { s.cameras = [{ name: "camera", ...s.camera }]; delete s.camera; }
+  return (s.cameras ??= []);
+};
+const freeCameraName = (s) => { const names = new Set([...camerasOf(s).map((c) => c.name), ...trackTargets(s).map((x) => x.target)]); let n = 1; while (names.has(`camera${n}`)) n++; return `camera${n}`; };
+/** A new camera where the view is ({ at, look }), picked. The first one is the main one. */
+export function addCamera(pose) {
+  if (!pose) return;
+  let i;
+  change(camerasOf(state.scene).length ? "another camera (from the view)" : "a camera (from the view)", (s) => {
+    const cs = camsIn(s);
+    i = cs.push({ name: freeCameraName(s), at: v3(pose.at), look: v3(pose.look) }) - 1;
+  });
+  select({ kind: "camera", i });
+}
+/** Camera i changed: patch ({ name, at, look, fov, main }; undefined / "": left out). A new name: its track and cuts follow. */
+export function setCamera(i, patch, what) {
+  const was = camerasOf(state.scene)[i]?.name;
+  change(what || `changed ${was || "the camera"}`, (s) => {
+    const c = camsIn(s)[i];
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete c[k]; else c[k] = Array.isArray(v) ? v3(v) : v; }
+    if ("name" in patch && c.name && c.name !== was) {
+      renameTarget(s, was, c.name);
+      for (const k of trackFor(s.timeline, "cuts")?.keys || []) if (k[1] === was) k[1] = c.name;
+    }
+  });
+}
+/** Camera i (or a new one, if there's none) where the view is (Ctrl Alt Numpad 0), as wide as it was. */
+export function cameraFromView(pose, i = state.sel?.kind === "camera" ? state.sel.i : null) {
+  if (!pose) return;
+  if (i === null || !camerasOf(state.scene)[i]) return addCamera(pose);
+  setCamera(i, { at: pose.at, look: pose.look }, `${camerasOf(state.scene)[i].name}: from the view`);
+}
+/** The one seen through (unless the cuts say otherwise): the scene's main camera. */
+export function setMainCamera(i) {
+  change(`${camerasOf(state.scene)[i].name}: the main camera`, (s) => camsIn(s).forEach((c, j) => { if (j === i) c.main = true; else delete c.main; }));
+}
+export function copyCamera(i) {
+  let j;
+  change(`copied ${camerasOf(state.scene)[i].name}`, (s) => {
+    const cs = camsIn(s), c = clone(cs[i]);
+    delete c.main;
+    c.name = freeCameraName(s);
+    c.at = [r2(c.at[0] + 0.5), c.at[1], c.at[2]];
+    j = cs.push(c) - 1;
+  });
+  select({ kind: "camera", i: j });
+}
+/** Camera i taken out: its track and the cuts to it too. */
+export function removeCamera(i) {
+  const name = camerasOf(state.scene)[i]?.name;
+  select(null);
+  change(`deleted ${name}`, (s) => {
+    const cs = camsIn(s);
+    cs.splice(i, 1);
+    if (!cs.length) delete s.cameras;
+    const tl = s.timeline;
+    if (!tl?.tracks) return;
+    tl.tracks = tl.tracks.filter((tr) => tr.target !== name);
+    const cuts = trackFor(tl, "cuts");
+    if (cuts) cuts.keys = cuts.keys.filter((k) => k[1] !== name);
+  });
+}
+/** A key of camera name's track at a moment: { at, look, fov? } (its track made if it isn't there). */
+export function keyCamera(name, value, at) {
+  if (!tlOf(state.scene)) return status("No timeline yet: 🎬 Timeline, then ＋ Timeline", false);
+  if (!name || !value) return;
+  change(`keyed ${name} at ${rt(at)} s`, (s) => {
+    camsIn(s);
+    const tracks = (tlOf(s).tracks ??= []);
+    let tr = tracks.find((x) => x.target === name);
+    if (!tr) tracks.push((tr = { target: name, keys: [] }));
+    const v = { at: v3(value.at), look: v3(value.look), ...(value.fov && value.fov !== CAMERA_FOV ? { fov: value.fov } : {}) };
+    const same = tr.keys.findIndex((k) => Math.abs(k[0] - at) < 0.02);
+    if (same >= 0) tr.keys[same][1] = v; else tr.keys.push([rt(at), v]);
+  });
+}
+/** A cut at a moment: from then on, camera name is seen through. */
+export function cutTo(name, at) {
+  if (!tlOf(state.scene)) return status("No timeline yet: 🎬 Timeline, then ＋ Timeline", false);
+  change(`cut to ${name} at ${rt(at)} s`, (s) => {
+    camsIn(s);
+    const tracks = (tlOf(s).tracks ??= []);
+    let tr = tracks.find((x) => x.target === "cuts");
+    if (!tr) tracks.push((tr = { target: "cuts", keys: [] }));
+    const same = tr.keys.findIndex((k) => Math.abs(k[0] - at) < 0.02);
+    if (same >= 0) tr.keys[same][1] = name; else tr.keys.push([rt(at), name]);
+  });
+}
+/** The sun or the sky: lighting.sun / lighting.sky patched (undefined: back as usual). */
+export function setLighting(which, patch, what = `the ${which}`) {
+  change(what, (s) => {
+    const L = (s.lighting ??= {}), o = (L[which] ??= {});
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete o[k]; else o[k] = Array.isArray(v) ? v3(v) : v; }
+    if (!Object.keys(o).length) delete L[which];
+    if (!Object.keys(L).length) delete s.lighting;
+  });
+}
+const freeLightName = (s, base) => { const names = new Set([...(s.lights || []).map((l) => l.name), ...(s.parts || []).map((p) => p.name), ...(s.layout || []).map((it) => it.name)]); let n = 1; while (names.has(`${base}${n}`)) n++; return `${base}${n}`; };
+/** A light ("point" | "spot") at [x, y, z] (a spot shines down at look). */
+export function addLight(type, at, look) {
+  let i;
+  change(`a ${type} light`, (s) => {
+    const l = { name: freeLightName(s, type === "spot" ? "spot" : "light"), type, at: v3(at), color: "#FFE2B0", power: type === "spot" ? 8 : 3, reach: 6 };
+    if (type === "spot") Object.assign(l, { look: v3(look || [at[0], 0, at[2]]), angle: 35 });
+    i = (s.lights ??= []).push(l) - 1;
+  });
+  select({ kind: "light", i });
+}
+export function setLight(i, patch, what) {
+  const l = state.scene.lights[i];
+  change(what || `changed ${l.name || "a light"}`, (s) => {
+    const t = s.lights[i], was = t.name;
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete t[k]; else t[k] = Array.isArray(v) ? v3(v) : v; }
+    if (t.type === "spot" && !t.look) t.look = v3([t.at[0], 0, t.at[2]]);
+    if (t.type !== "spot") { delete t.look; delete t.angle; delete t.soft; }
+    if ("name" in patch && was && t.name && was !== t.name) renameTarget(s, was, t.name);   // (its keys follow it)
+  });
+}
+export function removeLight(i) {
+  select(null);
+  change(`deleted ${state.scene.lights[i].name || "a light"}`, (s) => { s.lights.splice(i, 1); if (!s.lights.length) delete s.lights; });
+}
+export function copyLight(i) {
+  const l = clone(state.scene.lights[i]);
+  l.at = [r2(l.at[0] + 0.5), l.at[1], l.at[2]];
+  if (l.look) l.look = [r2(l.look[0] + 0.5), l.look[1], l.look[2]];
+  let j;
+  change(`copied ${l.name}`, (s) => { l.name = freeLightName(s, l.type === "spot" ? "spot" : "light"); j = s.lights.push(l) - 1; });
+  select({ kind: "light", i: j });
 }

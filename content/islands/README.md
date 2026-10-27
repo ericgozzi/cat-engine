@@ -81,12 +81,20 @@ In the island workshop, tick **🚶 Edit our steps** (who the two people are: `e
     { "shape": "text", "size": [1.2, 0.3, 0.01], "at": [0.6, 1.45, -1.66], "text": "🏺 Clay Studio", "color": "#B5651D", "fg": "#FFFFFF" },
     { "shape": "light", "size": [0.08, 0.08, 0.08], "at": [0, 1.6, 0], "color": "#FFE2B8", "power": 2.2, "reach": 5 }
   ],
+  "paths": {
+    "nodes": { "p1": [-0.25, 0.8], "p4": [-0.15, 1.15], "p2": [0.9, -0.4] },
+    "edges": [["p1", "p4"], ["p4", "p2"]]
+  },
+  "spots": {
+    "wheel": { "at": [-0.25, 0.8], "face": 3.142, "pose": "chair", "node": "p1" },
+    "glazing": { "at": [0.9, -0.45], "face": 3.142, "node": "p2" }
+  },
   "locals": [
     { "look": { "animal": "fox", "…": "…" }, "at": [0.25, 1.45], "turn": 2.742 }
   ],
   "steps": [
-    { "stay": 12, "at": [-0.25, 0.8], "act": "type", "face": 3.142, "pose": "chair" },
-    { "go": [-0.15, 1.15] }
+    { "stay": 12, "spot": "wheel", "act": "type" },
+    { "stay": 5, "spot": "glazing", "act": "chop" }
   ],
   "steps2": [ … ],
   "motions": [
@@ -103,6 +111,9 @@ In the island workshop, tick **🚶 Edit our steps** (who the two people are: `e
 | `parts` | the island's **own things**, made of shapes, exactly like an asset's parts (box, cylinder, ball, mesh, text, picture, light…: see [../assets/README.md](../assets/README.md)). Lights (`"light"`) come on at night; a `"glow"` finish glows at night (`bright: [by day, at night]`). Where an island came from code, its scenery is here; it can be split into assets later. |
 | `groups` | parts that belong together, to move together: `"in": "g1"` on a part puts it in `groups.g1` (`at`, `rot`, `scale`, and `in` for a group in a group). Their numbers are then the group's. |
 | `meshes` | the shapes of its mesh parts (see the mesh editor in engine/content/assets/README.md) |
+| `paths` | the **walking network**: walking points (`nodes`: `{ name: [x, z] }`) joined by straight lines (`edges`: `[[a, b]]`), the same as the house's: from one stay to the next, people walk along it (below). A link can name a **place** too (`["gate", "p3"]`): that place is then a walking point as well |
+| `spots` | **where someone stays**: `{ name: { at: [x, z], face, pose, y, node } }`, the same spots as the house's (below) |
+| `places` | named points the app puts its own things at (`[x, y, z]`, `{ at, turn }` or `{ points: […] }`), the same as the house's places |
 | `locals` | the people there: `look` (a whole look, as in the character editor, or a number for a made-up one), `at: [x, z, y?]`, `turn`, `act` (what they do, on a loop), `pose`, `props` (what they carry), `steps` (they walk round, like us), `parts` / `groups` (what they hold: they go where the local goes), `name` (for a motion) |
 | `steps`, `steps2`, `solo` | **what we do**, on a loop (below): `steps` for the first of us, `steps2` for the second (else they do `steps`, starting halfway), `solo` when one of us is there alone (else `steps`) |
 | `props` | what we carry the whole time (below) |
@@ -120,12 +131,28 @@ In the island workshop, tick **🚶 Edit our steps** (who the two people are: `e
 
 ## Steps: what we do
 
-Each step is either **going somewhere** or **staying** to do something:
+A routine is mostly **stays**, one after the other: from one to the next, they walk along the island's **walking
+network**, from the walking point of the spot they're at (its `node`) to the next spot's, then onto that spot, the
+way the two of us walk round the house. A **go** step is for the way there that isn't a walk on the network:
+climbing, swimming, riding, running, up some stairs, or across an island without a network.
 
 | Step | What |
 |---|---|
 | `{ "go": [x, z], "act": "run", "y": 0.4, "face": 1.571 }` | walk there (or swim, ride… see `act`). `act` sets the speed: `"walk"` (the default) 0.7 m/s, `"run"` 1.5, `"swim"` 0.5, `"bike"` 1.3, `"climb"` 0.22. `y` is a height to end at (stairs, a stage). `face` keeps them looking one way while moving (climbing faces the wall). |
-| `{ "stay": 12, "at": [x, z], "act": "read", "face": 0, "pose": "chair", "y": 0, "props": ["cup"] }` | do `act` on the spot for that many seconds (`"idle"` if none). `face` = which way they look. `pose` = `"stand"` (default), `"chair"`, `"sofa"` or `"bed"`. `y` = height (a negative `y` with `"chair"` sits on the ground). `props` = things in hand for this step only. |
+| `{ "stay": 12, "spot": "bench", "act": "read", "props": ["cup"] }` | go on to the spot `bench` and do `act` there for that many seconds (`"idle"` if none, or the spot's own `act`). `props` = things in hand for this step only. Coming from another stay, they walk the network there first. |
+
+**No link, no way**: from one stay to the next (two stays in a row, at different spots), the two spots' walking
+points must be linked by the network. If they aren't (or a spot has no `node`), they can't go there: that stay is
+left out, and the file has a mistake ("no way from wheel to spot"), shown by the editor and the dev server. A go step
+between two stays is a way of its own (a climb, a swim), so it needs no link.
+
+**Spots** say where someone stays, the same way in every scene (an island, the house): `"spots": { "bench": { "at":
+[x, z], "face": 0, "pose": "chair", "y": 0 } }`. `face` = which way they look (none: the way they came). `pose` =
+`"stand"` (default), `"chair"`, `"sofa"` or `"bed"`. `y` = height (a stage, a climbing wall; a negative `y` with
+`"chair"` sits on the ground). `node` = its walking point (or a place that's on the network): where they come
+from and leave to (a spot without one isn't on the network: they only get there by go steps of their own). Two steps can stay at the same spot
+(both of us, at different times). A spot can also be on a placed thing (`layout`: its `spots`, in its own numbers,
+so it moves with it), like the house's chairs.
 
 What they can do (`act`): `idle`, `walk`, `run`, `swim`, `bike`, `bikeStop`, `climb`, `read` (with a book),
 `eat`, `dine`, `sip`, `toast`, `type`, `movie`, `stir`, `chop`, `sleep`, `lounge`, `yoga`, `stretch`, `curl`,

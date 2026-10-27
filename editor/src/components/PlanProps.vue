@@ -1,7 +1,8 @@
 <script setup>
-// The settings of a wall (its kind, its ends, its doors and windows) or a room (its id, name, where and how big,
-// its floor: a colour, or a material it tints). The walls' material (all of them). Part of the properties panel, in
-// walls mode.
+// The settings of a wall (its kind, its ends, its doors and windows; split it in two), a room (its id, name, where
+// and how big, its floor: a colour, or a material it tints), a roof (its style, how high, how far over the walls, its
+// colour or material) or stairs (where their foot is, which way, how many steps, how high). The walls' material (all
+// of them). Part of the properties panel, in walls mode.
 import { computed } from "vue";
 import { state, select } from "../store.js";
 import * as A from "../actions.js";
@@ -11,6 +12,18 @@ import MaterialPick from "./MaterialPick.vue";
 const sel = computed(() => state.sel);
 const wall = computed(() => (sel.value?.kind === "wall" ? state.scene?.walls?.[sel.value.i] : null));
 const room = computed(() => (sel.value?.kind === "room" ? state.scene?.rooms?.[sel.value.id] : null));
+const roof = computed(() => (sel.value?.kind === "roof" ? state.scene?.roofs?.[sel.value.i] : null));
+const stairs = computed(() => (sel.value?.kind === "stairs" ? state.scene?.stairs?.[sel.value.i] : null));
+const setRoofRect = (k, e) => {
+  const v = num(e);
+  if (v === undefined || (k >= 2 && v < 0.3)) return;
+  const r = [...roof.value.rect];
+  r[k] = v;
+  A.setRoof(sel.value.i, { rect: r });
+};
+const setRoofMaterial = (v) => A.setRoof(sel.value.i, { material: v || undefined, ...(v ? { color: MATERIALS[v.slice(1)]?.color } : {}) }, "the roof: what it's made of");
+const setStairsMaterial = (v) => A.setStairs(sel.value.i, { material: v || undefined, ...(v ? { color: MATERIALS[v.slice(1)]?.color } : {}) }, "the stairs: what they're made of");
+const D = 180 / Math.PI;
 const len = computed(() => (wall.value ? A.wallLength(wall.value) : 0));
 const num = (e) => { const v = Number(e.target.value); return Number.isFinite(v) ? Math.round(v * 100) / 100 : undefined; };
 const setEnd = (end, k, e) => {
@@ -89,10 +102,66 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
     </div>
     <p class="hint pad">Metres along the wall from a. {{ (wall.openings || []).some(bad) ? "⚠ One goes past the wall's ends." : "" }}</p>
     <div class="actions">
-      <button class="btn" @click="A.addOpening(sel.i, 'door')">＋ 🚪 Door</button>
-      <button class="btn" @click="A.addOpening(sel.i, 'window')">＋ 🪟 Window</button>
+      <button class="btn" title="In the middle of the wall (or: ＋ 🚪 at the top, then click on a wall)" @click="A.addOpening(sel.i, 'door')">＋ 🚪 Door</button>
+      <button class="btn" title="In the middle of the wall (or: ＋ 🪟 at the top, then click on a wall)" @click="A.addOpening(sel.i, 'window')">＋ 🪟 Window</button>
+      <button class="btn" title="Two walls, meeting in its middle (to move that corner)" @click="A.splitWall(sel.i)">✂ Split</button>
       <button class="btn danger" title="Del" @click="A.removeWall(sel.i)">🗑</button>
     </div>
+  </template>
+
+  <!-- a roof -->
+  <template v-else-if="roof">
+    <h2>🏠 Roof {{ sel.i + 1 }} <small class="kind">{{ roof.rect[2] }} × {{ roof.rect[3] }} m</small></h2>
+    <div class="grid">
+      <label>Style</label>
+      <select :value="roof.style || 'gable'" @change="A.setRoof(sel.i, { style: $event.target.value }, 'the roof style')">
+        <option value="gable">Gable: two slopes</option>
+        <option value="hip">Hip: four slopes</option>
+        <option value="flat">Flat</option>
+      </select>
+      <template v-if="roof.style !== 'flat'">
+        <label>Ridge</label>
+        <select :value="roof.ridge || ''" @change="A.setRoof(sel.i, { ridge: $event.target.value || undefined }, 'the roof ridge')">
+          <option value="">along the longer side</option>
+          <option value="x">along x</option>
+          <option value="z">along z</option>
+        </select>
+        <label>Height</label><input type="number" step="0.05" min="0.1" :value="roof.h ?? Math.round(Math.min(roof.rect[2], roof.rect[3]) * 33) / 100" title="how high its ridge is above the walls" @change="A.setRoof(sel.i, { h: num($event) })">
+      </template>
+      <label>Overhang</label><input type="number" step="0.05" min="0" :value="roof.over ?? 0.3" title="how far past the walls" @change="A.setRoof(sel.i, { over: num($event) })">
+      <label>Made of</label><MaterialPick :value="roof.material || ''" none="— a colour" :tint="roof.color || ''" @pick="setRoofMaterial" />
+      <label>{{ roof.material ? "Tint" : "Colour" }}</label><input type="color" :value="roof.color || '#A9483B'" @change="A.setRoof(sel.i, { color: $event.target.value.toUpperCase() })">
+    </div>
+    <h2>Where · how big</h2>
+    <div class="grid xyz">
+      <label>x</label><input type="number" step="0.05" :value="roof.rect[0]" @change="setRoofRect(0, $event)">
+      <label>z</label><input type="number" step="0.05" :value="roof.rect[1]" @change="setRoofRect(1, $event)">
+      <label>wide</label><input type="number" step="0.05" min="0.3" :value="roof.rect[2]" @change="setRoofRect(2, $event)">
+      <label>deep</label><input type="number" step="0.05" min="0.3" :value="roof.rect[3]" @change="setRoofRect(3, $event)">
+    </div>
+    <p class="hint pad">It sits on the outside walls' tops. Untick <b>Roofs</b> at the top to look in from above.</p>
+    <div class="actions"><button class="btn danger" title="Del" @click="A.removeRoof(sel.i)">🗑 Delete the roof</button></div>
+  </template>
+
+  <!-- stairs -->
+  <template v-else-if="stairs">
+    <h2>🪜 Stairs {{ sel.i + 1 }} <small class="kind">{{ stairs.steps || 13 }} steps</small></h2>
+    <div class="grid xyz">
+      <label>x</label><input type="number" step="0.05" :value="stairs.at[0]" @change="A.setStairs(sel.i, { at: [num($event) ?? stairs.at[0], stairs.at[1]] })">
+      <label>z</label><input type="number" step="0.05" :value="stairs.at[1]" @change="A.setStairs(sel.i, { at: [stairs.at[0], num($event) ?? stairs.at[1]] })">
+      <label>turn °</label><input type="number" step="15" :value="Math.round((stairs.turn || 0) * D)" @change="A.setStairs(sel.i, { turn: (num($event) || 0) / D || undefined })">
+      <label>steps</label><input type="number" step="1" min="1" :value="stairs.steps || 13" @change="A.setStairs(sel.i, { steps: Math.max(1, Math.round(num($event) || 13)) })">
+      <label>wide</label><input type="number" step="0.05" min="0.3" :value="stairs.width || 0.9" @change="A.setStairs(sel.i, { width: num($event) })">
+      <label>long</label><input type="number" step="0.05" min="0.3" :value="stairs.length || 3" @change="A.setStairs(sel.i, { length: num($event) })">
+      <label>up</label><input type="number" step="0.05" min="0.1" :value="stairs.rise ?? 2.6" title="how high they go" @change="A.setStairs(sel.i, { rise: num($event) })">
+    </div>
+    <div class="grid">
+      <label>Made of</label><MaterialPick :value="stairs.material || ''" none="— a colour" :tint="stairs.color || ''" @pick="setStairsMaterial" />
+      <label>{{ stairs.material ? "Tint" : "Colour" }}</label><input type="color" :value="stairs.color || '#C9A27A'" @change="A.setStairs(sel.i, { color: $event.target.value.toUpperCase() })">
+    </div>
+    <p class="hint pad">x, z: the foot of the first step; they go up away from it. Drag the arrows to move them, <kbd>R</kbd> to turn them.
+      Each step {{ Math.round(((stairs.rise ?? 2.6) / (stairs.steps || 13)) * 100) }} cm high, {{ Math.round(((stairs.length || 3) / (stairs.steps || 13)) * 100) }} cm deep.</p>
+    <div class="actions"><button class="btn danger" title="Del" @click="A.removeStairs(sel.i)">🗑 Delete the stairs</button></div>
   </template>
 
   <!-- a room -->

@@ -2,12 +2,12 @@
 // The timeline's picked track, clip or key (part of the properties panel). A clip: when; going somewhere (a spot, a
 // place, a walking point, or a point: drag the red dot in the view) or doing something there (what, how long, sitting
 // or standing, the way they face, what they hold). A key: when, its value (a thing's: what it is in the view now, or
-// a number; the camera's: 📷 from the view).
+// a number; a camera's: 📷 from the view; a cut: which camera, from then on).
 import { computed } from "vue";
 import { state, select, tlOf } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
-import { MOVE_LIST, TIMELINE_PROPS, resolveScene } from "@engine/index.js";
+import { MOVE_LIST, TIMELINE_PROPS, resolveScene, camerasOf } from "@engine/index.js";
 
 const sel = computed(() => state.sel);
 const tl = computed(() => tlOf());
@@ -31,7 +31,10 @@ function goTo(v) {
 }
 const setGoXZ = (k, e) => { const v = num(e); if (v === undefined) return; const g = [...clip.value.go]; g[k] = v; setC({ go: g }, "where they go"); };
 const setFrom = (k, e) => { const v = num(e); if (v === undefined) return; const f = [...(track.value.from || A.personStart(state.scene, track.value))]; f[k] = v; A.setTrack(sel.value.t, { from: f }, "where they start"); };
-const isCamera = computed(() => track.value?.target === "camera");
+// (a camera's track: keys of where it is; the cuts: which camera is seen through, from when)
+const isCuts = computed(() => track.value?.target === "cuts");
+const isCamera = computed(() => !!track.value && !person.value && !track.value.prop && !isCuts.value);
+const cameras = computed(() => camerasOf(state.scene).map((c) => c.name));
 const setKeyValue = (v) => A.setTlKey(sel.value.t, sel.value.i, key.value[0], v, "a key's value");
 const props = (e) => { const l = e.target.value.split(",").map((x) => x.trim()).filter(Boolean); setC({ props: l.length ? l : undefined }, "what they hold"); };
 </script>
@@ -86,10 +89,16 @@ const props = (e) => { const l = e.target.value.split(",").map((x) => x.trim()).
 
     <!-- a key -->
     <template v-else-if="key">
-      <h2>◆ {{ label }} <small class="kind">{{ isCamera ? "a camera key" : TIMELINE_PROPS[track.prop]?.label }}</small></h2>
+      <h2>◆ {{ label }} <small class="kind">{{ isCuts ? "a cut" : isCamera ? "a camera key" : TIMELINE_PROPS[track.prop]?.label }}</small></h2>
       <div class="grid">
         <label>At</label><span class="inline"><input type="number" min="0" step="0.1" :value="key[0]" @change="A.setTlKey(sel.t, sel.i, num($event) ?? 0, key[1], 'its moment')"> s</span>
-        <template v-if="isCamera">
+        <template v-if="isCuts">
+          <label>Cut to</label>
+          <select :value="key[1]" @change="setKeyValue($event.target.value)">
+            <option v-for="n in cameras" :key="n" :value="n">📷 {{ n }}</option>
+          </select>
+        </template>
+        <template v-else-if="isCamera">
           <label>From</label><code>{{ key[1].at?.join(", ") }}</code>
           <label>Looking at</label><code>{{ key[1].look?.join(", ") }}</code>
         </template>
@@ -99,10 +108,10 @@ const props = (e) => { const l = e.target.value.split(",").map((x) => x.trim()).
       </div>
       <div class="actions">
         <button v-if="isCamera" class="btn" title="Where the view's camera is now" @click="setKeyValue(view.vp.cameraPose())">📷 From the view</button>
-        <button v-else class="btn" :title="`What ${track.target} is in the view now (move it there first)`" @click="setKeyValue(view.vp.readProp(track.target, track.prop))">⤓ What it is now</button>
+        <button v-else-if="!isCuts" class="btn" :title="`What ${track.target} is in the view now (move it there first)`" @click="setKeyValue(view.vp.readProp(track.target, track.prop))">⤓ What it is now</button>
         <button class="btn danger" title="Del" @click="A.removeTlKey(sel.t, sel.i)">🗑</button>
       </div>
-      <p class="hint pad">Between two keys, it goes smoothly from one to the other; before the first and after the last, it stays.</p>
+      <p class="hint pad">{{ isCuts ? "From this moment on, the scene is seen through that camera (till the next cut)." : "Between two keys, it goes smoothly from one to the other; before the first and after the last, it stays." }}</p>
     </template>
 
     <!-- a track -->
@@ -110,7 +119,7 @@ const props = (e) => { const l = e.target.value.split(",").map((x) => x.trim()).
       <h2>{{ label }} <small class="kind">a track</small></h2>
       <div class="grid">
         <label>Who · what</label><code>{{ track.target }}</code>
-        <template v-if="!person && !isCamera">
+        <template v-if="!person && !isCamera && !isCuts">
           <label>Changes</label>
           <select :value="track.prop" @change="A.setTrack(sel.t, { prop: $event.target.value }, 'what it changes')">
             <option v-for="(P, p) in TIMELINE_PROPS" :key="p" :value="p">{{ P.label }}</option>

@@ -9,9 +9,10 @@ import { TransformControls } from "three/addons/controls/TransformControls.js";
  * lift (y), turn (round y), tilt (round x and z too), size (the "scale" mode: stretch it, key S); rings: "xz" = just
  * those turning rings (a joint that only bends one way).
  * When a drag ends, onCommit(obj) is called (to save). The orbit camera is paused while dragging.
- * step = the snap for moving (0.05 = 5 cm), turnStep = for turning (degrees), space: "world" or "local" (the object's own axes).
+ * step = the snap for moving (0.05 = 5 cm), turnStep = for turning (degrees), space: "world" or "local" (the object's own axes),
+ * keys: false = W / G / R / S don't switch the gizmo (the editor has them move, turn and size instead).
  */
-export function createMover({ camera, dom, scene, orbit, onDrag, onCommit, step = 0.05, turnStep = 15, space = "world" }) {
+export function createMover({ camera, dom, scene, orbit, onDrag, onCommit, step = 0.05, turnStep = 15, space = "world", keys: modeKeys = true }) {
   const tc = new TransformControls(camera, dom);
   tc.setSpace(space);
   const helper = tc.getHelper();
@@ -38,7 +39,7 @@ export function createMover({ camera, dom, scene, orbit, onDrag, onCommit, step 
   const keys = (e) => {
     if (e.target.matches?.("input, select, textarea")) return;
     if (e.key === "Shift") applySnap(true);
-    if (!tc.object) return;
+    if (!tc.object || !modeKeys) return;
     if (e.key === "w" || e.key === "g") api.setMode("translate");
     if (e.key === "r") api.setMode("rotate");
     if (e.key === "s" && allow.size && !e.ctrlKey && !e.metaKey) api.setMode("scale");
@@ -58,6 +59,12 @@ export function createMover({ camera, dom, scene, orbit, onDrag, onCommit, step 
     get object() { return tc.object; },
     setMode(m) { mode = m; tc.setMode(m); handles(); },
     get mode() { return mode; },
+    /** What the attached one may do: { move, lift, turn, tilt, size, rings }. */
+    get allow() { return allow; },
+    /** Snapping on (Shift held: off)? */
+    get snapping() { return snap; },
+    /** The view's camera changed (perspective ↔ orthographic). */
+    setCamera(c) { tc.camera = c; },
     setSnap(on) { snap = on; applySnap(false); },
     /** true while dragging, and just after (so the click that ends a drag doesn't select something else) */
     busy: () => tc.dragging || tc.axis !== null || performance.now() - endedAt < 250,

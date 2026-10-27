@@ -231,6 +231,50 @@ export function flip(P0, faces) {
 }
 
 /**
+ * Loop cut (Blender's Ctrl R): a new ring of edges round the mesh, across the edge a–b and on through the four-sided
+ * faces in a row from it (both ways, till one isn't four-sided or it comes round again), each edge it crosses cut in half.
+ * A face beside the ring that shares a cut edge gets the new point on it too. → { P, edges: the new ones ("a_b") }
+ */
+export function loopCut(P0, a, b) {
+  const P = clone(P0);
+  const facesOf = new Map();   // edge → the faces it's in
+  P.f.forEach((f, fi) => f.forEach((p, k) => { const e = key(p, f[(k + 1) % f.length]); (facesOf.get(e) || facesOf.set(e, []).get(e)).push(fi); }));
+  // the ring: each four-sided face crossed, with the edge it's entered by (k: its place in the face) and the one opposite
+  const ring = new Map(), crossed = new Set([key(a, b)]);
+  for (const start of facesOf.get(key(a, b)) || []) {
+    let fi = start, e = key(a, b);
+    while (fi !== undefined && P.f[fi].length === 4 && !ring.has(fi)) {
+      const f = P.f[fi], k = f.findIndex((p, j) => key(p, f[(j + 1) % 4]) === e);
+      ring.set(fi, k);
+      e = key(f[(k + 2) % 4], f[(k + 3) % 4]);
+      crossed.add(e);
+      fi = (facesOf.get(e) || []).find((g) => g !== fi);
+    }
+  }
+  if (!ring.size) return { P: P0, edges: [] };
+  // a new point in the middle of each crossed edge
+  const mid = new Map();
+  for (const e of crossed) {
+    const [p, q] = e.split("_").map(Number);
+    mid.set(e, P.v.push(P.v[p].map((x, c) => (x + P.v[q][c]) / 2)) - 1);
+  }
+  const m = (p, q) => mid.get(key(p, q));
+  const edges = [], f2 = [];
+  P.f.forEach((f, fi) => {
+    if (ring.has(fi)) {   // in two: the cut runs from the entering edge to the opposite one
+      const k = ring.get(fi), [p0, p1, p2, p3] = [0, 1, 2, 3].map((j) => f[(k + j) % 4]), m1 = m(p0, p1), m2 = m(p2, p3);
+      f2.push([p0, m1, m2, p3], [m1, p1, p2, m2]);
+      edges.push(key(m1, m2));
+      return;
+    }
+    // (beside it: the new point on its edge, so nothing's left open)
+    f2.push(f.flatMap((p, j) => { const q = f[(j + 1) % f.length], n = m(p, q); return n === undefined ? [p] : [p, n]; }));
+  });
+  P.f = f2;
+  return { P, edges };
+}
+
+/**
  * Cut each face into quads (a point in its middle and on each edge). faces: which (all if none); a face next to one
  * that's cut gets the new point on their edge. smooth: Catmull-Clark (rounds it off: a box becomes a pebble).
  * → { P, faces: the new ones }

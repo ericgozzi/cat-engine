@@ -1,7 +1,7 @@
 // ✏️ Editing a mesh part's shape, in the viewport (the asset workshop's mesh editor, engine/workshops/assets.js, as a
 // module). The mesh is shown as it is in the part (stretched, turned): T takes the mesh's own numbers to the world.
 // A poly mesh (points and faces): its points, edges and the selection drawn over it; a click picks a point, an edge
-// or a face (Ctrl-drag: all in a box), and the gizmo on the middle of what's picked moves, turns and stretches it
+// or a face (drag: all in a box), and the gizmo on the middle of what's picked moves, turns and stretches it
 // (live; the change is handed back when the drag ends). Sculpting: drag on the mesh with a brush (pull, push,
 // smooth, grab). With symmetry (x = 0 the middle), the twin on the other side does the same, mirrored. Turned and
 // cut-out meshes are edited by their outline instead (Viewport.vue's panel): live() shows it.
@@ -14,13 +14,13 @@ export const ekey = (a, b) => (a < b ? `${a}_${b}` : `${b}_${a}`);
 const fall = (t) => (1 - t * t) ** 2;   // (a brush: strong in the middle, nothing at its edge)
 
 /**
- * createMeshView({ scene, camera, renderer, controls, mover, onPick(ids, add), onMoved(points, what) }) →
+ * createMeshView({ scene, cam (→ the view's camera now), renderer, controls, mover, onPick(ids, add), onMoved(points, what) }) →
  * { start(mesh, part, data, cfg), set(cfg), stop(), live(data), pick(event) → handled, drag(o) → mine, commit(o) → mine, active }
  * cfg: { emode: "point" | "edge" | "face" | "sculpt", sel: [point / face numbers, edge "a_b" keys], sym, xray, brush, radius,
  * strength }. onPick: what a click (or a box) picked, with the twins (symmetry); add: Shift. onMoved: the poly's
  * points ([[x, y, z]…]) after the gizmo or the brush moved some.
  */
-export function createMeshView({ scene, camera, renderer, controls, mover, onPick, onMoved }) {
+export function createMeshView({ scene, cam, renderer, controls, mover, onPick, onMoved }) {
   let ed = null;   // { mesh, part, data, T, Tinv, P, tw, E, Ekeys, root, pivot, cursor, cfg }
   const dom = renderer.domElement;
 
@@ -128,6 +128,15 @@ export function createMeshView({ scene, camera, renderer, controls, mover, onPic
     const D = ed.pivot.matrixWorld.clone().multiply(st.inv);
     ed.P.v = st.v.map((p) => [...p]);
     st.ids.forEach((i, k) => { ed.P.v[i] = st.w[k].clone().applyMatrix4(D).applyMatrix4(ed.Tinv).toArray(); });
+    // ◎ soft: the points within softRadius (metres, in the scene) of a picked one go part of the way, less the further they are
+    const wt = ed.cfg.soft ? softWeights(st) : null;
+    if (wt) wt.forEach((w, i) => { if (w > 0) ed.P.v[i] = st.all[i].clone().lerp(st.all[i].clone().applyMatrix4(D), w).applyMatrix4(ed.Tinv).toArray(); });
+    // (symmetry: of two twins moved softly, the one that moved more leads)
+    if (wt && ed.cfg.sym) wt.forEach((w, i) => {
+      const j = ed.tw[i];
+      if (j == null || j < 0 || j === i || st.sel.has(i) || st.sel.has(j) || w <= wt[j]) return;
+      ed.P.v[j] = [-ed.P.v[i][0], ed.P.v[i][1], ed.P.v[i][2]];
+    });
     if (ed.cfg.sym) st.ids.forEach((i, k) => {
       const j = ed.tw[i];
       if (j == null || j < 0) return;
@@ -137,6 +146,20 @@ export function createMeshView({ scene, camera, renderer, controls, mover, onPic
     });
     showPoly();
     draw();
+  }
+  // how much each point that isn't picked follows (0 … 1: smooth, by its distance to the nearest picked one); worked out once a drag
+  function softWeights(st) {
+    const R = ed.cfg.softRadius || 0.1;
+    if (st.soft?.R === R) return st.soft.w;
+    st.all ??= st.v.map((p) => new THREE.Vector3(...p).applyMatrix4(ed.T));
+    const w = st.all.map((p, i) => {
+      if (st.sel.has(i)) return 0;
+      const d = Math.min(...st.w.map((q) => q.distanceTo(p)));
+      const t = Math.max(0, 1 - d / R);
+      return t * t * (3 - 2 * t);
+    });
+    st.soft = { R, w };
+    return w;
   }
   const showPoly = () => live({ ...ed.data, verts: ed.P.v.flat(), faces: ed.P.f });
   /** The mesh shown with this shape (not saved): a drag, a stroke, an outline being drawn. */
@@ -151,17 +174,17 @@ export function createMeshView({ scene, camera, renderer, controls, mover, onPic
   const rect = () => dom.getBoundingClientRect();
   function rayAt(e) {
     const r = rect(), ray = new THREE.Raycaster();
-    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), cam());
     return ray;
   }
   function screenOf(raw) {
-    const w = new THREE.Vector3(...raw).applyMatrix4(ed.T), p = w.clone().project(camera), r = rect();
+    const w = new THREE.Vector3(...raw).applyMatrix4(ed.T), p = w.clone().project(cam()), r = rect();
     return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height, w, front: p.z < 1 };
   }
   function visible(w) {
     if (ed.cfg.xray) return true;
-    const dir = w.clone().sub(camera.position), dist = dir.length();
-    const hit = new THREE.Raycaster(camera.position.clone(), dir.normalize(), 0, dist).intersectObject(ed.mesh, false)[0];
+    const dir = w.clone().sub(cam().position), dist = dir.length();
+    const hit = new THREE.Raycaster(cam().position.clone(), dir.normalize(), 0, dist).intersectObject(ed.mesh, false)[0];
     return !hit || hit.distance > dist - Math.max(0.003, dist * 0.004);
   }
   function elementAt(e) {
@@ -197,7 +220,7 @@ export function createMeshView({ scene, camera, renderer, controls, mover, onPic
     return true;
   }
 
-  // ── Ctrl-drag: everything in a box ──
+  // ── a drag: everything in a box ──
   let box = null;
   const boxEl = document.createElement("div");
   Object.assign(boxEl.style, { position: "absolute", border: "1px dashed #24459A", background: "rgba(36,69,154,.08)", pointerEvents: "none", display: "none", zIndex: 5 });
@@ -230,7 +253,7 @@ export function createMeshView({ scene, camera, renderer, controls, mover, onPic
         const v = new THREE.Vector3(...p), near = centers.map(([c, sx]) => [c.distanceTo(v), sx]).sort((a, b) => a[0] - b[0])[0];
         if (near[0] < R) pts.push([i, [...p], fall(near[0] / R), near[1]]);
       });
-      stroke.grab = { plane: new THREE.Plane().setFromNormalAndCoplanarPoint(camera.getWorldDirection(new THREE.Vector3()), hit.point), from: hit.point.clone(), pts };
+      stroke.grab = { plane: new THREE.Plane().setFromNormalAndCoplanarPoint(cam().getWorldDirection(new THREE.Vector3()), hit.point), from: hit.point.clone(), pts };
     } else dab(raw);
     showPoly();
     return true;
@@ -291,7 +314,7 @@ export function createMeshView({ scene, camera, renderer, controls, mover, onPic
     // (the gizmo: only when it's on what's picked; detached, it may still think the mouse is on one of its arrows)
     if (!ed?.P || e.button !== 0 || (ed.pivot && mover.busy())) return;
     if (ed.cfg.emode === "sculpt") { if (strokeStart(e)) { controls.enabled = false; dom.setPointerCapture?.(e.pointerId); } return; }
-    if (e.ctrlKey || e.metaKey) {
+    if (!e.altKey) {   // (a drag draws a box; Alt-drag turns the view)
       box = { x: e.clientX, y: e.clientY, add: e.shiftKey };
       controls.enabled = false;
     }

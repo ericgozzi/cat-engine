@@ -9,7 +9,7 @@ import { computed, ref, onMounted, onBeforeUnmount } from "vue";
 import { state, select, tlOf } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
-import { timelineTime, TIMELINE_PROPS, animationLength } from "@engine/index.js";
+import { timelineTime, TIMELINE_PROPS, animationLength, camerasOf } from "@engine/index.js";
 
 const isAsset = computed(() => state.doc === "asset");
 const tl = computed(() => tlOf());
@@ -28,7 +28,8 @@ const ticks = computed(() => {
   return out;
 });
 const pct = (x) => `${(Math.min(Math.max(x, 0), L.value) / L.value) * 100}%`;
-const hasCamera = computed(() => (tl.value?.tracks || []).some((tr) => tr.target === "camera"));
+// (a camera to look through: the scene's, or an older timeline's camera track)
+const hasCamera = computed(() => camerasOf(state.scene).length > 0 || (tl.value?.tracks || []).some((tr) => tr.target === "camera"));
 
 // the playhead: while ▶, the view's time; paused, where it was put
 const now = ref(0);
@@ -53,7 +54,10 @@ function laneAdd(e, row) {
   if (e.target.closest("[data-clip], [data-key]")) return;
   const at = timeAt(e);
   if (row.person) return A.addClip(row.t, at, "act");
-  const value = row.tr.target === "camera" ? view.vp?.cameraPose() : view.vp?.readProp(row.tr.target, row.tr.prop) ?? 0;
+  // (a camera's key: where it is now; a cut: to the picked camera, else the one that's live there)
+  if (row.tr.target === "cuts") return A.cutTo(state.sel?.kind === "camera" ? camerasOf(state.scene)[state.sel.i ?? 0]?.name : view.vp?.cameraNow()?.name, at);
+  const camera = !row.tr.prop;
+  const value = camera ? view.vp?.cameraNow(row.tr.target) ?? view.vp?.cameraPose() : view.vp?.readProp(row.tr.target, row.tr.prop) ?? 0;
   A.addTlKey(row.t, at, value);
 }
 function itemDown(e, kind, t, i, at) {
@@ -110,16 +114,18 @@ const PROPS = Object.entries(TIMELINE_PROPS);
             <option value="still">goes back to still</option>
           </select>
         </label>
-        <label v-if="hasCamera" title="▶ through the timeline's camera (its keys)"><input v-model="state.tl.cam" type="checkbox"> 🎥 Its camera</label>
+        <label v-if="hasCamera" title="Through the camera that's live (the main one, or the cuts'), as keyed: Numpad 0"><input :checked="!!state.tl.cam" type="checkbox" @change="state.tl.cam = $event.target.checked"> 📷 Through the camera</label>
         <select class="add" @change="addTrack">
           <option value="">＋ Track…</option>
           <optgroup v-if="!isAsset" label="Someone: where they go, what they do">
             <option v-for="x in targets.filter((x) => x.person)" :key="x.target" :value="x.target" :disabled="tl.tracks.some((tr) => tr.target === x.target)">{{ x.label }}</option>
           </optgroup>
-          <optgroup v-for="x in targets.filter((x) => !x.person && x.target !== 'camera')" :key="x.target" :label="`${x.label}: how it…`">
+          <optgroup v-for="x in targets.filter((x) => !x.person && !x.camera && !x.cuts)" :key="x.target" :label="`${x.label}: how it…`">
             <option v-for="[p, P] in PROPS" :key="p" :value="`${x.target}|${p}`">{{ x.label }} · {{ P.label }}</option>
           </optgroup>
-          <option v-if="!isAsset" value="camera" :disabled="hasCamera">🎥 The camera</option>
+          <optgroup v-if="!isAsset" label="Cameras: where they are, which one is seen through">
+            <option v-for="x in targets.filter((x) => x.camera || x.cuts)" :key="x.target" :value="x.target" :disabled="tl.tracks.some((tr) => tr.target === x.target)">{{ x.label }}{{ x.cuts ? ": which one, from when" : "" }}</option>
+          </optgroup>
         </select>
       </template>
       <span v-else-if="isAsset" class="hint">Still: nothing moves. Pick one of its animations on the right, or make one.</span>
@@ -149,8 +155,8 @@ const PROPS = Object.entries(TIMELINE_PROPS);
               :title="`${k.at} s: ${clipText(k)}`" @pointerdown="itemDown($event, 'clip', row.t, i, k.at)">{{ clipText(k) }}</div>
           </template>
           <template v-else>
-            <b v-for="(k, i) in row.tr.keys || []" :key="i" data-key class="key" :class="{ on: isSel('tkey', row.t, i) }" :style="{ left: pct(atOf('tkey', row.t, i, k[0])) }"
-              :title="`${k[0]} s`" @pointerdown="itemDown($event, 'tkey', row.t, i, k[0])" />
+            <b v-for="(k, i) in row.tr.keys || []" :key="i" data-key class="key" :class="{ on: isSel('tkey', row.t, i), cut: row.tr.target === 'cuts' }" :style="{ left: pct(atOf('tkey', row.t, i, k[0])) }"
+              :title="row.tr.target === 'cuts' ? `${k[0]} s: cut to ${k[1]}` : `${k[0]} s`" @pointerdown="itemDown($event, 'tkey', row.t, i, k[0])"><span v-if="row.tr.target === 'cuts'">{{ k[1] }}</span></b>
           </template>
           <div class="head-line" :style="{ left: pct(now) }" />
         </div>
@@ -189,5 +195,7 @@ const PROPS = Object.entries(TIMELINE_PROPS);
 .clip.on { outline: 2px solid var(--accent); }
 .key { position: absolute; top: 6px; width: 11px; height: 11px; margin-left: -5px; background: var(--accent); transform: rotate(45deg); cursor: grab; z-index: 2; }
 .key.on { background: var(--red); }
+.key.cut { transform: none; width: auto; height: 16px; top: 4px; margin-left: 0; padding: 0 5px; border-radius: 4px; background: var(--yellow); color: var(--ink); font: 600 10px/16px system-ui, sans-serif; white-space: nowrap; }
+.key.cut.on { background: var(--red); color: #FFF; }   /* (a cut: the camera it cuts to, from there) */
 .pad { padding: 4px 0; margin: 0; }
 </style>

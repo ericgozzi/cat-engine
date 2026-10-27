@@ -3,7 +3,8 @@
 // under it all. Exterior walls ("ext") are full height and fold down when they face the camera (faceCamera);
 // interior walls ("int") are cut low. Exterior walls go round the plan clockwise seen from above, so their outside is
 // on the left of a → b. A room's floor and the walls can be made of a material (a room's material: "@oak", its floor
-// colour tints it; wallStyle.material: the walls'), from the scene's own materials or the library's.
+// colour tints it; wallStyle.material: the walls'), from the scene's own materials or the library's. Roofs (gable, hip,
+// flat: on the outside walls' tops; showRoofs(false) to look in) and straight stairs, solid steps from the floor up.
 import * as THREE from "three";
 import { box, floorTexture } from "../core/kit.js";
 import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
@@ -103,6 +104,30 @@ export function buildRooms(root, json, rooms, center) {
     extWalls.push({ full, normal: new THREE.Vector2(dir.y, -dir.x), s: 1 }); // outward
   });
 
+  // the roofs (a gable, a hip or a flat one over a rectangle, on top of the outside walls) and the stairs
+  const roofs = new THREE.Group();
+  roofs.name = "roofs";
+  root.add(roofs);
+  (json.roofs || []).forEach((r, index) => {
+    const m = materialOf(r.material) ? standardMaterial(materialOf(r.material), { tint: r.color }) : new THREE.MeshStandardMaterial({ color: r.color || ROOF_COLOR, roughness: 0.85 });
+    m.side = THREE.DoubleSide;
+    const mesh = new THREE.Mesh(roofGeometry(r, S.extH), m);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.userData.roof = index;   // (the editor picks it by it)
+    roofs.add(mesh);
+  });
+  (json.stairs || []).forEach((st, index) => {
+    const g = new THREE.Group();
+    g.position.set(st.at[0], 0, st.at[1]);
+    g.rotation.y = st.turn || 0;
+    g.userData.stairs = index;
+    root.add(g);
+    const n = Math.max(1, Math.round(st.steps || 13)), W = st.width || 0.9, L = st.length || 3, H = st.rise ?? S.extH;
+    const sm = materialOf(st.material) && standardMaterial(materialOf(st.material), { tint: st.color });
+    // (each step a block from the floor up: a solid flight, going up along its own z from its foot)
+    for (let k = 0; k < n; k++) box(g, W, (H * (k + 1)) / n, L / n, st.color || STAIRS_COLOR, 0, 0, (L * (k + 0.5)) / n, { r: 0.008, m: sm || undefined });
+  });
+
   /** The exterior walls that face the camera (dir: its world direction) fold down; call every frame. */
   function faceCamera(dir, dt) {
     for (const w of extWalls) {
@@ -112,5 +137,29 @@ export function buildRooms(root, json, rooms, center) {
       w.full.visible = w.s > 0.01;
     }
   }
-  return { floors, catcher, glass, faceCamera };
+  /** The roofs shown or not (looking in from above: not). */
+  const showRoofs = (on) => { roofs.visible = !!on; };
+  return { floors, catcher, glass, faceCamera, showRoofs };
+}
+
+const ROOF_COLOR = "#A9483B", STAIRS_COLOR = "#C9A27A";
+/**
+ * A roof over rect [x, z, w, d] from height base: style "gable" (two slopes, a gable at each end), "hip" (four
+ * slopes) or "flat"; h: how high its ridge is (default: a third of its width), over: how far it overhangs the walls,
+ * ridge: "x" | "z" (default: along the longer side).
+ */
+export function roofGeometry(r, base) {
+  const [x, z, w, d] = r.rect, o = r.over ?? 0.3, alongX = (r.ridge || (w >= d ? "x" : "z")) === "x";
+  const g = new THREE.BufferGeometry();
+  if (r.style === "flat") return new THREE.BoxGeometry(w + 2 * o, 0.16, d + 2 * o).translate(x + w / 2, base + 0.08, z + d / 2);
+  // worked out with the ridge along x (L long, D deep), then turned if it goes along z
+  const L = (alongX ? w : d) + 2 * o, D = (alongX ? d : w) + 2 * o, h = r.h ?? (alongX ? d : w) * 0.33;
+  const hx = r.style === "hip" ? Math.min(D / 2, L / 2) : 0;   // (a hip: the ridge stops short, a slope at each end)
+  const p = (u, y, v) => [u - L / 2, y, v - D / 2];
+  const e0 = p(0, 0, 0), e1 = p(L, 0, 0), e2 = p(L, 0, D), e3 = p(0, 0, D), r0 = p(hx, h, D / 2), r1 = p(L - hx, h, D / 2);
+  const tris = [e0, r0, r1, e0, r1, e1, e2, r1, r0, e2, r0, e3, e1, r1, e2, e3, r0, e0];   // (front, back, the two ends)
+  g.setAttribute("position", new THREE.Float32BufferAttribute(tris.flat(), 3));
+  g.computeVertexNormals();
+  if (!alongX) g.rotateY(Math.PI / 2);
+  return g.translate(x + w / 2, base, z + d / 2);
 }

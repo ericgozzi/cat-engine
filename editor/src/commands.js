@@ -1,0 +1,168 @@
+// What the editor can do, as lists: Shift A's (what can be added here, at the 3D cursor) and F3's (everything, found
+// by typing: the views, editing, the modes, adding, opening a file). Also copying and deleting all that's picked
+// (several: one step).
+import { nextTick } from "vue";
+import { state, undo, redo, select, picked, pickMany, batch, open, hidePicked, hideOthers, showAll, status, tlOf } from "./store.js";
+import { view } from "./viewapi.js";
+import { LIBRARY } from "@engine/index.js";
+import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep, removeNode, removePlacePoint, removeSpot, removePlace,
+  removeClip, removeTlKey, removeTrack, removeRoof, removeStairs, removeLight, copyLight, addCamera, copyCamera, removeCamera, cameraFromView, addLight, keyCamera, mirrorPart, editMesh, addAt, NEW_SHAPES, NEW_MESHES, sharedMeshes, targetName, keyThing } from "./actions.js";
+
+export const COPY = { item: copyItem, part: copyPart, local: copyLocal, group: copyGroup, light: copyLight, camera: (_, s) => copyCamera(s.i ?? 0) };
+export const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom, group: removeGroup, route: (_, s) => removeStep(s.key, s.j), node: removeNode,
+  place: (_, s) => (s.k !== undefined ? removePlacePoint(s.name, s.owner, s.k) : removePlace(s.name)), spot: removeSpot,
+  clip: (_, s) => removeClip(s.t, s.i), tkey: (_, s) => removeTlKey(s.t, s.i), track: (_, s) => removeTrack(s.t), roof: removeRoof, stairs: removeStairs, light: removeLight, camera: (_, s) => removeCamera(s.i ?? 0) };
+const key = (sel) => sel.i ?? sel.id ?? sel.name;
+
+/** All that's picked, copied (several: one step); the copies are picked. */
+export function copyPicked() {
+  const list = picked().filter((s) => COPY[s.kind]);
+  if (list.length < 2) return list.length && COPY[list[0].kind](key(list[0]));
+  const made = [];
+  batch(() => (made.length === 1 ? "copied 1 thing" : `copied ${made.length} things`), () => {
+    for (const s of list) { const was = state.sel; COPY[s.kind](key(s)); if (state.sel !== was) made.push(state.sel); }
+  });
+  pickMany(made);
+}
+/** …and the copies follow the mouse (G). */
+export function copyAndMove() {
+  copyPicked();
+  nextTick(() => view.vp?.transform("g"));   // (the copies, built)
+}
+// (deleted from the end, so the numbers before still hold)
+const ORDER = { item: 0, local: 1, part: 2, group: 3 };
+export function removePicked() {
+  const list = picked().filter((s) => REMOVE[s.kind]);
+  if (list.length < 2) return list.length && REMOVE[list[0].kind](key(list[0]), list[0]);
+  list.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (b.i ?? 0) - (a.i ?? 0));
+  batch(`deleted ${list.length} things`, () => { for (const s of list) REMOVE[s.kind](key(s), s); });
+}
+
+// ── I: keys at the playhead for what's picked, as it is now (where, its turn; its tilt and size too if they aren't plain) ──
+/** A named thing's settings now (the view's), for its keys: those its timeline has tracks of, and the usual ones. */
+export function keyValues(target) {
+  const read = (p) => view.vp?.readProp(target, p) ?? 0;
+  if (view.vp?.isLight(target)) return { x: read("x"), y: read("y"), z: read("z"), power: read("power") };
+  const has = new Set((tlOf()?.tracks || []).filter((tr) => tr.target === target).map((tr) => tr.prop));
+  const out = {};
+  for (const p of ["x", "y", "z", "turnY"]) out[p] = read(p);
+  for (const p of ["turnX", "turnZ"]) if (has.has(p) || read(p) !== 0) out[p] = read(p);
+  if (has.has("scale") || read("scale") !== 1) out.scale = read("scale");
+  for (const p of has) if (!(p in out) && p !== "show") out[p] = read(p);
+  return out;
+}
+export function keyPicked() {
+  if (state.sel?.kind === "camera") { const c = view.vp?.cameraNow(state.sel.i ?? 0); return keyCamera(c?.name, c, state.tl.t); }
+  const names = [...new Set(picked().map((s) => targetName(s)))];
+  if (!names.length || names.includes(null)) return status(names.length ? "Only named things can have keys: give it a name first (Name, on the right)" : "Pick something to key first", false);
+  const at = state.tl.t;
+  if (names.length === 1) return keyThing(names[0], keyValues(names[0]), at);
+  batch(`keyed ${names.length} things at ${at} s`, () => { for (const n of names) keyThing(n, keyValues(n), at); });
+}
+
+// ── Shift A: what can be added here, at the 3D cursor ──
+const GROUPS = { nature: "🌳 Nature", furniture: "🪑 Furniture", home: "🏠 Home", lights: "💡 Lights", people: "🙂 People", made: "🧩 Made" };
+const tool = (t) => () => { select(null); state.placing = null; state.draft = null; state.tool = t; };
+/** [{ group, emoji, label, hint, run }]: what this file and mode can have added. */
+export function addItems() {
+  const s = state.scene, doc = state.doc;
+  if (!s || (doc !== "scene" && doc !== "asset")) return [];
+  // (a new part goes in the group that's picked)
+  const into = state.sel?.kind === "group" ? state.sel.name : null;
+  const add = (what, from = null) => () => addAt(what, view.vp?.cursor || { x: 0, y: 0, z: 0 }, from);
+  if (doc === "scene" && state.mode === "walls") return [
+    { group: "🧱 The plan", emoji: "🧱", label: "Walls", hint: "click by click", run: tool("wall") },
+    { group: "🧱 The plan", emoji: "⬜", label: "A room", hint: "two corners", run: tool("room") },
+    { group: "🧱 The plan", emoji: "🚪", label: "A door", hint: "click on a wall", run: tool("door") },
+    { group: "🧱 The plan", emoji: "🪟", label: "A window", hint: "click on a wall", run: tool("window") },
+    { group: "🧱 The plan", emoji: "🏠", label: "A roof", hint: "two corners", run: tool("roof") },
+    { group: "🧱 The plan", emoji: "🪜", label: "Stairs", hint: "click their foot", run: tool("stairs") },
+  ];
+  if (doc === "scene" && state.mode === "paths") return [
+    { group: "🚶 Paths", emoji: "•", label: "A walking point", run: add("@node") },
+    { group: "🚶 Paths", emoji: "🪑", label: "A spot", hint: "where someone stays", run: add("@spot") },
+    { group: "🚶 Paths", emoji: "📍", label: "A place", hint: "a point the app uses", run: add("@place") },
+    { group: "🚶 Paths", emoji: "＋", label: "Walking points, click by click", run: tool("node") },
+  ];
+  const shapes = [
+    ...NEW_SHAPES.map((x) => ({ group: `🧩 Shapes${into ? ` → ${into}` : ""}`, emoji: x.emoji, label: x.label, run: add(`@shape:${x.id}`, into) })),
+    ...[...NEW_MESHES, ...sharedMeshes()].map((x) => ({ group: `🔷 Meshes${into ? ` → ${into}` : ""}`, emoji: x.emoji, label: x.label, hint: x.hint, run: add(`@shape:${x.id}`, into) })),
+  ];
+  if (doc === "asset") return shapes;
+  const c = () => view.vp?.cursor || { x: 0, y: 0, z: 0 };
+  return [
+    { group: "🎬 Stage", emoji: "📷", label: "A camera", hint: "where the view is", run: () => addCamera(view.vp?.cameraPose()) },
+    { group: "🎬 Stage", emoji: "💡", label: "A light", hint: "a bulb, 2 m over the cursor", run: () => { const p = c(); addLight("point", [p.x, p.y + 2, p.z]); } },
+    { group: "🎬 Stage", emoji: "🔦", label: "A spot light", hint: "shining down on the cursor", run: () => { const p = c(); addLight("spot", [p.x + 1, p.y + 3, p.z + 1], [p.x, p.y, p.z]); } },
+    { group: "🙂 Someone", emoji: "🧍", label: "A local", hint: "someone who lives there", run: add("@local") },
+    ...shapes,
+    ...LIBRARY.filter((a) => !a.wear).map((a) => ({ group: GROUPS[a.group || "made"] || "🧩 Made", emoji: a.emoji, label: a.label, run: add(a.id) })),
+  ];
+}
+
+// ── F3: everything ──
+const vp = () => view.vp;
+const has = () => !!state.sel && state.sel.kind !== "scene";
+/** [{ group, emoji, label, keys, run }] that can be done now. */
+export function allCommands() {
+  const scene = state.doc === "scene", spatial = state.doc !== "move";
+  const list = [
+    ["👁 View", "⬆", "Look from the top", "Numpad 7", () => vp()?.view("top"), spatial],
+    ["👁 View", "⏺", "Look from the front", "Numpad 1", () => vp()?.view("front"), spatial],
+    ["👁 View", "➡", "Look from the right", "Numpad 3", () => vp()?.view("right"), spatial],
+    ["👁 View", "⏺", "Look from the back", "Ctrl Numpad 1", () => vp()?.view("back"), spatial],
+    ["👁 View", "⬅", "Look from the left", "Ctrl Numpad 3", () => vp()?.view("left"), spatial],
+    ["👁 View", "⬇", "Look from below", "Ctrl Numpad 7", () => vp()?.view("bottom"), spatial],
+    ["👁 View", "▦", "Flat ↔ in perspective", "Numpad 5", () => vp()?.toggleOrtho(), spatial],
+    ["👁 View", "⛶", "Frame what's picked", "F · Numpad .", () => vp()?.frame(), spatial],
+    ["👁 View", "⛶", "Frame all of it", "Home", () => vp()?.frameAll(), spatial],
+    ["👁 View", "🎯", "Cursor back to the middle", "Shift C", () => vp()?.cursorHome(), spatial],
+    ["👁 View", "🎯", "Cursor to what's picked", "", () => vp()?.cursorToPicked(), spatial && has()],
+    ["👁 View", "◡", "Hide what's picked", "H", hidePicked, spatial && has()],
+    ["👁 View", "◡", "Hide everything else", "Shift H", () => hideOthers(vp()?.everything() || []), spatial && has()],
+    ["👁 View", "👁", "Show everything hidden", "Alt H", showAll, state.hidden.length],
+    ["👁 View", "📷", state.tl.cam ? "Stop looking through the camera" : "Look through the camera", "Numpad 0", () => { state.tl.cam = !state.tl.cam; }, state.doc === "scene" && vp()?.cameraNow()],
+    ["👁 View", "📷", state.sel?.kind === "camera" ? "This camera, from the view" : "A camera, from the view", "Ctrl Alt Numpad 0", () => cameraFromView(vp()?.cameraPose()), state.doc === "scene"],
+    ["👁 View", "#", `${state.show.grid ? "Hide" : "Show"} the grid`, "", () => { state.show.grid = !state.show.grid; }, spatial],
+    ["👁 View", "🚶", `${state.show.paths ? "Hide" : "Show"} the paths`, "", () => { state.show.paths = !state.show.paths; }, scene],
+    ["👁 View", "🪑", `${state.show.spots ? "Hide" : "Show"} the spots`, "", () => { state.show.spots = !state.show.spots; }, scene],
+    ["👁 View", "📍", `${state.show.places ? "Hide" : "Show"} the places`, "", () => { state.show.places = !state.show.places; }, scene],
+    ["✏️ Edit", "↶", "Undo", "Ctrl Z", undo, state.undo.length],
+    ["✏️ Edit", "↷", "Redo", "Ctrl Y", redo, state.redo.length],
+    ["✏️ Edit", "▣", "Pick everything", "A", () => pickMany(vp()?.everything() || []), spatial && state.mode === "things"],
+    ["✏️ Edit", "▢", "Pick nothing", "Alt A · Esc", () => select(null), has()],
+    ["✏️ Edit", "✥", "Move it", "G", () => vp()?.transform("g"), spatial && has()],
+    ["✏️ Edit", "⟳", "Turn it", "R", () => vp()?.transform("r"), spatial && has()],
+    ["✏️ Edit", "⤢", "Size it", "S", () => vp()?.transform("s"), spatial && has()],
+    ["✏️ Edit", "⧉", "Copy it", "Ctrl D", copyPicked, COPY[state.sel?.kind]],
+    ["✏️ Edit", "⧉", "Copy it and move the copy", "Shift D", copyAndMove, spatial && COPY[state.sel?.kind]],
+    ["✏️ Edit", "🗑", "Delete it", "Del", removePicked, REMOVE[state.sel?.kind]],
+    ["✏️ Edit", "🪞", "Mirror it", "M", () => mirrorPart(state.sel.i), state.doc === "asset" && state.sel?.kind === "part"],
+    ["✏️ Edit", "✏️", "Edit its shape", "Tab", () => editMesh(true), state.sel?.kind === "part" && state.scene?.parts?.[state.sel.i]?.shape === "mesh"],
+    ["🎬 Scene", "◆", "Key it here (where it is now, at the playhead)", "I", keyPicked, spatial && has() && tlOf()],
+    ["🎬 Scene", "⏺", `Auto key ${state.tl.auto ? "off" : "on"}: moving a named thing keys it`, "", () => { state.tl.auto = !state.tl.auto; }, spatial && tlOf()],
+    ["🎬 Scene", "▶", state.playing ? "Stop" : "Play", "Space", () => { state.playing = !state.playing; }, spatial],
+    ["🎬 Scene", "🪑", "Things mode", "", () => { state.mode = "things"; }, scene && state.mode !== "things"],
+    ["🎬 Scene", "🧱", "Walls mode: the plan", "", () => { state.mode = "walls"; }, scene && state.mode !== "walls"],
+    ["🎬 Scene", "🚶", "Paths mode: where they walk", "", () => { state.mode = "paths"; }, scene && state.mode !== "paths"],
+    ["🎬 Scene", "📚", "Show the library", "", () => { state.bottom = "library"; }, (scene || state.doc === "asset") && state.bottom !== "library"],
+    ["🎬 Scene", "🎞", state.doc === "asset" ? "Show its animation" : "Show the timeline", "", () => { state.bottom = "timeline"; }, (scene || state.doc === "asset") && state.bottom !== "timeline"],
+  ].filter((c) => c[5]).map(([group, emoji, label, keys, run]) => ({ group, emoji, label, keys, run }));
+  const adds = addItems().map((a) => ({ ...a, group: "＋ Add", label: `Add: ${a.label}`, keys: a.group.replace(/^\S+ /, "") }));
+  const opens = [
+    ...state.scenes.map((s) => ({ emoji: s.emoji || "🎬", label: s.label, file: s.file, keys: "scene" })),
+    ...state.assets.filter((a) => a.data).map((a) => ({ emoji: a.data.emoji || "🧩", label: a.data.label || a.id, file: a.file, keys: "asset" })),
+    ...state.materials.map((m) => ({ emoji: "🎨", label: m.id, file: m.file, keys: "material" })),
+    ...state.characters.map((c) => ({ emoji: "🙂", label: c.id, file: c.file, keys: "character" })),
+  ].filter((o) => o.file !== state.file).map((o) => ({ group: "📂 Open", emoji: o.emoji, label: `Open: ${o.label}`, keys: o.keys, run: () => open(o.file) }));
+  return [...list, ...adds, ...opens];
+}
+
+// ── right-click: what can be done with what's picked (or, nothing picked: adding, picking, the view) ──
+const MENU_VIEW = new Set(["Frame what's picked", "Frame all of it", "Cursor to what's picked", "Hide what's picked", "Hide everything else", "Show everything hidden"]);
+export function contextItems() {
+  const cmds = allCommands();
+  const all = [...cmds.filter((c) => (c.group === "✏️ Edit" && c.label !== "Undo" && c.label !== "Redo") || c.keys === "I"), ...cmds.filter((c) => MENU_VIEW.has(c.label))];
+  const adding = addItems().length ? [{ group: "＋ Add", emoji: "＋", label: "Add (at the cursor)…", keys: "Shift A", run: () => view.add?.() }] : [];
+  return [...all, ...adding].map((c) => ({ ...c, group: has() ? `${picked().length > 1 ? `${picked().length} picked` : "Picked"}: ${c.group.replace(/^\S+ /, "")}` : c.group }));
+}

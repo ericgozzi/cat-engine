@@ -1,16 +1,28 @@
 <script setup>
 // A route: what someone does there, step by step, on a loop (a walk to a point, or a stay: an act for so many
-// seconds, sitting or standing, facing a way). The cast's (steps, steps2, solo) or a local's. Part of the properties
-// panel. The picked step has the gizmo in the view; ▶ Play walks it.
+// seconds at a spot, which says where, sitting or standing, facing which way). The cast's (steps, steps2, solo) or a
+// local's. Part of the properties panel. The picked step has the gizmo in the view (a stay's: its spot's); ▶ Play walks it.
 import { computed } from "vue";
 import { state, select } from "../store.js";
 import * as A from "../actions.js";
-import { MOVE_LIST } from "@engine/index.js";
+import { MOVE_LIST, resolveScene, validateScene } from "@engine/index.js";
 
 const sel = computed(() => state.sel);
 const key = computed(() => sel.value.key);
 const list = computed(() => A.routeOf(state.scene, key.value) || []);
 const step = computed(() => list.value[sel.value.j]);
+// a stay's spot (resolved: x, z, y, face, pose), and the spots there are
+const spot = computed(() => (step.value && !step.value.go ? A.stepSpot(step.value) : null));
+const spotNames = computed(() => Object.keys(resolveScene(state.scene).spots));
+// what's wrong with its steps (a spot nobody can walk to from the one before…): { j: message }
+const problems = computed(() => {
+  const at = localIndex.value !== null ? `locals[${localIndex.value}].steps[` : `${key.value}[`, out = {};
+  for (const p of validateScene(state.scene)) if (!p.warn && p.path.startsWith(at)) out[Number(p.path.slice(at.length).split("]")[0])] = p.message;
+  return out;
+});
+// where the step is: [x, z, y]; one number of it changed (a stay: its spot moves)
+const point = computed(() => (step.value ? A.stepPoint(step.value) : [0, 0, 0]));
+const moveTo = (k, e) => { const p = [...point.value]; p[k] = num(e) ?? 0; A.moveStep(key.value, sel.value.j, { x: p[0], z: p[1], y: p[2] }); };
 const localIndex = computed(() => (key.value.startsWith("local:") ? Number(key.value.slice(6)) : null));
 const castOf = (k) => { const c = state.config?.cast || []; return k === "steps2" ? c[1] : c[0]; };
 const title = computed(() => {
@@ -27,7 +39,7 @@ const toDeg = (r) => (r === undefined || r === null ? "" : Math.round((r * 180) 
 const toRad = (e) => { const d = num(e); return d === undefined ? undefined : Math.round(((d * Math.PI) / 180) * 1000) / 1000; };
 const set = (patch) => A.setStep(key.value, sel.value.j, patch);
 const time = computed(() => Math.round(list.value.reduce((t, st) => t + (st.stay || 0), 0)));
-const what = (st) => (st.go ? `${st.act || "walk"} to ${st.go.join(", ")}` : `${st.act || "idle"} ${st.stay} s${st.pose && st.pose !== "stand" ? ` (${st.pose})` : ""}`);
+const what = (st) => (st.go ? `${st.act || "walk"} to ${st.go.join(", ")}` : `${st.act || A.stepSpot(st)?.act || "idle"} ${st.stay} s at ${st.spot}`);
 </script>
 
 <template>
@@ -37,13 +49,15 @@ const what = (st) => (st.go ? `${st.act || "walk"} to ${st.go.join(", ")}` : `${
     <template v-else-if="key === 'steps2'">What {{ castOf('steps2')?.label || "the second one" }} does here (their own).</template>
     <template v-else-if="key === 'solo'">What the first one does when they're here alone.</template>
     <template v-else>Where they go, round and round. <button class="link" @click="select({ kind: 'local', i: localIndex })">⤴ them</button></template>
-    Click a step (in the view, or here); drag it with the arrows, <kbd>R</kbd> turns the way they face.
+    Click a step (in the view, or here); drag it with the arrows, <kbd>R</kbd> turns the way they face. A stay is at a
+    spot: moving it moves the spot (and every step that stays there).
   </p>
   <div class="steps">
     <div v-for="(st, j) in list" :key="j" class="step" :class="{ on: sel.j === j }" @click="pick(j)">
       <b class="n">{{ j + 1 }}</b>
       <span class="ic">{{ st.go ? "🚶" : "⏸" }}</span>
       <span class="what">{{ what(st) }}</span>
+      <span v-if="problems[j]" class="warn" :title="problems[j]">⚠</span>
       <span class="tools">
         <button title="Earlier" :disabled="j === 0" @click.stop="A.shiftStep(key, j, -1)">↑</button>
         <button title="Later" :disabled="j === list.length - 1" @click.stop="A.shiftStep(key, j, 1)">↓</button>
@@ -53,6 +67,7 @@ const what = (st) => (st.go ? `${st.act || "walk"} to ${st.go.join(", ")}` : `${
   </div>
   <template v-if="step">
     <h2>Step {{ sel.j + 1 }}</h2>
+    <p v-if="problems[sel.j]" class="hint pad warnline">⚠ {{ problems[sel.j] }}</p>
     <div class="grid">
       <label>It's</label>
       <select :value="step.go ? 'go' : 'stay'" @change="set({ type: $event.target.value })">
@@ -66,23 +81,31 @@ const what = (st) => (st.go ? `${st.act || "walk"} to ${st.go.join(", ")}` : `${
         </select>
       </template>
       <template v-else>
+        <label>Spot</label>
+        <span class="inline">
+          <select :value="step.spot" title="where they stay: a spot (it says where, which way, sitting or standing)" @change="set({ spot: $event.target.value })">
+            <option v-if="!spot" :value="step.spot">(no spot called {{ step.spot }})</option>
+            <option v-for="n in spotNames" :key="n" :value="n">🪑 {{ n }}</option>
+          </select>
+          <button v-if="spot" class="btn small" title="Pick that spot" @click="select({ kind: 'spot', name: step.spot })">⤴</button>
+        </span>
         <label>Seconds</label><input type="number" min="0.5" step="0.5" :value="step.stay" @change="set({ stay: num($event) || 1 })">
         <label>Does</label>
-        <select :value="step.act || 'idle'" @change="set({ act: $event.target.value === 'idle' ? undefined : $event.target.value })">
+        <select :value="step.act || spot?.act || 'idle'" @change="set({ act: $event.target.value === (spot?.act || 'idle') ? undefined : $event.target.value })">
           <option v-for="a in ACTS" :key="a">{{ a }}</option>
         </select>
         <label>Pose</label>
-        <select :value="step.pose || 'stand'" @change="set({ pose: $event.target.value === 'stand' ? undefined : $event.target.value })">
+        <select :value="spot?.pose || 'stand'" title="the spot's" @change="set({ pose: $event.target.value === 'stand' ? undefined : $event.target.value })">
           <option v-for="p in POSES" :key="p">{{ p }}</option>
         </select>
         <label>Holds</label><input type="text" :value="(step.props || []).join(', ')" placeholder="(only then: cup, book…)" @change="set({ props: $event.target.value.split(',').map((x) => x.trim()).filter(Boolean).length ? $event.target.value.split(',').map((x) => x.trim()).filter(Boolean) : undefined })">
       </template>
-      <label>Faces °</label><input type="number" step="15" :value="toDeg(step.face)" placeholder="(the way they go)" @change="set({ face: toRad($event) })">
+      <label>Faces °</label><input type="number" step="15" :value="toDeg(step.go ? step.face : spot?.face)" placeholder="(the way they go)" @change="set({ face: toRad($event) })">
     </div>
     <div class="grid xyz">
-      <label>x</label><input type="number" step="0.05" :value="(step.go || step.at)[0]" @change="A.moveStep(key, sel.j, { x: num($event) ?? 0, z: (step.go || step.at)[1], y: step.y || 0, turn: step.face })">
-      <label>z</label><input type="number" step="0.05" :value="(step.go || step.at)[1]" @change="A.moveStep(key, sel.j, { x: (step.go || step.at)[0], z: num($event) ?? 0, y: step.y || 0, turn: step.face })">
-      <label>y</label><input type="number" step="0.05" :value="step.y || 0" title="raised (a stage, a seat)" @change="set({ y: num($event) || undefined })">
+      <label>x</label><input type="number" step="0.05" :value="point[0]" @change="moveTo(0, $event)">
+      <label>z</label><input type="number" step="0.05" :value="point[1]" @change="moveTo(1, $event)">
+      <label>y</label><input type="number" step="0.05" :value="point[2]" title="raised (a stage, a seat)" @change="moveTo(2, $event)">
     </div>
   </template>
   <div class="actions">
@@ -113,5 +136,9 @@ const what = (st) => (st.go ? `${st.act || "walk"} to ${st.go.join(", ")}` : `${
 .grid { display: grid; grid-template-columns: 70px 1fr; gap: 6px 8px; align-items: center; padding: 0 12px; }
 .grid.xyz { grid-template-columns: 22px 1fr 22px 1fr; margin-top: 6px; }
 .grid label { font-weight: 600; font-size: 12px; color: var(--ink-2); }
+.warn { color: #D33A2C; }
+.warnline { color: #D33A2C; }
+.inline { display: flex; gap: 4px; align-items: center; min-width: 0; }
+.inline select { flex: 1; min-width: 0; }
 .actions { display: flex; gap: 8px; padding: 14px 12px 0; flex-wrap: wrap; }
 </style>

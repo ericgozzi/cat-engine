@@ -15,8 +15,9 @@ export { createPlayer, withCast } from "./scene/player.js";
 export { createProps } from "./scene/props.js";
 export { animator, animationsOf, defaultAnimation, animationLength, playAnimation, STILL } from "./scene/animations.js";
 export { buildRooms, WALL_STYLE } from "./scene/rooms.js";
+export { LIGHTING, CAMERA_FOV, lightingOf, createLighting, buildLights, camerasOf, mainCamera, cutAt, cameraPose, cameraAt } from "./scene/lighting.js";
 export { TIMELINE_PROPS, restOf, thingTracks, timelineTime, timelineCamera, timelineRoutine, timelinePlayer, personSteps, clipTarget, valueAt, trackFor, localTrack, castStart } from "./scene/timeline.js";
-export { FORMAT as SCENE_FORMAT, resolveScene, validateScene, upgradeScene, walkGraph, roomAt, placer } from "./scene/data.js";
+export { FORMAT as SCENE_FORMAT, resolveScene, validateScene, upgradeScene, walkGraph, roomAt, placer, splitStays, walkRoute, stayGaps } from "./scene/data.js";
 export { buildAsset, buildLayout, buildGround, buildScene, paramsOf, paramsDef, routineOf, tickLocals, motions, npc, toData as stepToData, SPEED } from "./scene/kit.js";
 // the toolkits the content's code gets as `kit` (a wardrobe item's, an island's / asset's)
 export * as wardrobeKit from "./characters/wardrobe-kit.js";

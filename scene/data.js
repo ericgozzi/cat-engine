@@ -26,11 +26,12 @@ function place(v, P) {
   const { points, turn = 0, ...rest } = o;
   return { ...point(rest, P), turn: turn + P.turn, points: (points || []).map((p) => point(p, P)) };
 }
-// a spot: { x, z, rot } (the scene's own, as paths.js had them) or { at: [x, z], face } (on a thing), + pose, node, act…
+// a spot: { at: [x, z], face, y, pose, act, node… } (the scene's own, or on a thing: in its numbers) → { x, z, y, rot,
+// face (null: none given, they keep the way they came), pose, … }
 function spot(v, P) {
-  const { at, face, x, z, rot, pose = "stand", ...extra } = v;
-  if (at) { const [sx, sz] = P.at(at[0], at[1]); return { ...extra, x: sx, z: sz, rot: (face || 0) + P.turn, pose }; }
-  return { ...extra, x, z, rot: rot || 0, pose };
+  const { at = [0, 0], face = null, y = 0, pose = "stand", ...extra } = v;
+  const [x, z] = P.at(at[0], at[1]);
+  return { ...extra, x, z, y, rot: (face || 0) + P.turn, face: face === null ? null : face + P.turn, pose };
 }
 function addPlace(places, name, p) {
   const old = places[name];
@@ -40,9 +41,11 @@ function addPlace(places, name, p) {
 
 /**
  * Everything a scene says is where, in the scene's numbers:
- * { rooms: { id: { id, label, x, z, w, d, floor, tiles, material } }, spots: { name: { x, z, rot, pose, node, … } },
+ * { rooms: { id: { id, label, x, z, w, d, floor, tiles, material } }, spots: { name: { x, z, y, rot, face, pose, node, … } },
  *   nodes: { name: [x, z] }, edges: [[a, b]], places: { name: { x, y, z, turn, points: [{ x, y, z, … }], … } },
- *   center: { x, z }, size: { w, d } }
+ *   placeNodes: [names], center: { x, z }, size: { w, d } }
+ * A place can be a point of the walking network too: linked (an edge names it) or a spot's node, it's in nodes
+ * (placeNodes says which).
  */
 export function resolveScene(json) {
   const rooms = {};
@@ -51,7 +54,7 @@ export function resolveScene(json) {
     rooms[id] = { id, label: r.label || id, x, z, w, d, floor: r.floor, tiles: !!r.tiles, material: r.material };
   }
   const spots = {}, nodes = { ...json.paths?.nodes }, places = {};
-  for (const [k, v] of Object.entries(json.paths?.spots || {})) spots[k] = spot(v, NONE);
+  for (const [k, v] of Object.entries(json.spots || {})) spots[k] = spot(v, NONE);
   for (const [k, v] of Object.entries(json.places || {})) addPlace(places, k, place(v, NONE));
   for (const item of json.layout || []) {
     const P = placer(item);
@@ -59,19 +62,99 @@ export function resolveScene(json) {
     for (const [k, v] of Object.entries(item.nodes || {})) nodes[k] = P.at(...v);
     for (const [k, v] of Object.entries(item.places || {})) addPlace(places, k, place(v, P));
   }
+  const edges = json.paths?.edges || [], placeNodes = [];
+  for (const n of new Set([...edges.flat(), ...Object.values(spots).map((sp) => sp.node)])) {
+    if (typeof n === "string" && !nodes[n] && places[n]) { nodes[n] = [places[n].x, places[n].z]; placeNodes.push(n); }
+  }
   const [cx, cz] = json.view?.center || [0, 0], [w, d] = json.view?.size || [0, 0];
-  return { rooms, spots, nodes, edges: json.paths?.edges || [], places, center: { x: cx, z: cz }, size: { w, d } };
+  return { rooms, spots, nodes, edges, places, placeNodes, center: { x: cx, z: cz }, size: { w, d } };
+}
+
+/**
+ * Steps written out (a stay with its own at, face, pose, y: kit.js toData's, a timeline's, the island workshop's) →
+ * { list: steps that name their spots, spots: the scene's own spots with theirs in }. A stay that names one of those
+ * spots moves it; the same point, way and pose is the same spot; else a new one, called after what they do there
+ * ("sip", "sip2"…; with a prefix: "baristaSip"…). One that names a spot that isn't the scene's own (a thing's) keeps it as it is.
+ */
+export function splitStays(list, spots = {}, prefix = "") {
+  const out = { ...spots }, taken = new Set(Object.keys(out));
+  const fresh = (act) => { const base = prefix ? prefix + act[0].toUpperCase() + act.slice(1) : act; let k = base, n = 2; while (taken.has(k)) k = `${base}${n++}`; taken.add(k); return k; };
+  const steps = (list || []).map((st) => {
+    if (st.stay === undefined || !st.at) return st;   // a go, or one that names its spot already
+    const { at, face, pose, y, spot: name, ...rest } = st;
+    const sp = { at: [at[0], at[1]] };
+    if (face !== undefined && face !== null) sp.face = face;
+    if (pose && pose !== "stand") sp.pose = pose;
+    if (y) sp.y = y;
+    let k = name;
+    if (name && out[name]) {
+      const { at: _a, face: _f, pose: _p, y: _y, ...keep } = out[name];   // (its node, act… stay)
+      out[name] = { ...sp, ...keep };
+    } else if (!name) {
+      k = Object.keys(out).find((n) => JSON.stringify(out[n]) === JSON.stringify(sp)) || fresh(st.act || "stand");
+      out[k] ??= sp;
+    }
+    return { ...rest, spot: k };
+  });
+  return { list: steps, spots: out };
+}
+
+/**
+ * Where a route moves someone from one spot to another with nothing of its own between (two stays in a row, at two
+ * different points): [{ i, from, to, path }], i = the second stay's index, path: the walking points from the one
+ * spot's node to the other's, or null if the network doesn't link them (or one has no node): they can't go there.
+ */
+export function stayGaps(list, data) {
+  const out = [];
+  if (!list?.length || list.length < 2) return out;
+  const graph = walkGraph(data.nodes, data.edges);
+  list.forEach((st, i) => {
+    const prev = list[(i - 1 + list.length) % list.length];
+    if (st.stay === undefined || prev.stay === undefined || prev === st) return;
+    const a = data.spots[prev.spot], b = data.spots[st.spot];
+    if (!a || !b || Math.hypot(a.x - b.x, a.z - b.z) <= 0.01) return;
+    const linked = data.nodes[a.node] && data.nodes[b.node] ? graph.route(a.node, b.node, { strict: true }) : null;
+    out.push({ i, from: prev.spot, to: st.spot, path: linked });
+  });
+  return out;
+}
+
+/**
+ * A route, walked along the walking network (data: resolveScene's): between two stays in a row (nothing of their own
+ * between them), they go from point to point, from the one spot's node to the next one's, as in the house; the stay
+ * then takes them onto the spot. The steps put in are { go, via: true }. Two spots the network doesn't link: they
+ * can't go there (that stay is left out; validateScene says so). A go of their own (a climb, a swim, a run): as it is.
+ */
+export function walkRoute(list, data) {
+  const gaps = stayGaps(list, data);
+  if (!gaps.length) return list;
+  const at = new Map(gaps.map((g) => [g.i, g])), out = [];
+  const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.01;
+  list.forEach((st, i) => {
+    const g = at.get(i);
+    if (g && !g.path) return;
+    if (g) {
+      const a = data.spots[g.from];
+      let pos = [a.x, a.z];
+      for (const p of g.path.map((n) => data.nodes[n])) if (far(p, pos)) { out.push({ go: [p[0], p[1]], via: true }); pos = p; }
+    }
+    out.push(st);
+  });
+  return out.length ? out : list;
 }
 
 /** Which room a point is in (rooms from resolveScene), or null. */
 export const roomAt = (rooms, x, z) => Object.values(rooms).find((r) => x >= r.x && x <= r.x + r.w && z >= r.z && z <= r.z + r.d)?.id ?? null;
 
-/** The walking network (nodes, edges from resolveScene) → { route(from, to): [node names], nearest(x, z): node name } */
+/**
+ * The walking network (nodes, edges from resolveScene) → { route(from, to): [node names] (from, to if they aren't
+ * linked: route(…, { strict: true }) gives null then), nearest(x, z): node name }
+ */
 export function walkGraph(nodes, edges) {
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
   const next = {};
   for (const [a, b] of edges) { (next[a] ??= []).push(b); (next[b] ??= []).push(a); }
-  function route(from, to) { // Dijkstra on the little graph
+  function route(from, to, { strict = false } = {}) { // Dijkstra on the little graph
     const d = { [from]: 0 }, prev = {}, open = new Set([from]);
     while (open.size) {
       let u = null;
@@ -85,7 +168,7 @@ export function walkGraph(nodes, edges) {
     }
     const path = [to];
     while (path[0] !== from && prev[path[0]]) path.unshift(prev[path[0]]);
-    return path[0] === from ? path : [from, to];
+    return path[0] === from ? path : strict ? null : [from, to];
   }
   const nearest = (x, z) => Object.keys(nodes).reduce((best, n) => (dist(nodes[n], [x, z]) < dist(nodes[best], [x, z]) ? n : best));
   return { route, nearest };
@@ -97,8 +180,8 @@ export function upgradeScene(json) {
 }
 
 // ── Checking a file ─────────────────────────────────────────────────────────
-const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "rooms", "slabs", "walls", "wallStyle", "layout",
-  "groups", "parts", "meshes", "assets", "materials", "locals", "steps", "steps2", "solo", "props", "paths", "places", "motions", "timeline",
+const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
+  "groups", "parts", "meshes", "assets", "materials", "locals", "steps", "steps2", "solo", "props", "paths", "spots", "places", "motions", "timeline",
   "build", "routine"]);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const isPt = (v, n = [2]) => Array.isArray(v) && n.includes(v.length) && v.every(isNum);
@@ -119,6 +202,34 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
     if (!isPt(r.rect, [4]) || r.rect[2] <= 0 || r.rect[3] <= 0) err(`rooms.${id}.rect`, "should be [x, z, width, depth]");
   }
   (json.slabs || []).forEach((s, i) => { if (!isPt(s.rect, [4])) err(`slabs[${i}].rect`, "should be [x, z, width, depth]"); });
+  const is3 = (v) => isPt(v, [3]);
+  const camProblems = (c, p) => {
+    if (!is3(c.at) || !is3(c.look)) err(p, "at and look should be [x, y, z]");
+    if (c.fov !== undefined && !(isNum(c.fov) && c.fov > 1 && c.fov < 170)) err(`${p}.fov`, "degrees, between 1 and 170");
+  };
+  if (json.camera) camProblems(json.camera, "camera");
+  const camNames = new Set();
+  (json.cameras || []).forEach((c, i) => {
+    camProblems(c, `cameras[${i}]`);
+    if (typeof c.name !== "string" || !c.name) err(`cameras[${i}].name`, "missing (its track and the cuts find it by it)");
+    else if (camNames.has(c.name)) err(`cameras[${i}].name`, `${c.name} twice`);
+    camNames.add(c.name);
+  });
+  if (json.camera && json.cameras) warn("camera", "an older file's camera, besides cameras: left out");
+  for (const k of ["at", "look"]) if (json.lighting?.sun?.[k] !== undefined && !is3(json.lighting.sun[k])) err(`lighting.sun.${k}`, "should be [x, y, z]");
+  (json.lights || []).forEach((l, i) => {
+    if (!is3(l.at)) err(`lights[${i}].at`, "should be [x, y, z]");
+    if (l.type !== undefined && l.type !== "point" && l.type !== "spot") err(`lights[${i}].type`, "point or spot");
+    if (l.look !== undefined && !is3(l.look)) err(`lights[${i}].look`, "should be [x, y, z]");
+  });
+  (json.roofs || []).forEach((r, i) => {
+    if (!isPt(r.rect, [4]) || r.rect[2] <= 0 || r.rect[3] <= 0) err(`roofs[${i}].rect`, "should be [x, z, width, depth]");
+    if (r.style !== undefined && !["gable", "hip", "flat"].includes(r.style)) err(`roofs[${i}].style`, "gable, hip or flat");
+  });
+  (json.stairs || []).forEach((st, i) => {
+    if (!isPt(st.at)) err(`stairs[${i}].at`, "should be [x, z]: the foot of the stairs");
+    for (const k of ["width", "length", "rise", "steps"]) if (st[k] !== undefined && !(isNum(st[k]) && st[k] > 0)) err(`stairs[${i}].${k}`, "should be a number above 0");
+  });
   (json.walls || []).forEach((w, i) => {
     if (!isPt(w.a) || !isPt(w.b)) return err(`walls[${i}]`, "a and b should be [x, z]");
     if (w.kind !== "ext" && w.kind !== "int") err(`walls[${i}].kind`, "ext or int");
@@ -148,16 +259,23 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   const held = (json.locals || []).flatMap((l) => [...Object.keys(l.groups || {}), ...(l.parts || []).map((p) => p.name)]);
   const known = new Set([...Object.keys(groups), ...(json.parts || []).map((p) => p.name), ...(json.locals || []).map((l) => l.name), ...held, ...(json.layout || []).map((it) => it.name)].filter(Boolean));
   (json.motions || []).forEach((m, i) => { for (const n of [].concat(m.what ?? [])) if (!known.has(n)) warn(`motions[${i}].what`, `nothing called ${n}`); });
-  // routes: { go: [x, z] } or { stay: seconds, at: [x, z] }
+  // routes: { go: [x, z] } or { stay: seconds, spot: "<a spot's name>" }
   const checkSteps = (list, path) => (Array.isArray(list) ? list : []).forEach((st, j) => {
-    if (st.go !== undefined ? !isPt(st.go) : !isNum(st.stay) || !isPt(st.at)) err(`${path}[${j}]`, "a step is { go: [x, z] } or { stay: seconds, at: [x, z] }");
+    if (st.go !== undefined ? !isPt(st.go) : !isNum(st.stay) || typeof st.spot !== "string") return err(`${path}[${j}]`, "a step is { go: [x, z] } or { stay: seconds, spot: \"<a spot>\" }");
+    if (st.stay !== undefined && data && !data.spots[st.spot]) err(`${path}[${j}].spot`, `no spot called ${st.spot}`);
   });
+  // (from one spot to the next: along the walking network, or a go of their own)
+  const checkWays = (list, path) => data && Array.isArray(list) && stayGaps(list, data).forEach((g) => {
+    if (!g.path) err(`${path}[${g.i}]`, `no way from ${g.from} to ${g.to}: link their walking points (or put a go step between)`);
+  });
+  for (const k of ["steps", "steps2", "solo"]) checkWays(json[k], k);
+  (json.locals || []).forEach((l, i) => checkWays(l.steps, `locals[${i}].steps`));
   for (const k of ["steps", "steps2", "solo"]) checkSteps(json[k], k);
   (json.locals || []).forEach((l, i) => {
     checkSteps(l.steps, `locals[${i}].steps`);
     if (typeof l.look === "string" && (!l.look.startsWith("@") || (characterIds && !characterIds.has(l.look.slice(1))))) err(`locals[${i}].look`, `no character called ${l.look.replace(/^@/, "")} (a look is "@name", a number or { animal, … })`);
   });
-  timelineProblems(json.timeline, err);
+  timelineProblems(json.timeline, err, new Set([...(json.cameras || []).map((c) => c.name), ...(json.camera ? ["camera"] : [])]));
   const names = (json.layout || []).map((it) => it.name).filter(Boolean);
   names.forEach((n, i) => { if (names.indexOf(n) !== i) warn(`layout`, `two things called ${n}`); });
   if (data) {
@@ -166,14 +284,16 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
       if (!isNum(s.x) || !isNum(s.z)) err(`spots.${k}`, "no position");
       if (s.node && !data.nodes[s.node]) err(`spots.${k}.node`, `no node called ${s.node}`);
     }
+    for (const n of Object.keys(json.paths?.nodes || {})) if (data.places[n]) warn(`paths.nodes.${n}`, `a place is called ${n} too (the walking point wins)`);
+    if (json.paths?.spots) err("paths.spots", "spots are the scene's own `spots` now ({ at: [x, z], face, … })");
   }
   return out;
 }
 
 // a timeline's tracks and keys (engine/scene/timeline.js plays them; its TIMELINE_PROPS: the same names)
-const TL_PROPS = ["x", "y", "z", "turnX", "turnY", "turnZ", "scale", "show"];
+const TL_PROPS = ["x", "y", "z", "turnX", "turnY", "turnZ", "scale", "show", "power"];
 /** Problems with a timeline (validateScene's). */
-function timelineProblems(tl, err) {
+function timelineProblems(tl, err, cameras = new Set()) {
   if (tl === null || tl === undefined) return;
   if (typeof tl !== "object" || Array.isArray(tl)) return err("timeline", "should be { length, loop, tracks: […] } (or null)");
   if (!(tl.length > 0)) err("timeline.length", "should be a number of seconds");
@@ -182,7 +302,8 @@ function timelineProblems(tl, err) {
     if (typeof tr.target !== "string") return err(`${p}.target`, "missing");
     const person = /^(cast|local):/.test(tr.target);
     if (person) (tr.clips || []).forEach((k, j) => { if (typeof k.at !== "number" || (k.go === undefined && k.act === undefined)) err(`${p}.clips[${j}]`, "a clip is { at, go } or { at, act, for }"); });
-    else if (tr.target !== "camera" && !TL_PROPS.includes(tr.prop)) err(`${p}.prop`, `one of ${TL_PROPS.join(", ")}`);
+    else if (tr.target === "cuts") (tr.keys || []).forEach((k, j) => { if (!cameras.has(k?.[1])) err(`${p}.keys[${j}]`, `a cut is [seconds, a camera's name] (${[...cameras].join(", ") || "no cameras"})`); });
+    else if (tr.target !== "camera" && !cameras.has(tr.target) && !TL_PROPS.includes(tr.prop)) err(`${p}.prop`, `one of ${TL_PROPS.join(", ")}`);
     if (!person) (tr.keys || []).forEach((k, j) => { if (!Array.isArray(k) || typeof k[0] !== "number") err(`${p}.keys[${j}]`, "a key is [seconds, value]"); });
   });
 }

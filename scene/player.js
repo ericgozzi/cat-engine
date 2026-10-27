@@ -5,10 +5,11 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { loadScene } from "./build.js";
-import { resolveScene } from "./data.js";
+import { resolveScene, splitStays, walkRoute } from "./data.js";
 import { toData } from "./kit.js";
-import { trackFor, personSteps, castStart, timelineCamera, timelineTime } from "./timeline.js";
+import { trackFor, personSteps, castStart, timelineTime } from "./timeline.js";
 import { normalizeLook } from "../looks.js";
+import { createLighting, cameraAt, camerasOf, CAMERA_FOV } from "./lighting.js";
 
 /**
  * The scene with the cast in it, as locals (a copy): cast = [{ id, look }] (the first two). Each follows their
@@ -20,16 +21,20 @@ export function withCast(json, cast = []) {
   const who = cast.slice(0, 2), tl = json.timeline;
   const tracks = who.map((c, n) => trackFor(tl, `cast:${n}`));
   if (!who.length || json.rooms || (!json.steps?.length && !tracks.some(Boolean))) return json;
-  const h = json.steps?.length > 2 ? Math.floor(json.steps.length / 2) : 0;
-  const routes = [json.steps, json.steps2?.length ? json.steps2 : json.steps && [...json.steps.slice(h), ...json.steps.slice(0, h)]];
+  // (walked along the walking network first, as the view does: halfway is halfway round what they walk)
+  const one = json.steps && walkRoute(json.steps, resolveScene(json)), h = one?.length > 2 ? Math.floor(one.length / 2) : 0;
+  const routes = [json.steps, json.steps2?.length ? json.steps2 : one && [...one.slice(h), ...one.slice(0, h)]];
   const data = tracks.some(Boolean) ? resolveScene(json) : null;
   who.forEach((c, n) => {
-    const steps = tracks[n]
-      ? personSteps(tracks[n], { start: castStart(tracks[n], n), length: tl.length || 10, loop: tl.loop !== false, data }).steps.map(toData)
-      : routes[n];
+    let steps = routes[n];
+    if (tracks[n]) {   // (their stays: spots of their own)
+      const out = splitStays(personSteps(tracks[n], { start: castStart(tracks[n], n), length: tl.length || 10, loop: tl.loop !== false, data }).steps.map(toData), json.spots, `__cast${n}`);
+      steps = out.list; json.spots = out.spots;
+    }
     if (!steps?.length) return;
-    const first = steps[0], [x, z] = first.go || first.at;
-    (json.locals ??= []).push({ name: `__cast${n}`, look: normalizeLook(c.look, c.id), at: first.y ? [x, z, first.y] : [x, z], steps, ...(json.props ? { props: json.props } : {}) });
+    const first = steps[0], sp = first.go ? null : resolveScene(json).spots[first.spot];
+    const [x, z] = first.go || [sp?.x ?? 0, sp?.z ?? 0], y = first.go ? first.y : sp?.y;
+    (json.locals ??= []).push({ name: `__cast${n}`, look: normalizeLook(c.look, c.id), at: y ? [x, z, y] : [x, z], steps, ...(json.props ? { props: json.props } : {}) });
   });
   return json;
 }
@@ -38,7 +43,8 @@ export function withCast(json, cast = []) {
  * createPlayer(container, json, { cast, size, view, follow, background }) → { canvas, renderer, camera, controls,
  *   play(), pause(), seek(t), time, playing, setSize(w, h), setView({ at, look }), view(), render(), dispose() }
  * cast: [{ id, look }] (who's there); size: [w, h] pixels (else the container's, following it); view: where the camera
- * starts ({ at, look }; else it looks at all of it); follow: the timeline's camera, if it has one, while it plays.
+ * starts ({ at, look, fov }; else the scene's camera, else it looks at all of it); follow: the timeline's camera, if it
+ * has one, while it plays. The sun and the sky: the scene's lighting.
  */
 export function createPlayer(container, json, { cast = [], size = null, view = null, follow = true, background = "#FBF6EA", lights = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -52,15 +58,7 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(background);
-  scene.add(new THREE.HemisphereLight("#FFFFFF", "#D9CBB8", 1.6));
-  const sun = new THREE.DirectionalLight("#FFF1DC", 2.2);
-  sun.position.set(-6, 14, 8);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 60 });
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.02;
-  scene.add(sun, sun.target);
+  createLighting(scene).set(json);   // (the scene's sun and sky)
   const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 500);   // (as the editor's: the timeline's camera keys are its)
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -86,10 +84,16 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
     camera.position.copy(controls.target).add(new THREE.Vector3(0.62, 0.62, 0.48).normalize().multiplyScalar(d * 1.15));
     controls.update();
   }
-  function setView(v) { camera.position.set(...v.at); controls.target.set(...v.look); camera.lookAt(controls.target); controls.update(); }
+  function setView(v) {
+    camera.position.set(...v.at); controls.target.set(...v.look); camera.lookAt(controls.target);
+    if ((v.fov ?? CAMERA_FOV) !== camera.fov) { camera.fov = v.fov ?? CAMERA_FOV; camera.updateProjectionMatrix(); }
+    controls.update();
+  }
+  // (the timeline moves the cameras, or cuts between them: ▶ goes through the one that's live)
+  const names = new Set(["camera", "cuts", ...camerasOf(json).map((c) => c.name)]), moves = !!tl?.tracks?.some((tr) => names.has(tr.target) && tr.keys?.length);
   function following(at) {
-    const cam = follow && tl && timelineCamera(tl, at);
-    if (cam) { camera.position.set(...cam.at); controls.target.set(...cam.look); camera.lookAt(controls.target); }
+    const cam = follow && moves && cameraAt(json, at);
+    if (cam) { camera.position.set(...cam.at); controls.target.set(...cam.look); camera.lookAt(controls.target); if ((cam.fov ?? CAMERA_FOV) !== camera.fov) { camera.fov = cam.fov ?? CAMERA_FOV; camera.updateProjectionMatrix(); } }
     controls.enabled = !cam;
   }
 
@@ -118,7 +122,8 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
   });
 
   build();
-  if (view) setView(view); else lookAtAll();
+  // (from the view asked for, else the scene's own camera, else all of it)
+  if (view) setView(view); else if (cameraAt(json, 0)) setView(cameraAt(json, 0)); else lookAtAll();
   following(0);
 
   return {

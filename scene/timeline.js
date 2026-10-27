@@ -18,6 +18,7 @@ export const TIMELINE_PROPS = {
   x: { label: "x (m)", path: ["position", "x"] }, y: { label: "y: up (m)", path: ["position", "y"] }, z: { label: "z (m)", path: ["position", "z"] },
   turnX: { label: "turn x (°)", path: ["rotation", "x"], deg: true }, turnY: { label: "turn round (°)", path: ["rotation", "y"], deg: true },
   turnZ: { label: "turn z (°)", path: ["rotation", "z"], deg: true }, scale: { label: "size (×)", path: ["scale"] }, show: { label: "shown (1 / 0)", path: ["visible"] },
+  power: { label: "power (a light's)", path: ["intensity"] },
 };
 const DEG = Math.PI / 180;
 
@@ -48,7 +49,7 @@ export function valueAt(keys, t) {
   }
   return ks.at(-1)[1];
 }
-/** The timeline's camera at the scene's time t: { at: [x, y, z], look: [x, y, z] }, or null (it has none). */
+/** The timeline's camera at the scene's time t: { at: [x, y, z], look: [x, y, z], fov? }, or null (it has none). */
 export function timelineCamera(tl, t) {
   const tr = trackFor(tl, "camera");
   return tr?.keys?.length ? valueAt(tr.keys, timelineTime(tl, t)) : null;
@@ -61,7 +62,7 @@ export function clipTarget(to, data) {
   if (Array.isArray(to)) return { x: to[0], z: to[1], y: to[2] || 0 };
   if (typeof to !== "string" || !data) return null;
   const sp = data.spots?.[to];
-  if (sp) return { x: sp.x, z: sp.z, y: 0, face: sp.rot, pose: sp.pose !== "stand" ? sp.pose : null };
+  if (sp) return { x: sp.x, z: sp.z, y: sp.y || 0, face: sp.rot, pose: sp.pose !== "stand" ? sp.pose : null };
   const pl = data.places?.[to];
   if (pl) return { x: pl.x, z: pl.z, y: pl.y || 0, face: pl.turn || null };
   const nd = data.nodes?.[to];
@@ -116,7 +117,7 @@ export function timelineRoutine(json, track, start) {
 // ── things: their keys, every frame ──
 /** How a thing was built, before keys moved it: what a "scale" key multiplies, what going back to still restores. */
 export function restOf(o) {
-  return (o.userData.rest ??= { position: o.position.clone(), rotation: o.rotation.clone(), scale: o.scale.clone(), visible: o.visible });
+  return (o.userData.rest ??= { position: o.position.clone(), rotation: o.rotation.clone(), scale: o.scale.clone(), visible: o.visible, intensity: o.intensity });
 }
 /**
  * The thing tracks of a timeline (a scene's, or an asset's animation: the same keys): find(name) → the object.
@@ -133,11 +134,12 @@ export function thingTracks(tl, find) {
         const P = TIMELINE_PROPS[tr.prop], v = valueAt(tr.keys, tt);
         if (tr.prop === "scale") o.scale.copy(restOf(o).scale).multiplyScalar(v);
         else if (tr.prop === "show") o.visible = v >= 0.5;
+        else if (tr.prop === "power") { if (o.isLight) o.intensity = Math.max(0, v); }
         else o[P.path[0]][P.path[1]] = P.deg ? v * DEG : v;
       }
     },
     reset() {
-      for (const { o } of tracks) { const r = restOf(o); o.position.copy(r.position); o.rotation.copy(r.rotation); o.scale.copy(r.scale); o.visible = r.visible; }
+      for (const { o } of tracks) { const r = restOf(o); o.position.copy(r.position); o.rotation.copy(r.rotation); o.scale.copy(r.scale); o.visible = r.visible; if (o.isLight) o.intensity = r.intensity; }
     },
   };
 }

@@ -1,18 +1,32 @@
-// The editor's 3D view: the scene as the engine builds it (loadScene), a free camera (drag to turn round, right-drag
-// or Shift-drag to pan, wheel to zoom), a grid, and on top: the walking network, the spots and the places. Click
-// something to pick it: a placed thing, one of the scene's own parts, a local, a spot or a place. The gizmo: drag to
-// move, R to turn, S to size (a part); snaps to 5 cm and 15°, Shift for free. While placing, click where it goes.
+// The editor's 3D view: the scene as the engine builds it (loadScene), a camera that goes like Blender's (middle-drag
+// to turn round, Shift + middle-drag or right-drag to pan, wheel to zoom; Alt + left-drag stands in for the middle
+// button; the numpad's 1 3 7 look from the front, the side, the top (Ctrl: the other side), 5 flat ↔ in perspective,
+// 2 4 6 8 turn it, . frames what's picked, Home all of it; or click the axes in the corner, drag them to turn), a grid,
+// and on top: the walking network, the spots and the places. Click something to pick it: a placed thing, one of the
+// scene's own parts, a local, a spot or a place; Shift-click or drag a box for more (Ctrl + a box: fewer). Picked: G
+// moves it, R turns it, S sizes it, with the mouse (X Y Z: along one axis, a number: exactly that; click or Enter:
+// done, right-click or Esc: back), or drag the gizmo; snaps to 5 cm and 15°, Shift for free. While placing, click
+// where it goes. The 3D cursor (red and white): where Shift A adds things; Shift + right-click puts it.
+// The stage (things mode): the scene's cameras (where each looks: a dot on a line; the one seen through now darker),
+// its sun and its lights, drawn and picked like things (each moves with the gizmo or G; a camera and a spot light have
+// a second handle: where they look). The scene's sun and sky light the view; Numpad 0 looks through the camera that's
+// live (the main one, or the cuts', at the playhead, as keyed), or through one of them.
 // The scene stands still while you edit; ▶ Play runs it (locals, what moves on its own).
 // A route picked: its steps joined in order, a dot each (a stay: a ring, with the way they face); drag the picked one.
 // Walls mode: the plan instead (walls stand up, a wall or a room's floor can be picked, a wall's ends dragged; the
 // drawing tools: a wall click by click, a room corner to corner; snaps to 5 cm and to the walls' ends).
+// Paths mode: the walking network, the spots and the places (always shown, the only things picked; a dotted line from
+// each spot to its walking point) and every route as it's walked; its tools: walking points click by click (each
+// linked to the last), links (click one point, then the next…).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { loadScene, placer, defaultLook, timelineCamera, TIMELINE_PROPS, restOf, animationLength } from "@engine/index.js";
+import { loadScene, placer, defaultLook, TIMELINE_PROPS, restOf, animationLength, walkRoute, createLighting, lightingOf, CAMERA_FOV, camerasOf, cameraPose, cameraAt } from "@engine/index.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { createMeshView } from "./meshview.js";
 
-const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C";
+const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C", BLUE = "#3D7DCA";
+// the routes, in paths mode: the cast's first one, the second, alone; the locals'
+const ROUTE_COLORS = { steps: RED, steps2: BLUE, solo: "#B0407A", local: GREEN };
 const D = 180 / Math.PI;
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Math.round(v * D * 10) / 10);
@@ -20,7 +34,7 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
 /**
  * createViewport(el, { onPick(sel | null), onMoved(sel, change), onPlace({ x, y, z }), onDraw([x, z]) }) →
  * { show(json, { keepCamera, doc, pose }), select(sel), setShow({ paths, spots, places, grid }), setPlacing(on | "floor"), setPlaying(on),
- *   setMode("things" | "walls"), setTool(null | "wall" | "room", draft), frame(), dispose() }
+ *   setMode("things" | "walls" | "paths"), setTool(null | "wall" | "room" | "node" | "link", draft), frame(), dispose() }
  * sel: { kind: "item", i } | { kind: "part", i } | { kind: "local", i } | { kind: "place" | "spot" | "group", name }
  * change (when a drag ends): item / local: { x, y, z, turn } · part: { at, rot, size } · group: { at, rot, scale } (in the
  *   group it's in) · place / spot: { x, y, z, turn } (scene numbers)
@@ -29,8 +43,13 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
  * A route's step: { kind: "route", key: "steps" | "steps2" | "solo" | "local:3", j } → change { x, y, z, turn }.
  * A place's point: { kind: "place", name, owner (a layout index | null), k } → { x, y, z } · a walking point:
  * { kind: "node", name } → { x, z }.
+ * Several picked (sel the active one, more the others: things): they move, turn and size with it, as one step
+ * (onBatch(what, fn): fn calls onMoved for each). onPick(sel, event) (Shift / Ctrl: add it); onBox(sels, "set" | "add" |
+ * "remove"): a box dragged. onModal({ op, axis, text } | null): G / R / S going on (or done). onMenu({ x, y }, sel | null):
+ * a right-click (not a drag: that pans), on what. onOpening(wall, "door" | "window", along): the door or window tool
+ * clicked on a wall, so far along it (m from a).
  */
-export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPick, onMeshMoved }) {
+export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPick, onMeshMoved, onBox, onBatch, onModal, onMenu, onOpening }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -39,22 +58,22 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   el.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 500);
-  camera.position.set(10, 9, 10);
+  // two cameras: in perspective, and flat (orthographic: the numpad's 5, and the views from the front, side, top)
+  const persp = new THREE.PerspectiveCamera(35, 1, 0.05, 500);
+  persp.position.set(10, 9, 10);
+  const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 1000);
+  let camera = persp;
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.dampingFactor = 0.1;
   controls.screenSpacePanning = true;
+  // Blender's mouse: the middle button turns round (with Shift: pans), the right one pans too; the left one picks and
+  // draws boxes, unless Alt is held (then it's the middle one: for a mouse or a pad without one)
+  controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
+  renderer.domElement.addEventListener("pointerdown", (e) => { controls.mouseButtons.LEFT = e.altKey ? THREE.MOUSE.ROTATE : null; }, { capture: true });
+  renderer.domElement.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });   // (not the browser's scrolling)
 
-  scene.add(new THREE.HemisphereLight("#FFFFFF", "#D9CBB8", 1.6));
-  const sun = new THREE.DirectionalLight("#FFF1DC", 2.2);
-  sun.position.set(-6, 14, 8);
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -14, right: 14, top: 14, bottom: -14, near: 1, far: 60 });
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.02;
-  scene.add(sun, sun.target);
+  const lighting = createLighting(scene);   // (the scene's sun and sky: set when it's shown)
   const grid = new THREE.GridHelper(40, 40, "#C9BBA3", "#E3D9C6");
   grid.position.y = -0.005;
   grid.userData.overlay = true;
@@ -85,34 +104,42 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   handle.add(dot);
   handle.visible = false;
   world.add(handle);
-  let base = null;   // the picked part's scale and size when it was picked (sizing works from there)
+  const bases = new WeakMap();   // a part's scale and size when it was picked (sizing works from there)
 
   const mover = createMover({
-    camera, dom: renderer.domElement, scene, orbit: controls,
-    onDrag: (o) => { if (!meshView.drag(o)) box.update(); },
+    camera, dom: renderer.domElement, scene, orbit: controls, keys: false,
+    onDrag: (o) => { if (!meshView.drag(o)) { box.update(); follow(); } },
     onCommit: (o) => {
       if (meshView.commit(o)) return;   // (editing a mesh: its points moved)
-      if (!sel) return;
-      if (sel.kind === "wall") {
-        const w = current.json.walls[sel.i];
-        if (sel.end) return onMoved(sel, { x: r3(o.position.x), z: r3(o.position.z) });
-        return onMoved(sel, { dx: r3(o.position.x - w.a[0]), dz: r3(o.position.z - w.a[1]) });
-      }
-      if (sel.kind === "room") return onMoved(sel, { x: r3(o.position.x), z: r3(o.position.z) });
-      if (sel.kind === "group") return onMoved(sel, { at: o.position.toArray().map(r3), rot: degrees(o), scale: o.scale.toArray().map(r3) });
-      if (sel.kind === "part") {
-        const size = base.size.map((v, k) => r3(v * (o.scale.getComponent(k) / base.scale.getComponent(k))));
-        onMoved(sel, { at: o.position.toArray().map(r3), rot: degrees(o), size });
-      } else {
-        const p = o === handle ? handle.position : o.position;
-        onMoved(sel, { x: r3(p.x), y: r3(p.y), z: r3(p.z), turn: r3(o.rotation.y) });
-      }
+      if (sel) commitAll([[sel, o], ...group.map((g) => [g.sel, g.o])]);
     },
   });
+  // (its turn round y, read as just that: XYZ's y flips past 90°)
+  const yaw = (o) => new THREE.Euler().setFromQuaternion(o.quaternion, "YXZ").y;
+  /** Where one picked thing is now, saved (onMoved, in its kind's numbers). */
+  function commitOne(s, o) {
+    if (s.kind === "wall") {
+      const w = current.json.walls[s.i];
+      if (s.end || s.opening !== undefined) return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
+      return onMoved(s, { dx: r3(o.position.x - w.a[0]), dz: r3(o.position.z - w.a[1]) });
+    }
+    if (s.kind === "room") return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
+    if (s.kind === "group") return onMoved(s, { at: o.position.toArray().map(r3), rot: degrees(o), scale: o.scale.toArray().map(r3) });
+    if (s.kind === "part") {
+      const b = bases.get(o);
+      const size = b.size.map((v, k) => r3(v * (o.scale.getComponent(k) / b.scale.getComponent(k))));
+      onMoved(s, { at: o.position.toArray().map(r3), rot: degrees(o), size });
+    } else onMoved(s, { x: r3(o.position.x), y: r3(o.position.y), z: r3(o.position.z), turn: r3(yaw(o)) });
+  }
+  /** [[sel, its object]…] saved: several at once are one step. */
+  function commitAll(list) {
+    if (list.length < 2) return list.forEach(([s, o]) => commitOne(s, o));
+    (onBatch || ((_, fn) => fn()))(`moved ${list.length} things`, () => list.forEach(([s, o]) => commitOne(s, o)));
+  }
 
   // ✏️ a mesh part's shape being edited (meshview.js): meshCfg = { part, emode, sel, sym, xray } or null
   let meshCfg = null;
-  const meshView = createMeshView({ scene, camera, renderer, controls, mover, onPick: (ids, add, box) => onMeshPick?.(ids, add, box), onMoved: (pts, what) => onMeshMoved?.(pts, what) });
+  const meshView = createMeshView({ scene, cam: () => camera, renderer, controls, mover, onPick: (ids, add, box) => onMeshPick?.(ids, add, box), onMoved: (pts, what) => onMeshMoved?.(pts, what) });
 
   // ── the scene ──
   /**
@@ -122,7 +149,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
    */
   function showScene(json, { keepCamera = false, doc = "scene", pose = null, anim = null } = {}) {
     mover.detach();
-    if (current) current.dispose();
+    if (current) { ghost(false); current.dispose(); }   // (its own materials back first: dispose frees those)
     current = null;
     isAsset = doc !== "scene";
     if (doc === "asset") json = assetScene(json, anim);
@@ -136,8 +163,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       world.add(current.root);
       current.tick(0, 0, {});            // (everyone in their first pose)
     } finally {
+      applyHidden();
+      lighting.set(isAsset ? null : json);
+      drawStage();
+      if (followCam) lookThrough(t);
+      current?.showRoofs?.(show.roofs !== false);
+      drawLabels();
+      ghost();
       drawOverlay();
-      if (!keepCamera) frame();
+      if (!keepCamera) frame(undefined, true);
       select(sel);
     }
   }
@@ -167,20 +201,327 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       of({ shape: "box", size: [1.4, 0.05, 0.6], at: [-0.1, 0.025, 0.95], round: 0.01 }),
     ] };
   }
+  // paths mode: what stands on the floor is ghosted (see-through, its own materials kept to put back); the floors and
+  // the ground stay as they are, to see where one walks
+  const ghosts = new Map();   // a material → its see-through copy
+  // (paths mode: all but the floors faded; walls mode: the furniture, not the plan: walls, floors, roofs, stairs)
+  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "stairs"].some((k) => x.userData[k] !== undefined)) return true; return false; };
+  function ghost(on = mode === "paths" || mode === "walls") {
+    if (!current) return;
+    const b = new THREE.Box3();
+    current.root.updateMatrixWorld(true);
+    current.root.traverse((o) => {
+      if (!o.isMesh || o === current.catcher) return;
+      if (on && mode === "walls" && isPlan(o)) return;
+      if (!on) { if (o.userData.solid) { o.material = o.userData.solid; delete o.userData.solid; } return; }
+      if (o.userData.solid) return;
+      if (b.setFromObject(o).max.y < 0.08) return;   // (a floor, the ground, a rug)
+      o.userData.solid = o.material;
+      o.material = [].concat(o.material).map((m) => {
+        if (!ghosts.has(m)) { const g = m.clone(); g.transparent = true; g.opacity = 0.18; g.depthWrite = false; ghosts.set(m, g); }
+        return ghosts.get(m);
+      });
+      if (!Array.isArray(o.userData.solid)) o.material = o.material[0];
+    });
+    if (!on) { for (const g of ghosts.values()) g.dispose(); ghosts.clear(); }
+  }
   /** Look at all of it (or at one thing). */
-  function frame(obj = current?.root) {
+  /** Look at it (one thing or several): the way you look now, or (fresh: a file just opened) from the usual corner. */
+  function frame(obj = current?.root, fresh = false) {
     if (!obj) return;
     // (the soft shadow under an interior is far bigger than it: not counted)
     const b = new THREE.Box3();
-    if (obj === current?.root) { for (const ch of obj.children) if (ch !== current.catcher) b.expandByObject(ch); }
-    else b.setFromObject(obj);
+    if (obj === current?.root) {
+      for (const ch of obj.children) if (ch !== current.catcher) b.expandByObject(ch);
+      // (the stage's camera and lights too, as Blender's Home has them; not the sun, far up)
+      if (!fresh && stage.visible) for (const m of [...marks3.cams.map((c) => c.g), ...marks3.lights.map((l) => l.g)]) if (m) b.expandByObject(m);
+    } else for (const o of [obj].flat()) b.expandByObject(o);
     if (b.isEmpty()) return;
     const c = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3());
     const d = Math.max(size.x, size.z, size.y * 1.5, 1) * 1.35;
+    if (!fresh) return placeEye(c, eyeDir(), d * 1.15);
+    setOrtho(false);
+    axisView = null;
     controls.target.set(c.x, Math.min(c.y, 1), c.z);
     camera.position.set(c.x + d * 0.62, Math.max(1.5, c.y) + d * 0.72, c.z + d * 0.62);
     controls.update();
   }
+
+  // ── the camera: in perspective ↔ flat, the views along the axes (the numpad), turning by steps ──
+  const HALF = THREE.MathUtils.degToRad(persp.fov / 2);
+  const eyeDir = () => { const v = camera.position.clone().sub(controls.target); return v.lengthSq() > 1e-12 ? v.normalize() : new THREE.Vector3(0.62, 0.72, 0.62).normalize(); };
+  /** How far the eye is (flat: as far as the perspective one would be to see as much). */
+  const eyeDist = () => (camera === ortho ? ortho.top / ortho.zoom / Math.tan(HALF) : camera.position.distanceTo(controls.target));
+  /** The eye at target + dir × dist, looking at the target (flat: far back, zoomed to show as much). */
+  function placeEye(target, dir, dist) {
+    if (controls.enableDamping) { controls.enableDamping = false; controls.update(); controls.enableDamping = true; }   // (what was still turning: stops)
+    controls.target.copy(target);
+    if (camera === ortho) {
+      camera.position.copy(target).addScaledVector(dir, Math.max(dist, 60));
+      ortho.zoom = ortho.top / (dist * Math.tan(HALF));
+    } else camera.position.copy(target).addScaledVector(dir, dist);
+    camera.lookAt(target);
+    camera.updateProjectionMatrix();
+    controls.update();
+  }
+  function fitAspect() {
+    const a = (el.clientWidth || 1) / (el.clientHeight || 1);
+    persp.aspect = a;
+    persp.updateProjectionMatrix();
+    ortho.left = -ortho.top * a; ortho.right = ortho.top * a;
+    ortho.updateProjectionMatrix();
+  }
+  /** Flat (orthographic) or in perspective, seeing the same. */
+  function setOrtho(on) {
+    if (on === (camera === ortho)) return;
+    const target = controls.target.clone(), dir = eyeDir(), dist = eyeDist();
+    if (on) { ortho.top = dist * Math.tan(HALF); ortho.bottom = -ortho.top; }
+    camera = on ? ortho : persp;
+    fitAspect();
+    controls.object = camera;
+    mover.setCamera(camera);
+    placeEye(target, dir, dist);
+  }
+  // the views along the axes: where the eye is (front: +z, the way the assets face; top: above, with the back up)
+  const VIEWS = { front: [0, 0, 1], back: [0, 0, -1], right: [1, 0, 0], left: [-1, 0, 0], top: [0, 1, 1e-5], bottom: [0, -1, 1e-5] };
+  const VIEW_NAMES = { front: "Front", back: "Back", right: "Right", left: "Left", top: "Top", bottom: "Bottom" };
+  let axisView = null, autoOrtho = false;   // (looking along an axis; flat because of it: turning away goes back to perspective)
+  function setView(name) {
+    if (camera !== ortho) autoOrtho = true;
+    setOrtho(true);
+    axisView = name;
+    placeEye(controls.target.clone(), new THREE.Vector3(...VIEWS[name]).normalize(), eyeDist());
+  }
+  const sph = new THREE.Spherical();
+  /** Turn round the target: theta round the up axis, phi up and down (radians). */
+  function orbitBy(theta, phi) {
+    const off = camera.position.clone().sub(controls.target);
+    sph.setFromVector3(off);
+    sph.theta += theta;
+    sph.phi = Math.min(Math.PI - 1e-4, Math.max(1e-4, sph.phi + phi));
+    placeEye(controls.target.clone(), off.setFromSpherical(sph).normalize(), eyeDist());
+  }
+  controls.addEventListener("change", () => {
+    if (!axisView || eyeDir().angleTo(new THREE.Vector3(...VIEWS[axisView]).normalize()) < 1e-3) return;
+    axisView = null;
+    if (autoOrtho) { autoOrtho = false; setOrtho(false); }
+  });
+
+  let planView = null;   // (the view before walls mode)
+
+  // ── the stage: the camera, the sun, the lights (things mode), drawn over everything ──
+  const stage = new THREE.Group();
+  stage.userData.overlay = true;
+  world.add(stage);
+  const onTopOf = (color, opacity = 1) => ({ color, depthTest: false, transparent: true, opacity });
+  const mark = (geo, color, pick) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial(onTopOf(color))); m.renderOrder = 12; if (pick) m.userData.pick = pick; return m; };
+  const lineOf = (pts, color, dashed = false) => {
+    const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), dashed ? new THREE.LineDashedMaterial({ ...onTopOf(color, 0.8), dashSize: 0.12, gapSize: 0.08 }) : new THREE.LineBasicMaterial(onTopOf(color, 0.9)));
+    if (dashed) l.computeLineDistances();
+    l.renderOrder = 12;
+    return l;
+  };
+  let marks3 = { cams: [], sun: null, lights: [] };
+  const CAM_OFF = "#8C9AC0";   // (a camera not seen through now)
+  /** Where camera i is now (at the playhead, as its keys have it), or the live one's (i undefined; by name: that one). */
+  function cameraNow(i) {
+    const j = current?.json;
+    if (!j || isAsset) return null;
+    if (i === undefined) return cameraAt(j, t);
+    const cs = camerasOf(j), cam = typeof i === "string" ? cs.find((c) => c.name === i) : cs[i];
+    return cam ? cameraPose(j, cam, t) : null;
+  }
+  // a camera: a box with its frustum (16:9) pointing along +z, and a little roof on its top edge
+  function cameraMark(fov, i, color) {
+    const g = new THREE.Group(), h = 0.55 * Math.tan(THREE.MathUtils.degToRad(fov / 2)), w = (h * 16) / 9, d = 0.55;
+    g.add(mark(new THREE.BoxGeometry(0.2, 0.16, 0.22), color, { kind: "camera", i }));
+    const c = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => new THREE.Vector3(x, y, d));
+    const seg = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([...c.flatMap((p) => [new THREE.Vector3(), p]), ...c.flatMap((p, k) => [p, c[(k + 1) % 4]]),
+      new THREE.Vector3(-w * 0.5, h * 1.1, d), new THREE.Vector3(0, h * 1.6, d), new THREE.Vector3(0, h * 1.6, d), new THREE.Vector3(w * 0.5, h * 1.1, d)]), new THREE.LineBasicMaterial(onTopOf(color)));
+    seg.renderOrder = 12;
+    g.add(seg);
+    return g;
+  }
+  function drawStage() {
+    for (const c of [...stage.children]) { stage.remove(c); c.traverse((o) => { o.geometry?.dispose(); o.material?.dispose(); }); }
+    marks3 = { cams: [], sun: null, sunLine: null, lights: [] };
+    if (!current || isAsset) return;
+    const live = cameraNow()?.name;
+    camerasOf(current.json).forEach((c, i) => {
+      const pose = cameraNow(i), color = c.name === live ? NAVY : CAM_OFF;
+      const m = { g: cameraMark(pose.fov, i, color), fov: pose.fov, live: c.name === live,
+        look: mark(new THREE.SphereGeometry(0.06, 12, 8), color, { kind: "camera", i, look: true }), line: lineOf([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)], color, true) };
+      stage.add(m.g, m.look, m.line);
+      marks3.cams.push(m);
+    });
+    const L = lightingOf(current.json);
+    marks3.sun = new THREE.Group();
+    marks3.sun.add(mark(new THREE.SphereGeometry(0.28, 16, 12), YELLOW, { kind: "sun" }));
+    for (let k = 0; k < 8; k++) {   // (its rays)
+      const a = (k / 8) * Math.PI * 2;
+      marks3.sun.add(lineOf([new THREE.Vector3(Math.cos(a) * 0.38, Math.sin(a) * 0.38, 0), new THREE.Vector3(Math.cos(a) * 0.58, Math.sin(a) * 0.58, 0)], "#C99A10"));
+    }
+    marks3.sun.position.set(...L.sun.at);
+    marks3.sunLine = lineOf([new THREE.Vector3(...L.sun.at), new THREE.Vector3(...L.sun.look)], "#C99A10", true);
+    stage.add(marks3.sun, marks3.sunLine);
+    (current.json.lights || []).forEach((l, i) => {
+      const g = new THREE.Group();
+      g.add(mark(new THREE.SphereGeometry(0.1, 14, 10), l.color || "#FFE2B0", { kind: "light", i }));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.14, 0.17, 24), new THREE.MeshBasicMaterial({ ...onTopOf("#3A3226", 0.8), side: THREE.DoubleSide }));
+      ring.renderOrder = 12;
+      g.add(ring);
+      const m = { g, ring, look: null, line: null };
+      if (l.type === "spot") {
+        m.look = mark(new THREE.SphereGeometry(0.05, 10, 8), "#3A3226", { kind: "light", i, look: true });
+        m.line = lineOf([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)], "#3A3226", true);
+        stage.add(m.look, m.line);
+      }
+      stage.add(g);
+      marks3.lights.push(m);
+    });
+  }
+  const vA = new THREE.Vector3(), vB = new THREE.Vector3();
+  // every frame: where they are now (the camera at the playhead; a light as its keys move it), facing you
+  function updateStage() {
+    stage.visible = mode === "things" && show.stage !== false && !followCam && !!current && !isAsset;
+    if (!stage.visible) return;
+    const live = marks3.cams.length && cameraNow()?.name, cs = camerasOf(current.json);
+    for (let i = 0; i < marks3.cams.length; i++) {
+      const m = marks3.cams[i], cam = cameraNow(i);
+      if (!cam || cam.fov !== m.fov || (cs[i]?.name === live) !== m.live) return drawStage();   // (wider, or cut to: drawn again)
+      m.g.position.set(...cam.at);
+      m.g.lookAt(vA.set(...cam.look));
+      m.look.position.set(...cam.look);
+      m.line.geometry.setFromPoints([vA.set(...cam.at), vB.set(...cam.look)]);
+      m.line.computeLineDistances();
+    }
+    marks3.sun?.quaternion.copy(camera.quaternion);
+    marks3.lights.forEach((m, i) => {
+      const o = current.stageLights?.[i];
+      if (!o) return;
+      m.g.position.copy(o.position);
+      m.ring.quaternion.copy(camera.quaternion);
+      if (m.look) {
+        m.look.position.copy(o.target.position);
+        m.line.geometry.setFromPoints([o.position, o.target.position]);
+        m.line.computeLineDistances();
+      }
+    });
+  }
+  /** Where a stage thing is (or where it looks: look), in the scene's numbers. */
+  function stagePoint(s) {
+    if (s.kind === "camera") { const c = cameraNow(s.i ?? 0); return c && (s.look ? c.look : c.at); }
+    if (s.kind === "sun") { const L = lightingOf(current.json).sun; return s.look ? L.look : L.at; }
+    const l = current.json.lights?.[s.i];
+    return l && (s.look ? l.look : l.at);
+  }
+
+  // ── walls mode: the plan written on it: each room's name and size, each wall's length; what's being drawn, how long ──
+  const labelLayer = document.createElement("div");
+  Object.assign(labelLayer.style, { position: "absolute", inset: "0", pointerEvents: "none", overflow: "hidden" });
+  el.appendChild(labelLayer);
+  let labels = [];
+  const draftLabel = document.createElement("div");
+  function label(html, at, cls) {
+    const d = document.createElement("div");
+    d.innerHTML = html;
+    Object.assign(d.style, { position: "absolute", transform: "translate(-50%, -50%)", whiteSpace: "nowrap", font: "600 11px system-ui, sans-serif", color: "#3A3226",
+      background: cls === "room" ? "rgba(255,255,255,.82)" : "rgba(255,253,248,.9)", padding: cls === "room" ? "3px 7px" : "1px 5px", borderRadius: "6px",
+      textAlign: "center", lineHeight: "1.25", boxShadow: "0 1px 2px rgba(0,0,0,.12)" });
+    labelLayer.appendChild(d);
+    labels.push({ d, at });
+  }
+  const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  function drawLabels() {
+    labelLayer.replaceChildren();
+    labels = [];
+    if (mode !== "walls" || !current) return;
+    for (const r of Object.values(current.json.rooms || {})) {
+      const [x, z, w, d] = r.rect;
+      label(`${esc(r.label || "")}<br><small style="font-weight:500">${w} × ${d} m · ${(w * d).toFixed(1)} m²</small>`, new THREE.Vector3(x + w / 2, 0.05, z + d / 2), "room");
+    }
+    for (const w of current.json.walls || []) label(`${Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]).toFixed(2)} m`, new THREE.Vector3((w.a[0] + w.b[0]) / 2, 0.1, (w.a[1] + w.b[1]) / 2));
+    labelLayer.appendChild(draftLabel);
+    Object.assign(draftLabel.style, { position: "absolute", transform: "translate(12px, -26px)", font: "700 12px system-ui, sans-serif", color: "#FFF", background: RED, padding: "2px 7px", borderRadius: "999px", display: "none" });
+  }
+  function placeLabels() {
+    if (!labels.length) return;
+    const w = el.clientWidth, h = el.clientHeight, v = new THREE.Vector3();
+    for (const { d, at } of labels) {
+      v.copy(at); current.root.localToWorld(v); v.project(camera);
+      const off = v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1;
+      d.style.display = off ? "none" : "";
+      if (!off) { d.style.left = `${((v.x + 1) / 2) * w}px`; d.style.top = `${((1 - v.y) / 2) * h}px`; }
+    }
+    // what's being drawn: a wall's length, a room's or a roof's size
+    const p = drawAt, on = tool && draft && p && (tool === "wall" || tool === "room" || tool === "roof");
+    draftLabel.style.display = on ? "" : "none";
+    if (!on) return;
+    draftLabel.textContent = tool === "wall" ? `${Math.hypot(p[0] - draft[0], p[1] - draft[1]).toFixed(2)} m` : `${Math.abs(p[0] - draft[0]).toFixed(2)} × ${Math.abs(p[1] - draft[1]).toFixed(2)} m`;
+    v.set(p[0], 0.06, p[1]); current.root.localToWorld(v); v.project(camera);
+    draftLabel.style.left = `${((v.x + 1) / 2) * w}px`; draftLabel.style.top = `${((1 - v.y) / 2) * h}px`;
+  }
+
+  // the axes in the corner: click one to look along it, drag them to turn round; under them, how you look (click: flat ↔ perspective)
+  const NAV = 96, NAV_H = 112;
+  const nav = document.createElement("canvas");
+  nav.width = NAV * devicePixelRatio; nav.height = NAV_H * devicePixelRatio;
+  Object.assign(nav.style, { position: "absolute", top: "56px", right: "10px", width: `${NAV}px`, height: `${NAV_H}px`, cursor: "pointer", touchAction: "none" });
+  nav.title = "Click an axis: look along it · drag: turn round · click the words: flat ↔ in perspective";
+  el.appendChild(nav);
+  const navCtx = nav.getContext("2d");
+  const NAV_AXES = [
+    { v: [1, 0, 0], color: RED, label: "X", view: "right" }, { v: [-1, 0, 0], color: RED, view: "left" },
+    { v: [0, 1, 0], color: GREEN, label: "Y", view: "top" }, { v: [0, -1, 0], color: GREEN, view: "bottom" },
+    { v: [0, 0, 1], color: BLUE, label: "Z", view: "front" }, { v: [0, 0, -1], color: BLUE, view: "back" },
+  ];
+  let navDots = [], navHover = null, navDrag = null;
+  const navQ = new THREE.Quaternion();
+  function drawNav() {
+    const c = navCtx, cx = NAV / 2, cy = NAV / 2, R = 32;
+    c.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    c.clearRect(0, 0, NAV, NAV_H);
+    if (navHover !== null || navDrag) { c.fillStyle = "rgba(255,255,255,.6)"; c.beginPath(); c.arc(cx, cy, NAV / 2 - 2, 0, Math.PI * 2); c.fill(); }
+    navQ.copy(camera.quaternion).invert();
+    navDots = NAV_AXES.map((a, k) => {
+      const p = new THREE.Vector3(...a.v).applyQuaternion(navQ);
+      return { ...a, k, x: cx + p.x * R, y: cy - p.y * R, z: p.z };
+    }).sort((a, b) => a.z - b.z);   // (the far ones first: the near ones drawn over them)
+    for (const d of navDots) {
+      if (d.label) { c.strokeStyle = d.color; c.lineWidth = 2; c.beginPath(); c.moveTo(cx, cy); c.lineTo(d.x, d.y); c.stroke(); }
+      c.globalAlpha = d.label ? 1 : 0.4;
+      c.fillStyle = d.color;
+      c.beginPath(); c.arc(d.x, d.y, d.label ? 8 : 6.5, 0, Math.PI * 2); c.fill();
+      c.globalAlpha = 1;
+      if (navHover === d.k) { c.strokeStyle = "#FFF"; c.lineWidth = 2; c.stroke(); }
+      if (d.label) { c.fillStyle = "#FFF"; c.font = "bold 10px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(d.label, d.x, d.y + 0.5); }
+    }
+    c.fillStyle = "#6B5E4B"; c.font = "600 10px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillText(`${axisView ? `${VIEW_NAMES[axisView]} · ` : ""}${camera === ortho ? "Flat" : "Perspective"}`, cx, NAV_H - 7);
+  }
+  const navAt = (e) => {
+    const r = nav.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (y > NAV) return "label";
+    const near = [...navDots].reverse().find((d) => Math.hypot(d.x - x, d.y - y) < 10);   // (the nearest to you first)
+    return near ? near.k : null;
+  };
+  nav.addEventListener("pointerdown", (e) => { navDrag = { x: e.clientX, y: e.clientY, moved: false }; nav.setPointerCapture(e.pointerId); });
+  nav.addEventListener("pointermove", (e) => {
+    if (!navDrag) { const h = navAt(e); navHover = typeof h === "number" ? h : null; return; }
+    const dx = e.clientX - navDrag.x, dy = e.clientY - navDrag.y;
+    if (!navDrag.moved && Math.hypot(dx, dy) < 3) return;
+    navDrag.moved = true; navDrag.x = e.clientX; navDrag.y = e.clientY;
+    orbitBy(-dx * 0.012, -dy * 0.012);
+  });
+  nav.addEventListener("pointerup", (e) => {
+    const d = navDrag;
+    navDrag = null;
+    if (!d || d.moved) return;
+    const h = navAt(e);
+    if (h === "label") { autoOrtho = false; setOrtho(camera !== ortho); }
+    else if (h !== null) setView(NAV_AXES[h].view);
+  });
+  nav.addEventListener("pointerleave", () => { navHover = null; });
 
   // ── overlays: the walking network (navy), the spots (green arrows), the places (yellow); spots and places can be picked ──
   const flat = (color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 });
@@ -189,7 +530,29 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     const data = current?.data;
     if (!data) return;
     const Y = 0.03;
-    if (show.paths) {
+    const on = (k) => show[k] || mode === "paths";   // (paths mode: all of them, always)
+    const dashed = (pts, color, y = Y, dash = 0.06) => {
+      const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(([x, z, h = 0]) => new THREE.Vector3(x, y + h, z))), new THREE.LineDashedMaterial({ color, dashSize: dash, gapSize: dash * 0.8, depthTest: false }));
+      l.computeLineDistances();
+      l.renderOrder = 5;
+      overlay.add(l);
+    };
+    if (on("paths") && on("spots")) {   // each spot to its walking point: dotted
+      for (const s of Object.values(data.spots)) { const n = data.nodes[s.node]; if (n) dashed([[n[0], n[1]], [s.x, s.z]], GREEN, Y, 0.03); }
+    }
+    if (mode === "paths") {   // every route, as it's walked (the picked one also gets its steps' dots)
+      const routes = [...["steps", "steps2", "solo"].map((k) => [k, current.json[k], ROUTE_COLORS[k]]), ...(current.json.locals || []).map((l) => ["local", l.steps, ROUTE_COLORS.local])];
+      routes.forEach(([, list], n) => {
+        if (!list?.length) return;
+        const pts = walkRoute(list, data).map((st) => {
+          if (st.go) return [st.go[0], st.go[1], st.y || 0];
+          const sp = data.spots[st.spot];
+          return sp ? [sp.x, sp.z, sp.y || 0] : null;
+        }).filter(Boolean);
+        if (pts.length > 1) dashed([...pts, pts[0]], routes[n][2], Y + 0.02 + n * 0.004, 0.1);
+      });
+    }
+    if (on("paths")) {
       for (const [a, b] of data.edges) {
         const A = data.nodes[a], B = data.nodes[b];
         if (!A || !B) continue;
@@ -201,24 +564,24 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       for (const [name, [x, z]] of Object.entries(data.nodes)) {
         const m = new THREE.Mesh(new THREE.CircleGeometry(0.07, 16), flat(NAVY));
         m.rotation.x = -Math.PI / 2; m.position.set(x, Y, z); m.renderOrder = 6;
-        m.userData.pick = { kind: "node", name };
+        m.userData.pick = data.placeNodes?.includes(name) ? { kind: "place", name } : { kind: "node", name };
         overlay.add(m);
       }
     }
-    if (show.spots) {
+    if (on("spots")) {
       for (const [name, s] of Object.entries(data.spots)) {
         const m = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 3), flat(GREEN));
         m.rotation.set(Math.PI / 2, 0, 0);
         m.renderOrder = 6;
         m.userData.pick = { kind: "spot", name };
         const holder = new THREE.Group();
-        holder.position.set(s.x, Y + 0.01, s.z);
+        holder.position.set(s.x, (s.y || 0) + Y + 0.01, s.z);
         holder.rotation.y = s.rot || 0;
         holder.add(m);
         overlay.add(holder);
       }
     }
-    if (show.places) {
+    if (on("places")) {
       // (each point by who has it: the same name can be on several things)
       const owners = [[null, current.json.places || {}], ...(current.json.layout || []).map((it, i) => [i, it.places || {}])];
       for (const [owner, places] of owners) for (const [name, v] of Object.entries(places)) {
@@ -245,6 +608,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   }
 
   // ── a route: its steps in order, back to the first (it loops) ──
+  // where a step is: [x, z, y, face] (a stay: at its spot)
+  const where = (st) => {
+    if (st.go) return [st.go[0], st.go[1], st.y || 0, st.face];
+    const sp = current?.data.spots[st.spot];
+    return sp ? [sp.x, sp.z, sp.y || 0, st.face ?? sp.face] : [0, 0, 0, st.face];
+  };
   const stepsOf = (key) => (key.startsWith("local:") ? current?.json.locals?.[Number(key.slice(6))]?.steps : current?.json[key]) || null;
   function clearRoute() {
     for (const o of [...route.children]) { route.remove(o); o.traverse((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
@@ -252,8 +621,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   function drawRoute(key) {
     const list = stepsOf(key);
     if (!list?.length) return;
-    const pt = (st) => { const [x, z] = st.go || st.at || [0, 0]; return new THREE.Vector3(x, (st.y || 0) + 0.035, z); };
-    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([...list.map(pt), pt(list[0])]), new THREE.LineDashedMaterial({ color: NAVY, dashSize: 0.08, gapSize: 0.05, depthTest: false }));
+    const pt = (st) => { const [x, z, y] = where(st); return new THREE.Vector3(x, y + 0.035, z); };
+    // (the line: what they walk, along the walking network between two stays; the dots: the route's own steps)
+    const walked = walkRoute(list, current.data);
+    const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([...walked.map(pt), pt(walked[0])]), new THREE.LineDashedMaterial({ color: NAVY, dashSize: 0.08, gapSize: 0.05, depthTest: false }));
     line.computeLineDistances();
     line.renderOrder = 7;
     route.add(line);
@@ -267,14 +638,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       dot.renderOrder = 8;
       dot.userData.pick = { kind: "route", key, j };
       holder.add(dot);
-      if (st.face !== undefined && st.face !== null) {   // the way they face
+      const face = where(st)[3];
+      if (face !== undefined && face !== null) {   // the way they face
         const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 3), flat(st.go ? NAVY : GREEN));
         arrow.rotation.x = Math.PI / 2;
         arrow.position.z = 0.17;
         arrow.renderOrder = 8;
         arrow.userData.pick = { kind: "route", key, j };
         const turn = new THREE.Group();
-        turn.rotation.y = st.face;
+        turn.rotation.y = face;
         turn.add(arrow);
         holder.add(turn);
       }
@@ -305,6 +677,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       m.position.set(w.a[0] + ux * mid, (top + bottom) / 2, w.a[1] + uz * mid);
       m.rotation.y = -Math.atan2(uz, ux);
       m.renderOrder = 7;
+      m.userData.opening = true;
+      m.userData.pick = { kind: "wall", i: sel.i, opening: sel.opening };
       marks.add(m);
     }
   }
@@ -325,7 +699,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   }
   function drawPreview(p) {
     cursor.position.set(p[0], 0.06, p[1]);
-    const pts = !draft ? [] : tool === "room"
+    const pts = !draft ? [] : tool === "room" || tool === "roof"
       ? [[draft[0], draft[1]], [p[0], draft[1]], [p[0], p[1]], [draft[0], p[1]], [draft[0], draft[1]]]
       : [[draft[0], draft[1]], [p[0], p[1]]];
     draftLine.geometry.dispose();
@@ -338,12 +712,17 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     const p = ray.ray.intersectPlane(ground, new THREE.Vector3());
     if (!p || !current) return null;
     current.root.worldToLocal(p);
-    return snap(p.x, p.z);
+    const q = snap(p.x, p.z);
+    // a wall from where the last one ended: straight on, or round by 15° (Shift: any way), unless it meets a wall's end
+    if (tool !== "wall" || !draft || e.shiftKey || (current.json.walls || []).some((w) => [w.a, w.b].some((x) => x[0] === q[0] && x[1] === q[1]))) return q;
+    const dx = p.x - draft[0], dz = p.z - draft[1], len = Math.round(Math.hypot(dx, dz) * 20) / 20, ang = Math.round(Math.atan2(dz, dx) / (Math.PI / 12)) * (Math.PI / 12);
+    return [Math.round((draft[0] + Math.cos(ang) * len) * 100) / 100, Math.round((draft[1] + Math.sin(ang) * len) * 100) / 100];
   };
+  let drawAt = null;   // (where the drawing tool is: its length is written there)
   renderer.domElement.addEventListener("pointermove", (e) => {
-    if (!tool) return;
+    if (!tool || tool === "door" || tool === "window" || tool === "link") return;
     const p = floorPoint(e);
-    if (p) drawPreview(p);
+    if (p) { drawPreview(p); drawAt = p; }
   });
 
   // ── picking: what a clicked mesh belongs to ──
@@ -360,7 +739,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (s.kind === "item") return itemGroup(s.i);
     if (s.kind === "wall") return current.root.children.find((c) => c.userData.wall === s.i) || null;
     if (s.kind === "room") return current.root.children.find((c) => c.userData.room === s.id) || null;
+    if (s.kind === "stairs") return current.root.children.find((c) => c.userData.stairs === s.i) || null;
+    if (s.kind === "camera") return (s.look ? marks3.cams[s.i ?? 0]?.look : marks3.cams[s.i ?? 0]?.g) || null;
+    if (s.kind === "sun") return marks3.sun || null;
+    if (s.kind === "light") return marks3.lights[s.i]?.g || null;
     let found = null;
+    if (s.kind === "roof") { current.root.traverse((o) => { if (o.userData.roof === s.i) found = o; }); return found; }
     current.root.traverse((o) => {
       if (found) return;
       if (s.kind === "local" && o.userData.local === s.i) found = o;
@@ -373,7 +757,11 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   function ownerOf(mesh) {
     const chain = [];
     for (let o = mesh; o && o !== current.root; o = o.parent) chain.push(o);
-    if (mode === "walls") {   // the plan: walls and floors only
+    if (mode === "walls") {   // the plan: walls, floors, roofs, stairs only
+      const roof = chain.find((o) => o.userData.roof !== undefined);
+      if (roof) return { kind: "roof", i: roof.userData.roof };
+      const stairs = chain.find((o) => o.userData.stairs !== undefined);
+      if (stairs) return { kind: "stairs", i: stairs.userData.stairs };
       const wall = chain.find((o) => o.userData.wall !== undefined);
       if (wall) return { kind: "wall", i: wall.userData.wall };
       const floor = chain.find((o) => o.userData.room !== undefined);
@@ -387,7 +775,63 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (part) return { kind: "part", i: part.userData.part };
     return null;
   }
-  function select(next) {
+  // ── hidden in the view (H): their objects not shown (nor picked: shown() leaves them out) ──
+  let hiddenKeys = [], hiddenObjs = [];
+  function applyHidden() {
+    for (const o of hiddenObjs) o.visible = true;
+    hiddenObjs = [];
+    if (!current) return;
+    for (const k of hiddenKeys) {
+      const [kind, id] = [k.slice(0, k.indexOf(":")), k.slice(k.indexOf(":") + 1)];
+      const o = targetOf(kind === "group" ? { kind, name: id } : { kind, i: Number(id) });
+      if (o) { o.visible = false; hiddenObjs.push(o); }
+    }
+  }
+
+  // ── several picked: the others (group) follow the active one, each from where it was ──
+  let more = [], group = [], activeStart = null;
+  const extraBoxes = [];
+  const partBase = (s, o) => { if (s.kind === "part") bases.set(o, { scale: o.scale.clone(), size: current.json.parts?.[s.i]?.size || [0.3, 0.3, 0.3] }); };
+  /** Pick sel (the active one: its gizmo) and others (things) with it. */
+  function select(next, others = more) {
+    more = others || [];
+    selectOne(next);
+    for (const b of extraBoxes.splice(0)) { scene.remove(b); b.dispose(); }
+    const a = mover.object;
+    activeStart = a ? (a.updateMatrixWorld(true), a.matrixWorld.clone()) : null;
+    group = [];
+    if (!current || !sel) return;
+    const objs = more.map((s) => ({ sel: s, o: targetOf(s) })).filter((g) => g.o && g.o !== a);
+    const all = new Set([a, ...objs.map((g) => g.o)]);
+    for (const g of objs) {
+      const b = new THREE.BoxHelper(g.o, BLUE);
+      b.userData.overlay = true;
+      scene.add(b);
+      extraBoxes.push(b);
+      // (in a group that's picked too: it goes with it already)
+      let inside = false;
+      for (let x = g.o.parent; x; x = x.parent) if (all.has(x)) inside = true;
+      if (inside || !a) continue;
+      g.o.updateMatrixWorld(true);
+      partBase(g.sel, g.o);
+      group.push({ ...g, start: g.o.matrixWorld.clone() });
+    }
+  }
+  /** The object o where the world matrix m puts it (in its parent's numbers). */
+  function setWorld(o, m) {
+    o.parent.updateMatrixWorld(true);
+    o.parent.matrixWorld.clone().invert().multiply(m).decompose(o.position, o.quaternion, o.scale);
+    o.updateMatrixWorld(true);
+  }
+  /** The gizmo moved the active one: the others the same way. */
+  function follow() {
+    if (!group.length || !activeStart || !mover.object) return;
+    const a = mover.object;
+    a.updateMatrixWorld(true);
+    const delta = a.matrixWorld.clone().multiply(activeStart.clone().invert());
+    for (const g of group) setWorld(g.o, delta.clone().multiply(g.start));
+  }
+  function selectOne(next) {
     sel = next;
     meshView.stop();
     handle.visible = false;
@@ -400,9 +844,9 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       drawRoute(sel.key);
       const st = stepsOf(sel.key)?.[sel.j];
       if (!st) return;
-      const [x, z] = st.go || st.at;
-      handle.position.set(x, st.y || 0, z);
-      handle.rotation.set(0, st.face ?? 0, 0);
+      const [x, z, y, face] = where(st);
+      handle.position.set(x, y, z);
+      handle.rotation.set(0, face ?? 0, 0);
       handle.visible = true;
       mover.attach(handle, { move: true, lift: true, turn: true });
       return;
@@ -414,6 +858,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       handle.rotation.set(0, k.face ?? 0, 0);
       handle.visible = true;
       mover.attach(handle, { move: true, lift: false, turn: true });
+      return;
+    }
+    if (sel.kind === "camera" || sel.kind === "sun" || sel.kind === "light") {
+      const p = stagePoint(sel);
+      if (!p) return;
+      handle.position.set(...p);
+      handle.rotation.set(0, 0, 0);
+      handle.visible = true;
+      mover.attach(handle, { move: true, lift: true, turn: false });
       return;
     }
     if (sel.kind === "node") {
@@ -437,11 +890,11 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (sel.kind === "place" || sel.kind === "spot") {
       const p = sel.kind === "place" ? current.data.places[sel.name] : current.data.spots[sel.name];
       if (!p) return;
-      handle.position.set(p.x, p.y ?? 0.03, p.z);
+      handle.position.set(p.x, p.y || 0, p.z);
       handle.rotation.set(0, p.turn ?? p.rot ?? 0, 0);
       handle.visible = true;
       // (a place made of several points: its points are picked one by one)
-      if (!(sel.kind === "place" && p.points.length)) mover.attach(handle, { move: true, lift: sel.kind === "place", turn: true });
+      if (!(sel.kind === "place" && p.points.length)) mover.attach(handle, { move: true, lift: true, turn: true });
       return;
     }
     drawMarks();
@@ -449,13 +902,28 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!o) return;
     if (sel.kind === "wall") {
       const end = sel.end && marks.children.find((m) => m.userData.pick?.end === sel.end);
+      const opening = sel.opening !== undefined && marks.children.find((m) => m.userData.opening);
       if (end) mover.attach(end, { move: true, lift: false, turn: false });
+      else if (opening) mover.attach(opening, { move: true, lift: false, turn: false });   // (along the wall: it's kept on it)
       else mover.attach(o, { move: true, lift: false, turn: false });
       box.setFromObject(o); box.visible = true;
       return;
     }
     if (sel.kind === "room") {
       mover.attach(o, { move: true, lift: false, turn: false });
+      box.setFromObject(o); box.visible = true;
+      return;
+    }
+    if (sel.kind === "roof") {   // (its shape is in the scene's numbers: the gizmo on a handle in its middle)
+      const r = current.json.roofs[sel.i].rect;
+      handle.position.set(r[0] + r[2] / 2, 0, r[1] + r[3] / 2);
+      handle.rotation.set(0, 0, 0);
+      mover.attach(handle, { move: true, lift: false, turn: false });
+      box.setFromObject(o); box.visible = true;
+      return;
+    }
+    if (sel.kind === "stairs") {
+      mover.attach(o, { move: true, lift: false, turn: true });
       box.setFromObject(o); box.visible = true;
       return;
     }
@@ -470,7 +938,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       // its shape being edited: the mesh editor instead of the gizmo on the part
       const md = meshCfg?.part === sel.i && part.shape === "mesh" && typeof part.mesh === "string" && !part.mesh.startsWith("@") ? current.json.meshes?.[part.mesh] : null;
       if (md) return meshView.start(o, part, md, meshCfg);
-      base = { scale: o.scale.clone(), size: part.size || [0.3, 0.3, 0.3] };
+      partBase(sel, o);
       mover.attach(o, { move: true, lift: true, turn: true, tilt: true, size: part.shape !== "light" && part.shape !== "character" });
     } else mover.attach(o, { move: true, lift: true, turn: true });
     box.setFromObject(o);
@@ -479,10 +947,27 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const shown = (o) => { for (let x = o; x; x = x.parent) if (!x.visible || x.userData.overlay) return false; return true; };
   let down = null;
-  renderer.domElement.addEventListener("pointerdown", (e) => { down = { x: e.clientX, y: e.clientY }; });
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    down = { x: e.clientX, y: e.clientY };
+    // a drag from nothing (not the gizmo): a box, picking what's in it (Shift: more, Ctrl: fewer)
+    if (e.button === 0 && !e.altKey && current && mode === "things" && !placing && !tool && !meshView.active && !mover.busy() && !modal)
+      boxSel = { x: e.clientX, y: e.clientY, how: e.ctrlKey || e.metaKey ? "remove" : e.shiftKey ? "add" : "set", on: false };
+  });
   renderer.domElement.addEventListener("pointerup", (e) => {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5 || e.button !== 0 || !current) return;
-    if (tool) { const p = floorPoint(e); if (p) onDraw?.(p); return; }   // (drawing: before the gizmo has a say)
+    const onPick = (s) => pick(s, e);
+    // a door or a window: on the wall clicked, where along it
+    if (tool === "door" || tool === "window") {
+      const r = rect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      const hit = ray.intersectObject(current.root, true).find((h) => h.object.isMesh && shown(h.object) && ownerOf(h.object)?.kind === "wall");
+      if (!hit) return;
+      const i = ownerOf(hit.object).i, w = current.json.walls[i], p = current.root.worldToLocal(hit.point.clone());
+      const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      return onOpening?.(i, tool, ((p.x - w.a[0]) * (w.b[0] - w.a[0]) + (p.z - w.a[1]) * (w.b[1] - w.a[1])) / len);
+    }
+    if (tool && tool !== "link") { const p = floorPoint(e); if (p) onDraw?.(p); return; }   // (drawing: before the gizmo has a say)
     if (mover.busy()) return;
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -490,11 +975,14 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!placing && meshView.active && meshView.pick(e)) return;   // (editing a mesh: its points or faces)
     if (!placing) {   // a spot or a place first (they're drawn on top)
       const end = ray.intersectObject(marks, true).find((h) => h.object.userData.pick);
-      if (end) return onPick({ kind: "wall", i: end.object.userData.pick.i, end: end.object.userData.pick.end });
+      if (end) { const { i, end: e, opening } = end.object.userData.pick; return onPick(e ? { kind: "wall", i, end: e } : { kind: "wall", i, opening }); }
       const step = ray.intersectObject(route, true).find((h) => h.object.userData.pick);
       if (step) return onPick({ ...step.object.userData.pick });
-      const mark = mode === "things" && ray.intersectObject(overlay, true).find((h) => h.object.userData.pick);
+      const st = stage.visible && ray.intersectObject(stage, true).find((h) => h.object.userData.pick);
+      if (st) return onPick({ ...st.object.userData.pick });
+      const mark = mode !== "walls" && ray.intersectObject(overlay, true).find((h) => h.object.userData.pick);
       if (mark) return onPick({ ...mark.object.userData.pick });
+      if (mode === "paths") return onPick(null);   // (paths mode: only the network, the spots, the places)
     }
     const hit = ray.intersectObject(current.root, true).find((h) => (h.object.isMesh || h.object.isSprite) && shown(h.object) && h.object !== current.catcher);
     if (placing) {
@@ -511,15 +999,242 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     }
     onPick(hit ? ownerOf(hit.object) : null);
   });
+  const pick = (s, e) => onPick(s, e);
+
+  // ── the box ──
+  let boxSel = null;
+  const boxEl = document.createElement("div");
+  Object.assign(boxEl.style, { position: "absolute", display: "none", border: `1.5px dashed ${NAVY}`, background: "rgba(36,69,154,.08)", pointerEvents: "none" });
+  el.appendChild(boxEl);
+  const rect = () => renderer.domElement.getBoundingClientRect();
+  /** The scene's things (placed ones, locals, its own parts), each with where its middle is on the screen. */
+  function things() {
+    if (!current) return [];
+    const list = [], r = rect();
+    const add = (s, o) => {
+      if (!shown(o)) return;
+      const b = new THREE.Box3().setFromObject(o);
+      if (b.isEmpty()) return;
+      const p = b.getCenter(new THREE.Vector3()).project(camera);
+      list.push({ sel: s, x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height, front: p.z < 1 });
+    };
+    current.root.traverse((o) => {
+      if (o.parent === current.root && o.userData.item !== undefined) add({ kind: "item", i: o.userData.item }, o);
+      else if (o.userData.local !== undefined && !isAsset && !list.some((t) => t.sel.kind === "local" && t.sel.i === o.userData.local)) add({ kind: "local", i: o.userData.local }, o);
+      else if (isScenePart(o) && ownerOf(o)?.kind === "part" && !list.some((t) => t.sel.kind === "part" && t.sel.i === o.userData.part)) add({ kind: "part", i: o.userData.part }, o);
+    });
+    return list;
+  }
+  addEventListener("pointermove", onBoxMove);
+  addEventListener("pointerup", onBoxUp);
+  function onBoxMove(e) {
+    if (!boxSel) return;
+    if (!boxSel.on && Math.hypot(e.clientX - boxSel.x, e.clientY - boxSel.y) < 6) return;
+    boxSel.on = true;
+    const r = el.getBoundingClientRect();
+    Object.assign(boxEl.style, { display: "block", left: `${Math.min(boxSel.x, e.clientX) - r.left}px`, top: `${Math.min(boxSel.y, e.clientY) - r.top}px`,
+      width: `${Math.abs(e.clientX - boxSel.x)}px`, height: `${Math.abs(e.clientY - boxSel.y)}px` });
+  }
+  function onBoxUp(e) {
+    const b = boxSel;
+    boxSel = null;
+    boxEl.style.display = "none";
+    if (!b?.on) return;
+    const [x0, x1, y0, y1] = [Math.min(b.x, e.clientX), Math.max(b.x, e.clientX), Math.min(b.y, e.clientY), Math.max(b.y, e.clientY)];
+    onBox?.(things().filter((t) => t.front && t.x >= x0 && t.x <= x1 && t.y >= y0 && t.y <= y1).map((t) => t.sel), b.how);
+  }
+
+  // ── the 3D cursor (Blender's): where Shift + A adds things; Shift + right-click puts it on what's under the mouse ──
+  const cursor3d = new THREE.Group();
+  cursor3d.userData.overlay = true;
+  cursor3d.renderOrder = 11;
+  const onTop = (color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true });
+  cursor3d.add(new THREE.Mesh(new THREE.TorusGeometry(1, 0.13, 6, 40), onTop(RED)), new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.09, 6, 40), onTop("#FFFFFF")));
+  const ticks = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([[1.2, 0], [1.9, 0], [-1.2, 0], [-1.9, 0], [0, 1.2], [0, 1.9], [0, -1.2], [0, -1.9]].map(([x, y]) => new THREE.Vector3(x, y, 0))),
+    new THREE.LineBasicMaterial({ color: "#3A3226", depthTest: false, transparent: true }));
+  cursor3d.add(ticks);
+  cursor3d.traverse((o) => { o.renderOrder = 11; });
+  scene.add(cursor3d);
+  let cursorDown = null;
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    controls.mouseButtons.RIGHT = e.shiftKey ? null : THREE.MOUSE.PAN;   // (Shift + right: the cursor, not panning)
+    cursorDown = e.button === 2 ? { x: e.clientX, y: e.clientY, shift: e.shiftKey } : null;
+  }, { capture: true });
+  renderer.domElement.addEventListener("pointerup", (e) => {
+    const d = cursorDown;
+    cursorDown = null;
+    if (e.button !== 2 || !d || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5 || !current || modal || performance.now() - modalEnded < 400) return;
+    // a right-click (not a pan): the menu, for what was clicked (things mode) or what's picked
+    if (!d.shift) {
+      const r = rect();
+      ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      const hit = mode === "things" && !meshView.active && ray.intersectObject(current.root, true).find((h) => (h.object.isMesh || h.object.isSprite) && shown(h.object) && h.object !== current.catcher);
+      return onMenu?.({ x: e.clientX, y: e.clientY }, hit ? ownerOf(hit.object) : null);
+    }
+    const r = rect();
+    ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.intersectObject(current.root, true).find((h) => (h.object.isMesh || h.object.isSprite) && shown(h.object) && h.object !== current.catcher);
+    const p = hit ? hit.point : ray.ray.intersectPlane(ground, new THREE.Vector3());
+    if (p) cursor3d.position.set(...p.toArray().map((v) => Math.round(v * 100) / 100));
+  });
+  // (always as big on the screen, facing you)
+  function drawCursor() {
+    cursor3d.quaternion.copy(camera.quaternion);
+    const across = camera === ortho ? ortho.top / ortho.zoom : camera.position.distanceTo(cursor3d.position) * Math.tan(HALF);
+    cursor3d.scale.setScalar(across * 0.022);
+  }
+
+  // ── G / R / S, like Blender: what's picked moves, turns or sizes with the mouse; X Y Z: along that axis (again: not),
+  // a number: exactly that (m, degrees, times); click or Enter: done; right-click or Esc: back where it was ──
+  const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
+  const OPS = { g: "Move", r: "Turn", s: "Size" };
+  let modal = null, swallowUp = false, modalEnded = 0;
+  const mouse = { x: 0, y: 0 };
+  const toScreen = (v) => { const p = v.clone().project(camera), r = rect(); return new THREE.Vector2(r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height); };
+  const angleAt = (m, P) => { const p = toScreen(P); return Math.atan2(-(m.y - p.y), m.x - p.x); };
+  /** The axes it may go along: move x z (lift: y), turn y (tilt: x z), size all. */
+  const axesFor = (op, can) => ["x", "y", "z"].filter((k) => (op === "g" ? (k === "y" ? can.lift : can.move) : op === "r" ? (k === "y" ? can.turn : can.tilt) : true));
+  // free: on the floor (level with it), or, looking from the side, across the view
+  function planeHit(m, P) {
+    const r = rect(), dir = camera.getWorldDirection(new THREE.Vector3());
+    ndc.set(((m.x - r.left) / r.width) * 2 - 1, -((m.y - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const plane = Math.abs(dir.y) > 0.3 ? new THREE.Plane().setFromNormalAndCoplanarPoint(AXES.y, P) : new THREE.Plane().setFromNormalAndCoplanarPoint(dir.negate(), P);
+    return ray.ray.intersectPlane(plane, new THREE.Vector3());
+  }
+  function startModal(op) {
+    const a = mover.object, can = mover.allow;
+    if (!a || !sel || modal) return false;
+    if (meshView.active) {   // (a mesh's points: the gizmo moves, turns or stretches them)
+      if (op !== "s" || can.size) mover.setMode({ g: "translate", r: "rotate", s: "scale" }[op]);
+      return true;
+    }
+    if (!axesFor(op, can).length || (op === "s" && !can.size)) return false;
+    const list = [[sel, a], ...group.map((g) => [g.sel, g.o])];
+    const starts = list.map(([, o]) => { o.updateMatrixWorld(true); return { m: o.matrixWorld.clone(), scale: o.scale.clone() }; });
+    const pivot = list.reduce((p, [, o]) => p.add(o.getWorldPosition(new THREE.Vector3())), new THREE.Vector3()).divideScalar(list.length);
+    mover.detach();
+    controls.enabled = false;
+    modal = { op, axis: op === "g" && !can.move ? "y" : null, typed: "", list, starts, pivot, can, from: { ...mouse }, turned: 0, last: angleAt(mouse, pivot), free: false };
+    updateModal();
+    return true;
+  }
+  const snapTo = (v, step) => Math.round(v / step) * step;
+  function updateModal() {
+    const M = modal, P = M.pivot, n = parseFloat(M.typed), typed = M.typed !== "" && Number.isFinite(n), snapOn = mover.snapping && !M.free;
+    let D = null, text;
+    if (M.op === "g") {
+      const d = new THREE.Vector3();
+      if (typed) d.copy(AXES[M.axis || "x"]).multiplyScalar(n);
+      else if (M.axis) {
+        const a = toScreen(P), s = toScreen(P.clone().add(AXES[M.axis])).sub(a);
+        if (s.lengthSq() > 1e-6) d.copy(AXES[M.axis]).multiplyScalar(((mouse.x - M.from.x) * s.x + (mouse.y - M.from.y) * s.y) / s.lengthSq());
+      } else {
+        const a = planeHit(M.from, P), b = planeHit(mouse, P);
+        if (a && b) d.subVectors(b, a);
+      }
+      if (!M.can.lift) d.y = 0;
+      if (!M.can.move) { d.x = 0; d.z = 0; }
+      if (snapOn && !typed) d.set(snapTo(d.x, 0.05), snapTo(d.y, 0.05), snapTo(d.z, 0.05));
+      D = new THREE.Matrix4().makeTranslation(d.x, d.y, d.z);
+      text = M.axis ? `${M.axis.toUpperCase()} ${d.getComponent("xyz".indexOf(M.axis)).toFixed(2)} m` : ["x", "y", "z"].filter((k) => Math.abs(d[k]) > 1e-4).map((k) => `${k} ${d[k].toFixed(2)}`).join(" · ") || "0 m";
+    } else if (M.op === "r") {
+      const ax = M.axis || "y", now = angleAt(mouse, P);
+      let da = now - M.last;
+      da -= Math.round(da / (2 * Math.PI)) * 2 * Math.PI;
+      M.turned += da; M.last = now;
+      // (seen from where the axis points: the way the mouse goes round)
+      const sign = AXES[ax].dot(camera.getWorldDirection(new THREE.Vector3())) > 0 ? -1 : 1;
+      let ang = typed ? THREE.MathUtils.degToRad(n) : M.turned * sign;
+      if (snapOn && !typed) ang = snapTo(ang, THREE.MathUtils.degToRad(15));
+      D = new THREE.Matrix4().makeTranslation(P.x, P.y, P.z).multiply(new THREE.Matrix4().makeRotationAxis(AXES[ax], ang)).multiply(new THREE.Matrix4().makeTranslation(-P.x, -P.y, -P.z));
+      text = `${ax.toUpperCase()} ${Math.round(THREE.MathUtils.radToDeg(ang) * 10) / 10}°`;
+    } else {
+      const p = toScreen(P), r0 = Math.max(Math.hypot(M.from.x - p.x, M.from.y - p.y), 8);
+      let f = typed ? n : Math.hypot(mouse.x - p.x, mouse.y - p.y) / r0;
+      if (snapOn && !typed) f = snapTo(f, 0.1);
+      f = Math.max(f, 0.01);
+      if (!M.axis) D = new THREE.Matrix4().makeTranslation(P.x, P.y, P.z).multiply(new THREE.Matrix4().makeScale(f, f, f)).multiply(new THREE.Matrix4().makeTranslation(-P.x, -P.y, -P.z));
+      else {   // (along one axis: each its own way along it, spread out from the middle along it)
+        const k = "xyz".indexOf(M.axis);
+        M.list.forEach(([, o], i) => {
+          setWorld(o, M.starts[i].m);
+          const w = o.getWorldPosition(new THREE.Vector3());
+          w.setComponent(k, P.getComponent(k) + (w.getComponent(k) - P.getComponent(k)) * f);
+          o.position.copy(o.parent.worldToLocal(w));
+          o.scale.copy(M.starts[i].scale).setComponent(k, M.starts[i].scale.getComponent(k) * f);
+        });
+      }
+      text = `${M.axis ? `${M.axis.toUpperCase()} ` : ""}× ${f.toFixed(2)}`;
+    }
+    if (D) M.list.forEach(([, o], i) => setWorld(o, D.clone().multiply(M.starts[i].m)));
+    box.update();
+    for (const b of extraBoxes) b.update();
+    onModal?.({ op: OPS[M.op], axis: M.axis, typed: M.typed, text, axes: axesFor(M.op, M.can) });
+  }
+  function endModal(keep) {
+    const M = modal;
+    modal = null;
+    modalEnded = performance.now();
+    controls.enabled = !followCam;
+    onModal?.(null);
+    if (keep) commitAll(M.list);
+    else M.list.forEach(([, o], i) => { setWorld(o, M.starts[i].m); o.scale.copy(M.starts[i].scale); });
+    select(sel);   // (the gizmo back; saved: the scene's built again anyway)
+  }
+  function modalKey(e) {
+    if (!modal || /^F\d+$/.test(e.key)) return;
+    const k = e.key.toLowerCase();
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (k === "escape") return endModal(false);
+    if (k === "enter") return endModal(true);
+    if (k === "shift") { modal.free = true; return updateModal(); }
+    if (["g", "r", "s"].includes(k) && !e.ctrlKey && !e.metaKey) { if (k !== modal.op) { endModal(false); startModal(k); } return; }
+    if (["x", "y", "z"].includes(k)) { if (axesFor(modal.op, modal.can).includes(k)) modal.axis = modal.axis === k ? null : k; return updateModal(); }
+    if (/^[0-9.]$/.test(e.key)) modal.typed += e.key;
+    else if (e.key === "-") modal.typed = modal.typed.startsWith("-") ? modal.typed.slice(1) : `-${modal.typed}`;
+    else if (k === "backspace") modal.typed = modal.typed.slice(0, -1);
+    else return;
+    updateModal();
+  }
+  const modalKeyUp = (e) => { if (modal && e.key === "Shift") { modal.free = false; updateModal(); } };
+  function trackMouse(e) {
+    mouse.x = e.clientX; mouse.y = e.clientY;
+    if (modal) { modal.free = e.shiftKey; updateModal(); }
+  }
+  // (while it goes on, clicks are its: left done, right back; not a pick, not the camera)
+  function modalDown(e) {
+    if (!modal) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    swallowUp = true;
+    endModal(e.button !== 2);
+  }
+  const modalUp = (e) => { if (swallowUp) { swallowUp = false; e.stopImmediatePropagation(); } };
+  const noMenu = (e) => { if (modal || performance.now() - modalEnded < 400) e.preventDefault(); };
+  addEventListener("keydown", modalKey, { capture: true });
+  addEventListener("keyup", modalKeyUp, { capture: true });
+  addEventListener("pointermove", trackMouse, { capture: true });
+  addEventListener("pointerdown", modalDown, { capture: true });
+  addEventListener("pointerup", modalUp, { capture: true });
+  addEventListener("contextmenu", noMenu, { capture: true });
 
   // the timeline's camera, at time t (the world's numbers are the scene's: its root is at 0)
   let followCam = false;
   function lookThrough(at) {
-    const cam = current?.json.timeline && timelineCamera(current.json.timeline, at);
+    const j = current?.json;
+    if (!j || isAsset) return;
+    const named = typeof followCam === "string" && camerasOf(j).find((c) => c.name === followCam);
+    const cam = named ? cameraPose(j, named, at) : cameraAt(j, at);
     if (!cam) return;
+    setOrtho(false);
+    axisView = null;
     camera.position.set(...cam.at);
     controls.target.set(...cam.look);
     camera.lookAt(controls.target);
+    const fov = cam.fov ?? CAMERA_FOV;
+    if (persp.fov !== fov) { persp.fov = fov; persp.updateProjectionMatrix(); }
   }
 
   // ── every frame ──
@@ -537,22 +1252,56 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (playing && !mover.busy()) { t += dt; current.tick(t, dt, {}); if (followCam) lookThrough(t); }
     }
     if (box.visible) box.update();
+    for (const b of extraBoxes) b.update();
+    drawCursor();
+    updateStage();
     renderer.render(scene, camera);
+    placeLabels();
+    drawNav();
   });
   const resize = () => {
-    const w = el.clientWidth || 1, h = el.clientHeight || 1;
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
-    renderer.setSize(w, h, false);
+    fitAspect();
+    renderer.setSize(el.clientWidth || 1, el.clientHeight || 1, false);
   };
   const ro = new ResizeObserver(resize);
   ro.observe(el);
   resize();
+  // what's picked, all of it (for . and F)
+  const pickedObjects = () => [targetOf(sel) || (handle.visible ? handle : null), ...more.map(targetOf)].filter(Boolean);
 
   return {
     show: showScene,
+    /** Pick sel (the active one) and others with it (things). */
     select,
-    frame: () => frame(meshView.focus() || targetOf(sel) || (handle.visible ? handle : null) || current?.root),
+    frame: () => frame(meshView.focus() || (pickedObjects().length ? pickedObjects() : current?.root)),
+    /** All of it (Home). */
+    frameAll: () => frame(current?.root),
+    /** Look along an axis: "front" | "back" | "right" | "left" | "top" | "bottom" (flat, till you turn away). */
+    view: setView,
+    /** Flat ↔ in perspective (the numpad's 5). */
+    toggleOrtho() { autoOrtho = false; setOrtho(camera !== ortho); },
+    /** Turn round by steps (the numpad's 4 6 8 2): degrees round the up axis, up / down. */
+    orbit: (round, up) => orbitBy(THREE.MathUtils.degToRad(round), THREE.MathUtils.degToRad(up)),
+    /** G / R / S: "g" | "r" | "s" → did it start? */
+    transform: startModal,
+    /** Every thing in the scene that can be picked (A). */
+    everything: () => things().map((t) => t.sel),
+    /** Hidden in the view: ["item:3", "group:legs"…]. */
+    setHidden(keys) { hiddenKeys = [...keys]; applyHidden(); select(sel); },
+    /** The 3D cursor, in the scene's numbers: { x, y, z }. */
+    get cursor() {
+      const p = current ? current.root.worldToLocal(cursor3d.position.clone()) : cursor3d.position.clone();
+      return { x: Math.round(p.x * 100) / 100, y: Math.round(p.y * 100) / 100, z: Math.round(p.z * 100) / 100 };
+    },
+    /** The cursor back in the middle (and everything in view), or on the middle of what's picked. */
+    cursorHome() { cursor3d.position.set(0, 0, 0); frame(current?.root); },
+    cursorToPicked() {
+      const objs = pickedObjects();
+      if (!objs.length) return;
+      const b = new THREE.Box3();
+      for (const o of objs) b.expandByObject(o);
+      if (!b.isEmpty()) cursor3d.position.set(...b.getCenter(new THREE.Vector3()).setY(b.min.y).toArray().map((v) => Math.round(v * 100) / 100));
+    },
     /** ✏️ Editing a mesh part's shape: { part, emode, sel, sym, xray } (or null: not). */
     setMeshEdit(cfg) {
       const same = meshView.active && meshCfg?.part === cfg?.part;
@@ -561,7 +1310,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     },
     /** A mesh being edited shown with this shape, not saved yet (its outline while it's drawn). */
     liveMesh: (md) => meshView.live(md),
-    setShow(s) { show = { ...show, ...s }; grid.visible = show.grid; drawOverlay(); },
+    setShow(s) { show = { ...show, ...s }; grid.visible = show.grid; current?.showRoofs?.(show.roofs !== false); drawOverlay(); },
     /** Placing: true (on what is clicked), "floor" (on the floor, through what stands there), or false. */
     setPlacing(on) { placing = on; renderer.domElement.style.cursor = on ? "crosshair" : ""; },
     /** Run the scene (locals, what moves on its own), or hold it still (show() it again for its first pose). from: its time now (seek's). */
@@ -575,27 +1324,53 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (followCam) lookThrough(t);
       select(sel);
     },
-    /** ▶ through the timeline's camera (its keys), or the free one. */
-    setFollowCamera(on) { followCam = on; controls.enabled = !on; if (!on) return; lookThrough(t); },
+    /** Through the camera that's live (true: the main one, or the cuts'), one by its name, or the free one (false). */
+    setFollowCamera(on) {
+      followCam = on; controls.enabled = !on;
+      if (on) return lookThrough(t);
+      if (persp.fov !== CAMERA_FOV) { persp.fov = CAMERA_FOV; persp.updateProjectionMatrix(); }   // (the view's own again)
+    },
+    /** Camera i (an index or a name; none: the live one) now, at the playhead as keyed: { name, at, look, fov }, or null. */
+    cameraNow,
+    /** Is the named thing a light (its keys: where it is and its power)? */
+    isLight: (target) => !!current?.find(target)?.isLight,
     /** The camera now, as a timeline key's value: { at, look }. */
-    cameraPose: () => ({ at: camera.position.toArray().map(r3), look: controls.target.toArray().map(r3) }),
+    cameraPose: () => ({ at: controls.target.clone().addScaledVector(eyeDir(), eyeDist()).toArray().map(r3), look: controls.target.toArray().map(r3) }),
     /** A named thing's setting now (a timeline key's value): x, y, z, turnX…, scale, show. */
     readProp(target, prop) {
       const o = current?.find(target), P = TIMELINE_PROPS[prop];
       if (!o || !P) return 0;
       if (prop === "scale") return r3(o.scale.x / (restOf(o).scale.x || 1));   // (times its own size)
+      if (prop === "power") return r3(o.intensity ?? 0);
       if (prop === "show") return o.visible ? 1 : 0;
-      const v = o[P.path[0]][P.path[1]];
+      // (only turned round: read as that, so past 90° it's 120°, not tipped over twice and turned 60°)
+      const e = new THREE.Euler().setFromQuaternion(o.quaternion, "YXZ"), plain = P.deg && Math.abs(e.x) < 1e-4 && Math.abs(e.z) < 1e-4;
+      const v = plain ? e[P.path[1]] : o[P.path[0]][P.path[1]];
       return P.deg ? Math.round(v * D * 10) / 10 : r3(v);
     },
     /** The scene's time (▶, or where it was sought). */
     get time() { return t; },
     setGizmo: (m) => mover.setMode(m),
     /** "things" (what's in the scene) or "walls" (its plan). */
-    setMode(m) { mode = m; select(sel); },
+    setMode(m) {
+      // walls mode: from the top, flat (like a plan); leaving it, the view you had
+      if (m === "walls" && mode !== "walls") { planView = { ortho: camera === ortho, target: controls.target.clone(), dir: eyeDir(), dist: eyeDist(), axisView, autoOrtho }; setView("top"); }
+      else if (m !== "walls" && mode === "walls" && planView) {
+        setOrtho(planView.ortho);
+        placeEye(planView.target, planView.dir, planView.dist);
+        ({ axisView, autoOrtho } = planView);
+        planView = null;
+      }
+      mode = m; ghost(false); ghost(); drawOverlay(); drawLabels(); select(sel);
+    },
     /** Drawing: tool null | "wall" | "room", draft = the first point ([x, z]) or null. */
     setTool(t, d) { tool = t; draft = d; drawing.visible = !!t; renderer.domElement.style.cursor = t ? "crosshair" : placing ? "crosshair" : ""; if (!d) drawPreview(cursor.position ? [cursor.position.x, cursor.position.z] : [0, 0]); },
     get three() { return { renderer, scene, camera, controls, current }; },
-    dispose() { renderer.setAnimationLoop(null); ro.disconnect(); mover.dispose(); controls.dispose(); current?.dispose(); renderer.dispose(); renderer.domElement.remove(); },
+    dispose() {
+      removeEventListener("pointermove", onBoxMove); removeEventListener("pointerup", onBoxUp);
+      removeEventListener("keydown", modalKey, { capture: true }); removeEventListener("keyup", modalKeyUp, { capture: true });
+      removeEventListener("pointermove", trackMouse, { capture: true }); removeEventListener("pointerdown", modalDown, { capture: true });
+      removeEventListener("pointerup", modalUp, { capture: true }); removeEventListener("contextmenu", noMenu, { capture: true });
+      renderer.setAnimationLoop(null); ro.disconnect(); mover.dispose(); controls.dispose(); current?.dispose(); renderer.dispose(); renderer.domElement.remove(); },
   };
 }

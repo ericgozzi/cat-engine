@@ -156,11 +156,15 @@ function routes(o = outing) {
     });
     function draw(kind, n, steps, color, local = null) {
       const pos = steps.map((st) => { const [x, z, y] = st.to || st.at; return [x, y, z]; });
-      steps.forEach((st, i) => {
-        const [x, y, z] = pos[i], [nx, ny, nz] = pos[(i + 1) % pos.length];
+      // (the walks along the walking network, put in between two stays: a line, no step of their own)
+      const own = steps.map((st, i) => steps.slice(0, i).filter((s) => !s.via).length);
+      steps.forEach((st, k) => {
+        const i = own[k];
+        const [x, y, z] = pos[k], [nx, ny, nz] = pos[(k + 1) % pos.length];
         const hit = steps.length > 1 && rayHit(solid, g, [x, y, z], [nx, ny, nz]);
-        if (hit) blocked.push(`${WHO[kind]} step ${i + 1} → ${((i + 1) % steps.length) + 1}: runs into ${sourceOf(hit.object) || "something"}`);
+        if (hit) blocked.push(`${WHO[kind]} ${st.via ? `walking to step ${i + 1}` : `step ${i + 1} → the next`}: runs into ${sourceOf(hit.object) || "something"}`);
         line(overlay, [x, y + 0.04, z], [nx, ny + 0.04, nz], hit ? "#E0473A" : color);
+        if (st.via) return;
         const tag = { kind, n, i, st, local };
         if (st.at) {   // a stay: a dot, and which way they look
           dot(overlay, x, y + 0.04, z, 0.07, color, tag);
@@ -478,21 +482,33 @@ const STAY_ACTS = ["idle", "read", "eat", "dine", "sip", "toast", "type", "movie
 const POSES = ["stand", "chair", "sofa", "bed"];
 let adding = null, pendingSteps = null, marker = null;
 const keyOf = (n) => (n && defNow()?.steps2 ? "steps2" : "steps");
-// the steps being edited (the last saved ones until the rebuilt island has them)
+// the steps being edited (the last saved ones until the rebuilt island has them), written out: a stay with its
+// spot's at, face, pose and y (saveSteps puts them back in the spots)
 function stepsNow(n = S.who2 || 0) {
   const key = keyOf(n), def = defNow();
+  let steps = def?.[key] || [], spots = def?.spots;
   if (pendingSteps && pendingSteps.island === S.island && pendingSteps.key === key) {
-    if (JSON.stringify(def?.[key] || []) === JSON.stringify(pendingSteps.steps)) pendingSteps = null;
-    else return structuredClone(pendingSteps.steps);
+    if (JSON.stringify(steps) === JSON.stringify(pendingSteps.steps) && JSON.stringify(spots || {}) === JSON.stringify(pendingSteps.spots)) pendingSteps = null;
+    else ({ steps, spots } = pendingSteps);
   }
-  return structuredClone(def?.[key] || []);
+  const where = cur.E.resolveScene({ ...def, spots }).spots;
+  return structuredClone(steps).map((st) => {
+    const sp = st.stay !== undefined && where[st.spot];
+    if (!sp) return st;
+    const out = { ...st, at: [sp.x, sp.z] };
+    if (st.face == null && sp.face != null) out.face = sp.face;
+    if (sp.pose !== "stand") out.pose = sp.pose;
+    if (sp.y) out.y = sp.y;
+    return out;
+  });
 }
-async function saveSteps(steps, what, key = keyOf(S.who2 || 0)) {
-  const before = structuredClone(defNow()?.[key] || null);
-  pendingSteps = { island: S.island, key, steps: structuredClone(steps) };
+async function saveSteps(written, what, key = keyOf(S.who2 || 0)) {
+  const def = defNow(), before = structuredClone(def?.[key] || null), spotsBefore = structuredClone(def?.spots || null);
+  const { list: steps, spots } = cur.E.splitStays(written, pendingSteps?.island === S.island ? pendingSteps.spots : def?.spots);
+  pendingSteps = { island: S.island, key, steps: structuredClone(steps), spots: structuredClone(spots) };
   try {
-    await saveProps(fileOfIsland(), { [key]: steps });
-    undoB.push({ file: fileOfIsland(), props: { [key]: before && before.length ? before : null } });
+    await saveProps(fileOfIsland(), { [key]: steps, spots });
+    undoB.push({ file: fileOfIsland(), props: { [key]: before && before.length ? before : null, spots: spotsBefore } });
     status(true, `Saved ${S.island}.json · ${what}`);
   } catch (e) { showError(`Couldn't save ${S.island}.json`, e); }
 }

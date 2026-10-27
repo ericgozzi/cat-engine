@@ -49,13 +49,14 @@ angles: `turn` / `face` in radians around the vertical (0 faces +z), a part's `r
   "meshes":  { },
   "assets":  { },
 
+  "spots":   { "wheel": { "at": [-0.25, 0.8], "face": 3.142, "pose": "chair" }, "mat0": { "at": [9.2, 5.45], "face": 0, "node": "yoga0" } },
   "locals":  [ { "look": 61, "at": [0.25, 1.45], "turn": 2.742, "act": "read", "pose": "chair" } ],
-  "steps":   [ { "stay": 12, "at": [-0.25, 0.8], "act": "type", "face": 3.142, "pose": "chair" }, { "go": [-0.15, 1.15] } ],
+  "steps":   [ { "stay": 12, "spot": "wheel", "act": "type" }, { "go": [-0.15, 1.15] } ],
   "steps2":  [ ],
   "solo":    [ ],
   "props":   [ "cup" ],
 
-  "paths":   { "nodes": { "hall": [2.5, 3.1] }, "edges": [["door", "hall"]], "spots": { "mat0": { "x": 9.2, "z": 5.45, "rot": 0, "pose": "stand", "node": "yoga0" } } },
+  "paths":   { "nodes": { "hall": [2.5, 3.1] }, "edges": [["door", "hall"]] },
   "places":  { "ourPlant": [6.25, 7.85] },
 
   "motions": [ { "what": "g1", "spin": "y", "speed": 6 } ],
@@ -76,13 +77,19 @@ angles: `turn` / `face` in radians around the vertical (0 faces +z), a part's `r
 | `slabs` | floors that aren't rooms (the stair landing): `{ rect, color }` | plan.js `LANDING` |
 | `walls` | `{ a, b, kind: "ext" \| "int", openings: [{ from, to, type: "door" \| "window", sill, top }] }`. `ext` = full height, folds down when it faces the camera; exterior walls go round clockwise (outside on the left of a → b) | plan.js `WALLS`, built in scene.js |
 | `wallStyle` | the walls' colours and heights; `material` (`"@brick"`): what they're made of | constants in scene.js |
+| `roofs` | `[{ rect: [x, z, w, d], style: "gable" \| "hip" \| "flat", h, over, ridge: "x" \| "z", color, material }]`: on the outside walls' tops (`wallStyle.extH`); `h` the ridge's height (default a third of the width), `over` the overhang (0.3), `ridge` along the longer side by default. `showRoofs(false)` hides them (to look in) | new |
+| `cameras` | `[{ name, at: [x, y, z], look: [x, y, z], fov, main }]`: where the scene is seen from. The one seen through is the `main` one (else the first), unless the timeline's cuts say another: a track `{ target: "cuts", keys: [[t, name], …] }` (from t on, that camera). Each camera's own track (`target`: its name) keys `{ at, look, fov? }`. The player starts through it. An older file's one `camera: { at, look, fov }` is a camera named `camera` (its track: `"camera"`) | new |
+| `lighting` | `{ sun: { at, look, color, power }, sky: { color, ground, power } }`: what's left out is as usual (`LIGHTING`: the sun at [-6, 14, 8] shining at 0, 0, 0). The editor and the player light the scene with it | new |
+| `lights` | `[{ name, type: "point" \| "spot", at: [x, y, z], look (a spot's), color, power, reach, angle (°), soft (0 … 1), shadow }]`: the scene's own lights, always on; a timeline moves them by name (`x`, `y`, `z`) and keys their `power` | new |
+| `stairs` | `[{ at: [x, z], turn, width, length, rise, steps, color, material }]`: a straight flight, solid steps from the floor, going up along its own z from its foot `at` (defaults 0.9 wide, 3 m long, `extH` up, 13 steps) | new |
 | `layout` | things from the asset library, placed: `asset`, `name`, `x, y, z`, `turn`, `p` (settings), `room`, `anim` (which of its animations it plays: a name, or `"still"`; none: its default); and what comes with the thing, in its own numbers so it moves with it: `spots`, `nodes`, `places` | house layout.json; islands `layout` (same) |
 | `groups`, `parts`, `meshes` | the scene's own things, made of shapes, exactly like an asset's | islands: same |
 | `assets` | asset definitions only this scene uses (`{ id: asset }`), found before the library: makes a scene file self-contained | new |
 | `materials` | materials only this scene uses (`{ id: material }`), found before the library's (engine/content/materials/README.md); `"@id"` everywhere | new |
 | `locals` | people who live there (a look, a look number or a character: `"@grandma"`, `at`, `turn`, `act`, `pose`, `props`, `steps`, held `parts`) | islands: same |
-| `steps`, `steps2`, `solo`, `props` | what the cast (the two people a scene is shown with) do there, on a loop | islands: same |
-| `paths` | the walking network: `nodes` `{ name: [x, z] }`, `edges` `[[a, b]]`, and `spots` that aren't on a thing | house paths.js |
+| `spots` | where someone stays (sits, stands, sleeps), by name, the scene's own (a thing's are in its `layout` line): `{ name: { at: [x, z], face, pose, y, node, act… } }`. `face`: the way they look (none: the way they came); `pose`: stand / chair / sofa / bed; `y`: raised; `node`: the walking point they come from (an interior); `act`: what they do there unless they're told | house paths.js `SPOTS`; islands: in their steps |
+| `steps`, `steps2`, `solo`, `props` | what the cast (the two people a scene is shown with) do there, on a loop: `{ stay: seconds, spot, act, props }` (at a spot; from one stay to the next they walk the walking network, `walkRoute()`) or `{ go: [x, z], act, face, y }` (a way there that isn't a walk on the network: a climb, a swim, a run) | islands: same, a stay had its own `at`, `face`, `pose`, `y`, and the walks were go steps |
+| `paths` | the walking network: `nodes` `{ name: [x, z] }`, `edges` `[[a, b]]`; the house's and an island's alike. An edge (or a spot's `node`) can name a place: it's a walking point too (`resolveScene` puts it in `nodes`, `placeNodes` lists them). Two stays in a row need their spots linked (`stayGaps`, the validator: "no way from a to b") | house paths.js; islands: their go steps |
 | `places` | named points the app uses (`[x, z]` or `[x, y, z]`) that aren't on a thing | plan.js `PLACES` |
 | `motions` | what moves on its own | islands: same |
 | `timeline` | an authored sequence on top of the living scene: who goes where and does what, when; things that move; the camera (below) | new |
@@ -122,7 +129,7 @@ view.setTime(date);
 | `root` | everything, in a group (scene metres; the view centres it) |
 | `find(path)` | a thing by name: `"sofa"`, `"tv/screen"`, `"pendant/light"` |
 | `rooms`, `roomAt(x, z)` | the rooms, and which one a point is in |
-| `spots`, `places` | gathered from `paths`, `places` and every layout item (moved and turned with it) |
+| `spots`, `places` | gathered from `spots`, `places` and every layout item (moved and turned with it) |
 | `route(from, to)` | a walk along the paths network: `[[x, z], …]` from a point to a spot (Dijkstra, now in residents.js) |
 | `cast(kinds, looks)` | puts people on it, following `steps` / `steps2` / `solo` |
 | `tick(t, dt, { night })` | locals, motions, the cast, lights and glows (`night` 0 … 1) |
@@ -175,7 +182,7 @@ the mood lamp, the parcels.
 never moves. Once walls and furniture can be edited, those would end up in the wrong place. The fix is to move them
 into the scene as named `places` / `spots`, ideally on the layout item they belong to (the plates as places of the
 dining table, so they move with it). All of them move in step 1, each onto the layout item it belongs to
-(else into the scene's `places` / `paths.spots`), and the app modules read them from the scene by name.
+(else into the scene's `places` / `spots`), and the app modules read them from the scene by name.
 
 ## The timeline
 
@@ -250,6 +257,15 @@ schema library.
 
 ## As built
 
+- **Spots, 2026-10-23**: one shape everywhere, `{ at: [x, z], face, pose, y, … }`, in the scene's `spots` (they
+  were `paths.spots` with `x, z, rot`) or on a layout item; an island's stays name a spot (`{ stay, spot }`) instead
+  of carrying their own `at`, `face`, `pose`, `y` (`splitStays()` turns written-out stays into spots: the timeline's,
+  the island workshop's). The validator says when a stay has no spot.
+- **Walking, 2026-10-23**: islands have a `paths` network too. Between two stays in a row at spots with a `node`,
+  `walkRoute(steps, resolveScene(json))` puts in the walk along it (`{ go, via: true }` steps: node to node, then the
+  stay slides them onto the spot); `routineOf`, the locals and `withCast` play that. The islands' plain walking go
+  steps were made into networks once (29 of 52 routes; the others climb, swim, run, ride, take stairs or have one
+  stay), checked: the same stays in the same order, along lines walked before.
 - **Places** can also be `{ "at": […], "turn": … }` (turned) and `{ "points": [[x, y, z] | { "at", …extra }] }` (a few
   points: strings of lights, candles); the same name on several things adds their points up. `resolveScene` gives
   every place as `{ x, y, z, turn, points: [{ x, y, z, … }], …extra }`. Spots keep any extra fields (`act`, `chair`…).

@@ -54,3 +54,37 @@ test("scenes share geometries, a pattern never changes a shared one, and dispose
   }
   b.dispose();
 });
+
+test("a stay names its spot: written-out stays become spots, the same point twice is one spot", () => {
+  const { list, spots } = E.splitStays([
+    { stay: 5, at: [1, 2], face: 0.5, act: "sip", props: ["cup"] }, { go: [0, 0] },
+    { stay: 3, at: [1, 2], face: 0.5, act: "read" }, { stay: 2, at: [0, 1], pose: "chair", y: 0.4, act: "sip" },
+  ], { sip: { at: [9, 9] } });
+  assert.deepEqual(list, [{ stay: 5, act: "sip", props: ["cup"], spot: "sip2" }, { go: [0, 0] }, { stay: 3, act: "read", spot: "sip2" }, { stay: 2, act: "sip", spot: "sip3" }]);
+  assert.deepEqual(spots, { sip: { at: [9, 9] }, sip2: { at: [1, 2], face: 0.5 }, sip3: { at: [0, 1], pose: "chair", y: 0.4 } });
+  // one that names a spot moves it (and keeps what else it has)
+  assert.deepEqual(E.splitStays([{ stay: 1, at: [3, 3], spot: "sip" }], { sip: { at: [9, 9], node: "n" } }).spots, { sip: { at: [3, 3], node: "n" } });
+  // the steps find it: where, which way, sitting, how high
+  // (with go steps between: no walking network here)
+  const json = { format: 1, id: "t", spots, steps: list.flatMap((st) => (st.stay ? [{ go: [0, 0] }, st] : [st])) };
+  const st = E.routineOf(json, { n: 0, solo: false }).filter((x) => !x.to)[2];
+  assert.deepEqual([st.at, st.face, st.pose, st.act], [[0, 1, 0.4], null, "chair", "sip"]);
+  assert.deepEqual(E.validateScene({ format: 1, id: "t", steps: [{ stay: 1, at: [0, 0] }] }).map((p) => p.path), ["steps[0]"]);
+});
+
+test("from one stay to the next they walk the walking network, from the spot's walking point to the next one's", () => {
+  const json = { format: 1, id: "t",
+    paths: { nodes: { a: [0, 1], m: [1, 1], b: [2, 1], x: [9, 9] }, edges: [["a", "m"], ["m", "b"], ["a", "x"]] },
+    spots: { one: { at: [0, 0], node: "a" }, two: { at: [2, 0], node: "b" }, off: { at: [5, 5] } },
+    steps: [{ stay: 2, spot: "one" }, { stay: 2, spot: "two" }, { go: [3, 0], act: "run" }, { stay: 1, spot: "off" }] };
+  const walked = E.walkRoute(json.steps, E.resolveScene(json));
+  // one → two along a, m, b (then the stay takes them onto the spot); two → off by their own go (a run); off → one:
+  // nothing links them, so they can't go there (one is left out, and the file has a problem)
+  assert.deepEqual(walked.map((s) => s.go || s.spot), [[0, 1], [1, 1], [2, 1], "two", [3, 0], "off"]);
+  assert.ok(walked.filter((s) => s.via).length === 3 && !walked[4].via);
+  assert.deepEqual(E.validateScene(json).filter((p) => !p.warn).map((p) => p.path), ["steps[0]"]);
+  // off on the network too (its node: a place, linked to a): fine
+  const linked = { ...json, places: { gate: [5, 4] }, paths: { ...json.paths, edges: [...json.paths.edges, ["a", "gate"]] }, spots: { ...json.spots, off: { at: [5, 5], node: "gate" } } };
+  assert.deepEqual(E.walkRoute(linked.steps, E.resolveScene(linked)).map((s) => s.go || s.spot), [[5, 4], [0, 1], "one", [0, 1], [1, 1], [2, 1], "two", [3, 0], "off"]);
+  assert.deepEqual(E.validateScene(linked).filter((p) => !p.warn), []);
+});

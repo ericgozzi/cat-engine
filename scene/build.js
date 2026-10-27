@@ -7,11 +7,12 @@ import { LIBRARY_BY_ID } from "../registry.js";
 import { KIT, buildGround, buildScene, buildAsset, paramsOf, tickLocals } from "./kit.js";
 import { timelinePlayer } from "./timeline.js";
 import { buildRooms } from "./rooms.js";
+import { buildLights } from "./lighting.js";
 import { resolveScene, walkGraph, roomAt, upgradeScene } from "./data.js";
 
 /**
  * loadScene(json, { lights, assets }) → { root, data, find, rooms, spots, places, roomAt, route, lights, glows,
- *   light(night), tick(t, dt, { dark, who }), faceCamera(dir, dt), floors, catcher, glass, dispose }
+ *   light(night), tick(t, dt, { dark, who }), faceCamera(dir, dt), showRoofs(on), floors, catcher, glass, dispose }
  * lights: "night" (default: the scene's lamps are off by day, on at night: light(night) sets them) or "on" (the
  *   layout's lamps are plain lights, left on; the app switches them by name, as the apartment does).
  * assets: { id: asset } found before the scene's own and the library.
@@ -38,7 +39,8 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
 
   // what's there: the ground or the rooms, its own code (a code island), its own things, then the layout
   if (json.ground) buildGround(root, json.ground, json.materials);
-  const interior = json.rooms || json.walls ? buildRooms(root, json, data.rooms, data.center) : null;
+  const interior = json.rooms || json.walls || json.roofs || json.stairs ? buildRooms(root, json, data.rooms, data.center) : null;
+  const stageLights = buildLights(root, json.lights);   // (its own lights: on, by their names)
   json.build?.({ g: root, ctx }, KIT);
   buildScene(root, ctx, json);
   const assetOf = (id) => assets[id] || json.assets?.[id] || LIBRARY_BY_ID[id];
@@ -96,7 +98,7 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
       return [...graph.route(graph.nearest(x, z), s.node).map((n) => data.nodes[n]), [s.x, s.z]];
     },
     graph,
-    lights: lamps, glows, ticks,
+    lights: lamps, stageLights, glows, ticks,
     /** night: 0 (day) … 1: the scene's lamps and glows. */
     light(night) {
       for (const l of lamps) l.intensity = night * l.userData.max * l.userData.flicker;
@@ -109,6 +111,7 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
       timeline?.tick(dt);   // (last: an authored key wins over what moves on its own)
     },
     faceCamera: interior ? interior.faceCamera : () => {},
+    showRoofs: interior ? interior.showRoofs : () => {},
     floors: interior?.floors || {}, catcher: interior?.catcher || null, glass: interior?.glass || null,
     dispose() { root.parent?.remove(root); disposeTree(root); },
   };

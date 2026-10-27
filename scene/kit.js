@@ -10,6 +10,7 @@ import { LIBRARY_BY_ID, LOOKS, CHARACTERS } from "../registry.js";
 import { buildParts } from "../core/parts.js";
 import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
 import { timelineRoutine, localTrack, trackFor, castStart } from "./timeline.js";
+import { resolveScene, walkRoute } from "./data.js";
 import { animator, animationsOf } from "./animations.js";
 import { normalizeLook, ANIMALS, TOPS, PANTS, TOP_COLORS, PANTS_COLORS, HATS, ACCS } from "../looks.js";
 
@@ -231,11 +232,15 @@ export const KIT = {
 
 // ── Routines as data: steps (the island workshop edits them), else the island's routine() code ──
 // { go: [x, z], act?, y?, face? }  = go there (walk unless act says run / swim / bike / climb)
-// { stay: seconds, at: [x, z], act?, face?, pose?, y?, props? }  = do act there for that long
-export const toStep = (s) => (s.go
-  ? go(s.go[0], s.go[1], s.act || "walk", s.y || 0, s.face ?? null)
-  : stay(s.stay, s.at[0], s.at[1], s.act || "idle", s.face ?? null, s.pose || "stand", s.y || 0, s.props || null));
-/** A step as data again (what the workshop saves): only what isn't the default. */
+// { stay: seconds, spot: "<name>", act?, props? }  = do act there for that long: where, which way, sitting or
+// standing, what they do (unless the step says) are the spot's (spots: resolveScene's). From one stay to the next
+// they walk along the scene's walking network, if it has one (walkRoute: the steps it puts in are via: true).
+export function toStep(s, spots = {}) {
+  if (s.go) return { ...go(s.go[0], s.go[1], s.act || "walk", s.y || 0, s.face ?? null), ...(s.via ? { via: true } : {}) };
+  const sp = spots[s.spot] || { x: 0, z: 0 };
+  return { ...stay(s.stay, sp.x, sp.z, s.act || sp.act || "idle", s.face ?? sp.face ?? null, s.pose || sp.pose || "stand", s.y ?? sp.y ?? 0, s.props || sp.props || null), spot: s.spot };
+}
+/** A step as data again, written out (a stay with its own at, face, pose, y; splitStays makes spots of them). */
 export function toData(st) {
   const r = (v) => Math.round(v * 1000) / 1000;
   const [x, z, y] = st.to || st.at, d = st.to ? { go: [r(x), r(z)] } : { stay: r(st.wait), at: [r(x), r(z)] };
@@ -244,6 +249,7 @@ export function toData(st) {
   if (!st.to && st.pose && st.pose !== "stand") d.pose = st.pose;
   if (y) d.y = r(y);
   if (st.props?.length) d.props = st.props;
+  if (st.spot) d.spot = st.spot;
   return d;
 }
 /**
@@ -255,7 +261,7 @@ export function routineOf(def, { n, solo }) {
   const track = trackFor(def.timeline, `cast:${n || 0}`);
   if (track) return timelineRoutine(def, track, castStart(track, n || 0));
   const data = solo && def.solo ? def.solo : n && def.steps2 ? def.steps2 : def.steps;
-  if (data?.length) return data.map(toStep);
+  if (data?.length) { const d = resolveScene(def); return walkRoute(data, d).map((st) => toStep(st, d.spots)); }
   if (def.routine) return def.routine({ n, solo }, KIT);
   return [stay(30, n ? 0.35 : -0.35, 0.5, "idle", FACE)];   // a new island: stand in the middle
 }
@@ -282,13 +288,14 @@ export function buildScene(g, ctx, def) {
     light: (at, part) => { const l = ctx.light(at[0], at[1], at[2], part.color, part.power ?? 2, part.reach ?? 3.5, part); if (l && part.name) l.name = part.name; return l; },
     character: someone(g),
   });
+  const d = def.locals?.some((l) => l.steps) ? resolveScene(def) : null;
   (def.locals || []).forEach((l, index) => {
     const [x, z, y = 0] = l.at || [0, 0];
     const look = typeof l.look === "string" && l.look.startsWith("@") ? CHARACTERS[l.look.slice(1)]?.look || null : typeof l.look === "object" ? l.look : null;
     const who = npc(g, x, z, l.turn || 0, { look, i: typeof l.look === "number" ? l.look : 0, y,
       act: l.act || null, pose: l.pose || null, props: l.props || null,
       // (their track on the scene's timeline, if they have one: it wins over their own steps)
-      routine: timelineRoutine(def, localTrack(def.timeline, l, index), [x, z, y]) || l.steps?.map(toStep) || null });
+      routine: timelineRoutine(def, localTrack(def.timeline, l, index), [x, z, y]) || (l.steps && walkRoute(l.steps, d).map((st) => toStep(st, d.spots))) || null });
     if (l.name) who.name = l.name;
     who.userData.local = index;   // (which one: the editor finds them by it)
     // what they hold (their own parts: they go where they go)

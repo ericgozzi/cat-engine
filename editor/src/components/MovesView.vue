@@ -201,6 +201,10 @@ onMounted(() => {
   controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(0, 0.75, 0);
   controls.enableDamping = true;
+  // (Blender's mouse, as in the view: middle-drag turns round, Shift + middle or right pans, Alt + left stands in for the middle)
+  controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
+  renderer.domElement.addEventListener("pointerdown", (e) => { controls.mouseButtons.LEFT = e.altKey ? THREE.MOUSE.ROTATE : null; }, { capture: true });
+  renderer.domElement.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
   mover = createMover({ camera, dom: renderer.domElement, scene, orbit: controls, onDrag: () => { dragging = true; }, onCommit: commitJoint, step: 0.01, turnStep: 5, space: "local" });
   const resize = () => {
     const w = el.value.clientWidth || 1, h = el.value.clientHeight || 1;
