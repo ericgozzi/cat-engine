@@ -11,6 +11,47 @@ export function placer(item) {
   return { turn: t, lift: item.y || 0, at: (x, z) => [item.x + x * c + z * s, item.z - x * s + z * c] };
 }
 const NONE = { turn: 0, lift: 0, at: (x, z) => [x, z] };
+// the scene's numbers → a layout item's own (placer's reverse)
+const r3 = (v) => { const r = Math.round(v * 1000) / 1000; return Object.is(r, -0) ? 0 : r; };
+function unplace(item, x, z) {
+  const t = item.turn || 0, c = Math.cos(t), s = Math.sin(t), dx = x - item.x, dz = z - item.z;
+  return [r3(dx * c - dz * s), r3(dx * s + dz * c)];
+}
+const xz = (from, to, x, z) => { const [wx, wz] = from ? placer(from).at(x, z) : [x, z]; return to ? unplace(to, wx, wz) : [r3(wx), r3(wz)]; };
+const turnOf = (it) => it?.turn || 0;
+// a place's point ([x, z] | [x, y, z] | { at, … }) from one frame to another
+function reframePoint(v, from, to) {
+  const o = Array.isArray(v) ? { at: v } : v || {}, at = o.at || [0, 0];
+  const [x, z] = xz(from, to, at[0], at[at.length - 1]), y = r3((at.length === 3 ? at[1] : 0) + (from?.y || 0) - (to?.y || 0));
+  const next = !y ? [x, z] : [x, y, z];
+  return Array.isArray(v) ? next : { ...o, at: next };
+}
+const REFRAME = {
+  // (a spot's y is the scene's, on a thing too: see spot())
+  spots: (v, from, to) => {
+    const sp = { ...v, at: xz(from, to, ...(v.at || [0, 0])) };
+    if (v.face !== undefined && v.face !== null) sp.face = r3(v.face + turnOf(from) - turnOf(to));
+    return sp;
+  },
+  nodes: (v, from, to) => xz(from, to, v[0], v[1]),
+  places: (v, from, to) => {
+    // (a plain [x, z] keeps its plain form unless it would turn: then { at, turn }, so it faces the way it did)
+    const turn = r3(turnOf(from) - turnOf(to));
+    if (Array.isArray(v)) return turn ? { at: reframePoint(v, from, to), turn } : reframePoint(v, from, to);
+    const out = { ...v };
+    if (v.at || !v.points) out.at = reframePoint(v.at || [0, 0], from, to);
+    if (v.points) out.points = v.points.map((p) => reframePoint(p, from, to));
+    const t = r3((v.turn || 0) + turnOf(from) - turnOf(to));
+    if (t) out.turn = t; else delete out.turn;
+    return Object.keys(out).length === 1 && out.at ? out.at : out;   // (just where: plain again)
+  },
+};
+/**
+ * A spot, a walking point or a place (key: "spots" | "nodes" | "places", v: its value) moved from one frame to another
+ * (from, to: a layout item, or null: the scene's own), staying where it is in the scene: a layout item's own carry
+ * them in its numbers, so they move and turn with it (the editor's Ctrl P / Alt P).
+ */
+export const reframe = (key, v, from, to) => REFRAME[key](v, from || null, to || null);
 
 // a place's point, in a frame: [x, z] | [x, y, z] | { at, ...extra } → { x, y, z, ...extra }
 function point(v, P) {

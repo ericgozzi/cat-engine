@@ -20,12 +20,16 @@ in an old workshop) shows at once; a mistake in it shows at the bottom of the vi
 
 | | |
 |---|---|
-| pick a scene | the menu at the top |
+| pick a scene | **📂** at the top (or **Ctrl O**): the browser, every scene, asset, material, character and animation as a card with its picture; by kind and group on the left (🕘 Recent first), find by typing, sort (A → Z, by group, most used), S / M / L cards, **Unused only**. Click a card: what it is and where it's used; double-click or **Enter**: open it. An asset: **＋ Place** in the open scene; a material: **🎨 Paint parts with it**. ＋ New makes one. (The pictures are drawn once and kept in the browser) |
+| ⚙ Settings | at the top right: light or dark theme, the key hints in the status bar, snapping, the panels' sizes |
 | look around | drag to turn, right-drag (or Shift-drag) to move, wheel to zoom, **F** frames it (or what's picked) |
 | pick something | click it in the view, or in the list on the left (placed things, its own parts, locals, spots, places) |
-| move / turn it | drag the arrows (the green one lifts it), **R** for the turning ring, **W** back, **S** to size a part; snaps to 5 cm and 15°, **Shift** for free; or type its numbers on the right |
+| move / turn it | drag the arrows (the green one lifts it), **R** for the turning ring, **W** back, **S** to size a part; it snaps (🧲, below), **Shift** for free; or type its numbers on the right |
 | change it | its settings on the right: a thing's colours, size, text (or swap it for another thing); a part's colour, finish, size; what a local does, their pose, their look (a number: another made-up look) |
+| 🧲 snapping | the magnet at the top of the view (**Shift Tab**: on / off), and onto what: **by steps** (5 cm, 15°, ×0.1 from where it was), **the grid** (every 5 cm), **a surface** (what's under the mouse: a lamp set down on a table, its bottom on it), **a corner** (the nearest corner of what's under the mouse). While moving: **Ctrl** the other way, **Shift** free |
 | a spot or a place | the red dot: drag it, **R** turns it. On a placed thing, its numbers are kept in that thing's own (so it still moves with it) |
+| on a thing (parenting) | pick spots, places or walking points, **Shift**-click the placed thing last, **Ctrl P**: they're on it (they move and turn with it, staying where they are). Parts and groups, then a group last: in it. **Alt P**: off again (the scene's own; out of their group). Or their **On** on the right, or drag their row in the list onto the thing (onto the scene's row: off) |
+| the list | what's on what as a tree: a placed thing's ▸ opens its spots, places, walking points; a group's parts under it. Each row: 👁 hide / show in the view (**H**, **Alt H**), 🔒 lock (a click in the view goes through it, a box leaves it out; still picked in the list). Neither is saved in the file |
 | place a new one | pick it in the library at the bottom (or **A local**), click where it goes (**Esc** stops) |
 | 🧩 Shapes | the library's first shelf: a box, a plank, a cylinder, a ball, a light, a text board… becomes one of the scene's own parts, standing where you click |
 | ▣ a group | parts in a group move together (a wheel, a flame; what a motion turns). In the list under **Its own parts**: click a group to move, turn (**R**) or size (**S**) all of it; its name (renaming tells its parts and its motions), the group it's in, **Ungroup** (its parts stay where they are), **Del** (it and what's in it) |

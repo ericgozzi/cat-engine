@@ -141,18 +141,19 @@ const pick = (id) => {
 </template>
 
 <style scoped>
-.library { border-top: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-.head { display: flex; align-items: center; gap: 10px; padding-right: 12px; }
-.head h2 { padding-bottom: 12px; }
-.tabs { display: inline-flex; background: var(--panel-2); border-radius: 999px; padding: 2px; margin: 8px 0 6px 12px; flex: none; }
-.tabs button { border: 0; background: none; padding: 2px 10px; border-radius: 999px; font-weight: 600; font-size: 12px; cursor: pointer; color: var(--ink-2); }
-.tabs button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.library { display: flex; flex-direction: column; min-height: 0; }
+.head { display: flex; align-items: center; gap: 10px; min-height: 28px; padding-right: 10px; margin-bottom: 6px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.head h2 { background: none; border: 0; margin: 0; }
+.head .hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tabs { display: flex; align-self: stretch; flex: none; }
+.tabs button { border: 0; border-right: 1px solid var(--line); background: none; padding: 0 10px; font-weight: 600; font-size: 11.5px; cursor: pointer; color: var(--ink-2); white-space: nowrap; }
+.tabs button.on { background: var(--panel); color: var(--ink); box-shadow: inset 0 -2px 0 var(--hot); }
 .head input { width: 180px; }
 .groups { display: flex; gap: 14px; overflow-x: auto; padding: 0 12px 10px; flex: 1; min-height: 0; }
 .group { flex: none; }
 .glabel { font-size: 11px; font-weight: 700; color: var(--ink-2); margin-bottom: 4px; }
 .tiles { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, 48px); gap: 4px; }
-.tile { width: 64px; border: 1px solid var(--line); background: var(--panel); border-radius: 8px; cursor: pointer; display: grid; place-items: center; padding: 2px; }
+.tile { width: 64px; border: 1px solid var(--line); background: var(--field); border-radius: 4px; cursor: pointer; display: grid; place-items: center; padding: 2px; }
 .tile:hover { border-color: var(--accent); }
 .tile.on { border-color: var(--accent); background: var(--accent-soft); }
 .em { font-size: 18px; line-height: 1; }

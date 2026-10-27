@@ -266,12 +266,12 @@ onBeforeUnmount(() => {
 .canvas { position: relative; min-height: 0; }
 .canvas :deep(canvas) { display: block; width: 100%; height: 100%; }
 .tools { position: absolute; top: 10px; left: 10px; right: 10px; width: max-content; max-width: calc(100% - 20px); display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
-  background: rgba(255,255,255,.92); padding: 5px 10px; border-radius: 999px; box-shadow: 0 1px 4px rgba(0,0,0,.1); font-weight: 600; font-size: 12px; }
-.tools .btn { padding: 2px 9px; border-radius: 999px; }
+  background: var(--float); padding: 5px 10px; border-radius: 4px; box-shadow: 0 1px 4px rgba(0,0,0,.1); font-weight: 600; font-size: 12px; }
+.tools .btn { padding: 2px 9px; border-radius: 4px; }
 .what small { color: var(--ink-2); font-weight: 500; }
-.seg { display: inline-flex; background: var(--panel-2); border-radius: 999px; padding: 2px; }
-.seg button { border: 0; background: none; padding: 2px 9px; border-radius: 999px; font-weight: 600; cursor: pointer; color: var(--ink-2); }
-.seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.seg { display: inline-flex; background: var(--panel-3); border-radius: 4px; padding: 2px; }
+.seg button { border: 0; background: none; padding: 2px 9px; border-radius: 4px; font-weight: 600; cursor: pointer; color: var(--ink-2); }
+.seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line-2); }
 .timeline { display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--panel); border-top: 1px solid var(--line); }
 .time { font: 600 12px ui-monospace, Consolas, monospace; color: var(--ink-2); width: 52px; }
 .track { position: relative; flex: 1; height: 34px; cursor: pointer; touch-action: none; }
@@ -281,6 +281,6 @@ onBeforeUnmount(() => {
 .key { position: absolute; top: 18px; width: 12px; height: 12px; margin-left: -6px; background: var(--accent); transform: rotate(45deg); z-index: 2; cursor: grab; }
 .key.on { background: var(--red); box-shadow: 0 0 0 2px #FFF, 0 0 0 3px var(--red); }
 .head { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--red); pointer-events: none; z-index: 3; }
-.banner { position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); white-space: nowrap; margin: 0; padding: 5px 12px; border-radius: 999px; font-size: 12px;
-  background: rgba(255,255,255,.92); color: var(--ink-2); box-shadow: 0 1px 4px rgba(0,0,0,.1); }
+.banner { position: absolute; bottom: 64px; left: 50%; transform: translateX(-50%); white-space: nowrap; margin: 0; padding: 5px 12px; border-radius: 4px; font-size: 12px;
+  background: var(--float); color: var(--ink-2); box-shadow: 0 1px 4px rgba(0,0,0,.1); }
 </style>

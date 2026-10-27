@@ -5,10 +5,12 @@
 // something at the 3D cursor (Shift C: the cursor back in the middle), H hides what's picked in the view (Shift H:
 // all else, Alt H: all back), I keys what's picked at the playhead, F3 finds anything to do, M mirrors a part
 // (an asset), Tab edits a mesh's shape, Esc lets go; the view's own (Viewport.vue): G R S, the numpad, F frames.
-import { computed, ref, reactive, onMounted, onBeforeUnmount } from "vue";
-import { state, start, undo, redo, select, pickMany, hidePicked, hideOthers, showAll } from "./store.js";
+// Along the bottom, the status bar: what's picked, the keys for what you can do now (the view puts them there), how
+// snapping is set. ⚙ Settings (the top bar) covers the work with the editor's own settings: the theme…
+import { computed, ref, reactive, watch, onMounted, onBeforeUnmount } from "vue";
+import { state, start, undo, redo, select, pickMany, picked, hidePicked, hideOthers, showAll } from "./store.js";
 import { view } from "./viewapi.js";
-import { mirrorPart, editMesh, setEmode, meshOp } from "./actions.js";
+import { mirrorPart, editMesh, setEmode, meshOp, parentPicked, unparentPicked } from "./actions.js";
 import { COPY, REMOVE, copyPicked, copyAndMove, removePicked, addItems, allCommands, keyPicked, contextItems } from "./commands.js";
 import TopBar from "./components/TopBar.vue";
 import Outliner from "./components/Outliner.vue";
@@ -18,6 +20,16 @@ import Properties from "./components/Properties.vue";
 import AssetBrowser from "./components/AssetBrowser.vue";
 import TimelinePanel from "./components/TimelinePanel.vue";
 import Palette from "./components/Palette.vue";
+import Settings from "./components/Settings.vue";
+import Browser from "./components/Browser.vue";
+
+// ⚙ the theme (light, dark, as the computer), kept in the browser with the other settings
+const dark = matchMedia("(prefers-color-scheme: dark)");
+const applyTheme = () => { const t = state.settings.theme; document.documentElement.dataset.theme = t === "auto" ? (dark.matches ? "dark" : "light") : t; };
+watch(() => state.settings, (s) => { applyTheme(); try { localStorage.setItem("editor-settings", JSON.stringify(s)); } catch {} }, { deep: true, immediate: true });
+dark.addEventListener("change", applyTheme);
+const SNAP_LABEL = { increment: "⋯ by steps", grid: "# grid", surface: "▁ surface", corner: "◣ corner" };
+const pickedText = computed(() => { const n = picked().length; return n > 1 ? `${n} picked` : n ? "1 picked" : ""; });
 
 // under the view: a scene's timeline, or an asset's animation (else the library)
 const timeline = computed(() => (state.doc === "scene" || state.doc === "asset") && state.bottom === "timeline");
@@ -25,7 +37,7 @@ const timeline = computed(() => (state.doc === "scene" || state.doc === "asset")
 const SIZES = { left: 260, right: 300, bottom: 168, tall: 250 };   // (tall: under the view with the timeline, room for its tracks)
 const sizes = reactive({ ...SIZES, ...(() => { try { return JSON.parse(localStorage.getItem("editor-panels")) || {}; } catch { return {}; } })() });
 const below = computed(() => (timeline.value ? "tall" : "bottom"));
-const grid = computed(() => ({ gridTemplateColumns: `${sizes.left}px minmax(0, 1fr) ${sizes.right}px`, gridTemplateRows: `48px minmax(0, 1fr) ${sizes[below.value]}px` }));
+const grid = computed(() => ({ gridTemplateColumns: `${sizes.left}px minmax(0, 1fr) ${sizes.right}px`, gridTemplateRows: `34px minmax(0, 1fr) ${sizes[below.value]}px 24px` }));
 const clamp = (v, a, b) => Math.round(Math.max(a, Math.min(b, v)));
 const keepSizes = () => { try { localStorage.setItem("editor-panels", JSON.stringify(sizes)); } catch {} };
 function resize(which, e) {
@@ -40,6 +52,7 @@ function resize(which, e) {
   el.addEventListener("pointermove", move);
   el.addEventListener("pointerup", up);
 }
+const resetSizes = () => { Object.assign(sizes, SIZES); keepSizes(); };
 const unsize = (which) => { if (which === "bottom") sizes[below.value] = SIZES[below.value]; else sizes[which] = SIZES[which]; keepSizes(); };
 // Shift A (by the mouse) or F3 (at the top): a menu to type in
 const palette = ref(null);
@@ -59,7 +72,7 @@ const openSearch = () => { palette.value = { title: "", placeholder: "What to do
 const MESH_KEYS = { e: "extrude", i: "inset", m: "merge", x: "delete", delete: "delete", backspace: "delete", a: "all" };
 function meshKeys(e) {
   const k = e.key.toLowerCase();
-  if (e.key === "Tab") { e.preventDefault(); editMesh(false); return true; }
+  if (e.key === "Tab" && !e.shiftKey) { e.preventDefault(); editMesh(false); return true; }
   if (e.key === "Escape") { if (state.mesh.sel.length) state.mesh.sel = []; else editMesh(false); return true; }
   if ((e.ctrlKey || e.metaKey) && k === "r") { e.preventDefault(); meshOp("loopcut"); return true; }   // (not the page again)
   if (e.ctrlKey || e.metaKey) return false;
@@ -70,9 +83,13 @@ function meshKeys(e) {
   return false;
 }
 function keys(e) {
+  // Ctrl O: 📂 the browser (on what's open), again: back
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") { e.preventDefault(); if (state.page === "browse") state.page = null; else { state.browse.kind = state.doc; state.browse.group = null; state.page = "browse"; } return; }
+  if (state.page && e.key === "Escape") { state.page = null; return; }
   if (e.target.matches?.("input, select, textarea")) return;
+  if (state.page) { if (e.key === "Escape") state.page = null; return; }   // (⚙ Settings: the work's keys wait)
   if (state.mesh && meshKeys(e)) return;
-  if (e.key === "Tab" && state.sel?.kind === "part" && state.scene?.parts?.[state.sel.i]?.shape === "mesh") { e.preventDefault(); editMesh(true); return; }
+  if (e.key === "Tab" && !e.shiftKey && state.sel?.kind === "part" && state.scene?.parts?.[state.sel.i]?.shape === "mesh") { e.preventDefault(); editMesh(true); return; }
   const mod = e.ctrlKey || e.metaKey;
   if (e.key === "F3") { e.preventDefault(); openSearch(); return; }
   if (!mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "a" && state.doc !== "move") { e.preventDefault(); openAdd(); return; }
@@ -80,6 +97,9 @@ function keys(e) {
   if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
   else if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
   else if (mod && e.key.toLowerCase() === "d" && COPY[state.sel?.kind]) { e.preventDefault(); copyPicked(); }
+  // Ctrl P: what's picked onto the active one (picked last); Alt P: off what it's on
+  else if (mod && !e.altKey && e.key.toLowerCase() === "p" && state.doc !== "move") { e.preventDefault(); parentPicked(state.multi, state.sel); }
+  else if (!mod && e.altKey && e.key.toLowerCase() === "p" && state.doc !== "move") { e.preventDefault(); unparentPicked(picked()); }
   else if (!mod && e.shiftKey && e.key.toLowerCase() === "d" && COPY[state.sel?.kind] && state.doc !== "move") { e.preventDefault(); copyAndMove(); }
   else if (!mod && !e.shiftKey && e.key.toLowerCase() === "a" && (state.doc === "scene" || state.doc === "asset") && state.mode === "things" && view.vp) {
     e.preventDefault();
@@ -115,7 +135,14 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
     <Properties class="right" />
     <div class="gutter cols" :style="{ left: `${sizes.left - 3}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('left', $event)" @dblclick="unsize('left')" />
     <div class="gutter cols" :style="{ right: `${sizes.right - 3}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('right', $event)" @dblclick="unsize('right')" />
-    <div class="gutter rows" :style="{ left: `${sizes.left}px`, right: `${sizes.right}px`, bottom: `${sizes[below] - 3}px` }" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resize('bottom', $event)" @dblclick="unsize('bottom')" />
+    <div class="gutter rows" :style="{ left: `${sizes.left}px`, right: `${sizes.right}px`, bottom: `${sizes[below] + 22}px` }" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resize('bottom', $event)" @dblclick="unsize('bottom')" />
+    <Settings v-if="state.page === 'settings'" class="page" @reset-panels="resetSizes" />
+    <Browser v-else-if="state.page === 'browse'" class="page" />
+    <footer class="status">
+      <b v-if="pickedText">{{ pickedText }}</b>
+      <span id="hints" class="hints" />
+      <span class="right">🧲 {{ state.snap.on ? SNAP_LABEL[state.snap.to] : "off" }}</span>
+    </footer>
     <Palette v-if="palette" v-bind="palette" @close="palette = null" />
   </div>
 </template>
@@ -125,12 +152,21 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
   position: relative;
   height: 100vh;
   display: grid;
-  grid-template-areas: "top top top" "left view right" "left bottom right";
+  grid-template-areas: "top top top" "left view right" "left bottom right" "status status status";
+  gap: 1px;
+  background: var(--line);
 }
+.page { grid-area: 2 / 1 / 4 / 4; z-index: 10; }
+/* the status bar: what's picked, the keys for now, snapping */
+.status { grid-area: status; display: flex; align-items: center; gap: 14px; padding: 0 10px; background: var(--status); color: var(--status-ink); font-size: 11px; white-space: nowrap; overflow: hidden; }
+.status b { color: var(--status-strong); font-weight: 600; }
+.hints { display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; }
+.status .right { margin-left: auto; }
+.status :deep(kbd) { background: var(--status-kbd); color: var(--status-strong); border: 0; padding: 0 5px; }
 .gutter { position: absolute; z-index: 5; }
-.gutter.cols { top: 48px; bottom: 0; width: 6px; cursor: col-resize; }
+.gutter.cols { top: 34px; bottom: 24px; width: 6px; cursor: col-resize; }
 .gutter.rows { height: 6px; cursor: row-resize; }
-.gutter:hover { background: rgba(36, 69, 154, .18); }
+.gutter:hover { background: var(--accent-soft); }
 .top { grid-area: top; }
 .left { grid-area: left; }
 .view { grid-area: view; }

@@ -168,17 +168,17 @@ const PROPS = Object.entries(TIMELINE_PROPS);
 </template>
 
 <style scoped>
-.timeline { border-top: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; }
-.head { display: flex; align-items: center; gap: 10px; padding: 8px 12px 6px; flex-wrap: wrap; font-size: 12px; font-weight: 600; }
+.timeline { display: flex; flex-direction: column; min-height: 0; }
+.head { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 10px 0 0; margin-bottom: 4px; flex-wrap: wrap; font-size: 12px; font-weight: 600; background: var(--panel-2); border-bottom: 1px solid var(--line); }
 .head .btn { padding: 2px 10px; }
 .head input[type=number] { width: 60px; }
 .head label { display: flex; gap: 4px; align-items: center; color: var(--ink-2); }
 .time { color: var(--ink-2); }
 .anim { color: var(--accent); }
 .add { width: auto; max-width: 220px; }
-.tabs { display: inline-flex; background: var(--panel-2); border-radius: 999px; padding: 2px; }
-.tabs button { border: 0; background: none; padding: 2px 10px; border-radius: 999px; font-weight: 600; cursor: pointer; color: var(--ink-2); }
-.tabs button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.tabs { display: flex; align-self: stretch; flex: none; }
+.tabs button { border: 0; border-right: 1px solid var(--line); background: none; padding: 0 10px; font-weight: 600; font-size: 11.5px; cursor: pointer; color: var(--ink-2); white-space: nowrap; }
+.tabs button.on { background: var(--panel); color: var(--ink); box-shadow: inset 0 -2px 0 var(--hot); }
 .empty { padding: 10px 12px; }
 .lanes { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 8px; user-select: none; }
 .ruler, .row { display: flex; align-items: stretch; }
@@ -189,13 +189,13 @@ const PROPS = Object.entries(TIMELINE_PROPS);
 .ruler .lane { height: 18px; }
 .tick { position: absolute; top: 2px; transform: translateX(-50%); font-size: 10px; color: var(--ink-2); pointer-events: none; }
 .head-line { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--red); pointer-events: none; z-index: 3; }
-.clip { position: absolute; top: 3px; bottom: 3px; min-width: 6px; border-radius: 5px; background: #F6E3A6; border: 1px solid #D9B65A; font-size: 10px; padding: 1px 4px;
+.clip { position: absolute; top: 3px; bottom: 3px; min-width: 6px; border-radius: 3px; background: #F6E3A6; border: 1px solid #D9B65A; color: #1F2433; font-size: 10px; padding: 1px 4px;
   overflow: hidden; white-space: nowrap; text-overflow: ellipsis; cursor: grab; z-index: 2; }
 .clip.go { background: #DCE6F7; border-color: #8FA6D6; }
 .clip.on { outline: 2px solid var(--accent); }
 .key { position: absolute; top: 6px; width: 11px; height: 11px; margin-left: -5px; background: var(--accent); transform: rotate(45deg); cursor: grab; z-index: 2; }
 .key.on { background: var(--red); }
-.key.cut { transform: none; width: auto; height: 16px; top: 4px; margin-left: 0; padding: 0 5px; border-radius: 4px; background: var(--yellow); color: var(--ink); font: 600 10px/16px system-ui, sans-serif; white-space: nowrap; }
+.key.cut { transform: none; width: auto; height: 16px; top: 4px; margin-left: 0; padding: 0 5px; border-radius: 3px; background: var(--yellow); color: #1F2433; font: 600 10px/16px system-ui, sans-serif; white-space: nowrap; }
 .key.cut.on { background: var(--red); color: #FFF; }   /* (a cut: the camera it cuts to, from there) */
 .pad { padding: 4px 0; margin: 0; }
 </style>

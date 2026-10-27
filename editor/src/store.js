@@ -25,8 +25,9 @@ export const state = reactive({
   scene: null,         // its working copy (plain JSON)
   version: 0,          // bumped on every change (the viewport rebuilds)
   sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot" | "group", name } | { kind: "room", id } | { kind: "route", key, j }
-  hidden: [],          // hidden in the view (H; not saved): "item:3", "part:5", "local:1", "group:legs"
-  multi: [],           // picked too (Shift-click, a box, A), besides sel (the active one): things only (MULTI kinds)
+  hidden: [],          // hidden in the view (H; not saved): "item:3", "part:5", "local:1", "group:legs", "spot:sofa0"
+  locked: [],          // 🔒 not picked in the view (a click goes through it, a box leaves it out; the outliner still picks it; not saved): the same keys
+  multi: [],           // picked too (Shift-click, a box, A), besides sel (the active one): MULTI kinds only
   placing: null,       // an asset id while placing one (click in the viewport); "@local": a new local; "@shape:box": a new part
   placeInto: null,     // a new part goes in this group; a new walking point ("@node") is linked from this one
   linking: null,       // a walking point's name: the next one clicked gets linked to it
@@ -41,6 +42,21 @@ export const state = reactive({
   undo: [], redo: [],  // what each step was ("moved sofa"): the scenes themselves are kept outside (U, R)
   show: { paths: true, spots: true, places: false, grid: true, roofs: true, stage: true },   // (stage: the camera, the sun, the lights)
   roomWalls: true,     // walls mode's ＋ Room: its walls too
+  // 🧲 snapping (moving with G or the arrows; kept in the browser): on (Shift Tab; Ctrl while moving: the other way,
+  // Shift: free), to: "increment" (by 5 cm, 15°, ×0.1 from where it was) | "grid" (onto the 5 cm grid) | "surface" (onto
+  // what's under the mouse: set down on a table, a shelf) | "corner" (onto the nearest corner of what's under the mouse)
+  page: null,          // over the work (the file stays open under it): "browse" (📂 the browser) | "settings" (⚙ the editor's own)
+  browse: { kind: "scene", group: null },   // 📂 what the browser shows: a kind ("recent" | "scene" | "asset" | "material" | "character" | "move") and one of its groups
+  recent: (() => { try { return JSON.parse(localStorage.getItem("editor-recent")) || []; } catch { return []; } })(),   // the files opened last, newest first
+  // the editor's own settings (kept in the browser): theme "light" | "dark" | "auto" (as the computer), hints: the
+  // key hints in the status bar
+  settings: (() => {
+    const d = { theme: "light", hints: true };
+    try { return { ...d, ...JSON.parse(localStorage.getItem("editor-settings")) }; } catch { return d; }
+  })(),
+  snap: (() => {
+    try { const c = JSON.parse(localStorage.getItem("editor-snap")) || {}; return { on: c.on !== false, to: ["increment", "grid", "surface", "corner"].includes(c.to) ? c.to : "increment" }; } catch { return { on: true, to: "increment" }; }
+  })(),
 });
 const MAX_UNDO = 100;
 const U = [], R = [];   // the scene before each step (plain copies: not reactive, so they cost nothing)
@@ -88,6 +104,14 @@ export async function newItem(kind, id, emoji, label) {
   toLibrary();
 }
 export const newAsset = (id, emoji, label) => newItem("asset", id, emoji, label);
+/** ＋ New: asks for its name and an emoji, then makes it (a file of its own) and opens it. */
+export async function askNew(kind) {
+  const label = prompt({ asset: "A new asset: its name (a stool, a lamp…)", material: "A new material: its name (Cherry wood, Blue velvet…)", character: "A new character: their name (Grandma, the baker…)", move: "A new animation: its name (Cheer, Jump…)" }[kind])?.trim();
+  if (!label) return;
+  const id = label.toLowerCase().replace(/[^a-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : "")).replace(/^[^a-z]+/, "");
+  const emoji = prompt("And an emoji for it", { asset: "🧩", material: "🎨", character: "🙂", move: "🕺" }[kind])?.trim() || "🧩";
+  try { await newItem(kind, id, emoji, label); } catch (e) { say(`Couldn't make it: ${e.message}`, false); }
+}
 /** An animation deleted (its file and its lines in index.js; git has it back): gone from the lists, idle opened. */
 export async function deleteMove(id) {
   await api.deleteItem("move", id);
@@ -121,13 +145,14 @@ export async function open(file) {
   state.anim = state.doc === "asset" && defaultAnimation(json) !== STILL ? defaultAnimation(json) : null;
   if (state.doc === "asset") state.bottom = state.anim ? "timeline" : "library";
   lastSaved = JSON.stringify(json);
-  state.sel = null; state.multi = []; state.hidden = [];
+  state.sel = null; state.multi = []; state.hidden = []; state.locked = [];
   state.placing = null;
   state.tool = null; state.draft = null;
   state.undo = []; state.redo = []; U.length = 0; R.length = 0;
   state.error = null;
   state.version++;
-  try { localStorage.setItem("editor-scene", file); } catch {}
+  state.recent = [file, ...state.recent.filter((f) => f !== file)].slice(0, 16);
+  try { localStorage.setItem("editor-scene", file); localStorage.setItem("editor-recent", JSON.stringify(state.recent)); } catch {}
   history.replaceState(null, "", `?scene=${encodeURIComponent(file)}`);
   toLibrary();   // (a new one, or one made from code: the engine has it now)
   say(`Opened ${file}`);
@@ -260,22 +285,25 @@ export const select = (sel) => {
 };
 // ── several picked at once (like Blender: the last one picked is the active one, its settings on the right) ──
 /** What can be picked together: the scene's things. */
-export const MULTI = ["item", "part", "local", "group"];
+export const THINGS = ["item", "part", "local", "group"];
+// (spots, places and walking points too: they move with the things, and Ctrl P puts them on the active one)
+export const MULTI = [...THINGS, "spot", "place", "node"];
+const multiOk = (s) => !!s && MULTI.includes(s.kind) && s.k === undefined;   // (a place's one point: on its own)
 export const sameSel = (a, b) => !!a && !!b && a.kind === b.kind && (a.i ?? a.name ?? a.id) === (b.i ?? b.name ?? b.id);
 /** Everything picked: the active one first. */
 export const picked = () => (state.sel ? [state.sel, ...state.multi] : [...state.multi]);
 export const isPicked = (sel) => picked().some((p) => sameSel(p, sel));
 /** Shift-click: in (and the active one) if it wasn't, out if it was the active one (the one before takes over). */
 export function togglePick(sel) {
-  if (!sel || !MULTI.includes(sel.kind) || !MULTI.includes(state.sel?.kind)) return select(sel);
+  if (!multiOk(sel) || !multiOk(state.sel)) return select(sel);
   if (sameSel(sel, state.sel)) { const [next, ...rest] = state.multi; state.sel = next || null; state.multi = rest; return; }
   state.multi = [state.sel, ...state.multi.filter((m) => !sameSel(m, sel))];
   state.sel = sel;
 }
 /** Several at once (a box, A): add = to what's picked; the first is the active one (unless one's active already). */
 export function pickMany(list, add = false) {
-  list = list.filter((s) => MULTI.includes(s.kind));
-  const all = add ? [...picked().filter((s) => MULTI.includes(s.kind)), ...list] : list;
+  list = list.filter(multiOk);
+  const all = add ? [...picked().filter(multiOk), ...list] : list;
   const uniq = all.filter((s, k) => all.findIndex((t) => sameSel(s, t)) === k);
   if (state.mesh) state.mesh = null;
   state.sel = uniq[0] || null; state.multi = uniq.slice(1); state.placing = null; state.linking = null;
@@ -297,7 +325,7 @@ export function toggleHidden(sel) {
 }
 /** H: what's picked, hidden (and let go of). */
 export function hidePicked() {
-  const list = picked().filter((s) => MULTI.includes(s.kind)).map(hideKey);
+  const list = picked().filter((s) => THINGS.includes(s.kind)).map(hideKey);
   if (!list.length) return;
   state.hidden = [...new Set([...state.hidden, ...list])];
   select(null);
@@ -309,6 +337,12 @@ export function hideOthers(all) {
 }
 /** Alt H: all shown again. */
 export const showAll = () => { state.hidden = []; };
+// ── 🔒 locked (Blender's "disable selection"): only here, never saved ──
+export const isLocked = (sel) => state.locked.includes(hideKey(sel));
+export function toggleLocked(sel) {
+  const k = hideKey(sel);
+  state.locked = state.locked.includes(k) ? state.locked.filter((h) => h !== k) : [...state.locked, k];
+}
 /** A click on a row or in the view: Shift (or Ctrl) adds it, else it's the one picked. */
 export const pickFrom = (e, sel) => (e?.shiftKey || e?.ctrlKey || e?.metaKey ? togglePick(sel) : select(sel));
 export const status = say;

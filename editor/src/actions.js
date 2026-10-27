@@ -1,8 +1,8 @@
 // What you can do to a scene, each one undoable and saved at once (store.js change()).
 import * as THREE from "three";
-import { state, change, select, status, clone, open as openFile, tlOf } from "./store.js";
+import { state, change, batch, select, status, clone, open as openFile, tlOf } from "./store.js";
 import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normalizeLook, randomLook, animalOf, CHANNELS, channelOf, playMove, basePose,
-  castStart, personSteps, walkGraph, camerasOf, trackFor, CAMERA_FOV } from "@engine/index.js";
+  castStart, personSteps, walkGraph, camerasOf, trackFor, CAMERA_FOV, reframe } from "@engine/index.js";
 import { M } from "./moves.js";
 import { MESH_LIST, MATERIALS, register } from "@engine/registry.js";
 import * as api from "./api.js";
@@ -814,6 +814,70 @@ export function removePlace(name) {
   change(`deleted place ${name}`, (s) => {
     for (const holder of [s, ...(s.layout || [])]) if (holder.places?.[name] !== undefined) { delete holder.places[name]; if (!Object.keys(holder.places).length) delete holder.places; }
     if (s.paths?.edges) s.paths.edges = s.paths.edges.filter((e) => !e.includes(name));
+  });
+}
+
+// ── Parenting (Blender's Ctrl P / Alt P): a spot, a place or a walking point onto a placed thing (in its numbers from
+// then on: it moves and turns with it) or back to the scene's own, staying where it is ──
+const MARK_KEY = { spot: "spots", node: "nodes", place: "places" };
+const MARK_WORD = { spot: "spot", node: "walking point", place: "place" };
+// who holds a spot, a place or a walking point: a layout index, null (the scene's own), undefined (nobody)
+function markHolder(s, kind, name) {
+  const key = MARK_KEY[kind], i = (s.layout || []).findIndex((it) => it[key]?.[name] !== undefined);
+  if (i >= 0) return i;
+  const own = kind === "node" ? s.paths?.nodes : s[key];
+  return own?.[name] !== undefined ? null : undefined;
+}
+// the scene's own of a kind (walking points: in paths)
+const ownOf = (s, kind, make) => (kind === "node" ? (make ? ((s.paths ??= {}).nodes ??= {}) : s.paths?.nodes) : make ? (s[MARK_KEY[kind]] ??= {}) : s[MARK_KEY[kind]]);
+/** Is it a spot, a place or a walking point (what Ctrl P can put on a thing)? */
+export const isMark = (sel) => !!MARK_KEY[sel?.kind] && sel.k === undefined;
+/** Onto placed thing `to` (a layout index; null: the scene's own again), staying where it is. → did it? */
+export function setMarkOwner(kind, name, to, s0 = state.scene) {
+  const from = markHolder(s0, kind, name), key = MARK_KEY[kind];
+  if (from === undefined || from === to) return false;
+  if ((s0.layout || []).filter((it) => it.places?.[name] !== undefined).length + (s0.places?.[name] !== undefined ? 1 : 0) > 1)
+    return status(`${name} has points on several things: move its points one thing at a time`, false), false;
+  const target = to === null ? ownOf(s0, kind) : s0.layout[to][key];
+  if (target?.[name] !== undefined) return status(`${to === null ? "The scene" : label(s0.layout[to])} has a ${MARK_WORD[kind]} ${name} already`, false), false;
+  change(to === null ? `took ${MARK_WORD[kind]} ${name} off ${label(s0.layout[from])}` : `put ${MARK_WORD[kind]} ${name} on ${label(s0.layout[to])}`, (s) => {
+    const a = from === null ? null : s.layout[from], b = to === null ? null : s.layout[to];
+    const holder = a ? a[key] : ownOf(s, kind), v = reframe(key, holder[name], a, b);
+    delete holder[name];
+    if (!Object.keys(holder).length) { if (a) delete a[key]; else if (kind === "node") delete s.paths.nodes; else delete s[key]; }
+    (b ? (b[key] ??= {}) : ownOf(s, kind, true))[name] = v;
+  });
+  return true;
+}
+/** Ctrl P: what's picked onto (into) the active one: spots, places and walking points onto a placed thing; parts and groups into a group. */
+export function parentPicked(list, active) {
+  if (active?.kind === "item") {
+    const marks = list.filter(isMark), things = list.filter((s) => s.kind === "item");
+    if (!marks.length) return status(things.length ? "A placed thing can't go on another one (yet): spots, places and walking points can" : "Pick spots, places or walking points, then (Shift-click) the thing they go on last", false);
+    batch(() => `put ${marks.length > 1 ? `${marks.length} spots and places` : marks[0].name} on ${label(state.scene.layout[active.i])}`, () => { for (const m of marks) setMarkOwner(m.kind, m.name, active.i); });
+    return;
+  }
+  if (active?.kind === "group") {
+    const parts = list.filter((s) => s.kind === "part"), groups = list.filter((s) => s.kind === "group");
+    if (!parts.length && !groups.length) return status("Pick parts or groups, then (Shift-click) the group they go in last", false);
+    batch(() => `put ${parts.length + groups.length > 1 ? `${parts.length + groups.length} things` : parts.length ? partLabel(state.scene.parts[parts[0].i], parts[0].i) : groups[0].name} in ${active.name}`, () => {
+      for (const p of parts) setPartGroup(p.i, active.name);
+      for (const g of groups) setGroupParent(g.name, active.name);
+    });
+    return;
+  }
+  status("Ctrl P: pick what goes on it first, then (Shift-click) a placed thing (for spots, places, walking points) or a group (for parts) last", false);
+}
+/** Alt P: what's picked off what it's on: spots, places and walking points the scene's own again; parts and groups out of their group. */
+export function unparentPicked(list) {
+  const marks = list.filter((s) => isMark(s) && markHolder(state.scene, s.kind, s.name) !== null);
+  const parts = list.filter((s) => s.kind === "part" && state.scene.parts?.[s.i]?.in), groups = list.filter((s) => s.kind === "group" && state.scene.groups?.[s.name]?.in);
+  const n = marks.length + parts.length + groups.length;
+  if (!n) return status("Nothing picked is on anything", false);
+  batch(n > 1 ? `took ${n} things off what they were on` : "took it off what it was on", () => {
+    for (const m of marks) setMarkOwner(m.kind, m.name, null);
+    for (const p of parts) setPartGroup(p.i, null);
+    for (const g of groups) setGroupParent(g.name, null);
   });
 }
 

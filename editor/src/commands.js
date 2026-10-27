@@ -6,7 +6,8 @@ import { state, undo, redo, select, picked, pickMany, batch, open, hidePicked, h
 import { view } from "./viewapi.js";
 import { LIBRARY } from "@engine/index.js";
 import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep, removeNode, removePlacePoint, removeSpot, removePlace,
-  removeClip, removeTlKey, removeTrack, removeRoof, removeStairs, removeLight, copyLight, addCamera, copyCamera, removeCamera, cameraFromView, addLight, keyCamera, mirrorPart, editMesh, addAt, NEW_SHAPES, NEW_MESHES, sharedMeshes, targetName, keyThing } from "./actions.js";
+  removeClip, removeTlKey, removeTrack, removeRoof, removeStairs, removeLight, copyLight, addCamera, copyCamera, removeCamera, cameraFromView, addLight, keyCamera, mirrorPart, editMesh, addAt, NEW_SHAPES, NEW_MESHES, sharedMeshes, targetName, keyThing,
+  parentPicked, unparentPicked, isMark } from "./actions.js";
 
 export const COPY = { item: copyItem, part: copyPart, local: copyLocal, group: copyGroup, light: copyLight, camera: (_, s) => copyCamera(s.i ?? 0) };
 export const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom, group: removeGroup, route: (_, s) => removeStep(s.key, s.j), node: removeNode,
@@ -30,7 +31,7 @@ export function copyAndMove() {
   nextTick(() => view.vp?.transform("g"));   // (the copies, built)
 }
 // (deleted from the end, so the numbers before still hold)
-const ORDER = { item: 0, local: 1, part: 2, group: 3 };
+const ORDER = { item: 0, local: 1, part: 2, group: 3, spot: 4, place: 4, node: 4 };
 export function removePicked() {
   const list = picked().filter((s) => REMOVE[s.kind]);
   if (list.length < 2) return list.length && REMOVE[list[0].kind](key(list[0]), list[0]);
@@ -123,6 +124,11 @@ export function allCommands() {
     ["👁 View", "👁", "Show everything hidden", "Alt H", showAll, state.hidden.length],
     ["👁 View", "📷", state.tl.cam ? "Stop looking through the camera" : "Look through the camera", "Numpad 0", () => { state.tl.cam = !state.tl.cam; }, state.doc === "scene" && vp()?.cameraNow()],
     ["👁 View", "📷", state.sel?.kind === "camera" ? "This camera, from the view" : "A camera, from the view", "Ctrl Alt Numpad 0", () => cameraFromView(vp()?.cameraPose()), state.doc === "scene"],
+    ["🧲 Snap", "🧲", `Snapping ${state.snap.on ? "off" : "on"}`, "Shift Tab", () => { state.snap.on = !state.snap.on; }, spatial],
+    ["🧲 Snap", "⋯", "Snap by steps (5 cm, 15°)", "", () => { state.snap = { on: true, to: "increment" }; }, spatial],
+    ["🧲 Snap", "#", "Snap onto the grid", "", () => { state.snap = { on: true, to: "grid" }; }, spatial],
+    ["🧲 Snap", "▁", "Snap onto surfaces (set it down on a table)", "", () => { state.snap = { on: true, to: "surface" }; }, spatial],
+    ["🧲 Snap", "◣", "Snap onto corners", "", () => { state.snap = { on: true, to: "corner" }; }, spatial],
     ["👁 View", "#", `${state.show.grid ? "Hide" : "Show"} the grid`, "", () => { state.show.grid = !state.show.grid; }, spatial],
     ["👁 View", "🚶", `${state.show.paths ? "Hide" : "Show"} the paths`, "", () => { state.show.paths = !state.show.paths; }, scene],
     ["👁 View", "🪑", `${state.show.spots ? "Hide" : "Show"} the spots`, "", () => { state.show.spots = !state.show.spots; }, scene],
@@ -137,6 +143,10 @@ export function allCommands() {
     ["✏️ Edit", "⧉", "Copy it", "Ctrl D", copyPicked, COPY[state.sel?.kind]],
     ["✏️ Edit", "⧉", "Copy it and move the copy", "Shift D", copyAndMove, spatial && COPY[state.sel?.kind]],
     ["✏️ Edit", "🗑", "Delete it", "Del", removePicked, REMOVE[state.sel?.kind]],
+    ["✏️ Edit", "🔗", state.sel?.kind === "group" ? `Put the others in ${state.sel.name}` : "Put the others on it (the one picked last)", "Ctrl P", () => parentPicked(state.multi, state.sel),
+      state.multi.length && (state.sel?.kind === "item" || state.sel?.kind === "group")],
+    ["✏️ Edit", "⛓", "Take it off what it's on", "Alt P", () => unparentPicked(picked()),
+      picked().some((p) => isMark(p) || (p.kind === "part" && state.scene?.parts?.[p.i]?.in) || (p.kind === "group" && state.scene?.groups?.[p.name]?.in))],
     ["✏️ Edit", "🪞", "Mirror it", "M", () => mirrorPart(state.sel.i), state.doc === "asset" && state.sel?.kind === "part"],
     ["✏️ Edit", "✏️", "Edit its shape", "Tab", () => editMesh(true), state.sel?.kind === "part" && state.scene?.parts?.[state.sel.i]?.shape === "mesh"],
     ["🎬 Scene", "◆", "Key it here (where it is now, at the playhead)", "I", keyPicked, spatial && has() && tlOf()],

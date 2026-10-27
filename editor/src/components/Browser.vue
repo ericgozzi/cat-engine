@@ -1,0 +1,244 @@
+<script setup>
+// 📂 The browser: every scene, asset, material, character and animation as a card with its picture (thumbs.js), by
+// kind and group on the left (🕘 the ones opened last first), found by typing, sorted, bigger or smaller. Click a card:
+// what it is on the right (where it's used, its file); double-click or Enter: open it. An asset can be placed in the
+// scene that's open, a material painted on its parts. ＋ New makes one.
+import { computed, ref, watch, onMounted } from "vue";
+import { state, open, askNew, isCast, select } from "../store.js";
+import * as api from "../api.js";
+import { LIBRARY_BY_ID, MATERIALS, CHARACTERS, MOVE_LIST } from "@engine/index.js";
+import { thumb } from "../thumbs.js";
+import Thumb from "./Thumb.vue";
+
+const KINDS = [
+  { id: "recent", icon: "🕘", label: "Recent" },
+  { id: "scene", icon: "🎬", label: "Scenes" },
+  { id: "asset", icon: "🧩", label: "Assets" },
+  { id: "material", icon: "🎨", label: "Materials" },
+  { id: "character", icon: "🙂", label: "Characters" },
+  { id: "move", icon: "🕺", label: "Moves" },
+];
+const GROUPS = {
+  scenes: "🏠 Scenes", "scenes/islands": "🏝 Islands",
+  nature: "🌳 Nature", furniture: "🪑 Furniture", home: "🏠 Home", lights: "💡 Lights", people: "🙂 People", made: "🧩 Made", decor: "🎀 Decor",
+  moments: "✨ Moments", reminders: "🔔 Reminders", party: "🎉 Party", town: "🏙 Town",
+  wood: "🪵 Wood", paint: "🖌 Paint", fabric: "🧵 Fabric", metal: "🔩 Metal", stone: "🪨 Stone", glass: "🪟 Glass",
+  cast: "⭐ The cast", others: "🙂 Others", stand: "🧍 Standing", sit: "🪑 Sitting", chair: "🪑 On a chair", sofa: "🛋 On a sofa", bed: "🛏 In bed", lie: "🛌 Lying",
+};
+const groupLabel = (g) => GROUPS[g] || g;
+// what an asset is now, as text (its picture is drawn again when it changes; one made in code: its id)
+const stampOf = (id, d) => { try { return `${id}:${JSON.stringify(d)}`; } catch { return `code:${id}`; } };
+
+// ── the cards: one list per kind, each { kind, file, id, emoji, label, group, what, stamp, code } ──
+const all = computed(() => {
+  state.version;   // (the file being edited: its picture follows it)
+  const cur = (file, data) => (file === state.file && state.scene ? state.scene : data);
+  return {
+    scene: state.scenes.map((s) => ({ kind: "scene", file: s.file, id: s.id, emoji: s.emoji || "🎬", label: s.label || s.id, group: s.file.split("/").slice(0, -1).join("/") || "scenes",
+      stamp: s.file === state.file ? JSON.stringify(state.scene) : s.file })),
+    // (the server says which are files the editor can change: data true; what they are is the engine's library)
+    asset: state.assets.map((a) => {
+      const d = cur(a.file, LIBRARY_BY_ID[a.id]) || {};
+      return { kind: "asset", file: a.file, id: a.id, emoji: d.emoji || "🧩", label: d.label || a.id, group: d.group || "made", code: !a.data, stamp: stampOf(a.id, d) };
+    }),
+    material: state.materials.map((m) => {
+      const d = cur(m.file, MATERIALS[m.id]) || { id: m.id };
+      return { kind: "material", file: m.file, id: m.id, emoji: d.emoji || "🎨", label: d.label || m.id, group: d.group || "made", what: d };
+    }),
+    character: state.characters.map((c) => {
+      const d = cur(c.file, CHARACTERS[c.id]) || { id: c.id };
+      return { kind: "character", file: c.file, id: c.id, emoji: d.emoji || "🙂", label: d.label || c.id, group: isCast(c.id) ? "cast" : "others", what: d };
+    }),
+    move: MOVE_LIST.map((m) => {
+      const file = `${state.config?.content?.moves}/${m.id}.json`, d = cur(file, m);
+      return { kind: "move", file, id: m.id, emoji: d.emoji || "🕺", label: d.label || m.id, group: d.pose || "stand", what: d };
+    }),
+  };
+});
+const byFile = computed(() => new Map(Object.values(all.value).flat().map((c) => [c.file, c])));
+const kinds = computed(() => KINDS.filter((k) => k.id !== "character" || state.config?.content?.characters)
+  .map((k) => ({ ...k, n: k.id === "recent" ? recentCards.value.length : all.value[k.id].length })));
+const recentCards = computed(() => state.recent.map((f) => byFile.value.get(f)).filter(Boolean));
+const kind = computed(() => state.browse.kind);
+const cardsOfKind = computed(() => (kind.value === "recent" ? recentCards.value : all.value[kind.value] || []));
+const groups = computed(() => {
+  if (kind.value === "recent") return [];
+  const n = {};
+  for (const c of cardsOfKind.value) n[c.group] = (n[c.group] || 0) + 1;
+  return Object.entries(n).map(([id, count]) => ({ id, count, label: groupLabel(id) })).sort((a, b) => a.label.localeCompare(b.label));
+});
+const setKind = (k) => { state.browse.kind = k; state.browse.group = null; picked.value = null; };
+
+// ── where things are used: every scene read once (also their pictures) ──
+const sceneJson = new Map();
+const loadScene = (file) => { if (!sceneJson.has(file)) sceneJson.set(file, api.readFile(file).catch(() => null)); return sceneJson.get(file); };
+const scenesText = ref(null);   // [{ file, label, json, text }]
+onMounted(async () => {
+  const list = await Promise.all(state.scenes.map(async (s) => { const json = s.file === state.file ? state.scene : await loadScene(s.file); return json && { file: s.file, label: s.label || s.id, emoji: s.emoji || "🎬", json, text: JSON.stringify(json) }; }));
+  scenesText.value = list.filter(Boolean);
+});
+const assetsText = computed(() => state.assets.map((a) => ({ a, d: LIBRARY_BY_ID[a.id] })).filter(({ d }) => d).map(({ a, d }) => ({ file: a.file, label: d.label || a.id, emoji: d.emoji || "🧩", text: stampOf(a.id, d) })));
+/** Where it's used: [{ file, label, emoji }] (scenes; a material: assets too), or null (not counted). */
+function usedIn(c) {
+  if (!scenesText.value) return null;
+  if (c.kind === "asset") return scenesText.value.filter((s) => (s.json.layout || []).some((it) => it.asset === c.id));
+  if (c.kind === "material") return [...scenesText.value, ...assetsText.value].filter((s) => s.text.includes(`"@${c.id}"`));
+  if (c.kind === "move") return scenesText.value.filter((s) => s.text.includes(`"act":"${c.id}"`));
+  return null;
+}
+const uses = computed(() => new Map(cardsOfKind.value.map((c) => [c.file, usedIn(c)])));
+
+// ── what's shown: found, by group, sorted ──
+const find = ref("");
+const sort = ref((() => { try { return localStorage.getItem("editor-browse-sort") || "name"; } catch { return "name"; } })());
+const size = ref((() => { try { return localStorage.getItem("editor-browse-size") || "m"; } catch { return "m"; } })());
+watch([sort, size], () => { try { localStorage.setItem("editor-browse-sort", sort.value); localStorage.setItem("editor-browse-size", size.value); } catch {} });
+const unused = ref(false);
+const countable = computed(() => ["asset", "material", "move"].includes(kind.value));
+const cards = computed(() => {
+  const q = find.value.trim().toLowerCase();
+  let list = cardsOfKind.value.filter((c) => (!state.browse.group || c.group === state.browse.group) && (!q || `${c.label} ${c.id} ${groupLabel(c.group)}`.toLowerCase().includes(q)));
+  if (unused.value && countable.value) list = list.filter((c) => uses.value.get(c.file)?.length === 0);
+  if (kind.value === "recent") return list;
+  const by = { name: (a, b) => a.label.localeCompare(b.label), group: (a, b) => groupLabel(a.group).localeCompare(groupLabel(b.group)) || a.label.localeCompare(b.label),
+    used: (a, b) => (uses.value.get(b.file)?.length ?? -1) - (uses.value.get(a.file)?.length ?? -1) || a.label.localeCompare(b.label) };
+  return [...list].sort(by[sort.value] || by.name);
+});
+const SIZES = { s: 128, m: 176, l: 248 };
+
+// ── a card picked: what it is; open it ──
+const picked = ref(null);
+const pickedCard = computed(() => (picked.value && byFile.value.get(picked.value)) || null);
+const pickedUses = computed(() => pickedCard.value && usedIn(pickedCard.value));
+function openCard(c) {
+  if (!c || c.code) return;
+  state.page = null;
+  if (c.file !== state.file) open(c.file);
+}
+// (an asset: placed in the scene that's open; a material: its parts painted with it)
+const sceneOpen = computed(() => state.doc === "scene" && state.scene);
+function place(c) { state.page = null; state.tool = null; select(null); state.placing = c.id; }
+function paint(c) { state.page = null; state.tool = null; select(null); state.placing = `@mat:${c.id}`; }
+const pictureOf = (c) => () => (c.kind === "scene" ? loadScene(c.file).then((json) => json && thumb("scene", c.file === state.file ? state.scene : json, c.stamp)) : thumb(c.kind, c.kind === "asset" ? c.id : c.what, c.stamp));
+const keys = (e) => {
+  if (e.key === "Enter" && pickedCard.value) openCard(pickedCard.value);
+};
+const searchEl = ref(null);
+onMounted(() => { searchEl.value?.focus(); picked.value = state.file; });
+const NEW = { asset: "＋ New asset", material: "＋ New material", character: "＋ New character", move: "＋ New animation" };
+</script>
+
+<template>
+  <section class="browser" @keydown="keys">
+    <div class="ptabs"><span class="ptab on">📂 Browse</span><span style="flex: 1" /><button class="close" title="Back to the work (Esc)" @click="state.page = null">✕ Close</button></div>
+    <div class="cols">
+      <!-- the kinds, and the groups of the one shown -->
+      <nav class="side">
+        <template v-for="k in kinds" :key="k.id">
+          <button class="kind" :class="{ on: kind === k.id && !state.browse.group }" @click="setKind(k.id)"><span class="ic">{{ k.icon }}</span> {{ k.label }} <small>{{ k.n }}</small></button>
+          <template v-if="kind === k.id">
+            <button v-for="g in groups" :key="g.id" class="grp" :class="{ on: state.browse.group === g.id }" @click="state.browse.group = state.browse.group === g.id ? null : g.id">{{ g.label }} <small>{{ g.count }}</small></button>
+          </template>
+        </template>
+      </nav>
+
+      <!-- the cards -->
+      <div class="main">
+        <div class="bar">
+          <input ref="searchEl" v-model="find" type="text" class="find" :placeholder="`Find in ${kinds.find((k) => k.id === kind)?.label.toLowerCase()}…`" aria-label="Find">
+          <select v-if="kind !== 'recent'" v-model="sort" aria-label="Sort" title="In what order">
+            <option value="name">A → Z</option>
+            <option value="group">By group</option>
+            <option v-if="countable" value="used">Most used</option>
+          </select>
+          <label v-if="countable" class="opt" title="Not in any scene (a material: nor in any asset)"><input v-model="unused" type="checkbox"> Unused only</label>
+          <span class="sp" />
+          <span class="seg" title="How big the cards are">
+            <button v-for="(px, k) in SIZES" :key="k" :class="{ on: size === k }" @click="size = k">{{ k.toUpperCase() }}</button>
+          </span>
+          <button v-if="NEW[kind]" class="btn" @click="askNew(kind)">{{ NEW[kind] }}</button>
+        </div>
+        <div class="grid" :style="{ gridTemplateColumns: `repeat(auto-fill, minmax(${SIZES[size]}px, 1fr))` }">
+          <button v-for="c in cards" :key="c.file" class="card" :class="{ on: picked === c.file, open: c.file === state.file, code: c.code }"
+            :title="c.code ? `${c.label}: made in code (not editable here)` : `${c.label} · double-click to open`" @click="picked = c.file" @dblclick="openCard(c)">
+            <Thumb :emoji="c.emoji" :load="pictureOf(c)" :stamp="c.stamp || ''" />
+            <span class="name"><span>{{ c.emoji }}</span> {{ c.label }}</span>
+            <span class="meta">{{ kind === "recent" ? kinds.find((k) => k.id === c.kind)?.label : groupLabel(c.group) }}<template v-if="uses.get(c.file)"> · {{ uses.get(c.file).length ? `in ${uses.get(c.file).length}` : "unused" }}</template></span>
+            <span v-if="c.file === state.file" class="badge">open</span>
+            <span v-else-if="c.code" class="badge soft">code</span>
+          </button>
+          <p v-if="!cards.length" class="hint empty">Nothing {{ find ? `called “${find}”` : "here" }}.</p>
+        </div>
+      </div>
+
+      <!-- the one picked -->
+      <aside class="info">
+        <template v-if="pickedCard">
+          <Thumb :emoji="pickedCard.emoji" :load="pictureOf(pickedCard)" :stamp="pickedCard.stamp || ''" class="big" />
+          <h1>{{ pickedCard.emoji }} {{ pickedCard.label }}</h1>
+          <div class="facts">
+            <span>Name</span><code>{{ pickedCard.id }}</code>
+            <span>Group</span><span>{{ groupLabel(pickedCard.group) }}</span>
+            <span>File</span><code class="file">{{ pickedCard.file }}</code>
+          </div>
+          <div class="acts">
+            <button class="btn primary" :disabled="pickedCard.code || pickedCard.file === state.file" @click="openCard(pickedCard)">{{ pickedCard.file === state.file ? "Open now" : pickedCard.code ? "Made in code" : "Open (Enter)" }}</button>
+            <button v-if="pickedCard.kind === 'asset' && sceneOpen" class="btn" :title="`Then click where it goes in ${state.scene.label || state.scene.id}`" @click="place(pickedCard)">＋ Place in {{ state.scene.label || state.scene.id }}</button>
+            <button v-if="pickedCard.kind === 'material' && (sceneOpen || state.doc === 'asset')" class="btn" title="Then click parts: they're made of it" @click="paint(pickedCard)">🎨 Paint parts with it</button>
+          </div>
+          <template v-if="pickedUses">
+            <h2>Used in · {{ pickedUses.length }}</h2>
+            <button v-for="u in pickedUses" :key="u.file" class="use" @click="state.page = null; u.file !== state.file && open(u.file)">{{ u.emoji }} {{ u.label }}</button>
+            <p v-if="!pickedUses.length" class="hint">Nowhere yet.</p>
+          </template>
+        </template>
+        <p v-else class="hint">Click a card to see what it is; double-click to open it.</p>
+      </aside>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.browser { display: flex; flex-direction: column; background: var(--panel); min-height: 0; }
+.close { border: 0; background: none; color: var(--ink-2); cursor: pointer; padding: 0 12px; font-weight: 600; }
+.cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 210px minmax(0, 1fr) 300px; }
+.side { overflow: auto; padding: 6px 0; background: var(--panel-2); border-right: 1px solid var(--line); display: flex; flex-direction: column; }
+.side button { display: flex; align-items: center; gap: 6px; border: 0; background: none; text-align: left; cursor: pointer; color: var(--ink); white-space: nowrap; }
+.side small { margin-left: auto; color: var(--ink-3); font-weight: 400; }
+.kind { height: 28px; padding: 0 12px; font-weight: 600; }
+.grp { height: 24px; padding: 0 12px 0 34px; color: var(--ink-2) !important; }
+.side button:hover { background: var(--panel); }
+.side button.on { background: var(--pick); color: var(--pick-ink) !important; }
+.ic { width: 18px; text-align: center; }
+.main { display: flex; flex-direction: column; min-height: 0; }
+.bar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.find { max-width: 320px; }
+.bar select { width: auto; }
+.opt { display: flex; align-items: center; gap: 4px; color: var(--ink-2); white-space: nowrap; }
+.sp { flex: 1; }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 4px; overflow: hidden; }
+.seg button { border: 0; border-right: 1px solid var(--line); background: var(--field); padding: 2px 8px; cursor: pointer; font-weight: 600; color: var(--ink-2); }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: var(--hot); color: var(--hot-ink); }
+.grid { flex: 1; min-height: 0; overflow: auto; display: grid; grid-auto-rows: max-content; gap: 10px; padding: 12px; align-content: start; }
+.card { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 0 6px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--field); cursor: pointer; text-align: left; min-width: 0; }
+.card > .thumb { flex: none; border-radius: 3px 3px 0 0; }
+.card:hover { border-color: var(--accent); }
+.card.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.card.code { opacity: .75; }
+.card .name { padding: 4px 8px 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card .meta { padding: 0 8px; font-size: 11px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.badge { position: absolute; top: 6px; right: 6px; padding: 0 6px; border-radius: 3px; background: var(--hot); color: var(--hot-ink); font-size: 10.5px; font-weight: 700; }
+.badge.soft { background: var(--panel-3); color: var(--ink-2); }
+.empty { grid-column: 1 / -1; }
+.info { overflow: auto; border-left: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.info .big { border: 1px solid var(--line); border-radius: 4px; }
+.info h1 { font-size: 15px; margin: 4px 0 0; }
+.facts { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 4px 8px; align-items: center; color: var(--ink-2); }
+.facts .file { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.info h2 { margin: 6px -12px 2px; }
+.use { border: 0; background: none; text-align: left; padding: 3px 4px; border-radius: 3px; cursor: pointer; color: var(--ink); }
+.use:hover { background: var(--panel-2); }
+</style>

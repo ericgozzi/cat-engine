@@ -145,7 +145,7 @@ const newWave = () => A.addMoveWave(Object.keys(CHANNELS).find((n) => CHANNELS[n
 .inline input { width: 90px; }
 .pad { padding: 0 12px; margin: 6px 0; }
 .actions { display: flex; gap: 8px; padding: 8px 12px 0; flex-wrap: wrap; }
-.ch { margin: 4px 12px; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--line); font-size: 12px; }
+.ch { margin: 4px 12px; padding: 4px 6px; border-radius: 4px; border: 1px solid var(--line); font-size: 12px; }
 .ch.off { opacity: 0.6; }
 .check { display: flex; gap: 6px; align-items: center; font-weight: 600; cursor: pointer; }
 .sl { display: grid; grid-template-columns: 14px 1fr 44px; gap: 6px; align-items: center; }

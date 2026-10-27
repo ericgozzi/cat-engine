@@ -123,7 +123,7 @@ const what = (st) => (st.go ? `${st.act || "walk"} to ${st.go.join(", ")}` : `${
 .kind { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
 .pad { padding: 0 12px; margin: 6px 0; }
 .link { border: 0; background: none; color: var(--accent); font-weight: 700; padding: 0; cursor: pointer; }
-.steps { margin: 4px 12px; border: 1px solid var(--line); border-radius: 8px; max-height: 260px; overflow-y: auto; }
+.steps { margin: 4px 12px; border: 1px solid var(--line); border-radius: 4px; max-height: 260px; overflow-y: auto; }
 .step { display: flex; gap: 6px; align-items: center; padding: 3px 6px; cursor: pointer; font-size: 12px; border-bottom: 1px solid var(--line); }
 .step:last-child { border-bottom: 0; }
 .step:hover { background: var(--panel-2); }
@@ -136,8 +136,8 @@ const what = (st) => (st.go ? `${st.act || "walk"} to ${st.go.join(", ")}` : `${
 .grid { display: grid; grid-template-columns: 70px 1fr; gap: 6px 8px; align-items: center; padding: 0 12px; }
 .grid.xyz { grid-template-columns: 22px 1fr 22px 1fr; margin-top: 6px; }
 .grid label { font-weight: 600; font-size: 12px; color: var(--ink-2); }
-.warn { color: #D33A2C; }
-.warnline { color: #D33A2C; }
+.warn { color: var(--red); }
+.warnline { color: var(--red); }
 .inline { display: flex; gap: 4px; align-items: center; min-width: 0; }
 .inline select { flex: 1; min-width: 0; }
 .actions { display: flex; gap: 8px; padding: 14px 12px 0; flex-wrap: wrap; }

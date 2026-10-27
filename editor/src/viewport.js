@@ -5,7 +5,8 @@
 // and on top: the walking network, the spots and the places. Click something to pick it: a placed thing, one of the
 // scene's own parts, a local, a spot or a place; Shift-click or drag a box for more (Ctrl + a box: fewer). Picked: G
 // moves it, R turns it, S sizes it, with the mouse (X Y Z: along one axis, a number: exactly that; click or Enter:
-// done, right-click or Esc: back), or drag the gizmo; snaps to 5 cm and 15°, Shift for free. While placing, click
+// done, right-click or Esc: back), or drag the gizmo; snapping (setSnap): by 5 cm and 15°, onto the grid, onto the
+// surface or the corner under the mouse; Shift for free, Ctrl the other way. While placing, click
 // where it goes. The 3D cursor (red and white): where Shift A adds things; Shift + right-click puts it.
 // The stage (things mode): the scene's cameras (where each looks: a dot on a line; the one seen through now darker),
 // its sun and its lights, drawn and picked like things (each moves with the gizmo or G; a camera and a spot light have
@@ -108,7 +109,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
 
   const mover = createMover({
     camera, dom: renderer.domElement, scene, orbit: controls, keys: false,
-    onDrag: (o) => { if (!meshView.drag(o)) { box.update(); follow(); } },
+    onStart: (o) => { dragStart = o.getWorldPosition(new THREE.Vector3()); },
+    onDrag: (o) => { if (!meshView.drag(o)) { snapDrag(o); box.update(); follow(); } },
     onCommit: (o) => {
       if (meshView.commit(o)) return;   // (editing a mesh: its points moved)
       if (sel) commitAll([[sel, o], ...group.map((g) => [g.sel, g.o])]);
@@ -531,6 +533,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!data) return;
     const Y = 0.03;
     const on = (k) => show[k] || mode === "paths";   // (paths mode: all of them, always)
+    const off = (kind, name) => hiddenKeys.includes(`${kind}:${name}`);   // (hidden: H, or the outliner's eye)
     const dashed = (pts, color, y = Y, dash = 0.06) => {
       const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(([x, z, h = 0]) => new THREE.Vector3(x, y + h, z))), new THREE.LineDashedMaterial({ color, dashSize: dash, gapSize: dash * 0.8, depthTest: false }));
       l.computeLineDistances();
@@ -562,6 +565,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
         overlay.add(l);
       }
       for (const [name, [x, z]] of Object.entries(data.nodes)) {
+        if (off(data.placeNodes?.includes(name) ? "place" : "node", name)) continue;
         const m = new THREE.Mesh(new THREE.CircleGeometry(0.07, 16), flat(NAVY));
         m.rotation.x = -Math.PI / 2; m.position.set(x, Y, z); m.renderOrder = 6;
         m.userData.pick = data.placeNodes?.includes(name) ? { kind: "place", name } : { kind: "node", name };
@@ -570,6 +574,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     }
     if (on("spots")) {
       for (const [name, s] of Object.entries(data.spots)) {
+        if (off("spot", name)) continue;
         const m = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 3), flat(GREEN));
         m.rotation.set(Math.PI / 2, 0, 0);
         m.renderOrder = 6;
@@ -585,6 +590,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       // (each point by who has it: the same name can be on several things)
       const owners = [[null, current.json.places || {}], ...(current.json.layout || []).map((it, i) => [i, it.places || {}])];
       for (const [owner, places] of owners) for (const [name, v] of Object.entries(places)) {
+        if (off("place", name)) continue;
         const pts = v?.points?.length ? v.points.map((_, k) => ({ k, ...placePoint({ name, owner, k }) })) : [{ ...data.places[name], k: undefined }];
         for (const q of pts) {
           const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), flat(YELLOW));
@@ -776,7 +782,9 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     return null;
   }
   // ── hidden in the view (H): their objects not shown (nor picked: shown() leaves them out) ──
-  let hiddenKeys = [], hiddenObjs = [];
+  let hiddenKeys = [], hiddenObjs = [], lockedKeys = [];
+  // 🔒 locked: a click goes through it, a box leaves it out
+  const locked = (s) => !!s && lockedKeys.includes(`${s.kind}:${s.i ?? s.name}`);
   function applyHidden() {
     for (const o of hiddenObjs) o.visible = true;
     hiddenObjs = [];
@@ -795,13 +803,14 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   /** Pick sel (the active one: its gizmo) and others (things) with it. */
   function select(next, others = more) {
     more = others || [];
+    for (const p of proxies.splice(0)) world.remove(p);
     selectOne(next);
     for (const b of extraBoxes.splice(0)) { scene.remove(b); b.dispose(); }
     const a = mover.object;
     activeStart = a ? (a.updateMatrixWorld(true), a.matrixWorld.clone()) : null;
     group = [];
     if (!current || !sel) return;
-    const objs = more.map((s) => ({ sel: s, o: targetOf(s) })).filter((g) => g.o && g.o !== a);
+    const objs = more.map((s) => ({ sel: s, o: targetOf(s) || markProxy(s) })).filter((g) => g.o && g.o !== a);
     const all = new Set([a, ...objs.map((g) => g.o)]);
     for (const g of objs) {
       const b = new THREE.BoxHelper(g.o, BLUE);
@@ -816,6 +825,21 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       partBase(g.sel, g.o);
       group.push({ ...g, start: g.o.matrixWorld.clone() });
     }
+  }
+  // a spot, a place or a walking point picked with others: a stand-in that moves with them (they're numbers in the file)
+  const proxies = [];
+  function markProxy(s) {
+    const d = current?.data, p = s.kind === "spot" ? d?.spots[s.name] : s.kind === "place" && s.k === undefined ? d?.places[s.name] : null;
+    const n = s.kind === "node" ? d?.nodes[s.name] : null;
+    if (!p && !n) return null;
+    const o = new THREE.Object3D();
+    o.userData.overlay = true;
+    if (n) o.position.set(n[0], 0.03, n[1]);
+    else { o.position.set(p.x, p.y || 0, p.z); o.rotation.y = p.turn ?? p.rot ?? 0; }
+    world.add(o);
+    o.updateMatrixWorld(true);
+    proxies.push(o);
+    return o;
   }
   /** The object o where the world matrix m puts it (in its parent's numbers). */
   function setWorld(o, m) {
@@ -980,11 +1004,11 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (step) return onPick({ ...step.object.userData.pick });
       const st = stage.visible && ray.intersectObject(stage, true).find((h) => h.object.userData.pick);
       if (st) return onPick({ ...st.object.userData.pick });
-      const mark = mode !== "walls" && ray.intersectObject(overlay, true).find((h) => h.object.userData.pick);
+      const mark = mode !== "walls" && ray.intersectObject(overlay, true).find((h) => h.object.userData.pick && !locked(h.object.userData.pick));
       if (mark) return onPick({ ...mark.object.userData.pick });
       if (mode === "paths") return onPick(null);   // (paths mode: only the network, the spots, the places)
     }
-    const hit = ray.intersectObject(current.root, true).find((h) => (h.object.isMesh || h.object.isSprite) && shown(h.object) && h.object !== current.catcher);
+    const hit = ray.intersectObject(current.root, true).find((h) => (h.object.isMesh || h.object.isSprite) && shown(h.object) && h.object !== current.catcher && (placing || !locked(ownerOf(h.object))));
     if (placing) {
       const p = hit && placing !== "floor" ? hit.point.clone() : ray.ray.intersectPlane(ground, new THREE.Vector3());   // (a walking point: on the floor)
       if (!p) return;
@@ -995,7 +1019,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     }
     if (mode === "walls") {   // (through the furniture: the first wall or floor)
       const hits = ray.intersectObject(current.root, true).filter((h) => h.object.isMesh && shown(h.object));
-      return onPick(hits.map((h) => ownerOf(h.object)).find(Boolean) || null);
+      return onPick(hits.map((h) => ownerOf(h.object)).find((o) => o && !locked(o)) || null);
     }
     onPick(hit ? ownerOf(hit.object) : null);
   });
@@ -1012,7 +1036,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!current) return [];
     const list = [], r = rect();
     const add = (s, o) => {
-      if (!shown(o)) return;
+      if (!shown(o) || locked(s)) return;
       const b = new THREE.Box3().setFromObject(o);
       if (b.isEmpty()) return;
       const p = b.getCenter(new THREE.Vector3()).project(camera);
@@ -1086,12 +1110,78 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     cursor3d.scale.setScalar(across * 0.022);
   }
 
+  // ── 🧲 snapping: { on, to: "increment" | "grid" | "surface" | "corner" } (Shift: free, Ctrl: the other way) ──
+  let snapCfg = { on: true, to: "increment" }, dragStart = null;
+  const GRID = 0.05;
+  const snapping = (shift, ctrl) => snapCfg.on !== !!ctrl && !shift;
+  // what's under the mouse, but not what's moving (nor the overlays, nor what's hidden): { point, up, object }, or null
+  function surfaceAt(m, moving) {
+    if (!current) return null;
+    const r = rect();
+    ndc.set(((m.x - r.left) / r.width) * 2 - 1, -((m.y - r.top) / r.height) * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const inMoving = (o) => { for (let x = o; x; x = x.parent) if (moving.has(x)) return true; return false; };
+    const hit = ray.intersectObject(current.root, true).find((h) => h.object.isMesh && shown(h.object) && h.object !== current.catcher && !inMoving(h.object));
+    if (hit) return { point: hit.point, up: !hit.face || hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y > 0.5, object: hit.object };
+    const p = ray.ray.intersectPlane(ground, new THREE.Vector3());   // (nothing there: the floor)
+    return p ? { point: p, up: true, object: null } : null;
+  }
+  // the corner of what's under the mouse nearest to it on the screen
+  function cornerNear(m, hit) {
+    const g = hit.object?.geometry?.attributes?.position;
+    if (!g || hit.object.isSkinnedMesh) return hit.point.clone();
+    let best = null, bd = Infinity;
+    const v = new THREE.Vector3();
+    for (let k = 0; k < g.count; k++) {
+      v.fromBufferAttribute(g, k).applyMatrix4(hit.object.matrixWorld);
+      const sp = toScreen(v), dd = (sp.x - m.x) ** 2 + (sp.y - m.y) ** 2;
+      if (dd < bd) { bd = dd; best = v.clone(); }
+    }
+    return best || hit.point.clone();
+  }
+  /**
+   * The move d (world, from the active one's start A) snapped onto the grid, a surface or a corner: axis = only along
+   * that one; lift: may it go up and down; o: the active one (on a surface it's set down on its bottom); moving: it and
+   * what goes with it (not snapped to).
+   */
+  function snapMove(d, A, { axis, lift, move = true, o, moving, m = mouse }) {
+    const to = snapCfg.to;
+    if (to === "grid") {
+      const t = A.clone().add(d);
+      for (const k of ["x", "y", "z"]) if (axis ? axis === k : k !== "y" ? move : lift && Math.abs(d.y) > 1e-6) d[k] = Math.round(t[k] / GRID) * GRID - A[k];
+      return d;
+    }
+    const hit = surfaceAt(m, moving);
+    if (!hit) return d;
+    const p = to === "corner" && hit.object ? cornerNear(m, hit) : hit.point.clone();
+    // (set down on a surface facing up: its bottom on it, not its middle)
+    if (to === "surface" && hit.up && o && !o.userData.overlay) {
+      const b = new THREE.Box3().setFromObject(o);
+      if (!b.isEmpty()) p.y += o.getWorldPosition(new THREE.Vector3()).y - b.min.y;
+    }
+    const t = p.sub(A);
+    if (axis) { const v = t[axis]; d.set(0, 0, 0); d[axis] = v; return d; }
+    d.copy(t);
+    if (!lift) d.y = 0;
+    if (!move) { d.x = 0; d.z = 0; }
+    return d;
+  }
+  // the gizmo's arrows: onto the grid, a surface, a corner (by steps: the gizmo does that itself)
+  function snapDrag(o) {
+    if (!dragStart || snapCfg.to === "increment" || mover.mode !== "translate" || !snapping(mouse.shift, mouse.ctrl)) return;
+    const ax = mover.axis, axis = ax && ax.length === 1 ? ax.toLowerCase() : null, can = mover.allow;
+    const moving = new Set([o, ...group.map((g) => g.o)]);
+    const d = snapMove(o.getWorldPosition(new THREE.Vector3()).sub(dragStart), dragStart, { axis, lift: can.lift && (!ax || ax.includes("Y")), move: can.move, o, moving });
+    o.position.copy(o.parent.worldToLocal(dragStart.clone().add(d)));
+    o.updateMatrixWorld(true);
+  }
+
   // ── G / R / S, like Blender: what's picked moves, turns or sizes with the mouse; X Y Z: along that axis (again: not),
   // a number: exactly that (m, degrees, times); click or Enter: done; right-click or Esc: back where it was ──
   const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
   const OPS = { g: "Move", r: "Turn", s: "Size" };
   let modal = null, swallowUp = false, modalEnded = 0;
-  const mouse = { x: 0, y: 0 };
+  const mouse = { x: 0, y: 0, shift: false, ctrl: false };
   const toScreen = (v) => { const p = v.clone().project(camera), r = rect(); return new THREE.Vector2(r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height); };
   const angleAt = (m, P) => { const p = toScreen(P); return Math.atan2(-(m.y - p.y), m.x - p.x); };
   /** The axes it may go along: move x z (lift: y), turn y (tilt: x z), size all. */
@@ -1117,13 +1207,14 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     const pivot = list.reduce((p, [, o]) => p.add(o.getWorldPosition(new THREE.Vector3())), new THREE.Vector3()).divideScalar(list.length);
     mover.detach();
     controls.enabled = false;
-    modal = { op, axis: op === "g" && !can.move ? "y" : null, typed: "", list, starts, pivot, can, from: { ...mouse }, turned: 0, last: angleAt(mouse, pivot), free: false };
+    modal = { op, axis: op === "g" && !can.move ? "y" : null, typed: "", list, starts, pivot, can, from: { ...mouse }, turned: 0, last: angleAt(mouse, pivot),
+      free: mouse.shift, flip: mouse.ctrl, A: a.getWorldPosition(new THREE.Vector3()), active: a, moving: new Set(list.map(([, o]) => o)) };
     updateModal();
     return true;
   }
   const snapTo = (v, step) => Math.round(v / step) * step;
   function updateModal() {
-    const M = modal, P = M.pivot, n = parseFloat(M.typed), typed = M.typed !== "" && Number.isFinite(n), snapOn = mover.snapping && !M.free;
+    const M = modal, P = M.pivot, n = parseFloat(M.typed), typed = M.typed !== "" && Number.isFinite(n), snapOn = snapping(M.free, M.flip);
     let D = null, text;
     if (M.op === "g") {
       const d = new THREE.Vector3();
@@ -1137,7 +1228,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       }
       if (!M.can.lift) d.y = 0;
       if (!M.can.move) { d.x = 0; d.z = 0; }
-      if (snapOn && !typed) d.set(snapTo(d.x, 0.05), snapTo(d.y, 0.05), snapTo(d.z, 0.05));
+      if (snapOn && !typed && snapCfg.to === "increment") d.set(snapTo(d.x, GRID), snapTo(d.y, GRID), snapTo(d.z, GRID));
+      else if (snapOn && !typed) snapMove(d, M.A, { axis: M.axis, lift: M.can.lift, move: M.can.move, o: M.active, moving: M.moving });
       D = new THREE.Matrix4().makeTranslation(d.x, d.y, d.z);
       text = M.axis ? `${M.axis.toUpperCase()} ${d.getComponent("xyz".indexOf(M.axis)).toFixed(2)} m` : ["x", "y", "z"].filter((k) => Math.abs(d[k]) > 1e-4).map((k) => `${k} ${d[k].toFixed(2)}`).join(" · ") || "0 m";
     } else if (M.op === "r") {
@@ -1172,7 +1264,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (D) M.list.forEach(([, o], i) => setWorld(o, D.clone().multiply(M.starts[i].m)));
     box.update();
     for (const b of extraBoxes) b.update();
-    onModal?.({ op: OPS[M.op], axis: M.axis, typed: M.typed, text, axes: axesFor(M.op, M.can) });
+    onModal?.({ op: OPS[M.op], axis: M.axis, typed: M.typed, text, axes: axesFor(M.op, M.can), snap: snapOn && !typed ? (M.op === "g" ? snapCfg.to : "increment") : null });
   }
   function endModal(keep) {
     const M = modal;
@@ -1191,6 +1283,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (k === "escape") return endModal(false);
     if (k === "enter") return endModal(true);
     if (k === "shift") { modal.free = true; return updateModal(); }
+    if (k === "control" || k === "meta") { modal.flip = true; return updateModal(); }
     if (["g", "r", "s"].includes(k) && !e.ctrlKey && !e.metaKey) { if (k !== modal.op) { endModal(false); startModal(k); } return; }
     if (["x", "y", "z"].includes(k)) { if (axesFor(modal.op, modal.can).includes(k)) modal.axis = modal.axis === k ? null : k; return updateModal(); }
     if (/^[0-9.]$/.test(e.key)) modal.typed += e.key;
@@ -1199,10 +1292,13 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     else return;
     updateModal();
   }
-  const modalKeyUp = (e) => { if (modal && e.key === "Shift") { modal.free = false; updateModal(); } };
+  const modalKeyUp = (e) => {
+    if (modal && e.key === "Shift") { modal.free = false; updateModal(); }
+    if (modal && (e.key === "Control" || e.key === "Meta")) { modal.flip = false; updateModal(); }
+  };
   function trackMouse(e) {
-    mouse.x = e.clientX; mouse.y = e.clientY;
-    if (modal) { modal.free = e.shiftKey; updateModal(); }
+    mouse.x = e.clientX; mouse.y = e.clientY; mouse.shift = e.shiftKey; mouse.ctrl = e.ctrlKey || e.metaKey;
+    if (modal) { modal.free = mouse.shift; modal.flip = mouse.ctrl; updateModal(); }
   }
   // (while it goes on, clicks are its: left done, right back; not a pick, not the camera)
   function modalDown(e) {
@@ -1287,7 +1383,9 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     /** Every thing in the scene that can be picked (A). */
     everything: () => things().map((t) => t.sel),
     /** Hidden in the view: ["item:3", "group:legs"…]. */
-    setHidden(keys) { hiddenKeys = [...keys]; applyHidden(); select(sel); },
+    setHidden(keys) { hiddenKeys = [...keys]; applyHidden(); drawOverlay(); select(sel); },
+    /** 🔒 Not picked in the view: ["item:3", "spot:sofa0"…]. */
+    setLocked(keys) { lockedKeys = [...keys]; },
     /** The 3D cursor, in the scene's numbers: { x, y, z }. */
     get cursor() {
       const p = current ? current.root.worldToLocal(cursor3d.position.clone()) : cursor3d.position.clone();
@@ -1351,6 +1449,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     /** The scene's time (▶, or where it was sought). */
     get time() { return t; },
     setGizmo: (m) => mover.setMode(m),
+    /** 🧲 Snapping: { on, to: "increment" | "grid" | "surface" | "corner" }. */
+    setSnap(cfg) { snapCfg = { ...snapCfg, ...cfg }; mover.setSnap(snapCfg.on, { move: snapCfg.to === "increment" }); },
     /** "things" (what's in the scene) or "walls" (its plan). */
     setMode(m) {
       // walls mode: from the top, flat (like a plan); leaving it, the view you had

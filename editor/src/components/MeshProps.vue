@@ -93,16 +93,16 @@ const share = () => { const label = prompt("A name for the shared mesh (every as
 </template>
 
 <style scoped>
-.mesh { margin: 10px 12px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; display: grid; gap: 7px; font-size: 12px; }
+.mesh { margin: 10px 12px 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; display: grid; gap: 7px; font-size: 12px; }
 .mesh.editing { border-color: var(--accent); background: var(--accent-soft); }
 .head { margin: 0; font-weight: 600; }
 .head small { color: var(--ink-2); font-weight: 400; }
 .hint { margin: 0; }
 .row { display: flex; gap: 5px; flex-wrap: wrap; }
 .row .btn { padding: 3px 8px; font-size: 12px; }
-.seg { display: inline-flex; background: var(--panel-2); border-radius: 999px; padding: 2px; justify-self: start; }
-.seg button { border: 0; background: none; padding: 2px 8px; border-radius: 999px; font-weight: 600; cursor: pointer; color: var(--ink-2); white-space: nowrap; font-size: 12px; }
-.seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+.seg { display: inline-flex; background: var(--panel-3); border-radius: 4px; padding: 2px; justify-self: start; }
+.seg button { border: 0; background: none; padding: 2px 8px; border-radius: 4px; font-weight: 600; cursor: pointer; color: var(--ink-2); white-space: nowrap; font-size: 12px; }
+.seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line-2); }
 .check { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .check small { color: var(--ink-2); }
 .grid { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 6px 8px; align-items: center; }

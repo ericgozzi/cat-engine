@@ -72,7 +72,7 @@ onMounted(async () => {
 <style scoped>
 .shade { position: fixed; inset: 0; z-index: 50; }
 .palette { position: absolute; left: 50%; top: 70px; transform: translateX(-50%); width: 440px; max-width: calc(100vw - 16px); display: flex; flex-direction: column;
-  background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,.2); overflow: hidden; }
+  background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 30px rgba(0,0,0,.2); overflow: hidden; }
 .palette.near { transform: none; width: 320px; }
 .title { padding: 8px 12px 0; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
 input { margin: 8px; width: auto; }

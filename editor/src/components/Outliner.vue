@@ -4,11 +4,14 @@
 // 🎬 the stage (the camera, the sun and the sky, the lights), 🙂 people (locals, routes), 🧱 the plan (rooms, walls
 // named by the rooms they're along, roofs, stairs), 🚶 paths
 // (walking points, spots, places). Click one to pick it (Shift: more), right-click for what to do with it.
+// What's on what shows as a tree: a placed thing's spots, places and walking points under it (▸ opens them), a group's
+// parts and groups under it. Drag a row onto a placed thing or a group to put it on (in) it, onto the scene's row to
+// take it off. Each row: 👁 hide / show in the view, 🔒 lock (not picked in the view by mistake).
 import { computed, ref } from "vue";
-import { state, select, pickFrom, picked, isHidden, isPicked } from "../store.js";
+import { state, select, pickFrom, picked, isHidden, isLocked, isPicked } from "../store.js";
 import { view } from "../viewapi.js";
 import { LIBRARY_BY_ID, resolveScene } from "@engine/index.js";
-import { wallLength, addGroup, addRoute, addCamera, CAST_ROUTES, CHAR_POSES } from "../actions.js";
+import { wallLength, addGroup, addRoute, addCamera, CAST_ROUTES, CHAR_POSES, isMark, parentPicked, unparentPicked } from "../actions.js";
 import { camerasOf, mainCamera } from "@engine/index.js";
 import { M } from "../moves.js";
 import Eye from "./Eye.vue";
@@ -125,16 +128,47 @@ const ownOf = (it, i) => [
   ...Object.keys(it.nodes || {}).map((name) => ({ ic: "•", name, sel: { kind: "node", name } })),
 ];
 const isActive = (kind, i) => state.sel?.kind === kind && state.sel.i === i;
-const onRow = (sel) => state.sel?.kind === sel.kind && state.sel.name === sel.name && (sel.owner === undefined || state.sel.owner === sel.owner);
+// a placed thing's own: open (▸, kept for next time by its name), or shown while it's picked
+const ownOpen = (it, i) => isOpen(`own:${it.name || i}`) || isActive("item", i) || (!!filter.value && ownOf(it, i).some((o) => has(o.name)));
+const isOn = (sel) => picked().some((p) => p.kind === sel.kind && p.name === sel.name && (sel.owner === undefined || p.owner === sel.owner));
+
+// ── drag a row onto another: onto a placed thing (spots, places, walking points), into a group (parts, groups), onto
+// the scene's row (off what it's on) ──
+const dragging = ref(null), over = ref(null);
+const keyOf = (sel) => (sel ? `${sel.kind}:${sel.i ?? sel.name}` : "scene");
+function dragStart(e, sel) {
+  dragging.value = sel;
+  e.dataTransfer.effectAllowed = "move";
+  e.dataTransfer.setData("text/plain", keyOf(sel));
+}
+// can what's dragged go onto target (null: the scene)?
+function accepts(target) {
+  const d = dragging.value;
+  if (!d) return false;
+  if (!target) return isMark(d) || d.kind === "part" || d.kind === "group";
+  if (target.kind === "item") return isMark(d);
+  if (target.kind === "group") return d.kind === "part" || (d.kind === "group" && d.name !== target.name);
+  return false;
+}
+const dragOver = (e, target) => { if (accepts(target)) { e.preventDefault(); over.value = keyOf(target); } };
+const dragLeave = (target) => { if (over.value === keyOf(target)) over.value = null; };
+function drop(target) {
+  const d = dragging.value;
+  dragging.value = null; over.value = null;
+  if (!d || !accepts(target)) return;
+  if (target) parentPicked([d], target); else unparentPicked([d]);
+}
+const dragEnd = () => { dragging.value = null; over.value = null; };
 // a room's row: in walls mode it picks the room, else it opens and closes what's in it
 const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", id }) : toggle(`room:${id}`));
 </script>
 
 <template>
   <aside class="panel outliner">
+    <div class="ptabs"><span class="ptab on">☰ Outliner</span></div>
     <div class="search"><input v-model="filter" type="text" placeholder="Find…" aria-label="Find in the scene"></div>
-    <h2>{{ { asset: "Asset", character: "Character", move: "Animation" }[state.doc] || "Scene" }}</h2>
-    <button class="row" :class="{ on: !state.sel }" @click="select(null)">
+    <button class="row" :class="{ on: !state.sel, drop: over === 'scene' }" :title="dragging ? 'Drop here: off what it\'s on (the scene\'s own)' : ''" @click="select(null)"
+      @dragover="dragOver($event, null)" @dragleave="dragLeave(null)" @drop.prevent="drop(null)">
       <span class="ic">{{ s.emoji || "🎬" }}</span> {{ s.label || s.id }} <small>settings</small>
     </button>
     <div v-if="s.ground" class="row static"><span class="ic">🟢</span> Ground <small>{{ s.ground.shape || "disc" }}</small></div>
@@ -166,16 +200,21 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
               </button>
               <template v-if="!g.label || roomOpen(g.id)">
                 <template v-for="{ it, i, a } in g.list" :key="i">
-                  <button class="row" :class="{ on: isSel('item', i), dim: isHidden({ kind: 'item', i }), in: !!g.label }" :title="`${it.asset} · x ${it.x}, z ${it.z}`"
-                    @click="pickFrom($event, { kind: 'item', i })" @contextmenu.prevent="rowMenu($event, { kind: 'item', i })">
+                  <button class="row" :class="{ on: isSel('item', i), dim: isHidden({ kind: 'item', i }) || isLocked({ kind: 'item', i }), in: !!g.label, drop: over === `item:${i}` }" :title="`${it.asset} · x ${it.x}, z ${it.z}`"
+                    @click="pickFrom($event, { kind: 'item', i })" @contextmenu.prevent="rowMenu($event, { kind: 'item', i })"
+                    @dragover="dragOver($event, { kind: 'item', i })" @dragleave="dragLeave({ kind: 'item', i })" @drop.prevent="drop({ kind: 'item', i })">
+                    <span v-if="ownOf(it, i).length" class="chev" title="Its own spots, places, walking points" @click.stop="toggle(`own:${it.name || i}`)">{{ ownOpen(it, i) ? "▾" : "▸" }}</span>
                     <span class="ic">{{ a?.emoji || "❓" }}</span> {{ it.name || it.asset }}
                     <small v-if="ownOf(it, i).length" :title="`its own: ${ownOf(it, i).map((o) => o.name).join(', ')}`">{{ ownOf(it, i)[0].ic }} {{ ownOf(it, i).length }}</small>
                     <Eye :sel="{ kind: 'item', i }" />
                   </button>
-                  <!-- (the one picked: its own spots, places, walking points) -->
-                  <template v-if="isActive('item', i)">
-                    <button v-for="o in ownOf(it, i)" :key="`${o.ic}${o.name}`" class="row own" :class="{ on: onRow(o.sel) }" @click="select(o.sel)">
+                  <!-- its own spots, places, walking points (they move with it): drag one off, or onto another thing -->
+                  <template v-if="ownOpen(it, i)">
+                    <button v-for="o in ownOf(it, i)" :key="`${o.ic}${o.name}`" class="row own" :class="{ on: isOn(o.sel), dim: isHidden(o.sel) || isLocked(o.sel), in: !!g.label }"
+                      :draggable="isMark(o.sel)" @dragstart="dragStart($event, o.sel)" @dragend="dragEnd"
+                      @click="isMark(o.sel) ? pickFrom($event, o.sel) : select(o.sel)" @contextmenu.prevent="rowMenu($event, o.sel)">
                       <span class="ic">{{ o.ic }}</span> {{ o.name }}
+                      <Eye :sel="o.sel" />
                     </button>
                   </template>
                 </template>
@@ -212,12 +251,16 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
           <h2 class="sec" @click="toggle('parts')"><span class="chev">{{ chev("parts") }}</span> 🧩 {{ state.doc === "asset" ? "Parts" : "Own parts" }} <small>{{ (s.parts || []).length }}{{ Object.keys(s.groups || {}).length ? ` · ${Object.keys(s.groups).length} groups` : "" }}</small></h2>
           <template v-if="isOpen('parts')">
             <template v-for="row in tree" :key="row.group ? `g/${row.group}` : row.i">
-              <button v-if="row.group" class="row grp" :class="{ on: isSel('group', row.group), dim: isHidden({ kind: 'group', name: row.group }) }" :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
-                title="A group: what's in it moves together" @click="pickFrom($event, { kind: 'group', name: row.group })" @contextmenu.prevent="rowMenu($event, { kind: 'group', name: row.group })">
+              <button v-if="row.group" class="row grp" :class="{ on: isSel('group', row.group), dim: isHidden({ kind: 'group', name: row.group }) || isLocked({ kind: 'group', name: row.group }), drop: over === `group:${row.group}` }" :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
+                title="A group: what's in it moves together (drop parts or groups on it to put them in)" draggable="true" @dragstart="dragStart($event, { kind: 'group', name: row.group })" @dragend="dragEnd"
+                @dragover="dragOver($event, { kind: 'group', name: row.group })" @dragleave="dragLeave({ kind: 'group', name: row.group })" @drop.prevent="drop({ kind: 'group', name: row.group })"
+                @click="pickFrom($event, { kind: 'group', name: row.group })" @contextmenu.prevent="rowMenu($event, { kind: 'group', name: row.group })">
                 <span class="ic">▣</span> {{ row.group }} <small>{{ row.count }} part{{ row.count === 1 ? "" : "s" }}</small>
                 <Eye :sel="{ kind: 'group', name: row.group }" />
               </button>
-              <button v-else class="row" :class="{ on: isSel('part', row.i), dim: isHidden({ kind: 'part', i: row.i }) }" :style="{ paddingLeft: `${12 + row.depth * 14}px` }" @click="pickFrom($event, { kind: 'part', i: row.i })" @contextmenu.prevent="rowMenu($event, { kind: 'part', i: row.i })">
+              <button v-else class="row" :class="{ on: isSel('part', row.i), dim: isHidden({ kind: 'part', i: row.i }) || isLocked({ kind: 'part', i: row.i }) }" :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
+                draggable="true" @dragstart="dragStart($event, { kind: 'part', i: row.i })" @dragend="dragEnd"
+                @click="pickFrom($event, { kind: 'part', i: row.i })" @contextmenu.prevent="rowMenu($event, { kind: 'part', i: row.i })">
                 <span class="ic">{{ SHAPE_ICON[row.part.shape] || "▫️" }}</span> {{ partName(row.part, row.i) }}
                 <small v-if="row.part.color && row.part.color.startsWith('#')" class="swatch" :style="{ background: row.part.color }" />
                 <Eye :sel="{ kind: 'part', i: row.i }" />
@@ -235,7 +278,7 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
             <template v-if="(s.locals || []).length || s.ground">
               <div class="sub" @click="toggle('locals')"><span class="chev">{{ chev("locals") }}</span> Locals <small>{{ locals.length }}</small></div>
               <template v-if="isOpen('locals')">
-                <button v-for="{ l, i } in locals" :key="i" class="row in" :class="{ on: isSel('local', i), dim: isHidden({ kind: 'local', i }) }" @click="pickFrom($event, { kind: 'local', i })" @contextmenu.prevent="rowMenu($event, { kind: 'local', i })">
+                <button v-for="{ l, i } in locals" :key="i" class="row in" :class="{ on: isSel('local', i), dim: isHidden({ kind: 'local', i }) || isLocked({ kind: 'local', i }) }" @click="pickFrom($event, { kind: 'local', i })" @contextmenu.prevent="rowMenu($event, { kind: 'local', i })">
                   <span class="ic">🙂</span> {{ l.name || `local ${i + 1}` }} <small>{{ l.steps ? "walks" : l.act || "" }}</small>
                   <Eye :sel="{ kind: 'local', i }" />
                 </button>
@@ -294,22 +337,31 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
           <template v-if="isOpen('paths')">
             <div class="sub" @click="toggle('nodes')"><span class="chev">{{ chev("nodes") }}</span> Walking points <small>{{ nodes.length }}</small></div>
             <template v-if="isOpen('nodes')">
-              <button v-for="n in nodes" :key="n.name" class="row in" :class="{ on: isSel(n.place ? 'place' : 'node', n.name) }" @click="select({ kind: n.place ? 'place' : 'node', name: n.name })">
+              <button v-for="n in nodes" :key="n.name" class="row in" :class="{ on: isSel(n.place ? 'place' : 'node', n.name), dim: isHidden({ kind: n.place ? 'place' : 'node', name: n.name }) || isLocked({ kind: n.place ? 'place' : 'node', name: n.name }) }"
+                draggable="true" @dragstart="dragStart($event, { kind: n.place ? 'place' : 'node', name: n.name })" @dragend="dragEnd"
+                @click="pickFrom($event, { kind: n.place ? 'place' : 'node', name: n.name })" @contextmenu.prevent="rowMenu($event, { kind: n.place ? 'place' : 'node', name: n.name })">
                 <span class="ic">{{ n.place ? "📍" : "•" }}</span> {{ n.name }} <small>{{ n.on ? `on ${n.on} · ` : "" }}{{ n.links ? `${n.links} link${n.links > 1 ? "s" : ""}` : "⚠ no links" }}</small>
+                <Eye :sel="{ kind: n.place ? 'place' : 'node', name: n.name }" />
               </button>
               <div class="pad in"><button class="btn small" title="Click where it goes" @click="newNode">＋ Walking point</button></div>
             </template>
             <div class="sub" @click="toggle('spots')"><span class="chev">{{ chev("spots") }}</span> Spots <small>{{ spots.length }}</small></div>
             <template v-if="isOpen('spots')">
-              <button v-for="p in spots" :key="`${p.on}/${p.name}`" class="row in" :class="{ on: isSel('spot', p.name) }" @click="select({ kind: 'spot', name: p.name })">
+              <button v-for="p in spots" :key="`${p.on}/${p.name}`" class="row in" :class="{ on: isSel('spot', p.name), dim: isHidden({ kind: 'spot', name: p.name }) || isLocked({ kind: 'spot', name: p.name }) }"
+                draggable="true" @dragstart="dragStart($event, { kind: 'spot', name: p.name })" @dragend="dragEnd"
+                @click="pickFrom($event, { kind: 'spot', name: p.name })" @contextmenu.prevent="rowMenu($event, { kind: 'spot', name: p.name })">
                 <span class="ic">🪑</span> {{ p.name }} <small v-if="p.on">on {{ p.on }}</small>
+                <Eye :sel="{ kind: 'spot', name: p.name }" />
               </button>
               <div class="pad in"><button class="btn small" title="Where someone stays: click where it goes" @click="newSpot">＋ Spot</button></div>
             </template>
             <div class="sub" @click="toggle('places')"><span class="chev">{{ chev("places") }}</span> Places <small>{{ places.length }}</small></div>
             <template v-if="isOpen('places')">
-              <button v-for="p in places" :key="`${p.on}/${p.name}`" class="row in" :class="{ on: placeOn(p) }" @click="select(p.sel)">
+              <button v-for="p in places" :key="`${p.on}/${p.name}`" class="row in" :class="{ on: placeOn(p), dim: isHidden(p.sel) || isLocked(p.sel) }"
+                :draggable="isMark(p.sel)" @dragstart="dragStart($event, p.sel)" @dragend="dragEnd"
+                @click="isMark(p.sel) ? pickFrom($event, p.sel) : select(p.sel)" @contextmenu.prevent="rowMenu($event, p.sel)">
                 <span class="ic">📍</span> {{ p.name }} <small>{{ p.n ? `${p.n} point${p.n > 1 ? "s" : ""}` : "" }}{{ p.n && p.on ? " · " : "" }}{{ p.on ? `on ${p.on}` : "" }}</small>
+                <Eye :sel="p.sel" />
               </button>
               <div class="pad in"><button class="btn small" title="A named point (the app puts things there; it can be a walking point too): click where it goes" @click="newPlace">＋ Place</button></div>
             </template>
@@ -321,11 +373,12 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
 </template>
 
 <style scoped>
-.outliner { border-right: 1px solid var(--line); padding-bottom: 20px; }
-.search { padding: 10px 10px 0; }
-.row { display: flex; gap: 6px; align-items: center; width: 100%; text-align: left; border: 0; background: none; padding: 4px 12px; cursor: pointer; border-radius: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.outliner { padding-bottom: 20px; }
+.search { padding: 6px 8px; }
+.search input { background: var(--panel-3); border-color: transparent; }
+.row { display: flex; gap: 5px; align-items: center; width: 100%; height: 22px; text-align: left; border: 0; background: none; padding: 0 6px 0 10px; cursor: pointer; border-radius: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row:hover { background: var(--panel-2); }
-.row.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.row.on { background: var(--pick); color: var(--pick-ink); font-weight: 600; }
 .row.static { cursor: default; color: var(--ink-2); }
 .row.static:hover { background: none; }
 .row small { color: var(--ink-2); font-weight: 400; margin-left: auto; }
@@ -333,20 +386,24 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
 .swatch { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.15); flex: none; }
 .ic { width: 18px; text-align: center; flex: none; }
 /* sections (h2.sec), their sub-lists (.sub), a room (.folder); what's inside one is indented (.in) */
-.sec { cursor: pointer; user-select: none; display: flex; gap: 4px; align-items: baseline; border-top: 1px solid var(--line); margin-top: 6px; }
+.sec { cursor: pointer; user-select: none; margin: 4px 0 0; }
 .sec small, .sub small { margin-left: auto; font-weight: 500; text-transform: none; letter-spacing: 0; }
-.sub { display: flex; gap: 4px; align-items: baseline; padding: 5px 12px 2px; font-size: 11px; font-weight: 700; color: var(--ink-2); cursor: pointer; user-select: none; }
+.sub { display: flex; gap: 4px; align-items: center; height: 22px; padding: 0 10px; font-size: 11px; font-weight: 700; color: var(--ink-2); cursor: pointer; user-select: none; }
 .chev { width: 10px; flex: none; color: var(--ink-2); font-size: 10px; }
 .folder { font-weight: 600; }
 .folder .chev { cursor: pointer; }
 .row.in, .pad.in { padding-left: 26px; }
-.row.own { padding-left: 44px; font-size: 12px; color: var(--ink-2); }
-.row.own.on { color: var(--accent); }
+.row.own { padding-left: 30px; font-size: 12px; color: var(--ink-2); }
+.row.own.in { padding-left: 44px; }
+.row.drop { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
+.row[draggable="true"] { cursor: grab; }
+.row.own.on { color: var(--pick-ink); }
 .grp { font-weight: 600; }
-/* (the eye: on hover, or always when it's hidden) */
+/* (the eye and the lock: on hover, or always when it's hidden / locked) */
+.row :deep(.toggles) { display: flex; flex: none; }
 .row :deep(.eye) { flex: none; width: 18px; text-align: center; font-size: 11px; opacity: 0; filter: grayscale(1); }
-.row small + :deep(.eye) { margin-left: 4px; }
-.row :not(small) + :deep(.eye) { margin-left: auto; }
+.row small + :deep(.toggles) { margin-left: 4px; }
+.row :not(small) + :deep(.toggles) { margin-left: auto; }
 .row:hover :deep(.eye), .row :deep(.eye.off) { opacity: .8; }
 .row :deep(.eye.off) { filter: none; color: var(--ink-2); }
 .row.dim { color: var(--ink-2); }
@@ -354,5 +411,5 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
 .row.ghost { color: var(--ink-2); font-style: italic; }
 .main { color: var(--yellow); margin-left: 3px; }
 .btn.small { padding: 2px 9px; font-size: 12px; margin-top: 4px; }
-.pad { padding: 4px 12px; margin: 0; }
+.pad { padding: 4px 10px; margin: 0; }
 </style>

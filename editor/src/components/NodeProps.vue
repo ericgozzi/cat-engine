@@ -25,6 +25,7 @@ const setAt = (k, e) => {
   p[k] = v;
   A.moveNode(name.value, { x: p[0], z: p[1] });
 };
+const setOn = (e) => { const v = e.target.value; A.setMarkOwner("node", name.value, v === "" ? null : Number(v)); e.target.value = owner.value ?? ""; };
 const linkTo = (e) => { const to = e.target.value; e.target.value = ""; if (to) A.linkNodes(name.value, to); };
 const startLink = () => { state.linking = name.value; };
 const newFromHere = () => { const from = name.value; select(null); state.placing = "@node"; state.placeInto = from; };
@@ -35,6 +36,11 @@ const spotFromHere = () => { const from = name.value; select(null); state.placin
   <h2>• {{ name }} <small class="kind">a walking point{{ owner === null ? "" : ` on ${state.scene.layout[owner]?.name}` }}</small></h2>
   <div class="grid">
     <label>Name</label><input type="text" :value="name" title="spots find it by it" @change="A.renameNode(name, $event.target.value.trim())">
+    <label>On</label>
+    <select :value="owner ?? ''" title="On a placed thing it moves and turns with it (Ctrl P / Alt P); it stays where it is" @change="setOn">
+      <option value="">(the scene's own)</option>
+      <option v-for="(it, j) in state.scene.layout || []" :key="j" :value="j">{{ it.name || it.asset }}</option>
+    </select>
   </div>
   <div class="grid xz">
     <label>x</label><input type="number" step="0.05" :value="at[0]" @change="setAt(0, $event)">

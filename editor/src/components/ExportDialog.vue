@@ -116,10 +116,10 @@ async function webPage() {
 
 <style scoped>
 .veil { position: fixed; inset: 0; background: rgba(31, 36, 51, .35); display: grid; place-items: center; z-index: 50; }
-.dialog { width: min(980px, 94vw); max-height: 94vh; overflow: auto; background: var(--panel); border-radius: 14px; box-shadow: 0 10px 40px rgba(0,0,0,.25); padding: 14px 16px 16px; display: grid; gap: 12px; }
+.dialog { width: min(980px, 94vw); max-height: 94vh; overflow: auto; background: var(--panel); border-radius: 6px; box-shadow: 0 10px 40px rgba(0,0,0,.25); padding: 14px 16px 16px; display: grid; gap: 12px; }
 header { display: flex; align-items: center; justify-content: space-between; font-size: 15px; }
 .x { border: 0; background: none; font-size: 16px; cursor: pointer; color: var(--ink-2); }
-.preview { max-height: 46vh; overflow: hidden; border-radius: 10px; border: 1px solid var(--line); display: grid; place-items: center; background: #FBF6EA; }
+.preview { max-height: 46vh; overflow: hidden; border-radius: 6px; border: 1px solid var(--line); display: grid; place-items: center; background: var(--stage); }
 .preview :deep(canvas) { max-height: 46vh; width: auto !important; max-width: 100%; height: auto; }
 .grid { display: grid; grid-template-columns: 70px 1fr; gap: 6px 10px; align-items: center; font-size: 13px; }
 .grid > label { font-weight: 600; color: var(--ink-2); }
@@ -127,7 +127,7 @@ header { display: flex; align-items: center; justify-content: space-between; fon
 .inline input { width: 80px; }
 .check { display: flex; gap: 6px; align-items: center; }
 .ways { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-.ways section { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; align-content: start; font-size: 13px; }
+.ways section { border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; display: grid; gap: 8px; align-content: start; font-size: 13px; }
 .ways h3 { margin: 0; font-size: 14px; }
 .ways p { margin: 0; color: var(--ink-2); }
 .secs { width: 64px; }

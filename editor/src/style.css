@@ -1,21 +1,78 @@
-/* The editor's look: the app's storybook palette (cream, navy, red, yellow). */
+/* The editor's look: two themes over the same layout (⚙ Settings picks one; <html data-theme="light|dark">).
+   Light: the app's storybook palette, crisp (white panels, cream ground, navy for what's picked).
+   Dark: a quiet dark frame round the scene (the 3D stage stays cream in both), yellow for what's picked. */
 :root {
-  --bg: #FAF5EC; --panel: #FFFFFF; --panel-2: #F4ECDD; --ink: #1F2433; --ink-2: #5B6070; --line: #E6DCC8;
-  --accent: #24459A; --accent-soft: #E7ECF8; --red: #D33A2C; --yellow: #F0BE1E; --good: #2E7D4F;
+  --bg: #F3EDE1;          /* the ground between panels */
+  --panel: #FFFFFF;       /* panels */
+  --panel-2: #FBF8F2;     /* section bars, hover */
+  --panel-3: #F4ECDD;     /* wells: segmented controls, code */
+  --field: #FFFFFF;       /* inputs */
+  --zebra: #FCFAF6;       /* every other row */
+  --ink: #1F2433; --ink-2: #5B6070; --ink-3: #8A8F9C;
+  --line: #E6DCC8;        /* hairlines */
+  --line-2: #DCCFB6;      /* field borders */
+  --accent: #24459A; --accent-ink: #FFFFFF; --accent-soft: #E7ECF8;
+  --pick: #E7ECF8; --pick-ink: #24459A; --pick-2: #F1F4FB;   /* a picked row; picked with it */
+  --hot: #24459A; --hot-ink: #FFFFFF;                          /* the tool or tab in use */
+  --chrome: #FFFFFF; --chrome-ink: #1F2433; --chrome-ink-2: #5B6070; --chrome-line: #E6DCC8; --chrome-tab: #24459A;   /* the top bar */
+  --status: #24459A; --status-ink: #DCE3F5; --status-strong: #FFFFFF; --status-kbd: rgba(255,255,255,.16);           /* the status bar */
+  --stage: #FAF5EC; --stage-2: #FFFDF8;                        /* the 3D view's ground */
+  --float: rgba(255,255,255,.94);                              /* what floats over the view */
+  --shadow: 0 6px 18px rgba(31,36,51,.14);
+  --red: #D33A2C; --yellow: #F0BE1E; --good: #2E7D4F; --blue: #3D6FC4;
+  --x: #D33A2C; --y: #2E7D4F; --z: #3D6FC4;
+  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #141721;
+  --panel: #242938; --panel-2: #2A3041; --panel-3: #1A1E2B;
+  --field: #1A1E2B; --zebra: rgba(255,255,255,.025);
+  --ink: #ECE6D8; --ink-2: #9AA1B4; --ink-3: #7E869A;
+  --line: #343A4C; --line-2: #3A4157;
+  --accent: #6F97E8; --accent-ink: #141721; --accent-soft: rgba(111,151,232,.18);
+  --pick: rgba(240,190,30,.2); --pick-ink: #FBD96A; --pick-2: rgba(240,190,30,.09);
+  --hot: #F0BE1E; --hot-ink: #1C2030;
+  --chrome: #1C2030; --chrome-ink: #ECE6D8; --chrome-ink-2: #9AA1B4; --chrome-line: #141721; --chrome-tab: #F0BE1E;
+  --status: #1C2030; --status-ink: #9AA1B4; --status-strong: #F0BE1E; --status-kbd: #3A4157;
+  --float: rgba(36,41,56,.94);
+  --shadow: 0 8px 24px rgba(0,0,0,.4);
+  --red: #EE6A5D; --good: #49A86B; --blue: #6F97E8;
+  --x: #E5574A; --y: #49A86B; --z: #6F97E8;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 13px/1.4 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 12px/1.35 Inter, "Segoe UI", Roboto, Arial, sans-serif; }
 button, input, select, textarea { font: inherit; color: inherit; }
 .panel { background: var(--panel); overflow: auto; }
-h2 { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); margin: 0; padding: 12px 12px 6px; }
-.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 5px 10px; font-weight: 600; cursor: pointer; }
+/* a section's bar */
+h2 { display: flex; align-items: center; gap: 6px; min-height: 24px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2);
+  margin: 6px 0 4px; padding: 3px 10px; background: var(--panel-2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+h2:first-child { margin-top: 0; border-top: 0; }
+.btn { border: 1px solid var(--line-2); background: var(--field); border-radius: 4px; padding: 3px 8px; font-weight: 500; cursor: pointer; line-height: 16px; }
 .btn:hover:not(:disabled) { border-color: var(--accent); }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn.on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .btn.danger:hover { border-color: var(--red); color: var(--red); }
-input[type=text], input[type=number], select, textarea { width: 100%; border: 1px solid var(--line); border-radius: 7px; padding: 4px 7px; background: #FFF; min-width: 0; }
+input[type=text], input[type=number], select, textarea { width: 100%; height: 22px; border: 1px solid var(--line-2); border-radius: 3px; padding: 1px 6px; background: var(--field); min-width: 0; }
+textarea { height: auto; }
+input[type=number] { font-family: var(--mono); font-size: 11.5px; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
-input[type=color] { width: 100%; height: 28px; border: 1px solid var(--line); border-radius: 7px; padding: 2px; background: #FFF; }
-.hint { color: var(--ink-2); font-size: 12px; }
-kbd { font: 11px ui-monospace, Consolas, monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; background: #FFF; }
-code { font: 12px ui-monospace, Consolas, monospace; background: var(--panel-2); padding: 1px 5px; border-radius: 4px; }
+input[type=color] { width: 100%; height: 22px; border: 1px solid var(--line-2); border-radius: 3px; padding: 1px; background: var(--field); }
+.hint { color: var(--ink-2); font-size: 11.5px; }
+kbd { font: 10.5px var(--mono); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; background: var(--field); color: var(--ink); }
+code { font: 11.5px var(--mono); background: var(--panel-3); padding: 1px 5px; border-radius: 3px; }
+/* a panel's tab strip (Outliner, Library | Timeline…) */
+.ptabs { display: flex; align-items: stretch; flex: none; min-height: 28px; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.ptabs > button, .ptabs > .ptab { display: flex; align-items: center; gap: 5px; padding: 0 10px; border: 0; border-right: 1px solid var(--line); background: none; color: var(--ink-2);
+  font-weight: 600; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.ptabs > button.on, .ptabs > .ptab.on { background: var(--panel); color: var(--ink); box-shadow: inset 0 -2px 0 var(--hot); }
+/* a small menu that drops down */
+.dropmenu { position: absolute; z-index: 20; display: grid; min-width: 220px; padding: 4px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 4px; box-shadow: var(--shadow); }
+.dropmenu button, .dropmenu label { display: flex; align-items: center; gap: 8px; text-align: left; border: 0; background: none; padding: 5px 8px; border-radius: 3px; color: var(--ink); cursor: pointer; font-weight: 500; }
+.dropmenu button:hover, .dropmenu label:hover { background: var(--panel-2); }
+.dropmenu .on { background: var(--pick); color: var(--pick-ink); }
+.dropmenu small { color: var(--ink-2); font-weight: 400; }
+.dropmenu .mh { font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); padding: 6px 8px 2px; }
+.dropmenu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+.dropmenu kbd { margin-left: auto; }

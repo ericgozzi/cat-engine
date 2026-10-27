@@ -2,8 +2,9 @@
 // What's picked, and its settings: a placed thing (where, its asset's settings, what it carries), one of the scene's
 // own parts (shape, where, size, turn, what it's made of, colour, finish), a local (look, what they do, where), a spot
 // or a place. A material, a character, an animation or an asset being edited: theirs.
-// Nothing picked: the scene's own settings.
-import { computed } from "vue";
+// Nothing picked: the scene's own settings. Down the side, tabs: what's picked, and the file's own (the scene, the
+// asset…), to see while something is picked.
+import { computed, ref, watch } from "vue";
 import { state, select, isCast, open, tlOf } from "../store.js";
 import { ANIMALS, TOPS, PANTS, HATS, ACCS, TOP_COLORS, PANTS_COLORS, animalOf, normalizeLook, CHARACTER_LIST } from "@engine/index.js";
 import * as A from "../actions.js";
@@ -19,7 +20,13 @@ import MaterialProps from "./MaterialProps.vue";
 import MaterialPick from "./MaterialPick.vue";
 import { MATERIALS } from "@engine/index.js";
 
-const sel = computed(() => state.sel);
+// the side tabs: "picked" (what's picked) or "doc" (the file's own settings); picking something shows it
+const propTab = ref("picked");
+watch(() => state.sel, (s) => { if (s) propTab.value = "picked"; });
+const sel = computed(() => (propTab.value === "doc" ? null : state.sel));
+const SEL_ICON = { part: "🧩", group: "▣", local: "🙂", spot: "🪑", place: "📍", node: "•", route: "🚶", wall: "🧱", room: "⬜", roof: "🏠", stairs: "🪜", camera: "📷", sun: "☀️", light: "💡", track: "🎞", clip: "🎞", tkey: "◆" };
+const pickedIcon = computed(() => (state.sel?.kind === "item" ? LIBRARY_BY_ID[state.scene?.layout?.[state.sel.i]?.asset]?.emoji || "🪑" : SEL_ICON[state.sel?.kind] || "🎯"));
+const DOC_TAB = { scene: ["🎬", "The scene's own settings"], asset: ["🧩", "The asset's own settings"], material: ["🎨", "The material"], character: ["🙂", "The character"], move: ["🕺", "The animation"] };
 const item = computed(() => (sel.value?.kind === "item" ? state.scene?.layout?.[sel.value.i] : null));
 const part = computed(() => (sel.value?.kind === "part" ? state.scene?.parts?.[sel.value.i] : null));
 const local = computed(() => (sel.value?.kind === "local" ? state.scene?.locals?.[sel.value.i] : null));
@@ -148,6 +155,9 @@ const resolved = computed(() => {
   const raw = it ? it[key]?.[s.name] : s.kind === "place" ? state.scene.places?.[s.name] : state.scene.spots?.[s.name];
   return { on: it?.name || null, raw };
 });
+// who it's on (a layout index, "" the scene's own), and onto another one
+const markOn = (s) => { const it = A.ownerOf(s.kind, s.name)?.item; return it === null || it === undefined ? "" : it; };
+const setOn = (s, e) => { const v = e.target.value; A.setMarkOwner(s.kind, s.name, v === "" ? null : Number(v)); e.target.value = markOn(s); };
 // a place made of several points: every thing that has some (the same name adds up), and their points
 const pointOwners = computed(() => {
   const s = spotOrPlace.value;
@@ -182,6 +192,11 @@ const usedBy = computed(() => {
 
 <template>
   <aside class="panel props">
+    <nav class="side" aria-label="What the panel shows">
+      <button :class="{ on: state.sel && propTab === 'picked' }" :disabled="!state.sel" :title="state.sel ? 'What is picked' : 'Nothing picked'" @click="propTab = 'picked'">{{ state.sel ? pickedIcon : "🎯" }}</button>
+      <button :class="{ on: !state.sel || propTab === 'doc' }" :title="DOC_TAB[state.doc]?.[1]" @click="propTab = 'doc'">{{ DOC_TAB[state.doc]?.[0] || "🎬" }}</button>
+    </nav>
+    <div class="body">
     <!-- a placed thing -->
     <template v-if="item">
       <h2>{{ asset?.emoji }} {{ item.name || item.asset }}</h2>
@@ -416,6 +431,13 @@ const usedBy = computed(() => {
       <h2>{{ spotOrPlace.kind === "spot" ? "🪑" : "📍" }} {{ spotOrPlace.name }}</h2>
       <p class="hint pad">{{ resolved?.on ? `On ${resolved.on}: it moves and turns with it.` : `The scene's own ${spotOrPlace.kind}.` }}
         {{ spotOrPlace.kind === "spot" ? "Where someone goes to sit, stand or sleep." : "The app puts something here, by this name." }}</p>
+      <div v-if="spotOrPlace.k === undefined && !pointOwners.length || pointOwners.length === 1" class="grid">
+        <label>On</label>
+        <select :value="markOn(spotOrPlace)" title="On a placed thing it moves and turns with it (Ctrl P / Alt P); it stays where it is" @change="setOn(spotOrPlace, $event)">
+          <option value="">(the scene's own)</option>
+          <option v-for="(it, j) in state.scene.layout || []" :key="j" :value="j">{{ it.name || it.asset }}</option>
+        </select>
+      </div>
       <template v-if="spotOrPlace.kind === 'spot' && resolved?.raw">
         <div class="grid">
           <label>Name</label><input type="text" :value="spotOrPlace.name" title="the app and the steps find it by it" @change="A.renameSpot(spotOrPlace.name, $event.target.value.trim())">
@@ -664,13 +686,19 @@ const usedBy = computed(() => {
       </template>
       <p v-else class="hint pad ok">✓ Nothing that doesn't add up.</p>
     </template>
+  </div>
   </aside>
 </template>
 
 <style scoped>
-.props { border-left: 1px solid var(--line); padding-bottom: 20px; }
+.props { display: flex; overflow: hidden; }
+.side { width: 32px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 3px; padding-top: 5px; background: var(--panel-2); border-right: 1px solid var(--line); }
+.side button { width: 26px; height: 26px; border: 0; border-radius: 4px; background: none; cursor: pointer; font-size: 14px; }
+.side button.on { background: var(--panel); box-shadow: 0 0 0 1px var(--line-2), inset 2px 0 0 var(--hot); }
+.side button:disabled { opacity: .35; cursor: default; }
+.body { flex: 1; min-width: 0; overflow: auto; padding-bottom: 20px; }
 .kind { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
-.grid { display: grid; grid-template-columns: 70px 1fr; gap: 6px 8px; align-items: center; padding: 0 12px; }
+.grid { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; align-items: center; padding: 2px 10px; }
 .grid.xyz { grid-template-columns: 22px 1fr 44px 1fr; }
 .grid.vec { grid-template-columns: 50px repeat(3, 1fr); }
 .grid.vec b { font-size: 11px; color: var(--ink-2); text-align: center; }
@@ -721,7 +749,7 @@ h2 .add { float: right; text-transform: none; padding: 0 7px; }
 .problem { margin: 3px 12px; font-size: 12px; color: var(--red); }
 .problem.warn { color: var(--ink-2); }
 .ok { color: var(--good); }
-.value { margin: 6px 12px; padding: 8px; background: var(--panel-2); border-radius: 8px; font: 12px ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+.value { margin: 6px 12px; padding: 8px; background: var(--panel-2); border-radius: 4px; font: 12px ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
 .link-row { display: flex; align-items: center; padding: 0 12px; }
 .link-row .name { flex: 1; text-align: left; border: 0; background: none; padding: 3px 0; cursor: pointer; }
 .link-row .name:hover { color: var(--accent); }

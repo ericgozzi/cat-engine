@@ -201,7 +201,7 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
 .check { justify-self: start; }
 .pad { padding: 0 12px; margin: 6px 0; }
 .link { border: 0; background: none; color: var(--accent); font-weight: 700; padding: 0; cursor: pointer; }
-.opening { margin: 4px 12px; padding: 6px; border-radius: 8px; border: 1px solid var(--line); cursor: pointer; display: grid; gap: 5px; }
+.opening { margin: 4px 12px; padding: 6px; border-radius: 4px; border: 1px solid var(--line); cursor: pointer; display: grid; gap: 5px; }
 .opening .line { display: flex; gap: 6px; align-items: center; }
 .opening .line select { width: auto; }
 .opening .line small { color: var(--ink-2); margin-left: auto; }
