@@ -6,7 +6,7 @@
 
 const cache = new WeakMap();
 /**
- * Every channel of skeleton sk, by name ("bone.axis"): { bone, axis, pair, label, min, max, step, add, turn | move
+ * Every channel of skeleton sk, by name ("bone.axis"): { bone, axis, pair, label, min, max, step, add, loop, turn | move
  * (the x / y / z it sets), k (sign), mirror (× their side: −1 right, +1 left), at (the bone's rest spot on that axis),
  * flip (a one-off joint that turns the other way in a mirror: head turn, waist twist…) }.
  */
@@ -28,6 +28,12 @@ export function channelsOf(sk) {
   cache.set(sk, out);
   return out;
 }
+/**
+ * A joint that goes all the way round (its axis says loop: true): an angle in (−180, 180], so 181 is −179.
+ */
+export const wrapAngle = (x) => x - 360 * Math.ceil((x - 180) / 360);
+/** From a towards b by f (0…1); round the loop: the short way (179 → −179 is 2°, not 358°). */
+export const toward = (a, b, f, loop = false) => (loop ? wrapAngle(a + wrapAngle(b - a) * f) : a + (b - a) * f);
 /** A whole pose of skeleton sk resting in `pose` ("stand", "chair"…; the others start from "stand"): every channel. */
 export function restPose(sk, pose = "stand") {
   const p = {};

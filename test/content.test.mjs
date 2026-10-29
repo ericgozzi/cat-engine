@@ -29,8 +29,16 @@ test("animations move only the skeleton's joints", () => {
       if (!(k.at >= 0 && k.at <= loop + 1e-6)) bad.push(`${mv.id} keys[${i}].at ${k.at} isn't in 0…${loop}`);
       if (k.at < last) bad.push(`${mv.id} keys[${i}] comes before the one above it`);
       last = k.at;
+      if (k.ease !== undefined && !E.CURVES.includes(k.ease)) bad.push(`${mv.id} keys[${i}].ease: no curve called ${k.ease}`);
+      // (a joint's own curve: a joint it sets, a curve there is, handles [seconds, value])
+      for (const [ch, c] of Object.entries(k.curve || {})) {
+        if (!R.CHANNELS[ch]) bad.push(`${mv.id} keys[${i}].curve: no joint called ${ch}`);
+        for (const side of ["ease", "right", "left"]) if (c[side] !== undefined && !E.CURVES.includes(c[side])) bad.push(`${mv.id} keys[${i}].curve.${ch}.${side}: no curve called ${c[side]}`);
+        if (c.left === "hold") bad.push(`${mv.id} keys[${i}].curve.${ch}.left: hold is how a key leaves, not how it's arrived at`);
+        for (const w of ["in", "out"]) if (c[w] !== undefined && !(Array.isArray(c[w]) && c[w].length === 2 && finite(c[w][0]) && finite(c[w][1]))) bad.push(`${mv.id} keys[${i}].curve.${ch}.${w}: ${JSON.stringify(c[w])}`);
+      }
       for (const [ch, v] of Object.entries(k)) {
-        if (ch === "at" || ch === "ease") continue;
+        if (ch === "at" || ch === "ease" || ch === "curve") continue;
         const c = R.CHANNELS[ch];
         if (!c) bad.push(`${mv.id} keys[${i}]: no joint called ${ch}`);
         else if (c.pair ? !(finite(v) && (!Array.isArray(v) || v.length === 2)) : !finite(v)) bad.push(`${mv.id} keys[${i}].${ch}: ${JSON.stringify(v)}`);

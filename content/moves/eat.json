@@ -5,8 +5,8 @@
   "pose": "chair",
   "loop": 4.55,
   "keys": [
-    { "at": 0, "shoulder.forward": [31.5, 31.5], "elbow.bend": [57.3, 57.3], "head.nod": 8.6 },
-    { "at": 0.5, "shoulder.forward": [31.5, 71.6], "elbow.bend": [57.3, 120.3], "head.nod": -5.7 },
-    { "at": 1.0, "shoulder.forward": [31.5, 31.5], "elbow.bend": [57.3, 57.3], "head.nod": 8.6 }
+    { "at": 0, "shoulder.forward": [31.5, 31.5], "elbow.bend": [57.3, 57.3], "head.nod": 8.6, "shoulder.twist": [0, 0], "shoulder.out": [3.4, 3.4] },
+    { "at": 0.79, "shoulder.forward": [31.5, 88.1], "elbow.bend": [57.3, 100.3], "head.nod": -5.7, "shoulder.twist": [0, 44.2], "shoulder.out": [3.4, -8.1] },
+    { "at": 1.655, "shoulder.forward": [31.5, 31.5], "elbow.bend": [57.3, 57.3], "head.nod": 8.6, "shoulder.twist": [0, 0], "shoulder.out": [3.4, 3.4] }
   ]
 }

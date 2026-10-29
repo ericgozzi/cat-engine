@@ -149,12 +149,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
    * its own (as a scene of its parts) with the cat beside it, to see how big it is, playing anim (one of its
    * animations; null: still); "character": someone, on their own, in a pose (pose: { act, pose, walk }).
    */
-  function showScene(json, { keepCamera = false, doc = "scene", pose = null, anim = null } = {}) {
+  function showScene(json, { keepCamera = false, doc = "scene", pose = null, anim = null, ref = null } = {}) {
     mover.detach();
     if (current) { ghost(false); current.dispose(); }   // (its own materials back first: dispose frees those)
     current = null;
     isAsset = doc !== "scene";
-    if (doc === "asset") json = assetScene(json, anim);
+    if (doc === "asset") json = assetScene(json, anim, ref || {});
     if (doc === "character") json = characterScene(json, pose || {});
     if (doc === "material") json = materialScene(json);
     try {
@@ -177,14 +177,18 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       select(sel);
     }
   }
-  // an asset as a scene: its parts (their colour settings at their defaults), and the cat to its left; one of its
-  // animations as the scene's timeline and motions (the same keys)
-  function assetScene(a, anim) {
+  // an asset as a scene: its parts (their colour settings at their defaults), and the cat to its left (inside: in
+  // its middle, facing its front: on the seat, in the bed), in a pose ({ act, pose, walk }); one of its animations
+  // as the scene's timeline and motions (the same keys)
+  function assetScene(a, anim, { act = "idle", pose = "stand", walk = false, props = null, inside = false }) {
     const left = Math.min(-0.2, ...(a.parts || []).map((p) => (p.at?.[0] ?? 0) - (p.size?.[0] ?? 0.3) / 2));
     const an = anim && a.animations?.[anim];
     const timeline = an ? { length: animationLength(an), loop: an.loop !== false, end: an.end, tracks: an.tracks || [] } : undefined;
+    const [x, z] = inside ? [0, 0] : [r3(left - 0.4), 0.15];
+    const cat = { look: defaultLook("cat"), at: [x, z], turn: inside ? 0 : 0.5, act, pose, ...(props ? { props } : {}) };
+    if (walk) cat.steps = [{ go: [x, z - 0.6] }, { go: [x - 0.6, z - 0.6] }, { go: [x - 0.6, z] }, { go: [x, z] }];
     return { format: 1, id: a.id, parts: a.parts || [], groups: a.groups, meshes: a.meshes, params: a.params, motions: an ? an.motions : a.animations ? undefined : a.motions, timeline,
-      locals: [{ look: defaultLook("cat"), at: [r3(left - 0.4), 0.15], turn: 0.5 }] };
+      locals: [cat] };
   }
   // a character as a scene: them, in the middle (walking: a little loop), on a round of floor
   function characterScene(c, { act = "idle", pose = "stand", walk = false, props = null }) {

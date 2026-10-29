@@ -6,7 +6,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
 import { state, select, clone, tlOf, pickFrom, pickMany, unpick, batch, isPicked } from "../store.js";
 import { moveItem, nodeNear, addNodeFrom, movePart, moveLocal, movePlace, moveSpot, moveGroup, moveStep, movePlacePoint, moveNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom,
-  meshPick, meshMoved, setMesh, CHAR_POSES, setClip, paintPart, addAt, targetName, keyThing, setCamera, setMainCamera, setLighting, setLight, keyCamera, cameraFromView, addOpeningAt, moveOpening, addRoof, moveRoof, addStairs, moveStairs } from "../actions.js";
+  meshPick, meshMoved, setMesh, CHAR_POSES, REF_POSES, setClip, paintPart, addAt, targetName, keyThing, setCamera, setMainCamera, setLighting, setLight, keyCamera, cameraFromView, addOpeningAt, moveOpening, addRoof, moveRoof, addStairs, moveStairs } from "../actions.js";
 import { keyValues } from "../commands.js";
 import { defaultLook, timelineTime, withCast as castIn, resolveScene } from "@engine/index.js";
 import { view } from "../viewapi.js";
@@ -26,7 +26,7 @@ const setGizmo = (m) => { gizmo.value = m; vp?.setGizmo(m); };
 // 🧲 snapping: on / off (Shift Tab), and onto what
 const SNAP_TO = { increment: ["⋯", "By steps", "5 cm, 15°, ×0.1 from where it was"], grid: ["#", "Onto the grid", "every 5 cm"],
   surface: ["▁", "Onto a surface", "what's under the mouse: set down on a table, a shelf, the floor"], corner: ["◣", "Onto a corner", "the nearest corner of what's under the mouse"] };
-const snapMenu = ref(false), showMenu = ref(false);
+const snapMenu = ref(false), showMenu = ref(false), catMenu = ref(false);
 const view3 = view;
 watch(() => state.snap, (c) => { vp?.setSnap(c); try { localStorage.setItem("editor-snap", JSON.stringify(c)); } catch {} }, { deep: true });
 const keys = (e) => {
@@ -226,8 +226,14 @@ watch(() => state.tl.t, () => {
 watch(() => state.tl.cam, (on) => vp?.setFollowCamera(on));
 watch(() => state.doc, (d) => { if (d !== "scene") state.tl.cam = false; });
 // how the file is shown: a scene, an asset on its own, a character in a pose
-const showing = (keepCamera) => ({ keepCamera, doc: state.doc, pose: CHAR_POSES[state.charPose], anim: state.anim });
+const showing = (keepCamera) => ({ keepCamera, doc: state.doc, pose: CHAR_POSES[state.charPose], anim: state.anim,
+  ref: { ...REF_POSES[state.refCat.pose], inside: state.refCat.inside } });
 watch(() => state.charPose, () => { if (vp && state.doc === "character") { vp.show(clone(state.scene), showing(true)); vp.setPlaying(state.playing); } });
+// the cat by an asset, in another pose or place
+watch(() => ({ ...state.refCat }), () => {
+  if (!vp || state.doc !== "asset") return;
+  if (seeking()) seekNow(); else { vp.show(clone(state.scene), showing(true)); vp.select(state.sel, state.multi); vp.setPlaying(state.playing); }
+});
 // the cast (engine.config.json), as the app shows them: their timeline track, else their steps (the second one: steps2,
 // else the first's from halfway)
 // (the engine's: engine/scene/player.js, as an exported page has them)
@@ -249,6 +255,16 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span v-else-if="state.doc === 'asset'" class="what">🧩 {{ state.scene?.label }} <small>· the 🐱 shows how big it is · blue: its front</small></span>
       <span v-else-if="state.doc === 'material'" class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· on a ball, a cube, a pot, a board and a wall · grid squares: 10 cm</small></span>
       <span v-else class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· {{ CHAR_POSES[state.charPose]?.label }}</small></span>
+      <span v-if="state.doc === 'asset'" class="grp drop" title="The cat: how they stand, sit or lie by it, and where">
+        <button class="hb bd" @click="catMenu = !catMenu; snapMenu = false; showMenu = false">🐱 {{ REF_POSES[state.refCat.pose]?.label }} <span class="dd">▾</span></button>
+        <span v-if="catMenu" class="dropmenu left"@mouseleave="catMenu = false">
+          <span class="mh">Where</span>
+          <button :class="{ on: !state.refCat.inside }" @click="state.refCat.inside = false">⬅ Beside it</button>
+          <button :class="{ on: state.refCat.inside }" title="In its middle, facing its front: to sit on it, lie in it" @click="state.refCat.inside = true">⊙ In its middle</button>
+          <span class="mh">Pose</span>
+          <button v-for="(p, id) in REF_POSES" :key="id" :class="{ on: state.refCat.pose === id }" @click="state.refCat.pose = id; catMenu = false">{{ p.label }}</button>
+        </span>
+      </span>
       <label v-if="state.tool === 'room'" class="opt" title="Inside walls round it too (not where there's one already)"><input v-model="state.roomWalls" type="checkbox"> with walls</label>
       <span class="sp" />
       <span v-if="state.doc !== 'character' && state.doc !== 'material'" class="grp drop" title="Snapping (Shift Tab: on / off · while moving: Ctrl the other way, Shift free)">
@@ -375,6 +391,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 .dd { color: var(--ink-3); font-size: 10px; }
 .sepv { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
 .dropmenu.right { right: 0; top: calc(100% + 4px); }
+.dropmenu.left { left: 0; top: calc(100% + 4px); }
 .dropmenu .two { align-items: flex-start; }
 .dropmenu .two b { font-weight: 600; }
 .dropmenu .ic { width: 16px; text-align: center; }

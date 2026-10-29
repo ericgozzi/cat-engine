@@ -9,7 +9,7 @@ import { box, cyl, sphere, rod, group, mat, disposeTree, sharedGeometry } from "
 import { KIT, headTools, topTools, hatTools, PI, INK, THIGH, SHIN, capsule, ball, shade, lum } from "./wardrobe-kit.js";
 import { normalizeLook, lookKey, animalOf, TOPS, PANTS, HATS, ACCS } from "../looks.js";
 import { MOVES, CAST, SKELETONS, CHANNELS } from "../registry.js";
-import { restPose } from "./skeleton.js";
+import { restPose, toward, wrapAngle } from "./skeleton.js";
 
 export const HIP = THIGH + SHIN; // standing hip height
 const TRIMS = { "#3D6FC4": "#2F5AA6", "#D2453A": "#B23A30" }; // the drawings' cuffs
@@ -204,13 +204,157 @@ export function channelOf(p, name, base) {
 const smooth = (f) => f * f * (3 - 2 * f);
 const EASE = { smooth, linear: (f) => f, hold: () => 0 };
 const tracks = new WeakMap();   // move → { channel: its keys, by time }
+
+// ── A ball joint (the skeleton's bone says ball: true, like the shoulder), blended as a rig does, in swing and twist:
+// where it points (the arm) goes along the shortest arc from one key to the next, and its twist (round the arm) on its
+// own, the short way, not each number on its own (that bends the path: 20–50° off for a cheer). Where it points is
+// measured from straight out to the side, so the one place that can't be told apart is pointing into the chest. ──
+const D2R_ = PI / 180;
+const ballsOf = new WeakMap();   // skeleton → [{ id, order, names }]
+function balls() {
+  const sk = SKELETONS.body;
+  if (!sk) return [];
+  let out = ballsOf.get(sk);
+  if (!out) {
+    out = sk.bones.filter((b) => b.ball).map((b) => {
+      // (which way it points at rest: to the bone it carries, else down)
+      const kid = sk.bones.find((c) => c.parent === b.id), at = kid?.at || [0, -1, 0];
+      return { id: b.id, order: b.order || "XYZ", pair: !!b.pair, side: Math.sign(b.at?.[0] || 0) || 1,
+        rest: new THREE.Vector3(...at).normalize(),
+        names: Object.keys(b.axes || {}).map((a) => `${b.id}.${a}`).filter((n) => CHANNELS[n]?.turn && !CHANNELS[n].add) };
+    });
+    ballsOf.set(sk, out);
+  }
+  return out;
+}
+const _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion(), _e = new THREE.Euler();
+const sideSign = (c, s) => c.k * (c.mirror ? s : 1);
+// its numbers ({ channel: degrees }) → its turn (s: −1 their right, +1 their left)
+function ballQuat(b, vals, s, q) {
+  const r = { x: 0, y: 0, z: 0 };
+  for (const n of b.names) r[CHANNELS[n].turn] = (vals[n] || 0) * sideSign(CHANNELS[n], s) * D2R_;
+  return q.setFromEuler(_e.set(r.x, r.y, r.z, b.order));
+}
+// a turn → its numbers: of the two ways to write it, the one nearest `near`
+function ballValues(b, q, s, near) {
+  _e.setFromQuaternion(q, b.order);
+  const one = { x: _e.x, y: _e.y, z: _e.z }, two = {}, mid = b.order[1].toLowerCase();
+  for (const ax of "xyz") two[ax] = ax === mid ? PI - one[ax] : one[ax] + PI;
+  const vals = (r) => Object.fromEntries(b.names.map((n) => [n, wrapAngle(r[CHANNELS[n].turn] / D2R_ / sideSign(CHANNELS[n], s))]));
+  const A = vals(one), B = vals(two);
+  const off = (V) => b.names.reduce((d, n) => d + Math.abs(wrapAngle(V[n] - near[n])), 0);
+  return off(A) <= off(B) ? A : B;
+}
+// a turn → { d: where it points, tw: its twist round that (radians) } (s: the side)
+const _ref = new THREE.Vector3(), _qr = new THREE.Quaternion(), _qs = new THREE.Quaternion(), _qt = new THREE.Quaternion();
+function outward(b, s) {   // (straight out to the side, and the turn that points it there)
+  _ref.set(b.side * (b.pair ? s : 1), 0, 0);
+  return _qr.setFromUnitVectors(b.rest, _ref);
+}
+function swingTwist(b, q, s) {
+  const qref = outward(b, s).clone(), d = b.rest.clone().applyQuaternion(q);
+  _qs.setFromUnitVectors(_ref, d).multiply(qref);                 // pointing at d, no twist
+  _qt.copy(_qs).invert().multiply(q);                             // what's left: a twist round the rest way
+  const tw = 2 * Math.atan2(_qt.x * b.rest.x + _qt.y * b.rest.y + _qt.z * b.rest.z, _qt.w);
+  return { d, tw };
+}
+function fromSwingTwist(b, d, tw, s, q) {
+  const qref = outward(b, s);
+  return q.setFromUnitVectors(_ref, d).multiply(qref).multiply(_qt.setFromAxisAngle(b.rest, tw));
+}
+/** A ball joint from `from` to `to` ({ channel: degrees }) by f (0…1): where it points along the shortest arc, its twist the short way. */
+export function ballToward(b, from, to, f, s) {
+  const A = swingTwist(b, ballQuat(b, from, s, _qa), s), B = swingTwist(b, ballQuat(b, to, s, _qb), s);
+  const d = A.d.clone().applyQuaternion(new THREE.Quaternion().slerp(new THREE.Quaternion().setFromUnitVectors(A.d, B.d), f));
+  const tw = toward(A.tw / D2R_, B.tw / D2R_, f, true) * D2R_;
+  fromSwingTwist(b, d, tw, s, _qa);
+  const near = Object.fromEntries(b.names.map((n) => [n, toward(from[n] || 0, to[n] || 0, f, true)]));
+  return ballValues(b, _qa, s, near);
+}
+// a channel's value at time `time` in its keys (wrapping round the loop of length L)
+// ── A joint's curve at a key, on each side: how it leaves (right: curve[joint].right, else .ease, else the key's
+// ease, else "smooth") and how it arrives (left: curve[joint].left, else as the key before leaves). Each side is the
+// curve's slope there: linear: straight at the key on that side; smooth (ease): flat, a stop; auto: through the keys
+// around (Catmull-Rom); bezier: its handle (curve[joint].out leaving, .in arriving: [seconds, value], a pair's value
+// [their right, their left]). hold (leaving only): stays, then jumps. Both sides linear: a straight line; both smooth:
+// eases in and out ──
+export const CURVES = ["hold", "linear", "smooth", "auto", "bezier"];
+export const curveOf = (k, name) => k.curve?.[name]?.right ?? k.curve?.[name]?.ease ?? k.ease ?? "smooth";
+/** How a joint arrives at key k (its left side), from key prev before it. */
+export const curveIn = (k, prev, name) => k.curve?.[name]?.left ?? curveOf(prev, name);
+const flowing = (mode) => mode === "auto" || mode === "bezier";
+const sideOf = (v, j) => (j < 0 ? v : v?.[j]);
+// how fast it goes through key i (value per second): from the key before to the one after, round the loop
+export function slopeAt(ks, i, name, j, L) {
+  const n = ks.length;
+  if (n < 2) return 0;
+  const k = ks[i], p = ks[(i - 1 + n) % n], q = ks[(i + 1) % n];
+  const back = ((k.at - p.at + L) % L) || L, on = ((q.at - k.at + L) % L) || L;
+  let vp = sideOf(p[name], j), vq = sideOf(q[name], j);
+  const vk = sideOf(k[name], j);
+  if (CHANNELS[name]?.loop) { vp = vk - wrapAngle(vk - vp); vq = vk + wrapAngle(vq - vk); }
+  return (vq - vp) / (back + on);
+}
+// a key's handle ("in" | "out") of a joint, side j, as [seconds, value] (none given: as auto would go)
+export function handleOf(ks, i, name, j, which, L) {
+  const k = ks[i], h = k.curve?.[name]?.[which], n = ks.length;
+  const other = which === "out" ? ks[(i + 1) % n] : ks[(i - 1 + n) % n];
+  const span = (which === "out" ? ((other.at - k.at + L) % L) : ((k.at - other.at + L) % L)) || L;
+  if (h) {
+    const dt = which === "out" ? Math.max(0, Math.min(span, h[0])) : Math.max(-span, Math.min(0, h[0]));
+    return [dt, Array.isArray(h[1]) ? h[1][j < 0 ? 0 : j] : h[1]];
+  }
+  const m = slopeAt(ks, i, name, j, L), dt = (which === "out" ? 1 : -1) * span / 3;
+  return [dt, m * dt];
+}
+function bezierAt(x, x1, y1, x2, y2, x3, y0, y3) {   // (x from 0 to x3, monotone: the u where it's x)
+  let lo = 0, hi = 1, u = x / x3;
+  for (let n = 0; n < 30; n++) {
+    const xu = 3 * (1 - u) * (1 - u) * u * x1 + 3 * (1 - u) * u * u * x2 + u * u * u * x3;
+    if (xu < x) lo = u; else hi = u;
+    u = (lo + hi) / 2;
+  }
+  return (1 - u) ** 3 * y0 + 3 * (1 - u) * (1 - u) * u * y1 + 3 * (1 - u) * u * u * y2 + u ** 3 * y3;
+}
+// (0 … 1 between two keys with slopes ma, mb at its ends (in "the whole way per segment"): a cubic Hermite)
+const hermite = (s, va, ma, vb, mb) => (2 * s ** 3 - 3 * s * s + 1) * va + (s ** 3 - 2 * s * s + s) * ma + (-2 * s ** 3 + 3 * s * s) * vb + (s ** 3 - s * s) * mb;
+// a side's slope in "the whole way per segment" when it isn't drawn by hand: linear 1, smooth 0
+const TIMING = { linear: 1, smooth: 0 };
+function keyedAt(ks, name, time, L, timing = false, use = null) {
+  const n = ks.length;
+  let i = ks.findIndex((k) => k.at > time);
+  if (i < 0) i = 0;
+  const ib = i, ia = (i - 1 + n) % n, b = ks[ib], a = ks[ia];
+  const span = ((b.at - a.at + L) % L) || L, x = ((((time - a.at) % L) + L) % L), s = x / span;
+  const out = use ? use(a, "out") : curveOf(a, name), inn = use ? use(b, "in", a) : curveIn(b, a, name);
+  // (timing only: how far from a to b, for what goes as a whole: a ball joint)
+  const f = n < 2 || out === "hold" ? 0 : flowing(out) || flowing(inn) ? s : hermite(s, 0, TIMING[out] ?? 0, 1, TIMING[inn] ?? 0);
+  if (timing) return { a, b, f, flows: flowing(out) || flowing(inn) };
+  const loop = CHANNELS[name].loop;   // (a joint round the loop: the short way)
+  const one = (j) => {
+    const va = sideOf(a[name], j), vb0 = sideOf(b[name], j);
+    if (n < 2 || out === "hold") return va;
+    const vb = loop ? va + wrapAngle(vb0 - va) : vb0;
+    // each side's slope (value a second): linear straight at the other key, smooth flat, auto through the keys around
+    const slope = (type, at) => (type === "linear" ? (vb - va) / span : type === "smooth" ? 0 : slopeAt(ks, at, name, j, L));
+    let v;
+    if (out !== "bezier" && inn !== "bezier") v = hermite(s, va, slope(out, ia) * span, vb, slope(inn, ib) * span);
+    else {
+      const [ox, oy] = out === "bezier" ? handleOf(ks, ia, name, j, "out", L) : [span / 3, slope(out, ia) * span / 3];
+      const [ix, iy] = inn === "bezier" ? handleOf(ks, ib, name, j, "in", L) : [-span / 3, -slope(inn, ib) * span / 3];
+      v = bezierAt(x, ox, va + oy, span + ix, vb + iy, span, va, vb);
+    }
+    return loop ? wrapAngle(v) : v;
+  };
+  return { a, b, f, v: Array.isArray(a[name]) ? a[name].map((_, j) => one(j)) : one(-1) };
+}
 /**
- * Pose p (from basePose) at time t of animation mv: each channel blended between the keys that set it (a key's ease:
- * how it goes on to the next: "smooth" (the default), "linear", "hold"), then its waves added on top (a sway:
+ * Pose p (from basePose) at time t of animation mv: each channel blended between the keys that set it (its curve: a
+ * key's ease, or curve[channel].ease: "smooth" (the default), "linear", "hold", "auto", "bezier"), then its waves added on top (a sway:
  * { joint, amp, period (s), phase (0 … 1) }). seed: where in the loop they are (0 … 1), so a crowd isn't in step.
  */
 export function playMove(mv, p, t, seed = 0) {
-  const L = mv.loop || 2, at = t + seed * L, time = ((at % L) + L) % L;
+  const L = mv.loop || 2, at = t + seed * L, time = at % L < 0 ? (at % L) + L : at % L;   // (not ((x % L) + L) % L: 0.502 would come out a hair early)
   let tr = tracks.get(mv);
   if (!tr) {
     tr = {};
@@ -218,29 +362,57 @@ export function playMove(mv, p, t, seed = 0) {
     for (const name of Object.keys(CHANNELS)) { const ks = keys.filter((k) => k[name] !== undefined); if (ks.length) tr[name] = ks; }
     tracks.set(mv, tr);
   }
+  const before = {};   // (what the pose had: a ball joint's numbers no key sets)
+  for (const b of balls()) for (const n of b.names) before[n] = p[n];
   for (const [name, ks] of Object.entries(tr)) {
-    let i = ks.findIndex((k) => k.at > time);              // the next key (wrapping round the loop)
-    if (i < 0) i = 0;
-    const b = ks[i], a = ks[(i - 1 + ks.length) % ks.length];
-    const span = ((b.at - a.at + L) % L) || L, f = ks.length < 2 ? 0 : (EASE[a.ease] || smooth)((((time - a.at) % L) + L) % L / span);
-    const va = a[name], vb = b[name], add = CHANNELS[name].add;
-    const v = Array.isArray(va) ? va.map((x, j) => x + (vb[j] - x) * f) : va + (vb - va) * f;
-    p[name] = add ? p[name] + v : v;
+    const { v } = keyedAt(ks, name, time, L);
+    p[name] = CHANNELS[name].add ? p[name] + v : v;
+  }
+  // a ball joint: between the keys that set any of its ways, one turn (each way at those keys: its own track's)
+  for (const b of balls()) {
+    const own = b.names.filter((n) => tr[n]);
+    if (!own.length) continue;
+    const ks = [...new Set(own.flatMap((n) => tr[n]))].sort((x, y) => x.at - y.at);
+    if (ks.length < 2) continue;
+    // (how it leaves a key and arrives at the next: its own curve, the first of its numbers that key sets says;
+    // shaped by hand (auto, bezier) on either side: each number as its curve says)
+    const first = (k) => b.names.find((n) => k[n] !== undefined) || b.names[0];
+    const ballCurve = (k, side, prev) => (side === "out" ? curveOf(k, first(k)) : curveIn(k, prev, first(k)));
+    const { a, b: nb, f, flows } = keyedAt(ks, "__ball", time, L, true, ballCurve);
+    if (flows) continue;
+    const at = (k, n) => (k[n] !== undefined ? k[n] : tr[n] ? keyedAt(tr[n], n, k.at, L).v : before[n]);
+    for (const j of b.pair ? [0, 1] : [-1]) {
+      const pick = (k) => Object.fromEntries(b.names.map((n) => { const v = at(k, n); return [n, j < 0 ? v : v?.[j]]; }));
+      const v = ballToward(b, pick(a), pick(nb), f, j === 0 ? -1 : 1);
+      for (const n of b.names) { if (j < 0) p[n] = v[n]; else (p[n] = Array.isArray(p[n]) ? [...p[n]] : [0, 0])[j] = v[n]; }
+    }
   }
   for (const w of mv.waves || []) {
     if (!CHANNELS[w.joint] || !w.period) continue;
     const s = Math.sin(2 * PI * (at / w.period + (w.phase || 0)));
-    const v = p[w.joint];
-    if (Array.isArray(v)) p[w.joint] = v.map((x, j) => x + [].concat(w.amp)[Array.isArray(w.amp) ? j : 0] * s);
-    else p[w.joint] = v + (Array.isArray(w.amp) ? w.amp[0] : w.amp) * s;
+    const v = p[w.joint], round = CHANNELS[w.joint].loop ? wrapAngle : (x) => x;
+    if (Array.isArray(v)) p[w.joint] = v.map((x, j) => round(x + [].concat(w.amp)[Array.isArray(w.amp) ? j : 0] * s));
+    else p[w.joint] = round(v + (Array.isArray(w.amp) ? w.amp[0] : w.amp) * s);
   }
   return p;
 }
 /** Blend pose `cur` towards `target` (k = 0..1). */
 export function blendPose(cur, target, k) {
+  const done = new Set();
+  for (const b of balls()) {   // (a ball joint: one turn, the short way)
+    if (!b.names.some((n) => target[n] !== undefined)) continue;
+    for (const j of b.pair ? [0, 1] : [-1]) {
+      const pick = (src) => Object.fromEntries(b.names.map((n) => { const v = src[n] ?? target[n] ?? (b.pair ? [0, 0] : 0); return [n, j < 0 ? v : v[j]]; }));
+      const v = ballToward(b, pick(cur), pick(target), k, j === 0 ? -1 : 1);
+      for (const n of b.names) { if (j < 0) cur[n] = v[n]; else { cur[n] = Array.isArray(cur[n]) ? cur[n] : [0, 0]; cur[n][j] = v[n]; } }
+    }
+    for (const n of b.names) done.add(n);
+  }
   for (const [name, v] of Object.entries(target)) {
-    if (Array.isArray(v)) { cur[name] ??= [...v]; for (const j of [0, 1]) cur[name][j] += (v[j] - cur[name][j]) * k; }
-    else cur[name] = (cur[name] ?? v) + (v - (cur[name] ?? v)) * k;
+    if (done.has(name)) continue;
+    const loop = CHANNELS[name]?.loop;   // (round the loop: the short way)
+    if (Array.isArray(v)) { cur[name] ??= [...v]; for (const j of [0, 1]) cur[name][j] = toward(cur[name][j], v[j], k, loop); }
+    else cur[name] = toward(cur[name] ?? v, v, k, loop);
   }
 }
 const D2R = PI / 180;

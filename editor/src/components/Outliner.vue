@@ -12,7 +12,7 @@ import { state, select, pickFrom, picked, isHidden, isLocked, isPicked } from ".
 import { view } from "../viewapi.js";
 import { LIBRARY_BY_ID, resolveScene } from "@engine/index.js";
 import { wallLength, addGroup, addRoute, addCamera, CAST_ROUTES, CHAR_POSES, isMark, parentPicked, unparentPicked } from "../actions.js";
-import { camerasOf, mainCamera } from "@engine/index.js";
+import { camerasOf, mainCamera, CHANNELS } from "@engine/index.js";
 import { M } from "../moves.js";
 import Eye from "./Eye.vue";
 
@@ -183,7 +183,7 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
     <template v-if="state.doc === 'move'">
       <h2>Keys · {{ (s.keys || []).length }}</h2>
       <button v-for="(k, i) in s.keys || []" :key="i" class="row" :class="{ on: M.key === i }" @click="M.playing = false; M.key = i">
-        <span class="ic">◆</span> key {{ i + 1 }} <small>{{ k.at }} s · {{ Object.keys(k).filter((n) => n !== "at").length }} joints</small>
+        <span class="ic">◆</span> key {{ i + 1 }} <small>{{ k.at }} s · {{ Object.keys(k).filter((n) => CHANNELS[n]).length }} joints</small>
       </button>
     </template>
 

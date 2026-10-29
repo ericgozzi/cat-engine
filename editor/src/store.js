@@ -19,6 +19,7 @@ export const state = reactive({
   file: null,          // the file being edited ("scenes/house.json", "engine/content/assets/stool.json", "characters/cat.json")
   doc: "scene",        // what it is: "scene" | "asset" | "material" | "character" | "move" (an animation)
   charPose: "stand",   // a character: how it's shown (a pose of CHAR_POSES)
+  refCat: { pose: "stand", inside: false },   // an asset: the cat by it (a pose of REF_POSES; inside: in its middle, to sit on it, else beside it)
   bottom: "library",   // a scene: what's under the view: "library" (things to place) | "timeline" (its timeline)
   tl: { t: 0, cam: false, auto: false },   // the timeline: where the playhead is (s), seen through a camera (true: the live one; a camera's name: that one), ⏺ auto key (a move keys it)
   anim: null,          // an asset: which of its animations is shown and edited (null: still)

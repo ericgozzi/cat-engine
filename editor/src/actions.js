@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { state, change, batch, select, status, clone, open as openFile, tlOf } from "./store.js";
 import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normalizeLook, randomLook, animalOf, CHANNELS, channelOf, playMove, basePose,
-  castStart, personSteps, walkGraph, camerasOf, trackFor, CAMERA_FOV, reframe } from "@engine/index.js";
+  castStart, personSteps, walkGraph, camerasOf, trackFor, CAMERA_FOV, reframe, handleOf, SKELETONS, curveOf } from "@engine/index.js";
 import { M } from "./moves.js";
 import { MESH_LIST, MATERIALS, register } from "@engine/registry.js";
 import * as api from "./api.js";
@@ -1299,6 +1299,12 @@ export const CHAR_POSES = {
   sleep: { label: "😴 Asleep", act: "sleep", pose: "bed" }, cook: { label: "🍳 Cooking", act: "stir" }, toast: { label: "🥂 A drink in hand", act: "toast" },
   run: { label: "🏃 Running", act: "run" }, stretch: { label: "🙆 Stretching", act: "stretch" }, yoga: { label: "🧘 Yoga", act: "yoga" },
 };
+/** How the cat by an asset is shown (to see how big it is): the workshop's poses, and just sitting or lying there. */
+export const REF_POSES = {
+  stand: CHAR_POSES.stand, chair: { label: "🪑 Sitting (a chair)", act: "idle", pose: "chair" },
+  sofa: { label: "🛋 Sitting (a sofa)", act: "idle", pose: "sofa" }, bed: { label: "🛏 Lying (a bed)", act: "idle", pose: "bed" },
+  ...Object.fromEntries(Object.entries(CHAR_POSES).filter(([id]) => id !== "stand")),
+};
 /** What they wear, some of it: { animal, fur, top, topColor, pants, pantsColor, hat, acc } (a new animal: its first fur). */
 export function setLook(patch, what) {
   const next = { ...state.scene.look, ...patch };
@@ -1519,7 +1525,7 @@ export function addMoveKey(tt) {
   M.playing = false;
   if (same >= 0) { M.key = same; return same; }
   const k = { at: r3(tt) };
-  for (const name of new Set(mv.keys.flatMap((x) => Object.keys(x)).filter((n) => n !== "at"))) k[name] = roundCh(name, channelAt(mv, name, tt));
+  for (const name of new Set(mv.keys.flatMap((x) => Object.keys(x)).filter((n) => CHANNELS[n]))) k[name] = roundCh(name, channelAt(mv, name, tt));
   change(`a key at ${k.at} s`, (s) => { s.keys.push(k); M.key = sortKeys(s, s.keys.at(-1)); });
   return M.key;
 }
@@ -1541,6 +1547,126 @@ export function toggleMoveChannel(name, on) {
   const now = roundCh(name, channelAt(state.scene, name, state.scene.keys[M.key].at));
   editMoveKey((k, ensure) => { if (on) { ensure(name); k[name] ??= now; } else delete k[name]; }, `${name} ${on ? "set" : "freed"} in key ${M.key + 1}`);
 }
+// ── a joint's own track (one number of the skeleton, its keys only): its key moved in time, a key of it alone, out ──
+// (a key with nothing left to set goes; one at the same moment (±5 ms) is shared)
+const keyAtTime = (s, at) => s.keys.find((k) => Math.abs(k.at - at) < 0.005);
+const setsNothing = (k) => !Object.keys(k).some((n) => CHANNELS[n]);
+// a key's curve of a joint (its ease, handles): taken out (none left: no curve at all)
+function dropCurve(k, name) {
+  if (!k.curve?.[name]) return;
+  delete k.curve[name];
+  if (!Object.keys(k.curve).length) delete k.curve;
+}
+/** Joint `name`'s key in key i, moved to time `at` (the rest of key i stays where it is). */
+export function moveChannelKey(name, i, at) {
+  const mv = state.scene, from = mv.keys[i];
+  if (!from || from[name] === undefined) return;
+  at = Math.max(0, Math.min(mv.loop - 0.01, r3(at)));
+  if (Math.abs(at - from.at) < 0.005) return;
+  change(`${name}: its key to ${at} s`, (s) => {
+    const k = s.keys[i], v = k[name], curve = k.curve?.[name];
+    delete k[name];
+    dropCurve(k, name);
+    if (setsNothing(k)) s.keys.splice(i, 1);
+    let to = keyAtTime(s, at);
+    if (!to) { to = { at }; s.keys.push(to); }
+    to[name] = v;
+    if (curve) (to.curve ??= {})[name] = curve;   // (its curve goes with it)
+    M.key = sortKeys(s, to);
+  });
+}
+/** A key of joint `name` alone at time `at` (as it is there now). */
+export function addChannelKey(name, at) {
+  const mv = state.scene;
+  at = Math.max(0, Math.min(mv.loop - 0.01, r3(at)));
+  const v = roundCh(name, channelAt(mv, name, at));
+  M.playing = false;
+  change(`${name}: a key at ${at} s`, (s) => {
+    let to = keyAtTime(s, at);
+    if (!to) { to = { at }; s.keys.push(to); }
+    to[name] ??= v;
+    M.key = sortKeys(s, to);
+  });
+}
+/** Joint `name` out of key i (it follows the keys around it there); the key goes if it sets nothing else. */
+export function removeChannelKey(name, i) {
+  const k = state.scene.keys[i];
+  if (!k || k[name] === undefined) return;
+  change(`${name}: freed at ${k.at} s`, (s) => {
+    delete s.keys[i][name];
+    dropCurve(s.keys[i], name);
+    if (setsNothing(s.keys[i])) { s.keys.splice(i, 1); M.key = null; }
+  });
+}
+// ── a joint's curve (the 〰 Curves view): how it goes on from a key to the next, and a bezier's handles ──
+const trackOf = (s, name) => s.keys.filter((k) => k[name] !== undefined).sort((a, b) => a.at - b.at);
+// a ball joint's numbers go together (one joint, one way of going on): the shoulder's forward, out and twist
+const curveGroup = (name) => { const c = CHANNELS[name], b = c && SKELETONS.body?.bones.find((x) => x.id === c.bone);
+  return b?.ball ? Object.keys(CHANNELS).filter((n) => CHANNELS[n].bone === b.id && CHANNELS[n].turn) : [name]; };
+// a key's handle of a joint ("in" | "out") as auto would have it, to start a bezier from (a pair: each side)
+function autoHandle(ks, n, name, which, L) {
+  const pair = CHANNELS[name].pair, hs = pair ? [0, 1].map((j) => handleOf(ks, n, name, j, which, L)) : [handleOf(ks, n, name, -1, which, L)];
+  return [r3(hs[0][0]), pair ? hs.map(([, v]) => roundCh(name, v)) : roundCh(name, hs[0][1])];
+}
+// a key's curve of a joint, tidied: what's as it would be anyway (left: as the key before leaves; right: as the key
+// says) goes, and handles only where that side is a bezier
+function tidyCurve(s, k, name) {
+  const c = k.curve?.[name];
+  if (!c) return;
+  if (c.ease !== undefined) { c.right ??= c.ease; delete c.ease; }   // (the old one-for-both: its leaving side)
+  const ks = trackOf(s, name), n = ks.indexOf(k), prev = ks[(n - 1 + ks.length) % ks.length];
+  if (c.right !== "bezier") delete c.out;
+  if ((c.left ?? curveOf(prev, name)) !== "bezier") delete c.in;
+  if (c.right === (k.ease ?? "smooth")) delete c.right;
+  if (prev !== k && c.left === curveOf(prev, name)) delete c.left;
+  if (!Object.keys(c).length) dropCurve(k, name);
+}
+/**
+ * Joint `name` at key i: how it leaves (side "right"), arrives (side "left"), or both: hold (leaving only), linear,
+ * smooth, auto, bezier (that side's handle, as auto would have it, to drag).
+ */
+export function setChannelCurve(name0, i, ease, side = "both") {
+  if (state.scene.keys[i]?.[name0] === undefined) return;
+  const what = side === "left" ? "arrives" : side === "right" ? "leaves" : "goes";
+  change(`${name0}: ${what} ${ease} at ${state.scene.keys[i].at} s`, (s) => {
+    for (const name of curveGroup(name0)) {
+      const k = s.keys[i];
+      if (k[name] === undefined) continue;
+      const ks = trackOf(s, name), n = ks.indexOf(k), L = s.loop || 2;
+      const c = (k.curve ??= {})[name] ??= {};
+      if (c.ease !== undefined) { c.right ??= c.ease; delete c.ease; }
+      if (side !== "left") { c.right = ease; if (ease === "bezier") c.out ??= autoHandle(ks, n, name, "out", L); }
+      if (side !== "right" && ease !== "hold") { c.left = ease; if (ease === "bezier") c.in ??= autoHandle(ks, n, name, "in", L); }
+      tidyCurve(s, k, name);
+    }
+  });
+}
+/** Every key of joint `name`: both sides ease. */
+export function setChannelCurveAll(name0, ease) {
+  change(`${name0}: ${ease} at every key`, (s) => {
+    for (const name of curveGroup(name0)) {
+      const ks = trackOf(s, name), L = s.loop || 2;
+      ks.forEach((k, n) => {
+        const c = (k.curve ??= {})[name] ??= {};
+        delete c.ease;
+        c.right = ease;
+        if (ease !== "hold") c.left = ease; else delete c.left;
+        if (ease === "bezier") { c.out ??= autoHandle(ks, n, name, "out", L); c.in ??= autoHandle(ks, n, name, "in", L); }
+      });
+      for (const k of ks) tidyCurve(s, k, name);
+    }
+  });
+}
+/** A bezier's handle of joint `name` at key i: which "in" | "out", side j (−1: not a pair), to [seconds, value] from the key. */
+export function setChannelHandle(name, i, which, j, [dt, dv]) {
+  change(`${name}: a handle at ${state.scene.keys[i].at} s`, (s) => {
+    const c = (s.keys[i].curve ??= {})[name] ??= {}, pair = CHANNELS[name].pair;
+    const old = c[which] || [0, pair ? [0, 0] : 0];
+    const v = pair ? [...(Array.isArray(old[1]) ? old[1] : [old[1], old[1]])] : dv;
+    if (pair) v[j] = roundCh(name, dv);
+    c[which] = [r3(dt), pair ? v : roundCh(name, dv)];
+  });
+}
 export function setMoveKeyAt(at) {
   editMoveKey((k) => { k.at = Math.max(0, Math.min(state.scene.loop - 0.01, r3(at))); }, `key ${M.key + 1} moved to ${r3(at)} s`);
 }
@@ -1551,6 +1677,11 @@ export function moveKeyOp(op) {
   if (op === "del") { M.key = null; return change(`deleted key ${i + 1}`, (s) => { s.keys.splice(i, 1); }); }
   if (op === "mirror") return editMoveKey((k) => {
     for (const name of Object.keys(k)) { if (CHANNELS[name]?.pair) k[name] = [k[name][1], k[name][0]]; else if (CHANNELS[name]?.flip) k[name] = -k[name]; }
+    for (const [name, c] of Object.entries(k.curve || {})) for (const w of ["in", "out"]) {
+      if (!c[w]) continue;
+      if (CHANNELS[name]?.pair && Array.isArray(c[w][1])) c[w][1] = [c[w][1][1], c[w][1][0]];
+      else if (CHANNELS[name]?.flip) c[w][1] = -c[w][1];
+    }
   }, `mirrored key ${i + 1}`);
   if (op === "copy") {
     let tt = M.t;

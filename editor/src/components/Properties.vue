@@ -93,6 +93,9 @@ const ownColor = computed(() => isHex(part.value?.color) || (!part.value?.color 
 // where its colour is from: the material's ("@mat": none of its own), its own (""), or a colour setting
 const colorMode = computed(() => (!part.value?.color && part.value?.material ? "@mat" : ownColor.value ? "" : part.value.color));
 const partMaterial = computed(() => { const v = part.value?.material; return v && !v.startsWith("@") ? state.scene.params?.[v]?.default : v; });
+// a box's rounded edges: their radius, up to half its thinnest side (0: sharp, none written)
+const roundMax = computed(() => Math.round((Math.min(...(part.value?.size || [0.3, 0.3, 0.3])) / 2) * 1000) / 1000);
+const setRound = (e) => { const v = num(e); if (v !== undefined) A.setPart(i(), { round: Math.max(0, Math.min(v, roundMax.value)) || undefined }); };
 const colorFrom = (id) => A.setPart(i(), { color: id === "@mat" ? undefined : id || state.scene.params?.[part.value.color]?.default || MATERIALS[partMaterial.value?.slice(1)]?.color || "#C8B8A0" });
 // materials as settings (an asset's: each placed copy can be made of another)
 const materialSettings = computed(() => Object.entries(state.scene?.params || {}).filter(([, d]) => d.type === "material"));
@@ -297,6 +300,13 @@ const usedBy = computed(() => {
           <select :value="part.finish || 'matte'" @change="A.setPart(i(), { finish: $event.target.value === 'matte' ? undefined : $event.target.value })">
             <option v-for="f in FINISHES" :key="f">{{ f }}</option>
           </select>
+        </template>
+        <template v-if="part.shape === 'box'">
+          <label>Round</label>
+          <span class="inline" title="How rounded its edges are: their radius, in metres (0: sharp; at most half its thinnest side)">
+            <input type="range" min="0" :max="roundMax" step="0.001" :value="Math.min(part.round || 0, roundMax)" @change="setRound($event)">
+            <input type="number" class="round" min="0" :max="roundMax" step="0.005" :value="part.round || 0" @change="setRound($event)">
+          </span>
         </template>
         <template v-if="part.shape === 'light'">
           <label>Power</label><input type="number" step="0.1" :value="part.power ?? 2" @change="A.setPart(i(), { power: num($event) })">
@@ -709,6 +719,8 @@ const usedBy = computed(() => {
 .actions { display: flex; gap: 8px; padding: 14px 12px 0; flex-wrap: wrap; }
 .inline { display: flex; gap: 6px; align-items: center; }
 .inline select { flex: 1; min-width: 0; }
+.inline input[type=range] { flex: 1; min-width: 0; }
+.inline input.round { width: 64px; flex: none; }
 .btn.small { padding: 2px 8px; font-size: 12px; white-space: nowrap; }
 .row { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 3px 12px; cursor: pointer; }
 .row:hover { background: var(--panel-2); }

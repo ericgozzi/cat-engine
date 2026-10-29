@@ -2,11 +2,13 @@
 // An animation's settings (part of the properties panel): its name, emoji, one round's length, what it starts from,
 // what they hold, who shows it; its waves (a sway on top of the keys); and the picked key: when, how it goes on to
 // the next, ⧉ ⇋ 🗑, and every joint of the skeleton, bone by bone (ticked: this key sets it; the others follow the keys
-// around it), with sliders (R / L: their right / left). A slider shows at once while dragged, saved when let go.
-import { computed } from "vue";
+// around it), with sliders (R / L: their right / left); a joint that goes all the way round (arm forward): a dial. A
+// slider or a dial shows at once while dragged, saved when let go.
+import { computed, reactive } from "vue";
 import { state, deleteMove, status } from "../store.js";
 import { M, live } from "../moves.js";
 import * as A from "../actions.js";
+import Dial from "./Dial.vue";
 import { CHANNELS, SKELETONS, ANIMALS, HOLDS } from "@engine/index.js";
 
 const mv = computed(() => state.scene);
@@ -19,20 +21,23 @@ const bones = computed(() => {
   return SKELETONS.body.bones.map((b) => {
     const rows = Object.entries(CHANNELS).filter(([, c]) => c.bone === b.id).map(([name, c]) => {
       const on = k[name] !== undefined, v = on ? k[name] : A.channelAt(mv.value, name, k.at);
-      return { name, c, on, v: c.pair ? v.map(rnd(c)) : rnd(c)(v) };
+      // (a ball joint's twist, round the arm: folded away unless this key sets it)
+      return { name, c, on, v: c.pair ? v.map(rnd(c)) : rnd(c)(v), fold: !!b.ball && c.axis === "twist" && !on };
     });
-    return { id: b.id, label: b.label, rows, open: M.joint === b.id || rows.some((r) => r.on) };
+    return { id: b.id, label: b.label, rows, open: M.joint === b.id || rows.some((r) => r.on), folded: rows.filter((r) => r.fold) };
   });
 });
+const unfolded = reactive({});   // bone → its twist shown
 const POSES = computed(() => Object.fromEntries(Object.entries(SKELETONS.body.rest).map(([p, r]) => [p, r.label || p])));
 const JOINTS = computed(() => Object.entries(CHANNELS).map(([name, c]) => ({ name, label: `${c.boneLabel}: ${c.label}` })));
 // a slider being dragged: the view plays this (not saved)
-function slide(name, j, e) {
+function slide(name, j, e) { slideTo(name, j, Number(e.target.value)); }
+function slideTo(name, j, v) {
   const work = JSON.parse(JSON.stringify(mv.value));
   work.keys.sort((a, b) => a.at - b.at);
   const k = work.keys[M.key];
   if (k[name] === undefined) k[name] = A.channelAt(mv.value, name, k.at);
-  if (j >= 0) k[name][j] = Number(e.target.value); else k[name] = Number(e.target.value);
+  if (j >= 0) k[name][j] = v; else k[name] = v;
   live.work = work;
 }
 const set = (name, j, e) => A.setMoveChannel(name, j, Number(e.target.value));
@@ -106,7 +111,7 @@ const newWave = () => A.addMoveWave(Object.keys(CHANNELS).find((n) => CHANNELS[n
       <label>At</label><span class="inline"><input type="number" min="0" step="0.05" :value="key.at" @change="A.setMoveKeyAt(Number($event.target.value))"> s</span>
       <label>Then</label>
       <select :value="key.ease || 'smooth'" title="how it goes on to the next key" @change="A.setMoveKeyEase($event.target.value)">
-        <option value="smooth">Smoothly</option><option value="linear">Steadily</option><option value="hold">Holds, then jumps</option>
+        <option value="smooth">Eases (stops at each key)</option><option value="auto">Passes through (no stop)</option><option value="linear">Steadily</option><option value="hold">Holds, then jumps</option><option value="bezier">Bézier (shape it in 〰 Curves)</option>
       </select>
     </div>
     <div class="actions">
@@ -117,21 +122,24 @@ const newWave = () => A.addMoveWave(Object.keys(CHANNELS).find((n) => CHANNELS[n
     <p class="hint pad">Ticked: this key sets it; the others follow the keys around it. R / L: their right / left.</p>
     <details v-for="b in bones" :key="b.id + (b.open ? '+' : '')" class="bone" :open="b.open">
       <summary :class="{ picked: M.joint === b.id }">{{ b.label }}<small v-if="b.rows.some((r) => r.on)"> ●</small></summary>
-      <div v-for="r in b.rows" :key="r.name" class="ch" :class="{ off: !r.on }">
+      <div v-for="r in b.rows.filter((x) => !x.fold || unfolded[b.id])" :key="r.name" class="ch" :class="{ off: !r.on }">
         <label class="check"><input type="checkbox" :checked="r.on" @change="A.toggleMoveChannel(r.name, $event.target.checked)"> {{ r.c.label }}</label>
         <template v-if="r.c.pair">
           <div v-for="(side, j) in ['R', 'L']" :key="side" class="sl">
             <span>{{ side }}</span>
-            <input type="range" :min="r.c.min" :max="r.c.max" :step="r.c.step" :value="r.v[j]" @input="slide(r.name, j, $event)" @change="set(r.name, j, $event)">
-            <output>{{ r.v[j] }}</output>
+            <Dial v-if="r.c.loop" :value="r.v[j]" :step="r.c.step" @input="slideTo(r.name, j, $event)" @change="A.setMoveChannel(r.name, j, $event)" />
+            <input v-else type="range" :min="r.c.min" :max="r.c.max" :step="r.c.step" :value="r.v[j]" @input="slide(r.name, j, $event)" @change="set(r.name, j, $event)">
+            <output v-if="!r.c.loop">{{ r.v[j] }}</output>
           </div>
         </template>
         <div v-else class="sl">
           <span />
-          <input type="range" :min="r.c.min" :max="r.c.max" :step="r.c.step" :value="r.v" @input="slide(r.name, -1, $event)" @change="set(r.name, -1, $event)">
-          <output>{{ r.v }}</output>
+          <Dial v-if="r.c.loop" :value="r.v" :step="r.c.step" @input="slideTo(r.name, -1, $event)" @change="A.setMoveChannel(r.name, -1, $event)" />
+          <input v-else type="range" :min="r.c.min" :max="r.c.max" :step="r.c.step" :value="r.v" @input="slide(r.name, -1, $event)" @change="set(r.name, -1, $event)">
+          <output v-if="!r.c.loop">{{ r.v }}</output>
         </div>
       </div>
+      <button v-if="b.folded.length && !unfolded[b.id]" class="btn small more" title="How the arm is turned round itself (most poses don't need it)" @click="unfolded[b.id] = true">＋ twist</button>
     </details>
   </template>
   <p v-else class="hint pad">{{ mv.keys.length ? "Click a ◆ on the timeline, or a joint on them (a key is made where the playhead is)." : "No keys yet: pause, then click a joint, or ＋ Key." }}</p>
@@ -158,6 +166,7 @@ const newWave = () => A.addMoveWave(Object.keys(CHANNELS).find((n) => CHANNELS[n
 .bone summary { cursor: pointer; font-weight: 700; font-size: 12px; padding: 3px 0; }
 .bone summary.picked { color: var(--red); }
 .bone .ch { margin: 4px 0; }
+.more { margin: 2px 0 4px; font-size: 11px; padding: 1px 8px; }
 .wave .row { display: flex; gap: 6px; align-items: center; }
 .wave .row select { flex: 1; min-width: 0; }
 .wave .nums { margin-top: 4px; flex-wrap: wrap; color: var(--ink-2); }

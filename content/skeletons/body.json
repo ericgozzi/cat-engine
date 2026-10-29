@@ -24,8 +24,8 @@
       "turn": { "turn": "y", "label": "Turn (+ = to their left)", "min": -90, "max": 90 },
       "tilt": { "turn": "z", "k": -1, "label": "Tilt (+ = to their left)", "min": -40, "max": 40 }
     } },
-    { "id": "shoulder", "label": "Shoulder", "pair": true, "parent": "spine", "at": [0.2, 0.34, 0], "order": "XZY", "axes": {
-      "forward": { "turn": "x", "k": -1, "label": "Arm forward / up (90 = ahead, 180 = straight up)", "min": -90, "max": 200 },
+    { "id": "shoulder", "label": "Shoulder", "pair": true, "ball": true, "parent": "spine", "at": [0.2, 0.34, 0], "order": "XZY", "axes": {
+      "forward": { "turn": "x", "k": -1, "label": "Arm forward / up (90 = ahead, 180 = straight up, −90 = back): all the way round", "min": -180, "max": 180, "loop": true },
       "out": { "turn": "z", "mirror": true, "label": "Arm out to the side", "min": -40, "max": 170 },
       "twist": { "turn": "y", "k": -1, "mirror": true, "label": "Arm twist (+ = a bent forearm swings in)", "min": -90, "max": 90 }
     } },

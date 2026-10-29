@@ -9,8 +9,8 @@
   },
   "parts": [
     { "shape": "cylinder", "sides": 8, "size": [0.04, 2.3, 0.04], "at": [0, 1.15, 0], "color": "#B8C2C8" },
-    { "shape": "cylinder", "top": 0, "sides": 8, "size": [1.6, 0.3, 1.6], "at": [0, 2.1, 0], "color": "color" },
-    { "shape": "cylinder", "sides": 8, "size": [1.61, 0.04, 1.61], "at": [0, 1.95, 0], "color": "color2" },
-    { "shape": "ball", "sides": 14, "size": [0.08, 0.08, 0.08], "at": [0, 2.27, 0], "color": "color2" }
+    { "shape": "cylinder", "top": 0, "sides": 8, "size": [1.931, 0.362, 1.931], "at": [0, 2.221, 0], "color": "color" },
+    { "shape": "cylinder", "sides": 8, "size": [1.943, 0.048, 1.943], "at": [0, 2.039, 0], "color": "color2" },
+    { "shape": "ball", "sides": 14, "size": [0.103, 0.103, 0.103], "at": [0, 2.42, 0], "color": "color2" }
   ]
 }

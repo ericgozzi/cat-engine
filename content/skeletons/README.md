@@ -22,8 +22,8 @@ body (the hips: up / forward / side, lie, turn, tilt)
 {
   "id": "body",
   "bones": [
-    { "id": "shoulder", "label": "Shoulder", "pair": true, "parent": "spine", "at": [0.2, 0.34, 0], "order": "XZY", "axes": {
-      "forward": { "turn": "x", "k": -1, "label": "Arm forward / up", "min": -90, "max": 200 },
+    { "id": "shoulder", "label": "Shoulder", "pair": true, "ball": true, "parent": "spine", "at": [0.2, 0.34, 0], "order": "XZY", "axes": {
+      "forward": { "turn": "x", "k": -1, "label": "Arm forward / up", "min": -180, "max": 180, "loop": true },
       "out": { "turn": "z", "mirror": true, "label": "Arm out to the side", "min": -40, "max": 170 }
     } }
   ],
@@ -40,7 +40,13 @@ body (the hips: up / forward / side, lie, turn, tilt)
 - Its **axes**, the ways it turns (or moves), each one a channel an animation can set as `"bone.axis"`:
   `turn` (or `move`): the x / y / z it sets; `k`: −1 if + should turn it the other way; `mirror`: their right turns
   the other way round (out, twist: so the same numbers look the same on both sides); `min`, `max`, `step`, `label`:
-  the editor's slider; `add` (a move): an animation's value is from where the rest pose puts it.
+  the editor's slider; `add` (a move): an animation's value is from where the rest pose puts it; `loop: true` (a turn
+  that goes all the way round, −180…180, like the arm forward): from one key to the next it takes the short way
+  (179 → −179 is 2°, not 358° back round), and the editor shows a dial instead of a slider.
+- A bone with **`ball: true`** (the shoulder) is a ball joint, blended as a rig does: where it points goes along the
+  shortest arc from one key to the next, and its twist (round itself) on its own, the short way; each number on its
+  own would bend the path (20–50° off for a cheer). The numbers in the files stay the same (at a key: exactly those).
+  In the editor, picking it shows a yellow ball at the bone it carries: drag it, it points there.
 - **rest**: the poses an animation starts from. `stand` is the start for everyone; the others only say what's different.
 - In degrees, + = the friendly way (raise, bend, forward, to their left); a move in metres.
 

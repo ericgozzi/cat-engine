@@ -68,7 +68,16 @@ strict: names in `"quotes"`, no comma after the last item, no comments; a mistak
 - `keys`: `at` = when, in seconds from the start of the loop; then any joints, `"bone.way": value`, in **degrees**
   (+ = raise or bend); pairs are `[their right, their left]`. `body.up` (and `body.forward`, `body.side`) are
   **metres**, from where the pose puts them (− = crouching), so a move works standing or sitting.
-  `ease`: how this key goes on to the next: `smooth` (the default, slowing in and out), `linear`, `hold`.
+  `ease`: how this key goes on to the next: `smooth` (the default: slows to a stop at each key), `auto` (passes
+  through the keys without stopping: a curve through the keys around), `linear` (steady), `hold` (stays, then jumps),
+  `bezier` (as auto, shaped by handles).
+  `curve`: one joint of the key, each side its own: `{ "shoulder.forward": { "left": "smooth", "right": "linear" } }`
+  (arrives easing, leaves straight). `right`: how it leaves (else the key's `ease`); `left`: how it arrives (else as
+  the key before leaves: so a key's `ease` alone works as it always did); `hold` is for leaving only. Each side is the
+  curve's slope at the key: linear straight, smooth flat (a stop), auto through the keys around, bezier its handle:
+  `"out": [seconds, value]` (leaving) and `"in"` (arriving), a pair's value `[their right, their left]`. (An older
+  `"ease"` there is its `right`.) The editor's 〰 **Curves** view (under the Moves timeline) draws a joint's curve: drag
+  its keys and handles, pick how it goes on from a key, or from all of them.
 - `waves`: `joint`, `amp` (how far either way; a pair for an arm or a leg), `period` (seconds for one back-and-forth),
   `phase` (0 … 1: where it starts). Added on top of whatever the keys say.
 - `holds`: things in their hands (`book`, `spoon`, `knife`).
