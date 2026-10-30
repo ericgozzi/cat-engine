@@ -1588,6 +1588,21 @@ export function addChannelKey(name, at) {
     M.key = sortKeys(s, to);
   });
 }
+/** Joint `name` at time `at` is v (a pair: j 0 their right, 1 their left): in the key there, or a key of it alone. */
+export function setChannelAt(name, j, v, at) {
+  const mv = state.scene;
+  at = Math.max(0, Math.min(mv.loop - 0.01, r3(at)));
+  const now = roundCh(name, channelAt(mv, name, at));
+  M.playing = false;
+  change(`${name} at ${at} s`, (s) => {
+    ensureChannel(s, name);
+    let to = keyAtTime(s, at);
+    if (!to) { to = { at }; s.keys.push(to); }
+    to[name] ??= now;
+    if (j >= 0) to[name][j] = v; else to[name] = v;
+    M.key = sortKeys(s, to);
+  });
+}
 /** Joint `name` out of key i (it follows the keys around it there); the key goes if it sets nothing else. */
 export function removeChannelKey(name, i) {
   const k = state.scene.keys[i];

@@ -3,10 +3,11 @@
 // (a pair: their right solid, their left dashed), its keys as points: drag one (Shift: only its value), click: that key.
 // How the picked key's curve arrives (its left side) and leaves (its right): linear, ease (a stop), auto (passes
 // through), bézier (its handle shapes it), and leaving also hold; or every key of it, both sides. A bézier key shows its handles: drag them. While dragged, drawn from a working copy;
-// let go: saved.
+// let go: saved. Live with the rest: a ring or a slider being dragged shows here at once, a point dragged here moves
+// them at once, and its number at the playhead is in the bar.
 import { computed, ref } from "vue";
 import { state } from "../store.js";
-import { M } from "../moves.js";
+import { M, live, shown } from "../moves.js";
 import * as A from "../actions.js";
 import { playMove, basePose, channelOf, CHANNELS, curveOf, curveIn, handleOf } from "@engine/index.js";
 
@@ -16,7 +17,7 @@ const TYPES = [["hold", "▭", "Hold, then jump"], ["linear", "╱", "Linear: st
 
 const c = computed(() => CHANNELS[props.name]);
 const draft = ref(null);   // (while something's dragged: the move as it would be)
-const mv = computed(() => draft.value || state.scene);
+const mv = computed(() => draft.value || live.work || state.scene);
 const L = computed(() => mv.value.loop || 2);
 const pair = computed(() => !!c.value?.pair);
 const sides = computed(() => (pair.value ? [0, 1] : [-1]));
@@ -60,6 +61,8 @@ const Y = (v) => 200 - ((v - range.value[0]) / (range.value[1] - range.value[0])
 const pct = (t, v) => ({ left: `${(t / L.value) * 100}%`, top: `${(Y(v) / 200) * 100}%` });
 const lines = computed(() => sides.value.map((j) => samples.value.map(([t, v]) => `${X(t).toFixed(1)},${Y(val(v, j)).toFixed(1)}`).join(" ")));
 const zeroY = computed(() => (range.value[0] < 0 && range.value[1] > 0 ? Y(0) : null));
+// its number now (at the playhead: what they show)
+const nowText = computed(() => { const v = shown.value[props.name]; return v === undefined ? "" : sides.value.map((j) => fmt(val(v, j))).join(" / "); });
 const fmt = (v) => (c.value?.move ? v.toFixed(2) : Math.round(v));
 
 // ── dragging a key or a handle ──
@@ -103,6 +106,9 @@ function move(e) {
     cv[drag.which] = [dt, hv];
   }
   draft.value = m;
+  const w = JSON.parse(JSON.stringify(m));   // (and them: as it would be)
+  w.keys.sort((a, b) => a.at - b.at);
+  live.work = w;
 }
 function up() {
   const d = drag;
@@ -110,6 +116,7 @@ function up() {
   draft.value = null;
   frozen.value = null;
   if (!d?.moved) return;
+  live.work = null;
   if (d.kind === "handle") return A.setChannelHandle(props.name, d.i, d.which, d.j, [d.dt, d.dv]);
   const round = (v) => (c.value?.move ? Math.round(v * 1000) / 1000 : Math.round(v * 10) / 10);
   if (Math.abs(d.v - d.v0) > 1e-6) { M.key = d.i; A.setMoveChannel(props.name, d.j, round(d.v)); }
@@ -131,6 +138,7 @@ const setType = (t, side) => { if (picked.value !== null) A.setChannelCurve(prop
   <div class="curves">
     <div class="bar">
       <span class="what"><i :style="{ background: color }" />{{ c?.boneLabel }} · {{ (c?.label || name).replace(/\s*\(.*$/, "") }}<small v-if="pair"> — R solid, L dashed</small></span>
+      <span class="now" title="Its number at the playhead (R / L)">{{ M.now.toFixed(2) }} s: <b>{{ nowText }}</b></span>
       <span class="types" :title="picked === null ? 'Pick a key (a point) first' : 'How the curve arrives at this key (from the one before)'">
         <small>◀ arrives</small>
         <button v-for="[t, ic, tip] in TYPES.filter(([x]) => x !== 'hold')" :key="t" :class="{ on: pickedIn === t }" :disabled="picked === null" :title="`Arrives: ${tip}`" @click="setType(t, 'left')">{{ ic }} {{ t === "smooth" ? "ease" : t }}</button>
@@ -167,13 +175,15 @@ const setType = (t, side) => { if (picked.value !== null) A.setChannelCurve(prop
 .what { display: flex; align-items: center; gap: 6px; font-weight: 600; width: 300px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .what i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .what small { color: var(--ink-2); font-weight: 400; }
+.now { font: 11px var(--mono); color: var(--ink-2); }
+.now b { color: var(--ink); }
 .types, .all { display: inline-flex; gap: 2px; align-items: center; }
 .types small { color: var(--ink-2); margin-right: 2px; }
 .all { color: var(--ink-2); margin-left: auto; }
 .bar button { border: 1px solid var(--line-2); background: var(--field); border-radius: 3px; padding: 1px 6px; cursor: pointer; font-size: 11px; color: var(--ink); }
 .bar button.on { background: var(--hot); color: var(--hot-ink); border-color: var(--hot); }
 .bar button:disabled { opacity: .45; cursor: default; }
-.plot { position: relative; flex: 1; min-height: 120px; margin: 4px 64px 8px 190px; border: 1px solid var(--line); border-radius: 3px; background: var(--field); touch-action: none; cursor: crosshair; }
+.plot { position: relative; flex: 1; min-height: 120px; margin: 4px 64px 8px 288px; border: 1px solid var(--line); border-radius: 3px; background: var(--field); touch-action: none; cursor: crosshair; }
 svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 polyline { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
 polyline.dash { stroke-dasharray: 6 4; opacity: .8; }

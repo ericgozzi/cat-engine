@@ -129,13 +129,14 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
     <TopBar class="top" />
     <Outliner class="left" />
     <Viewport v-show="state.doc !== 'move'" class="view" />
-    <MovesView v-if="state.doc === 'move'" class="view" />
-    <TimelinePanel v-if="timeline" class="bottom" />
+    <!-- (an animation: its view takes the space under it too, for its keys and curves) -->
+    <MovesView v-if="state.doc === 'move'" class="view tall" />
+    <TimelinePanel v-else-if="timeline" class="bottom" />
     <AssetBrowser v-else class="bottom" />
     <Properties class="right" />
     <div class="gutter cols" :style="{ left: `${sizes.left - 3}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('left', $event)" @dblclick="unsize('left')" />
     <div class="gutter cols" :style="{ right: `${sizes.right - 3}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('right', $event)" @dblclick="unsize('right')" />
-    <div class="gutter rows" :style="{ left: `${sizes.left}px`, right: `${sizes.right}px`, bottom: `${sizes[below] + 22}px` }" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resize('bottom', $event)" @dblclick="unsize('bottom')" />
+    <div v-if="state.doc !== 'move'" class="gutter rows" :style="{ left: `${sizes.left}px`, right: `${sizes.right}px`, bottom: `${sizes[below] + 22}px` }" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resize('bottom', $event)" @dblclick="unsize('bottom')" />
     <Settings v-if="state.page === 'settings'" class="page" @reset-panels="resetSizes" />
     <Browser v-else-if="state.page === 'browse'" class="page" />
     <footer class="status">
@@ -170,6 +171,7 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
 .top { grid-area: top; }
 .left { grid-area: left; }
 .view { grid-area: view; }
+.view.tall { grid-area: 2 / 2 / 4 / 3; }
 .bottom { grid-area: bottom; }
 .right { grid-area: right; }
 </style>

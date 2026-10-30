@@ -28,6 +28,9 @@ waves.
    neck, waist, the body). A key is made where the playhead is (◆ on the timeline).
 3. **Drag a ring** to turn the joint: it shows only the ways that joint turns (a shoulder: forward, out, twist; a
    knee: just bend). The body moves up and down. Or use the **sliders** of the key, bone by bone: R / L = their right / left.
+   Every joint's number is always shown, live (🦴 Joints in the panel, and next to each track under the timeline,
+   yellow where a key sets it): they run as it plays and follow a ring while you drag it. Type an exact number: it
+   goes into the picked key, or (none picked) a key of that joint where the playhead is.
 4. Click the **timeline** somewhere else, bend again: a second key. **▶** plays it.
 5. **Keys**: click a ◆ to pick it, drag it to move it in time, `←` `→` go from key to key. ⧉ **Copy to the playhead**,
    ⇋ **Mirror** (`M`: right ↔ left, a wave with the other hand), 🗑 (`Del`). **Then**: how it goes on to the next key

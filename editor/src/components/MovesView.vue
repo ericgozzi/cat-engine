@@ -8,13 +8,13 @@
 // to move it in time; click the timeline to go there. The animation editor of the moves workshop
 // (engine/workshops/moves.js), in the editor.
 import { wrapAngle } from "@engine/characters/skeleton.js";
-import { ref, computed, onMounted, onBeforeUnmount, watch } from "vue";
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createMover } from "@engine/workshops/edit3d.js";
-import { buildCharacter, playMove, basePose, applyPose, CHANNELS, SKELETONS, normalizeLook, defaultLook } from "@engine/index.js";
-import { state, clone } from "../store.js";
-import { M, live } from "../moves.js";
+import { buildCharacter, playMove, basePose, applyPose, CHANNELS, SKELETONS, normalizeLook, defaultLook, MOVE_LIST } from "@engine/index.js";
+import { state, clone, open } from "../store.js";
+import { M, live, shown, draftAt } from "../moves.js";
 import * as A from "../actions.js";
 import CurveEditor from "./CurveEditor.vue";
 
@@ -29,7 +29,7 @@ const ticks = computed(() => {
 });
 const dragAt = ref(null);   // a ◆ being dragged: where it is now
 
-let shown = null;   // the version whose holds are shown
+let held = null;   // the version whose holds are shown
 let renderer, scene, camera, controls, mover, ro, holder = null, ch = null, seat = null, work = null, t = 0, dragging = false, raf = 0, last = performance.now();
 // a ball joint picked (the shoulder): the yellow ball at the elbow; dragged, the arm points at it
 let aim = null;
@@ -47,7 +47,7 @@ function character() {
   scene.add(holder);
   ch = buildCharacter(holder, "cat", normalizeLook({ ...defaultLook("cat"), animal: M.animal, fur: undefined }, "cat"));
   ch.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  shown = null;
+  held = null;
   pickJoint(null);   // (the joints a click can pick: every bone, its userData.bone)
 }
 function seatProp() {
@@ -74,9 +74,9 @@ function tick() {
   last = n;
   if (ch && work) {
     if (M.playing) t = (t + dt * M.speed) % (work.loop || 2);
-    if (shown !== (live.work || work)) {   // what they hold (the animation's holds)
-      shown = live.work || work;
-      for (const [name, o] of Object.entries(ch.props)) o.visible = (shown.holds || []).includes(name);
+    if (held !== (live.work || work)) {   // what they hold (the animation's holds)
+      held = live.work || work;
+      for (const [name, o] of Object.entries(ch.props)) o.visible = (held.holds || []).includes(name);
     }
     if (!dragging) {
       applyPose(ch, playMove(live.work || work, basePose(pose()), now(), 0), st, n / 1000, dt);
@@ -85,6 +85,7 @@ function tick() {
     }
     head.value = (now() / (work.loop || 2)) * 100;
     time.value = now();
+    M.now = r3(now());   // (the panels' numbers follow)
   }
   controls.update();
   renderer.render(scene, camera);
@@ -96,6 +97,8 @@ let selJoint = null;
 function pickJoint(obj) {
   selJoint = obj;
   M.joint = obj?.userData.bone.id ?? null;
+  // (the tracks and the curve: one of this joint's, unless one is picked already)
+  if (M.joint && CHANNELS[selLane.value]?.bone !== M.joint) selLane.value = lanes.value.find((l) => l.bone === M.joint)?.name ?? Object.keys(CHANNELS).find((n) => CHANNELS[n].bone === M.joint);
   if (aim) aim.visible = false;
   clearRings();
   if (!obj) return mover?.detach();
@@ -208,6 +211,7 @@ function ringMove(e) {
   ringDrag.obj.updateMatrixWorld(true);
   if (aim?.visible) aim.userData.kid.getWorldPosition(aim.position);
   placeRings();
+  showJoint(ringDrag.obj);
 }
 function ringUp(e) {
   if (!ringDrag) return;
@@ -228,26 +232,40 @@ function aimAt() {
   S.rotation.z = Math.asin(Math.max(-1, Math.min(1, d.x)));
   S.rotation.x = Math.atan2(-d.z, -d.y);
 }
-// let go: every way of that bone that changed goes into the picked key (in the channel's numbers)
+// that bone's numbers as it's turned now (in the channel's numbers): [name, j, value] for each way it turns
+function jointSets(obj) {
+  const jb = obj.userData.bone, b = boneOf(jb.id), s = jb.j === 0 ? -1 : 1, base = basePose(pose()), out = [];
+  for (const axis of Object.keys(b.axes)) {
+    const name = `${b.id}.${axis}`, c = CHANNELS[name], sign = c.k * (c.mirror ? s : 1);
+    let v = c.turn ? obj.rotation[c.turn] / (Math.PI / 180) / sign : (obj.position[c.move] - c.at) / sign;
+    if (c.add) v -= base[name];
+    if (c.loop) v = wrapAngle(v);   // (all the way round: −180…180)
+    out.push([name, c.pair ? jb.j : -1, c.move ? r3(v) : r1(v)]);
+  }
+  return out;
+}
+// while it's dragged: the panel, the tracks and the curve show its numbers at once (not saved yet)
+function showJoint(obj) {
+  if (!obj?.userData.bone || M.key === null) return;
+  live.work = draftAt(mv.value.keys[M.key].at, jointSets(obj));
+}
+// let go: every way of that bone that changed goes into the picked key
 function commitJoint(obj) {
   dragging = false;
   const jb = obj.userData.bone;
-  if (!jb || M.key === null) return;
-  const b = boneOf(jb.id), s = jb.j === 0 ? -1 : 1, base = basePose(pose()), at = mv.value.keys[M.key].at;
+  if (!jb || M.key === null) { live.work = null; return; }
+  const b = boneOf(jb.id), at = mv.value.keys[M.key].at;
   const what = jb.j === undefined ? b.label : `${jb.j ? "left" : "right"} ${b.label.toLowerCase()}`;
+  const sets = jointSets(obj);
   A.editMoveKey((k, ensure) => {
-    for (const axis of Object.keys(b.axes)) {
-      const name = `${b.id}.${axis}`, c = CHANNELS[name], sign = c.k * (c.mirror ? s : 1);
-      let v = c.turn ? obj.rotation[c.turn] / (Math.PI / 180) / sign : (obj.position[c.move] - c.at) / sign;
-      if (c.add) v -= base[name];
-      if (c.loop) v = wrapAngle(v);   // (all the way round: −180…180)
-      v = c.move ? r3(v) : r1(v);
-      const was = A.channelAt(mv.value, name, at), old = c.pair ? was[jb.j] : was;
+    for (const [name, j, v] of sets) {
+      const c = CHANNELS[name], was = A.channelAt(mv.value, name, at), old = j >= 0 ? was[j] : was;
       if (Math.abs(v - old) < (c.move ? 0.002 : 0.2)) continue;
       ensure(name);
-      if (c.pair) k[name][jb.j] = v; else k[name] = v;
+      if (j >= 0) k[name][j] = v; else k[name] = v;
     }
   }, `${what} in key ${M.key + 1}`);
+  live.work = null;
 }
 // a click on them: that joint (a key is made at the playhead if none is picked)
 let down = null;
@@ -268,7 +286,30 @@ function onUp(e) {
 // ── a track per joint movement: the ones this animation moves (or every one: "all"), each with the keys that set it ──
 const LETTER = { x: "#D33A2C", y: "#2E7D4F", z: "#3D6FC4" };
 const allLanes = ref(false), selLane = ref(null);
-const view = ref("tracks");   // under the timeline: "tracks" (◆ each joint's keys) | "curves" (〰 the picked one's curve)
+
+// ── the panel under them: how tall (drag its top edge), and in it what the tracks leave the curve (drag the line
+// between); what's shown: "both" (◆ the tracks above 〰 the picked one's curve) | "tracks" | "curves"; kept for next time ──
+const PANEL = { edit: 340, lanes: 130, view: "both" };
+const P = reactive({ ...PANEL, ...(() => { try { return JSON.parse(localStorage.getItem("moves-panels")) || {}; } catch { return {}; } })() });
+const view = computed({ get: () => P.view, set: (v) => { P.view = v; keepPanel(); } });
+const root = ref(null), panes = ref(null);
+const keepPanel = () => { try { localStorage.setItem("moves-panels", JSON.stringify(P)); } catch {} };
+const clampTo = (v, a, b) => Math.round(Math.max(a, Math.min(b, v)));
+function resizePanel(which, e) {
+  const g = e.currentTarget;
+  g.setPointerCapture(e.pointerId);
+  const move = (ev) => {
+    if (which === "edit") { const r = root.value.getBoundingClientRect(); P.edit = clampTo(r.bottom - ev.clientY, 150, r.height - 140); }
+    else { const r = panes.value.getBoundingClientRect(); P.lanes = clampTo(ev.clientY - r.top, 40, r.height - 150); }
+  };
+  const up = () => { g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); keepPanel(); };
+  g.addEventListener("pointermove", move);
+  g.addEventListener("pointerup", up);
+}
+const unsizePanel = (which) => { P[which] = PANEL[which]; keepPanel(); };
+// another animation, from here (the list under the view is gone: this, or 📂 at the top)
+const moveList = computed(() => (state.version, MOVE_LIST));
+const openMove = (id) => open(`${state.config.content.moves}/${id}.json`);
 const curveLane = computed(() => lanes.value.find((l) => l.name === selLane.value) || lanes.value[0] || null);
 const seek = (at) => { M.playing = false; M.t = t = at; };
 const short = (label) => (label || "").replace(/\s*\(.*$/, "");
@@ -306,6 +347,13 @@ function laneUp() {
   laneAt.value = null;
   laneDrag = null;
 }
+// each track's number now (what they show at the playhead): type one, it's set there (in the key there, or a key of it alone)
+const valOf = (name, j) => { const v = shown.value[name], c = CHANNELS[name]; const x = j >= 0 ? v?.[j] : v; return x === undefined ? "" : c.move ? r3(x) : r1(x); };
+const keyedNow = (lane) => lane.keys.some((k) => Math.abs(k.at - M.now) < 0.005);
+function typeVal(name, j, e) {
+  const v = Number(e.target.value);
+  if (e.target.value !== "" && Number.isFinite(v)) A.setChannelAt(name, j, v, M.now);
+}
 const laneKeyAt = (lane, k) => (laneAt.value !== null && laneDrag?.lane === lane.name && laneDrag.i === k.i ? laneAt.value : k.at);
 
 // ── the timeline: click = go there (paused), a ◆ = that key; drag a ◆ to move it in time ──
@@ -332,6 +380,13 @@ function trackUp() {
   dragAt.value = null;
   drag = null;
 }
+
+// a joint picked elsewhere (the panel, a track): its rings here
+watch(() => M.joint, (id) => {
+  if (!ch || (selJoint?.userData.bone.id ?? null) === id) return;
+  const bone = id && ch.bones[id];
+  pickJoint(bone ? (Array.isArray(bone) ? bone[0] : bone) : null);
+});
 
 // keys: Space plays, K a key here, M mirrors it, Del deletes it, ← → from key to key, Esc lets go
 function keys(e) {
@@ -387,7 +442,7 @@ onMounted(() => {
   controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.ROTATE, RIGHT: THREE.MOUSE.PAN };
   renderer.domElement.addEventListener("pointerdown", (e) => { controls.mouseButtons.LEFT = e.altKey ? THREE.MOUSE.ROTATE : null; }, { capture: true });
   renderer.domElement.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
-  mover = createMover({ camera, dom: renderer.domElement, scene, orbit: controls, onDrag: (o) => { dragging = true; if (o === aim) aimAt(); }, onCommit: (o) => commitJoint(o === aim ? aim.userData.joint : o), step: 0.01, turnStep: 5, space: "local" });
+  mover = createMover({ camera, dom: renderer.domElement, scene, orbit: controls, onDrag: (o) => { dragging = true; if (o === aim) aimAt(); showJoint(o === aim ? aim.userData.joint : o); }, onCommit: (o) => commitJoint(o === aim ? aim.userData.joint : o), step: 0.01, turnStep: 5, space: "local" });
   aim = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), new THREE.MeshBasicMaterial({ color: "#F0BE1E", depthTest: false }));
   aim.renderOrder = 10;
   aim.visible = false;
@@ -424,19 +479,24 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="moves">
+  <div ref="root" class="moves" :style="{ gridTemplateRows: `minmax(0, 1fr) ${P.edit}px` }">
     <div class="stage">
       <div ref="el" class="canvas" />
       <p class="banner soft">Click a joint, drag a ring (the arm: <b style="color: #D33A2C">in front</b> · <b style="color: #3D6FC4">to the side</b> · <b style="color: #2E7D4F">round itself</b>; <kbd>Shift</kbd> free) · <kbd>Space</kbd> play · <kbd>←</kbd> <kbd>→</kbd> keys · <kbd>M</kbd> mirror</p>
     </div>
     <div class="tools">
-      <span class="what">{{ mv.emoji }} {{ mv.label }} <small>· anyone does it as <code>{{ mv.id }}</code></small></span>
+      <select class="which" :value="mv.id" title="Another animation (or 📂 at the top)" aria-label="Which animation" @change="openMove($event.target.value)">
+        <option v-for="m in moveList" :key="m.id" :value="m.id">{{ m.emoji || "🕺" }} {{ m.label || m.id }}</option>
+      </select>
+      <span class="what"><small>anyone does it as <code>{{ mv.id }}</code></small></span>
       <button class="btn" :class="{ on: M.playing }" title="Space" @click="M.playing = !M.playing">{{ M.playing ? "⏸ Pause" : "▶ Play" }}</button>
       <span class="seg">
         <button v-for="s in [0.25, 0.5, 1]" :key="s" :class="{ on: M.speed === s }" @click="M.speed = s">{{ s === 1 ? "1 ×" : s === 0.5 ? "½ ×" : "¼ ×" }}</button>
       </span>
       <button class="btn" title="A key where the playhead is (K)" @click="A.addMoveKey(now())">＋ Key <kbd>K</kbd></button>
     </div>
+    <div class="editor">
+    <div class="gutter" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resizePanel('edit', $event)" @dblclick="unsizePanel('edit')" />
     <div class="timeline">
       <span class="time">{{ time.toFixed(2) }} s <small>/ {{ loop }} s</small></span>
       <div ref="track" class="track" @pointerdown="trackDown" @pointermove="trackMove" @pointerup="trackUp">
@@ -450,19 +510,22 @@ onBeforeUnmount(() => {
       <label class="all" title="Every joint movement, not only the ones this animation moves (double-click a track: a key of it alone)"><input v-model="allLanes" type="checkbox"> all</label>
     </div>
     <div class="views">
+      <button :class="{ on: view === 'both' }" title="The tracks, and under them the picked one's curve" @click="view = 'both'">◆ + 〰 Both</button>
       <button :class="{ on: view === 'tracks' }" title="Each joint movement's keys" @click="view = 'tracks'">◆ Tracks</button>
       <button :class="{ on: view === 'curves' }" title="The picked track's curve: how it goes from key to key (ease, auto, bézier…)" @click="view = 'curves'">〰 Curves</button>
-      <select v-if="view === 'curves' && lanes.length" :value="curveLane?.name" aria-label="Which joint's curve" @change="selLane = $event.target.value">
+      <select v-if="view !== 'tracks' && lanes.length" :value="curveLane?.name" title="Whose curve (or click a track)" aria-label="Which joint's curve" @change="selLane = $event.target.value">
         <option v-for="l in lanes" :key="l.name" :value="l.name">{{ l.label }}</option>
       </select>
     </div>
-    <div v-if="view === 'curves'" class="curvebox">
-      <CurveEditor v-if="curveLane" :key="curveLane.name" :name="curveLane.name" :color="curveLane.color" :head="head" @seek="seek" />
-      <p v-else class="hint none">No joint moves yet: click one on them and drag a ring.</p>
-    </div>
-    <div v-else class="lanes">
+    <div ref="panes" class="panes" :class="view">
+    <div v-if="view !== 'curves'" class="lanes" :style="view === 'both' ? { height: `${P.lanes}px` } : null">
       <div v-for="lane in lanes" :key="lane.name" class="lane-row" :class="{ on: selLane === lane.name }">
-        <span class="lane-name" :title="lane.name"><i :style="{ background: lane.color }" />{{ lane.label }}</span>
+        <span class="lane-name" :class="{ joint: lane.bone === M.joint }" :title="lane.name"><i :style="{ background: lane.color }" />{{ lane.label }}</span>
+        <span class="lane-val" :class="{ keyed: keyedNow(lane) }" :title="keyedNow(lane) ? 'Its number here (a key: ◆ at the playhead)' : 'Its number here (type one: a key of it here)'">
+          <input v-for="j in (CHANNELS[lane.name].pair ? [0, 1] : [-1])" :key="j" type="number" :step="CHANNELS[lane.name].move ? 0.01 : 1" :value="valOf(lane.name, j)"
+            :aria-label="`${lane.label}${j >= 0 ? (j ? ' (L)' : ' (R)') : ''}`" :title="j >= 0 ? (j ? 'their left' : 'their right') : ''"
+            @focus="M.playing = false; selLane = lane.name" @change="typeVal(lane.name, j, $event)" @keydown.stop>
+        </span>
         <div class="lane" title="Click: go there · double-click: a key of this alone · drag a ◆: it alone moves in time · Del: out of the key"
           @pointerdown="laneDown($event, lane)" @pointermove="laneMove" @pointerup="laneUp" @dblclick="A.addChannelKey(lane.name, timeOf($event))">
           <b v-for="k in lane.keys" :key="k.i" :data-i="k.i" class="key small" :class="{ on: k.i === M.key && selLane === lane.name }" :style="{ left: `${(laneKeyAt(lane, k) / loop) * 100}%`, background: lane.color }"
@@ -472,11 +535,26 @@ onBeforeUnmount(() => {
       </div>
       <p v-if="!lanes.length" class="hint none">No joint moves yet: click one on them and drag a ring (or tick <b>all</b>).</p>
     </div>
+    <div v-if="view === 'both'" class="split" title="Drag: more tracks or more curve (double-click: as it was)" @pointerdown="resizePanel('lanes', $event)" @dblclick="unsizePanel('lanes')" />
+    <div v-if="view !== 'tracks'" class="curvebox">
+      <CurveEditor v-if="curveLane" :key="curveLane.name" :name="curveLane.name" :color="curveLane.color" :head="head" @seek="seek" />
+      <p v-else class="hint none">No joint moves yet: click one on them and drag a ring.</p>
+    </div>
+    </div>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.moves { position: relative; overflow: hidden; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; }
+.moves { position: relative; overflow: hidden; display: grid; }
+/* under them: the timeline, the tabs, and the tracks and / or the curve, filling what's left */
+.editor { position: relative; display: flex; flex-direction: column; min-height: 0; background: var(--panel); }
+.editor > .gutter { position: absolute; z-index: 5; left: 0; right: 0; top: -3px; height: 6px; cursor: row-resize; }
+.gutter:hover, .split:hover { background: var(--accent-soft); }
+.panes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.panes.tracks .lanes { flex: 1; }
+.split { flex: none; height: 5px; cursor: row-resize; border-top: 1px solid var(--line); }
+.which { width: auto; max-width: 220px; height: 24px; font-weight: 600; }
 .stage { position: relative; min-height: 0; }
 .canvas { position: absolute; inset: 0; }
 .canvas :deep(canvas) { display: block; width: 100%; height: 100%; }
@@ -488,16 +566,22 @@ onBeforeUnmount(() => {
 .seg button { border: 0; background: none; padding: 2px 9px; border-radius: 4px; font-weight: 600; cursor: pointer; color: var(--ink-2); }
 .seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line-2); }
 .timeline { display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--panel); border-top: 1px solid var(--line); }
-.time { font: 600 12px ui-monospace, Consolas, monospace; color: var(--ink-2); width: 166px; flex: none; }
+.time { font: 600 12px ui-monospace, Consolas, monospace; color: var(--ink-2); width: 264px; flex: none; }
 .time small { font-weight: 400; }
-.timeline { height: 50px; }
+.timeline { height: 50px; flex: none; }
+.views { flex: none; }
 .all { display: flex; gap: 4px; align-items: center; width: 40px; font-size: 11px; color: var(--ink-2); }
 /* a track per joint movement: its name (a dot of its ring's colour), its keys */
-.lanes { max-height: 210px; overflow-y: auto; background: var(--panel); border-top: 1px solid var(--line); padding: 2px 0 6px; }
+.lanes { flex: none; min-height: 0; overflow-y: auto; background: var(--panel); border-top: 1px solid var(--line); padding: 2px 0 6px; }
 .lane-row { display: flex; align-items: center; gap: 10px; padding: 0 64px 0 14px; height: 20px; }
 .lane-row:hover, .lane-row.on { background: var(--panel-2); }
-.lane-name { width: 166px; flex: none; font-size: 11px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
+.lane-name { width: 150px; flex: none; font-size: 11px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 6px; }
 .lane-row.on .lane-name { color: var(--ink); font-weight: 600; }
+.lane-name.joint { color: var(--ink); }
+/* its number at the playhead (pairs: their right, their left); yellow: a key of it here */
+.lane-val { width: 104px; flex: none; display: flex; gap: 2px; }
+.lane-val input { flex: 1; min-width: 0; height: 17px; padding: 0 3px; font: 10.5px var(--mono); text-align: right; border: 1px solid var(--line); border-radius: 2px; background: var(--field); color: var(--ink); }
+.lane-val.keyed input { background: color-mix(in srgb, var(--yellow) 32%, var(--field)); border-color: var(--yellow); }
 .lane-name i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .lane { position: relative; flex: 1; height: 20px; cursor: pointer; touch-action: none; border-bottom: 1px solid var(--line); }
 .lane .key.small { top: 5px; width: 9px; height: 9px; margin-left: -4.5px; }
@@ -507,7 +591,7 @@ onBeforeUnmount(() => {
 .views button { border: 0; background: none; padding: 2px 10px; border-radius: 3px; font-size: 11.5px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
 .views button.on { background: var(--panel); color: var(--ink); box-shadow: inset 0 -2px 0 var(--hot); }
 .views select { width: auto; margin-left: 8px; height: 22px; font-size: 11.5px; }
-.curvebox { height: 230px; background: var(--panel); }
+.curvebox { flex: 1; min-height: 0; background: var(--panel); }
 .track { position: relative; flex: 1; height: 34px; cursor: pointer; touch-action: none; }
 .track i { position: absolute; top: 0; height: 8px; border-left: 1px solid var(--line); }
 .track .tick { position: absolute; top: 9px; transform: translateX(-50%); font-size: 10px; color: var(--ink-2); pointer-events: none; }
