@@ -5,7 +5,7 @@
 //   npm run editor            the scene editor, saving in your scenes/
 //   npm test                  the engine's tests on your project (its content and scenes)
 //   npm run build             dist/: your pages with the engine and three.js next to them, for any static host
-import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, cpSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, cpSync, rmSync } from "node:fs";
 import { join, dirname, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -85,6 +85,10 @@ async function test() {
 function build(out = "dist") {
   const OUT = resolve(HERE, out), three = threeDir();
   if (!three) throw new Error("three.js isn't installed: npm install");
+  // (a fresh dist/, so nothing that's gone from the project stays in it; only ever a folder inside the project)
+  const inside = relative(HERE, OUT);
+  if (!inside || inside.startsWith("..") || /^[a-z]:/i.test(inside)) throw new Error(`build: ${out} must be a folder inside the project`);
+  rmSync(OUT, { recursive: true, force: true });
   const skip = new Set(["node_modules", "package.json", "package-lock.json", "engine.config.json", relative(HERE, OUT).split(sep)[0]]);
   if (resolve(ENGINE).startsWith(HERE + sep)) skip.add(relative(HERE, ENGINE).split(sep)[0]);   // (an engine/ folder in the project)
   // (no node_modules or hidden folders, at any depth, and nothing git ignores: dist/ may well be served, or committed)
