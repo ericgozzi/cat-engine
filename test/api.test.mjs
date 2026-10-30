@@ -142,7 +142,7 @@ test("taps say what was tapped", () => {
   let mesh = null;
   thing.three.traverse((m) => { if (m.isMesh) mesh ??= m; });
   world.tap({ object: mesh, point: mesh.getWorldPosition(new (mesh.position.constructor)()) });
-  assert.deepEqual(got, [["world", name], ["thing"]]);
+  assert.deepEqual(got, [["thing"], ["world", name]]);   // (its own listener first)
 });
 
 test("walkTo / teleport { do }: that move once there; already there: no step; hide at once; the same clothes: no rebuild", async () => {
@@ -181,4 +181,46 @@ test("a world around a scene the app built and draws itself (loaded): it doesn't
   assert.equal(ticked, 0);
   world.dispose();
   assert.ok(house.root.children.length > 0);
+});
+
+test("clouds dim the sun; lighting instead of the scene's; addLamp; the windows glow; a lamp's glow", async () => {
+  const world = createWorld(json, { lighting: { sun: { power: 2 } } }), sun = world.three.sun;
+  world.time("12:00", { over: 0 });
+  world.tick(1 / 30);
+  const clear = sun.intensity;
+  world.clouds(1, { over: 0 });
+  world.tick(1 / 30);
+  assert.ok(Math.abs(sun.intensity - clear * 0.4) < 1e-6, `${sun.intensity} vs ${clear}`);
+  world.time("12:00", { over: 0 });   // (the time again: still cloudy)
+  world.tick(1 / 30);
+  assert.ok(sun.intensity < clear * 0.5);
+
+  const where = world.names().rooms[0] ?? [0, 0];
+  const ceiling = world.addLamp("myCeiling", { at: where, power: 1.5, reach: 5 });
+  assert.equal(world.lamp("myCeiling"), ceiling);
+  assert.equal(ceiling.three.lights[0].position.y, 2.3);
+  assert.throws(() => world.addLamp("myCeiling"), /already/);
+  await Promise.all([ceiling.off({ over: 0 }), world.windows.set({ glow: 1, over: 0 })]);
+  assert.equal(ceiling.power, 0);
+  assert.equal(world.windows.glow, 1);
+
+  const lamp = world.lamps.find((l) => l.three.glows.length);
+  if (lamp) {
+    lamp.set({ power: 3, glow: 2, over: 0 });
+    assert.equal(lamp.three.glows[0].emissiveIntensity, 2);
+  }
+});
+
+test("a tap: the thing's own listener first, then the world's, told it's handled", () => {
+  const world = fresh(), name = world.names().things[0];
+  if (!name) return;
+  const thing = world.thing(name), heard = [];
+  let mesh;
+  world.root.getObjectByName(name).traverse((o) => { if (!mesh && o.isMesh) mesh = o; });
+  world.on("tap", (e) => heard.push(["world", e.handled]));
+  const off = thing.on("tap", () => heard.push(["thing"]));
+  world.tap({ object: mesh, point: mesh.getWorldPosition(mesh.position.clone()) });
+  off();
+  world.tap({ object: mesh, point: mesh.getWorldPosition(mesh.position.clone()) });
+  assert.deepEqual(heard, [["thing"], ["world", true], ["world", false]]);
 });

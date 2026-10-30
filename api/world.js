@@ -22,8 +22,9 @@ const GLOWS = /shade|bulb|glow|flame/i;   // a lamp's parts that light up with i
  * sun, sky: the stage's DirectionalLight and HemisphereLight (none: its own, in world.scene).
  * loaded: the scene, already built by loadScene(json, { lights: "on" }) and on show (an app that draws it itself):
  * the world lives in it as it is, and the app goes on ticking and disposing it.
+ * lighting: { sun: { power, color }, sky: { power, color, ground } } instead of the scene's own (what the editor says).
  */
-export function createWorld(json, { latitude = 47.4, sun, sky, loaded } = {}) {
+export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting } = {}) {
   const scene = new THREE.Scene();
   const s = loaded || loadScene(json, { lights: "on" });   // (its lamps: ours to switch)
   const root = s.root, center = s.data.center || { x: 0, z: 0 };
@@ -33,7 +34,7 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded } = {}) {
   // the sun and the sky: the scene's, until world.time(…) says what time it is
   if (!sun) { sun = new THREE.DirectionalLight(); scene.add(sun, sun.target); }
   if (!sky) { sky = new THREE.HemisphereLight(); scene.add(sky); }
-  const L = lightingOf(json);
+  const L = lightingOf(lighting ? { ...json, lighting: { sun: { ...json.lighting?.sun, ...lighting.sun }, sky: { ...json.lighting?.sky, ...lighting.sky } } } : json);
   sun.color.set(L.sun.color); sun.intensity = L.sun.power;
   sun.position.set(...L.sun.at).sub(new THREE.Vector3(center.x, 0, center.z));
   sun.target.position.set(...L.sun.look).sub(new THREE.Vector3(center.x, 0, center.z));
@@ -51,7 +52,23 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded } = {}) {
   }
   for (const l of s.stageLights) if (l.name) lampSources.set(l.name, [[l], []]);
 
-  let night = 0, follow = null;
+  let night = 0, follow = null, clouds = 0;
+  const light = { sun: sun.intensity, sky: sky.intensity };   // (the sun's and the sky's, before the clouds)
+
+  // the windows: they glow warm in the evening, when the lights are on inside
+  const glass = s.glass, clear = glass?.opacity ?? 0;
+  let windowGlow = 0;
+  const windows = {
+    get glow() { return windowGlow; },
+    /** { glow: 0..1, over } */
+    set({ glow = windowGlow, over = 0.6 } = {}) {
+      const from = windowGlow, to = Math.max(0, glow);
+      return clock.change("world.windows", over, (k) => {
+        windowGlow = from + (to - from) * k;
+        if (glass) { glass.emissiveIntensity = windowGlow * 0.9; glass.opacity = clear + windowGlow * 0.4; }
+      });
+    },
+  };
 
   const world = {
     clock,
@@ -77,6 +94,19 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded } = {}) {
       return lamps.get(name);
     },
     get lamps() { return [...lampSources.keys()].map((n) => world.lamp(n)); },
+    /** A lamp of your own, a light where there's none: world.addLamp("kitchenCeiling", { at: "kitchen", high: 2.3,
+     *  color, power, reach, decay }) → the lamp (high: how high, when the place doesn't say) */
+    addLamp(name, { at, high = 2.3, color = "#FFD58A", power = 0, reach = 4, decay = 2 } = {}) {
+      if (lampSources.has(name)) throw new Error(`addLamp: there's a lamp called "${name}" already`);
+      const p = world.pointOf(at ?? [center.x, center.z]), l = new THREE.PointLight(color, power, reach, decay);
+      l.position.set(p.x, p.y ?? high, p.z);
+      l.name = name;
+      root.add(l);
+      lampSources.set(name, [[l], []]);
+      return world.lamp(name);
+    },
+    /** The scene's windows: world.windows.set({ glow: 1, over: 2 }) */
+    windows,
 
     /** A thing by its name ("sofa"), or a part of one ("tv/screen"). */
     thing(path) {
@@ -144,18 +174,32 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded } = {}) {
       return setSky(dateOf(when), over);
     },
 
+    /** Clouds: 0 (clear) … 1 (overcast): the sun is dimmer, the sky a little. { over } */
+    clouds(amount, { over = 2 } = {}) {
+      const from = clouds, to = Math.min(1, Math.max(0, amount));
+      return clock.change("world.clouds", over, (k) => { clouds = from + (to - from) * k; });
+    },
+    get cloudy() { return clouds; },
+
     /** Wait: await world.wait(2) (seconds of the world's time) */
     wait: (seconds) => clock.wait(seconds),
     /** fn(dt, t) every frame → stop() */
     every: (fn) => clock.every(fn),
-    /** world.on("tap", ({ thing, character, room, point }) => …) → off() */
+    /** world.on("tap", ({ thing, character, room, point, handled }) => …) → off(). handled: the thing's or person's own
+     *  on("tap") took it already */
     on(event, fn) { return world.listen(event, fn); },
-    listen(event, fn, filter = () => true) {
+    listen(event, fn, filter) {
       const l = { event, fn, filter };
       listeners.add(l);
       return () => listeners.delete(l);
     },
-    emit(event, e) { for (const l of listeners) if (l.event === event && l.filter(e)) l.fn(e); },
+    // a thing's or someone's own listeners first; the world's then hear it too, with e.handled: one of them took it
+    emit(event, e) {
+      const own = [...listeners].filter((l) => l.event === event && l.filter?.(e));
+      for (const l of own) l.fn(e);
+      e.handled = own.length > 0;
+      for (const l of [...listeners]) if (l.event === event && !l.filter) l.fn(e);
+    },
     /** A tap on the scene (open() calls it with three.js's hit) */
     tap(hit) {
       const v = root.worldToLocal(hit.point.clone()), e = { point: { x: v.x, y: v.y, z: v.z }, room: s.roomAt(v.x, v.z), object: hit.object, thing: null, character: null };
@@ -177,6 +221,8 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded } = {}) {
     /** One frame: everything moves on by dt seconds. */
     tick(dt) {
       clock.tick(dt);
+      sun.intensity = light.sun * (1 - clouds * 0.6);
+      sky.intensity = light.sky * (1 - clouds * 0.12);
       if (!loaded) s.tick(clock.now, dt, { dark: night > 0.5 });
       for (const p of people.values()) p.update(clock.now, dt);
     },
@@ -202,19 +248,19 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded } = {}) {
     const dir = el > -0.03 ? new THREE.Vector3(-Math.sin(az) * Math.cos(el), Math.max(0.12, Math.sin(el)), Math.cos(az) * Math.cos(el))
       : new THREE.Vector3(Math.sin(az) * 0.5, 0.85, -Math.cos(az) * 0.5);
     dir.normalize().multiplyScalar(25);
-    const sunI = L.sun.power * smooth(-0.02, 0.22, el), moonI = L.sun.power * 0.25 * (1 - smooth(-0.2, -0.03, el)), day = smooth(-0.15, 0.25, el);
+    const sunI = L.sun.power * smooth(-0.02, 0.22, el), moonI = L.sun.power * 0.2 * (1 - smooth(-0.2, -0.03, el)), day = smooth(-0.15, 0.25, el);
     const to = {
-      at: dir, power: Math.max(sunI, moonI), sky: L.sky.power * (0.45 + 0.55 * day), night: 1 - day,
+      at: dir, power: Math.max(sunI, moonI), sky: L.sky.power * (0.57 + 0.43 * day), night: 1 - day,
       color: moonI > sunI ? C.moon.clone() : C.sunLow.clone().lerp(C.sunHigh, smooth(0, 0.5, el)),
       skyColor: C.skyNight.clone().lerp(C.skyDay, day), ground: C.gndNight.clone().lerp(C.gndDay, day),
     };
-    const from = { at: sun.position.clone().sub(sun.target.position), power: sun.intensity, sky: sky.intensity, night,
+    const from = { at: sun.position.clone().sub(sun.target.position), power: light.sun, sky: light.sky, night,
       color: sun.color.clone(), skyColor: sky.color.clone(), ground: sky.groundColor.clone() };
     sun.target.position.set(0, 0, 0);
     return clock.change("world.time", over, (k) => {
       sun.position.lerpVectors(from.at, to.at, k);
-      sun.intensity = from.power + (to.power - from.power) * k;
-      sky.intensity = from.sky + (to.sky - from.sky) * k;
+      light.sun = from.power + (to.power - from.power) * k;
+      light.sky = from.sky + (to.sky - from.sky) * k;
       night = from.night + (to.night - from.night) * k;
       sun.color.lerpColors(from.color, to.color, k);
       sky.color.lerpColors(from.skyColor, to.skyColor, k);

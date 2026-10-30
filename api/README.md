@@ -55,13 +55,16 @@ Wherever an action takes a place to go to (`walkTo`, `moveTo`, `face`, `focus`, 
 | `await open(el, scene, { time, latitude })` | `el`: an element or `"#selector"`; `scene`: a scene file's URL or its JSON |
 | `world.character(name, { at, animal, hat, … })` | someone: the first call brings them in (by the door unless `at` says where), later calls give the same one. A cast member (`"cat"`) has their own look, an animal's name (`"fox"`) gives that animal, any other name gets the look you pass |
 | `world.lamp(name)` | a lamp of the scene |
+| `world.addLamp(name, { at, high, color, power, reach })` | a light of your own where the scene has none: `world.addLamp("hallCeiling", { at: "hall" })` (`high`: how high, 2.3 m unless the place says) |
+| `world.windows.set({ glow, over })` | the windows glow warm (0 … 1), as if the lights were on inside |
 | `world.thing(name)` | a thing of the scene, or one of its parts: `"tv/screen"` |
 | `world.add(asset, { at, name, turn, …settings })` | something from the asset library, popped in: `world.add("presents", { at: "coffeeTableTop" })` |
 | `world.time("21:30" \| date \| "now", { over })` | the time of day: sun, moon and sky. `"now"` follows the clock |
 | `world.night` | 0 by day … 1 at night |
+| `world.clouds(amount, { over })` | 0 clear … 1 overcast: the sun dims (and the sky a little) |
 | `world.wait(seconds)` | `await world.wait(2)` |
 | `world.every((dt, t) => …)` | something every frame; returns `stop()` |
-| `world.on("tap", ({ thing, character, room, point }) => …)` | a tap anywhere; returns `off()` |
+| `world.on("tap", ({ thing, character, room, point, handled }) => …)` | a tap anywhere; returns `off()`. A thing's or someone's own `on("tap")` hears it first; then `handled` is true |
 | `world.names()` | `{ things, lamps, spots, places, rooms, characters, moves, assets }` |
 | `world.pause(on)` / `world.dispose()` | stop and go on / take it all away |
 | `world.three` | the three.js insides (`scene`, `camera`, `renderer`, `controls`…), for what the API doesn't do |
@@ -85,7 +88,7 @@ Wherever an action takes a place to go to (`walkTo`, `moveTo`, `face`, `focus`, 
 | | |
 |---|---|
 | `on({ power, over })`, `off({ over })`, `toggle()` | `on()` brings it back as bright as it was |
-| `set({ color, power, over })` | the light and the shade (or bulb) together |
+| `set({ color, power, glow, over })` | the light and the shade (or bulb) together; `glow`: how brightly the shade shines when it's on (0.9; a bare bulb: 2) |
 | `power`, `color`, `isOn` | |
 
 `power` is the light's power, as the editor shows it. The parts of a lamp named `shade`, `bulb`, `glow` or `flame` glow
@@ -117,7 +120,10 @@ with it, in its colour.
 `createWorld(sceneJson)` is the same world with nothing drawn. Call `world.tick(dt)` yourself to move it on. The tests
 (`engine/test/api.test.mjs`) run it in Node this way.
 
+`createWorld(json, { lighting: { sun: { power: 2.6 }, sky: { power: 1.5 } } })`: a sun and sky of your own instead of
+the scene's (what the editor shows).
+
 An app that already builds and draws the scene itself can bring it to life all the same:
 `createWorld(json, { loaded })`, with what `loadScene(json, { lights: "on" })` gave it. The world then lives in that
 scene as it is (where it stands, on the app's stage); the app calls `world.tick(dt)` every frame and goes on ticking
-and disposing the scene. The flat in this app does that (`js/apartment/scene.js`, `residents.js`).
+and disposing the scene. The flat in this app does that (`js/apartment/scene.js`: its lamps, the time of day and taps; `residents.js`: the Cat and the Bunny).
