@@ -226,8 +226,8 @@ test("a tap: the thing's own listener first, then the world's, told it's handled
 });
 
 test("add: size, offset, turned as the place faces, hidden till shown (visible = true pops it in), what moves on it", async () => {
-  const world = fresh(), { places, assets } = world.names();
-  const place = places.find((p) => world.pointOf(p).rot) ?? places[0];
+  const world = fresh(), { places, spots, assets } = world.names();   // (a scene without places: a spot)
+  const place = [...places, ...spots].find((p) => world.pointOf(p).rot) ?? places[0] ?? spots[0];
   const asset = assets.includes("balloons") ? "balloons" : assets[0];
   const t = world.add(asset, { at: place, size: 2, turn: 90, offset: [0.5, 0, 0], show: false });
   assert.equal(t.visible, false);
