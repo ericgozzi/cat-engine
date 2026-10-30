@@ -16,18 +16,20 @@ export function quietly() {
 }
 
 const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+/** a pop: past the end a little, and back (things popping in) */
+export const pop = (x) => 1 + 2.70158 * Math.pow(x - 1, 3) + 1.70158 * Math.pow(x - 1, 2);
 
 export function createClock() {
   const running = new Map(), waits = new Set(), frames = new Set();
   let now = 0;
   const clock = {
     get now() { return now; },
-    /** step(k) with k going 0 → 1 (eased) over `over` seconds; over 0: at once. → a promise, done at the end. */
-    change(key, over, step) {
+    /** step(k) with k going 0 → 1 (eased: curve) over `over` seconds; over 0: at once. → a promise, done at the end. */
+    change(key, over, step, curve = ease) {
       clock.cancel(key);
       if (!(over > 0)) { step(1); return Promise.resolve(true); }
       const [p, resolve, reject] = quietly();
-      running.set(key, { start: now, over, step, resolve, reject });
+      running.set(key, { start: now, over, step, curve, resolve, reject });
       return p;
     },
     /** stop a change where it is (its promise fails: Interrupted) */
@@ -40,7 +42,7 @@ export function createClock() {
       now += dt;
       for (const [key, c] of running) {
         const k = Math.min(1, (now - c.start) / c.over);
-        c.step(ease(k));
+        c.step(c.curve(k));
         if (k >= 1) { running.delete(key); c.resolve(true); }
       }
       for (const w of waits) if (now >= w.at) { waits.delete(w); w.resolve(true); }

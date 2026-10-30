@@ -58,7 +58,8 @@ Wherever an action takes a place to go to (`walkTo`, `moveTo`, `face`, `focus`, 
 | `world.addLamp(name, { at, high, color, power, reach })` | a light of your own where the scene has none: `world.addLamp("hallCeiling", { at: "hall" })` (`high`: how high, 2.3 m unless the place says) |
 | `world.windows.set({ glow, over })` | the windows glow warm (0 … 1), as if the lights were on inside |
 | `world.thing(name)` | a thing of the scene, or one of its parts: `"tv/screen"` |
-| `world.add(asset, { at, name, turn, …settings })` | something from the asset library, popped in: `world.add("presents", { at: "coffeeTableTop" })` |
+| `world.add(asset, { at, name, turn, size, offset, phase, show, …settings })` | something from the asset library, popped in: `world.add("presents", { at: "coffeeTableTop" })`. `turn`: degrees more than the place faces; `size`: 1 as made; `offset`: `[x, y, z]` from the place, turned with it; `phase`: seconds ahead in its animations (so several aren't in step); `show: false`: not yet |
+| `world.attach(object, { at, name, turn, show })` | your own three.js object in the world, as a thing: tapped, moved, shown and hidden like the others |
 | `world.time("21:30" \| date \| "now", { over })` | the time of day: sun, moon and sky. `"now"` follows the clock |
 | `world.night` | 0 by day … 1 at night |
 | `world.clouds(amount, { over })` | 0 clear … 1 overcast: the sun dims (and the sky a little) |
@@ -79,7 +80,7 @@ Wherever an action takes a place to go to (`walkTo`, `moveTo`, `face`, `focus`, 
 | `face(place)`, `turnTo(degrees)` | look that way |
 | `teleport(place, { do })` | be there at once |
 | `wear({ hat: "cowboy" })` | new clothes, or a new animal; what you leave out stays |
-| `stop()`, `show({ over })`, `hide({ over })`, `remove()` | `over: 0`: at once |
+| `stop()`, `show({ over })`, `hide({ over })`, `remove()` | `over: 0`: at once; `visible = true / false` too |
 | `on("tap", fn)` | |
 | `position`, `doing`, `look`, `visible` | where they are, what they're doing (`"walk"`, `"dance"`…), what they wear |
 
@@ -100,8 +101,9 @@ with it, in its colour.
 |---|---|
 | `moveTo(place, { over })` | slide there |
 | `turnTo(degrees, { over })`, `scaleTo(size, { over })` | |
-| `color(c, { part, over })` | paint it, or one named part of it; other things made of the same material don't change |
+| `color(c, { part, over })` | paint it, or its parts of that name; other things made of the same material don't change |
 | `show({ over })`, `hide({ over })` | pop in and out |
+| `visible = true / false` | the same, when you just want it there or not (no change: nothing happens) |
 | `play(animation)` | one of its animations (a door opening…), or `"still"` |
 | `on("tap", fn)`, `remove()` | |
 | `position`, `turn`, `visible` | |
@@ -126,4 +128,5 @@ the scene's (what the editor shows).
 An app that already builds and draws the scene itself can bring it to life all the same:
 `createWorld(json, { loaded })`, with what `loadScene(json, { lights: "on" })` gave it. The world then lives in that
 scene as it is (where it stands, on the app's stage); the app calls `world.tick(dt)` every frame and goes on ticking
-and disposing the scene. The flat in this app does that (`js/apartment/scene.js`: its lamps, the time of day and taps; `residents.js`: the Cat and the Bunny).
+and disposing the scene. The flat in this app does that (`js/apartment/scene.js`: its lamps, the time of day and taps; `residents.js`: the Cat and the
+Bunny; `moments.js`, `reminders.js`, `decor.js`, `people.js`, `party3d.js`: what pops in and out; `plant.js`, `fish.js`: attached).

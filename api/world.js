@@ -16,6 +16,7 @@ import { notFound } from "./names.js";
 
 const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
 const GLOWS = /shade|bulb|glow|flame/i;   // a lamp's parts that light up with it
+const D2R = Math.PI / 180;
 
 /**
  * createWorld(scene, { latitude, sun, sky }) → the world (see engine/api/README.md).
@@ -41,6 +42,7 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting 
   sky.color.set(L.sky.color); sky.groundColor.set(L.sky.ground); sky.intensity = L.sky.power;
 
   const people = new Map(), things = new Map(), lamps = new Map(), listeners = new Set();
+  const moving = new Map();   // an added thing's object → what moves on it ({ ticks, glows, phase }), while it's shown
   const items = root.children.filter((o) => o.userData.item !== undefined && o.name);
   const itemNamed = (name) => items.find((o) => o.name === name);
   // lamps: the layout's things with a light in them, and the scene's own lights
@@ -116,23 +118,42 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting 
       return things.get(o);
     },
 
-    /** Put something from the asset library in: world.add("pumpkins", { at: "frontStep", name: "pumpkins", turn: 90,
-     *  ...its settings }) → the thing (it pops in). */
-    add(assetId, { at = [center.x, center.z], name, turn = 0, show = true, ...params } = {}) {
+    /** Put something from the asset library in: world.add("pumpkins", { at: "frontStep", ...its settings }) → the
+     *  thing (it pops in). turn: degrees more than the place faces; size: 1 as made; offset: [x, y, z] from the place
+     *  (turned with it); phase: seconds ahead in its own animations (several, not all in step); show: false: not yet;
+     *  name: to find it again with world.thing(name). */
+    add(assetId, { at = [center.x, center.z], name, turn = 0, size = 1, offset, phase = 0, show = true, ...params } = {}) {
       const asset = typeof assetId === "object" ? assetId : LIBRARY_BY_ID[assetId];
       if (!asset) throw notFound("asset", assetId, LIBRARY.map((a) => a.id));
-      const p = world.pointOf(at), g = group(root, p.x, p.y ?? 0, p.z);
-      g.rotation.y = (turn * Math.PI) / 180;
-      g.name = name || asset.id;
-      g.userData.added = asset;
-      buildAsset(g, { light: (x, y, z, color, power, reach, part) => {
+      const g = new THREE.Group(), into = offset ? group(g, ...offset) : g, ticks = [], glows = [];
+      buildAsset(into, { light: (x, y, z, color, power, reach, part) => {
         const l = new THREE.PointLight(color, power, reach, part?.decay ?? 2);
-        l.position.set(x, y, z); l.name = part?.name || ""; g.add(l); return l;
-      }, glow: () => {}, tick: (fn) => s.ticks.push(fn), on: () => {}, materials: json.materials }, asset, paramsOf(asset, { p: params }));
-      if (name) items.push(g);
-      const thing = makeThing(world, g.name, g, asset);
-      things.set(g, thing);
-      if (show) { g.visible = false; thing.show(); }
+        l.position.set(x, y, z); l.name = part?.name || ""; into.add(l); return l;
+      }, glow: (m, day, night) => glows.push({ m, day, night }), tick: (fn) => ticks.push(fn), on: () => {}, materials: json.materials },
+      asset, paramsOf(asset, { p: params }));
+      g.userData.animator ??= into.userData.animator;
+      g.userData.added = asset;
+      g.scale.setScalar(size);
+      if (ticks.length || glows.length) moving.set(g, { ticks, glows, phase });
+      return world.attach(g, { at, name: name || asset.id, turn, show, find: !!name, asset });
+    },
+    /** Your own three.js object in the world, as a thing: world.attach(myFish, { at: "tvStand", name: "fish" }) (at: where,
+     *  else where it is; turn: degrees more than the place faces; show: false: hidden for now). It's tapped, moved,
+     *  shown, hidden and removed like any other thing. */
+    attach(o, { at, name = o.name, turn = 0, show = true, find = !!name, asset = null } = {}) {
+      if (at != null) {
+        const p = world.pointOf(at);
+        o.position.set(p.x, p.y ?? 0, p.z);
+        o.rotation.y = (p.rot ?? 0) + turn * D2R;
+      }
+      o.name = name || "";
+      o.userData.added ??= true;
+      root.add(o);
+      if (find && name) items.push(o);
+      o.visible = false;   // (then it pops in)
+      const thing = makeThing(world, o.name || "(a thing)", o, asset);
+      things.set(o, thing);
+      if (show) thing.show();
       return thing;
     },
 
@@ -224,9 +245,17 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting 
       sun.intensity = light.sun * (1 - clouds * 0.6);
       sky.intensity = light.sky * (1 - clouds * 0.12);
       if (!loaded) s.tick(clock.now, dt, { dark: night > 0.5 });
+      for (const [o, m] of moving) {
+        if (!o.visible) continue;
+        for (const g of m.glows) g.m.emissiveIntensity = night > 0.5 ? g.night : g.day;
+        for (const fn of m.ticks) fn(clock.now + m.phase, night > 0.5);
+      }
       for (const p of people.values()) p.update(clock.now, dt);
     },
-    forget(x) { for (const [k, v] of people) if (v === x) people.delete(k); for (const [k, v] of things) if (v === x) things.delete(k); },
+    forget(x) {
+      for (const [k, v] of people) if (v === x) people.delete(k);
+      for (const [k, v] of things) if (v === x) { things.delete(k); moving.delete(k); const i = items.indexOf(k); if (i >= 0) items.splice(i, 1); }
+    },
     /** what the engine built: { scene, root, loaded (loadScene's) } */
     three: { scene, root, loaded: s, sun, sky },
     dispose() { clock.clear(); listeners.clear(); for (const p of [...people.values()]) p.remove(); if (!loaded) s.dispose(); },

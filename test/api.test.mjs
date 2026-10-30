@@ -224,3 +224,40 @@ test("a tap: the thing's own listener first, then the world's, told it's handled
   world.tap({ object: mesh, point: mesh.getWorldPosition(mesh.position.clone()) });
   assert.deepEqual(heard, [["thing"], ["world", true], ["world", false]]);
 });
+
+test("add: size, offset, turned as the place faces, hidden till shown (visible = true pops it in), what moves on it", async () => {
+  const world = fresh(), { places, assets } = world.names();
+  const place = places.find((p) => world.pointOf(p).rot) ?? places[0];
+  const asset = assets.includes("balloons") ? "balloons" : assets[0];
+  const t = world.add(asset, { at: place, size: 2, turn: 90, offset: [0.5, 0, 0], show: false });
+  assert.equal(t.visible, false);
+  assert.equal(t.three.visible, false);
+  assert.equal(t.three.scale.x, 2);
+  assert.ok(Math.abs(t.three.rotation.y - ((world.pointOf(place).rot ?? 0) + Math.PI / 2)) < 1e-9);
+  assert.deepEqual(t.three.children[0].position.toArray(), [0.5, 0, 0]);
+  t.visible = true;
+  play(world, 1);
+  assert.equal(t.three.visible, true);
+  assert.ok(Math.abs(t.three.scale.x - 2) < 1e-9);
+  t.visible = false;
+  play(world, 1);
+  assert.equal(t.three.visible, false);
+});
+
+test("attach: your own object, as a thing (tapped, shown, hidden, gone)", async () => {
+  const { Group, Mesh, BoxGeometry, MeshStandardMaterial } = await import("three");
+  const world = fresh(), g = new Group(), box = new Mesh(new BoxGeometry(), new MeshStandardMaterial());
+  g.add(box);
+  const fish = world.attach(g, { at: [1, 2, 0.5], name: "fish" });
+  assert.deepEqual(g.position.toArray(), [1, 0.5, 2]);
+  assert.equal(world.thing("fish"), fish);
+  let tapped = 0;
+  fish.on("tap", () => tapped++);
+  world.tap({ object: box, point: box.getWorldPosition(box.position.clone()) });
+  assert.equal(tapped, 1);
+  fish.color("#FF0000", { over: 0 });
+  assert.equal(box.material.color.getHexString(), "ff0000");
+  fish.remove();
+  assert.equal(g.parent, null);
+  assert.throws(() => world.thing("fish"), /No thing called "fish"/);
+});

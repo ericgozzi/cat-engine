@@ -34,7 +34,9 @@ export function makeCharacter(world, name, { at, look, ...lookBits } = {}) {
     name,
     get position() { return { x: st.x, y: st.y, z: st.z }; },
     get doing() { return st.path.length ? (st.speed > WALK ? "run" : "walk") : st.act; },
+    /** Shown? person.visible = false pops them out (true: in). */
     get visible() { return st.shown; },
+    set visible(on) { if (!!on !== st.shown) (on ? person.show() : person.hide()); },
 
     /** Walk (along the paths) to a spot, place, thing, room or [x, z]; at a spot they sit / lie / stand and do what it says.
      *  { do: "read" }: that move once they're there, instead. { run: true } runs, { speed } in m/s.
