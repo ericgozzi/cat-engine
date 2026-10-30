@@ -69,7 +69,7 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
     for (const hit of ray.intersectObjects(scene.children, true)) {
       if (!hit.object.visible) continue;
-      for (let o = hit.object; o; o = o.parent) if (o.userData.tap) { o.userData.tap(); return; }
+      for (let o = hit.object; o; o = o.parent) if (o.userData.tap) { o.userData.tap(hit); return; }
     }
   });
 

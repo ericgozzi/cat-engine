@@ -1,0 +1,123 @@
+# The easy API
+
+Make a scene in the editor, then bring it to life with a few lines of code:
+
+```js
+import { open } from "./engine/api/index.js";
+
+const world = await open("#stage", "scenes/house.json");
+
+const cat = world.character("cat");
+await cat.walkTo("sofa0");            // walks along the paths, sits down
+cat.do("read");
+
+world.lamp("floorLamp").set({ color: "#FF6FAE", power: 3 });
+world.time("21:30");                  // the sun goes down
+```
+
+Try it live: `npm run dev`, then open **`/dev/api.html`**, a playground with the house and examples you can edit and run.
+
+## Four ideas
+
+1. **Everything has a name, the one you gave it in the editor.** `world.thing("sofa")`, `world.lamp("pendant")`,
+   spots (`"sofa0"`), places (`"frontStep"`), rooms (`"kitchen"`). Mistype one and the error says what you probably
+   meant: `No lamp called "floorlamp". Did you mean "floorLamp"?`. `world.names()` lists them all.
+2. **Every action is a promise.** `await` it to wait until it's done; leave out `await` to let it run while you go
+   on. A story is just a list of lines:
+   ```js
+   await cat.walkTo("door");
+   await cat.say("Bye!");
+   await cat.hide();
+   ```
+3. **Changes take a moment, smoothly.** Lamps dim, things slide, the sun sets. `over: 2` makes it take 2 seconds,
+   and `over: 0` makes it happen at once.
+4. **A newer command wins.** Tell the cat to walk to the door while it's walking to the sofa, and it turns round. The
+   older action's promise fails with an `Interrupted` error, so the story that was waiting for it stops at that line
+   instead of carrying on with the wrong plan. An action nobody waits for stops quietly.
+
+## Places to go
+
+Wherever an action takes a place to go to (`walkTo`, `moveTo`, `face`, `focus`, `at`), it can be:
+
+| | |
+|---|---|
+| a **spot** | `"sofa0"`: they sit, lie or stand as the spot says, facing its way, and do its move if it has one (`"dance0"`: they dance) |
+| a **place** | `"frontStep"`: a named point of the scene |
+| a **room** | `"kitchen"`: its middle |
+| a **thing** | `"fridge"`: someone walking there stops on the path beside it |
+| **someone** | `cat`, or `"cat"` |
+| a **point** | `[x, z]` or `[x, z, y]`, in the scene file's metres |
+
+## The world
+
+| | |
+|---|---|
+| `await open(el, scene, { time, latitude })` | `el`: an element or `"#selector"`; `scene`: a scene file's URL or its JSON |
+| `world.character(name, { at, animal, hat, … })` | someone: the first call brings them in (by the door unless `at` says where), later calls give the same one. A cast member (`"cat"`) has their own look, an animal's name (`"fox"`) gives that animal, any other name gets the look you pass |
+| `world.lamp(name)` | a lamp of the scene |
+| `world.thing(name)` | a thing of the scene, or one of its parts: `"tv/screen"` |
+| `world.add(asset, { at, name, turn, …settings })` | something from the asset library, popped in: `world.add("presents", { at: "coffeeTableTop" })` |
+| `world.time("21:30" \| date \| "now", { over })` | the time of day: sun, moon and sky. `"now"` follows the clock |
+| `world.night` | 0 by day … 1 at night |
+| `world.wait(seconds)` | `await world.wait(2)` |
+| `world.every((dt, t) => …)` | something every frame; returns `stop()` |
+| `world.on("tap", ({ thing, character, room, point }) => …)` | a tap anywhere; returns `off()` |
+| `world.names()` | `{ things, lamps, spots, places, rooms, characters, moves, assets }` |
+| `world.pause(on)` / `world.dispose()` | stop and go on / take it all away |
+| `world.three` | the three.js insides (`scene`, `camera`, `renderer`, `controls`…), for what the API doesn't do |
+
+## Characters
+
+| | |
+|---|---|
+| `walkTo(place, { do, run, speed })` | walk (or run) there along the scene's paths; `do: "read"`: that move once they're there (instead of the spot's) |
+| `do(move, { for, times })` | any move: `"dance"`, `"wave"`, `"read"`, `"sleep"`… Without `for`/`times` they keep at it and the promise is done at once; with them, they go back to idle afterwards and the promise waits |
+| `say(text, { for })` | a speech bubble; the promise waits until it's gone |
+| `face(place)`, `turnTo(degrees)` | look that way |
+| `teleport(place, { do })` | be there at once |
+| `wear({ hat: "cowboy" })` | new clothes, or a new animal; what you leave out stays |
+| `stop()`, `show({ over })`, `hide({ over })`, `remove()` | `over: 0`: at once |
+| `on("tap", fn)` | |
+| `position`, `doing`, `look`, `visible` | where they are, what they're doing (`"walk"`, `"dance"`…), what they wear |
+
+## Lamps
+
+| | |
+|---|---|
+| `on({ power, over })`, `off({ over })`, `toggle()` | `on()` brings it back as bright as it was |
+| `set({ color, power, over })` | the light and the shade (or bulb) together |
+| `power`, `color`, `isOn` | |
+
+`power` is the light's power, as the editor shows it. The parts of a lamp named `shade`, `bulb`, `glow` or `flame` glow
+with it, in its colour.
+
+## Things
+
+| | |
+|---|---|
+| `moveTo(place, { over })` | slide there |
+| `turnTo(degrees, { over })`, `scaleTo(size, { over })` | |
+| `color(c, { part, over })` | paint it, or one named part of it; other things made of the same material don't change |
+| `show({ over })`, `hide({ over })` | pop in and out |
+| `play(animation)` | one of its animations (a door opening…), or `"still"` |
+| `on("tap", fn)`, `remove()` | |
+| `position`, `turn`, `visible` | |
+
+## The camera
+
+| | |
+|---|---|
+| `world.camera.focus(place, { zoom, over })` | look at a room, a thing, someone… |
+| `world.camera.home()` | everything in view again |
+| `world.camera.turn(degrees)`, `world.camera.zoom(z)` | |
+| `world.camera.controls = false` | people can't turn or zoom it themselves |
+
+## Without a screen
+
+`createWorld(sceneJson)` is the same world with nothing drawn. Call `world.tick(dt)` yourself to move it on. The tests
+(`engine/test/api.test.mjs`) run it in Node this way.
+
+An app that already builds and draws the scene itself can bring it to life all the same:
+`createWorld(json, { loaded })`, with what `loadScene(json, { lights: "on" })` gave it. The world then lives in that
+scene as it is (where it stands, on the app's stage); the app calls `world.tick(dt)` every frame and goes on ticking
+and disposing the scene. The flat in this app does that (`js/apartment/scene.js`, `residents.js`).

@@ -34,6 +34,10 @@ three.js comes from an import map (the engine is tested with 0.186.1):
 
 `engine/index.js` is everything, with the **starter pack** registered (below). `engine/engine.js` is the same without it.
 
+**The easy way: [`api/`](api/README.md).** Open a scene and tell it what to do, everything by the names the editor
+gave it: `world.character("cat").walkTo("sofa0")`, `world.lamp("floorLamp").set({ color: "#FF6FAE" })`,
+`world.time("21:30")`. The playground, `dev/api.html`, has examples to run and change.
+
 ## What's in it
 
 | | |
