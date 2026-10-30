@@ -4,7 +4,7 @@
   "label": "Idle",
   "pose": "stand",
   "loop": 20.94,
-  "keys": [],
+  "keys": [{ "at": 2.049 }],
   "waves": [
     { "joint": "shoulder.forward", "amp": [-2.9, 2.9], "period": 6.98 },
     { "joint": "head.turn", "amp": 17.2, "period": 20.94 }

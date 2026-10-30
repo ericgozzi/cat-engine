@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { buildCharacter, disposeCharacter, poseFor, walkPose, blendPose, applyPose, showHolds } from "../characters/character.js";
 import { canvasSprite, UI_FONT } from "../core/stage.js";
+import { emojiReady } from "../core/emoji.js";
 import { MOVES, MOVE_LIST, ANIMALS, CAST } from "../registry.js";
 import { normalizeLook, lookKey } from "../looks.js";
 import { notFound } from "./names.js";
@@ -179,7 +180,7 @@ function topOf(c) {
 // a name tag over their head
 function nameTag(c, text) {
   const font = `700 44px ${UI_FONT}`, w = Math.min(420, 44 + text.length * 26), h = 72;
-  const { sprite } = canvasSprite(w, h, (x) => {
+  const { sprite, redraw } = canvasSprite(w, h, (x) => {
     x.fillStyle = "rgba(255,255,255,0.92)";
     round(x, 2, 6, w - 4, 60, 30); x.fill();
     x.fillStyle = "#2A2622";
@@ -187,6 +188,7 @@ function nameTag(c, text) {
     x.textAlign = "center"; x.textBaseline = "middle";
     x.fillText(text, w / 2, 38, w - 30);
   });
+  emojiReady(font, text, redraw);
   sprite.scale.set((w / h) * 0.26, 0.26, 1);
   sprite.renderOrder = 10;
   sprite.material.depthTest = false;
@@ -197,18 +199,19 @@ function nameTag(c, text) {
 
 // a speech bubble over their head (higher: over their name tag)
 function speech(c, text, higher = 0) {
-  const px = 44, w = Math.min(900, 60 + text.length * px * 0.55), h = 110;
-  const { sprite } = canvasSprite(w, h, (x) => {
+  const px = 44, w = Math.min(900, 60 + text.length * px * 0.55), h = 110, font = `600 ${px}px ${UI_FONT}`;
+  const { sprite, redraw } = canvasSprite(w, h, (x) => {
     x.fillStyle = "rgba(0,0,0,.15)";
     round(x, 6, 10, w - 12, h - 34, 26); x.fill();
     x.fillStyle = "#FFFFFF";
     round(x, 4, 4, w - 12, h - 34, 26); x.fill();
     x.beginPath(); x.moveTo(w / 2 - 14, h - 31); x.lineTo(w / 2, h - 6); x.lineTo(w / 2 + 14, h - 31); x.fill();
     x.fillStyle = "#2F3A40";
-    x.font = `600 ${px}px ${UI_FONT}`;
+    x.font = font;
     x.textAlign = "center"; x.textBaseline = "middle";
     x.fillText(text, w / 2 - 2, (h - 30) / 2 + 2, w - 40);
   });
+  emojiReady(font, text, redraw);
   const H = 0.42;
   sprite.scale.set((w / h) * H, H, 1);
   sprite.center.set(0.5, 0);

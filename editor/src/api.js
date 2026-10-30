@@ -16,15 +16,20 @@ export const newItem = (kind, id, emoji, label) => fetch("/__new", { method: "PO
 export const newAsset = (id, emoji, label) => newItem("asset", id, emoji, label);
 /** An animation's file deleted (and its lines in index.js): deleteItem("move", "cheer"). */
 export const deleteItem = (kind, id) => fetch("/__delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, id }) }).then(json);
+/** A scene's file deleted (yours; an island: its line in index.js too). */
+export const deleteScene = (file) => fetch("/__delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "scene", file }) }).then(json);
 /** A web page that plays the scene, in exports/<id>/ → { dir, page }. */
 export const exportScene = (file) => fetch("/__export", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ file }) }).then(json);
+/** [{ id, file, layer }] the animations' files (the starter pack's and yours). */
+export const getMoves = () => fetch("/__moves", { cache: "no-store" }).then(json);
 /** [{ id, file }] the materials' files. */
 export const getMaterials = () => fetch("/__materials", { cache: "no-store" }).then(json);
 /** [{ id, file }] the characters' files (the project's: engine.config.json content.characters). */
 export const getCharacters = () => fetch("/__characters", { cache: "no-store" }).then(json);
 /** A scene file, as it is on disk now. */
 export const readFile = (file) => fetch(`/__file?path=${encodeURIComponent(file)}`, { cache: "no-store" }).then(json);
-/** Change top-level settings of a data file: { key: value | null (taken out) }. */
+/** Change top-level settings of a data file: { key: value | null (taken out) } → { file }: where it was saved (the starter
+ *  pack's, in a project: your copy). */
 export const save = (file, props) => fetch("/__set", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ file, props }) }).then(json);
 
 /** Listen to the server: onChange({ file, error }) after a file was saved (checked), onHello() when it (re)starts. */

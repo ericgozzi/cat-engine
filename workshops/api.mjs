@@ -3,39 +3,128 @@
 // editor read and save with (/__scenes, /__assets, /__materials, /__characters, /__file, /__set, /__new, /__delete, /__json, /__export). Used by engine/server.mjs (the workshops)
 // and by the editor's Vite plugin (engine/editor/vite.config.js). Only on your computer.
 import { readFile, writeFile, unlink, cp, rm, mkdir, readdir } from "node:fs/promises";
-import { watch, existsSync, readFileSync, readdirSync } from "node:fs";
+import { watch, existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
 import { execFile } from "node:child_process";
-import { join, normalize, relative, sep } from "node:path";
+import { basename, join, normalize, relative, sep } from "node:path";
 import { setJson, writeJson } from "./jsonfile.mjs";
 import { validateScene } from "../scene/data.js";
-import { engineDir } from "./three.mjs";
+import { engineDir, NAME } from "./three.mjs";
 
 // the project (the folder you run this in, or ENGINE_PROJECT) and where the engine is in it
 export const ROOT = normalize((process.env.ENGINE_PROJECT || process.cwd()) + sep);
 const ENGINE = relative(ROOT, engineDir(ROOT)).split(sep).join("/") || ".";
+// the engine on its own (cat run engine): it's the project, and its starter pack is what you change
+const SOLO = ENGINE === ".";
+const inEngine = (p) => (SOLO ? p : `${ENGINE}/${p}`);
+/** The starter pack's folders, in the engine: read-only in a project (a thing of it you change is copied into yours). */
+const STARTER = { wardrobe: inEngine("content/wardrobe"), moves: inEngine("content/moves"), assets: inEngine("content/assets"),
+  meshes: inEngine("content/assets/meshes"), materials: inEngine("content/materials"), islands: inEngine("content/islands") };
+/** A project's own folders, unless engine.config.json says otherwise (no wardrobe: it's code, the starter pack's only). */
+const OWN = { moves: "content/moves", assets: "content/assets", meshes: "content/assets/meshes", materials: "content/materials",
+  characters: "content/characters", islands: "scenes/islands" };
+/** Where the project's own content is registered (written by the server, below). */
+const PROJECT_INDEX = "content/index.js";
+// nothing of a project's is saved in the engine or in node_modules (npm install would put it back as it was)
+const inPackage = (d) => !SOLO && (d === ENGINE || d.startsWith(`${ENGINE}/`) || d.startsWith("node_modules/") || d.includes("/node_modules/"));
 /**
- * engine.config.json: { setup: a module that registers the project's own content (loaded with the engine),
- *   content: { wardrobe, moves, assets, meshes, materials, islands }: the folders the workshops edit,
+ * engine.config.json (every setting optional): { setup: a module that registers more of the project's own (loaded with the engine),
+ *   content: { moves, assets, meshes, materials, characters, islands }: the project's folders, if not the usual ones (OWN),
  *   workshops: [{ emoji, label, page, edits: [folders] }]: the project's own workshops (in the menu; they can edit those),
- *   watch: [folders]: saving there rebuilds the workshops (default: the engine and the content folders),
+ *   watch: [folders]: saving there rebuilds the workshops (default: the engine; the content folders always),
  *   cast: [{ id, emoji, label, look? }]: the two people the island workshop puts on an island,
- *   scenes: [folders]: where scene files are (checked on every save; default: the islands' folder and scenes/) }
+ *   scenes: [folders]: where scene files are, subfolders too (checked on every save; default: scenes/) }
  */
 export const CONFIG = (() => {
   let c = {};
   try { c = JSON.parse(readFileSync(join(ROOT, "engine.config.json"), "utf8")); } catch (e) { if (e.code !== "ENOENT") throw e; }
-  const content = { wardrobe: `${ENGINE}/content/wardrobe`, moves: `${ENGINE}/content/moves`, assets: `${ENGINE}/content/assets`,
-    meshes: `${ENGINE}/content/assets/meshes`, materials: `${ENGINE}/content/materials`, islands: `${ENGINE}/content/islands`, ...c.content };
+  const own = Object.fromEntries(Object.entries(c.content || {}).filter(([k, d]) => {
+    if (!inPackage(d)) return true;
+    console.log(`  ⚠ engine.config.json: content.${k} is ${d}, the starter pack's (read-only): yours are in ${OWN[k] || "the starter pack only"}`);
+    return false;
+  }));
+  const content = SOLO ? { ...STARTER, ...own } : { ...OWN, wardrobe: STARTER.wardrobe, ...own };
   const workshops = c.workshops || [];
-  const edits = [...Object.values(content), ...workshops.flatMap((w) => w.edits || [])];
-  const watch = c.watch || [ENGINE, ...edits];
+  const edits = [...Object.values(content), ...workshops.flatMap((w) => w.edits || [])].filter((d) => !inPackage(d));
+  const watch = [...new Set([...(c.watch || [ENGINE]), ...edits, ...(SOLO ? [] : ["content", "scenes"])])];
   // the island workshop's two people (an island's steps and steps2): who they are, and their look if their kind has none
   const cast = c.cast || [{ id: "one", emoji: "🔵", label: "The first one" }, { id: "two", emoji: "🩷", label: "The second one", look: { animal: "fox", topColor: "#D2453A" } }];
-  const scenes = c.scenes || [content.islands, "scenes"];
-  return { engine: ENGINE, setup: c.setup || null, content, workshops, edits, watch, cast, scenes };
+  const scenes = c.scenes || [...new Set([content.islands, ...(SOLO ? [] : ["scenes"])])];
+  return { engine: ENGINE, solo: SOLO, name: basename(ROOT), setup: c.setup || null, project: SOLO ? null : PROJECT_INDEX,
+    content, starter: SOLO ? null : STARTER, workshops, edits, watch, cast, scenes };
 })();
 // pages (a save there reloads the page): the engine's workshops and the project's own
-const PAGES = [`${ENGINE}/workshops/`, ...CONFIG.workshops.map((w) => w.page)];
+const PAGES = [inEngine("workshops/"), ...CONFIG.workshops.map((w) => w.page)];
+
+// ── the project's own content: a folder per kind, each with an index.js (its list), all registered by content/index.js ──
+// kind → [its list's name, what they are, the list by id (if the folder has one)]
+const LISTS = { assets: ["LIBRARY", "assets"], meshes: ["MESH_LIST", "shared meshes"], materials: ["MATERIAL_LIST", "materials"],
+  moves: ["MOVE_LIST", "animations"], characters: ["CHARACTER_LIST", "characters", "CHARACTERS"], islands: ["ISLAND_LIST", "islands", "ISLANDS"] };
+const REGISTERED = ["assets", "meshes", "materials", "moves", "characters"];   // (islands aren't registered: a page opens one)
+/** content/index.js, as it should be now: the starter pack, then the project's own folders that have an index.js. */
+function writeProjectIndex() {
+  if (SOLO) return;
+  const from = (d) => { const r = relative(join(ROOT, "content"), join(ROOT, d)).split(sep).join("/"); return r.startsWith(".") ? r : `./${r}`; };
+  const have = REGISTERED.filter((k) => CONFIG.content[k] && !inPackage(CONFIG.content[k]) && existsSync(join(ROOT, CONFIG.content[k], "index.js")));
+  const text = [
+    "// Your project's own content, on top of the starter pack (the same id is yours instead). The engine's server writes",
+    "// this file again when a folder of it appears: the editor and the workshops load it, and so do your pages",
+    '// (import "./content/index.js" before open()).',
+    `import "${NAME}/content/index.js";`,
+    `import { register } from "${NAME}/registry.js";`,
+    ...have.map((k) => `import { ${LISTS[k][0]} as ${k} } from "${from(CONFIG.content[k])}/index.js";`),
+    "",
+    `register({ ${have.join(", ")} });`,
+    "",
+  ].join("\n");
+  const file = join(ROOT, PROJECT_INDEX);
+  let now = null;
+  try { now = readFileSync(file, "utf8"); } catch { /* not there yet */ }
+  if (now === text) return;
+  mkdirSync(join(ROOT, "content"), { recursive: true });
+  writeFileSync(file, text);
+}
+writeProjectIndex();
+/** A kind's folder in the project, with its index.js (an empty list), registered in content/index.js. */
+async function ensureFolder(kind) {
+  const dir = CONFIG.content[kind], index = join(ROOT, dir, "index.js");
+  if (existsSync(index) || !LISTS[kind]) return;
+  const [list, what, byId] = LISTS[kind];
+  await mkdir(join(ROOT, dir), { recursive: true });
+  await writeFile(index, [
+    `// Your ${what}, one file each, on top of the starter pack's (the same id is yours instead). The editor and the`,
+    REGISTERED.includes(kind) ? `// workshops keep this list; ${PROJECT_INDEX} registers it.` : "// workshops keep this list (the island workshop shows them from it).",
+    "",
+    `export const ${list} = [`,
+    "];",
+    ...(byId ? [`export const ${byId} = Object.fromEntries(${list}.map((x) => [x.id, x]));`] : []),
+    "",
+  ].join("\n"));
+  writeProjectIndex();
+  watchDir(dir);
+}
+// a starter pack's file, or yours of it that isn't there yet → yours, copied the first time it changes (and listed in
+// its folder's index.js); the starter pack's stays as it was. → the file to save in (rel itself if it's yours already)
+const ADOPT = ["meshes", "assets", "materials", "moves", "islands"];   // (meshes first: they're in assets/)
+const KIND_OF = { meshes: "mesh", assets: "asset", materials: "material", moves: "move", islands: "island" };
+async function own(rel) {
+  if (SOLO) return rel;
+  for (const k of ADOPT) {
+    const S = STARTER[k], P = CONFIG.content[k];
+    const name = rel.startsWith(`${S}/`) ? rel.slice(S.length + 1) : rel.startsWith(`${P}/`) && !existsSync(join(ROOT, rel)) ? rel.slice(P.length + 1) : null;
+    if (!name || name.includes("/") || name === "index.js" || !existsSync(join(ROOT, S, name))) continue;
+    if (!name.endsWith(".json")) throw Object.assign(new Error(`${name} is the starter pack's, written as code: change it in the engine (cat run engine)`), { status: 403 });
+    const to = `${P}/${name}`;
+    if (!existsSync(join(ROOT, to))) {
+      await ensureFolder(k);
+      await cp(join(ROOT, S, name), join(ROOT, to));
+      await addToIndex(KINDS[KIND_OF[k]], name.replace(/\.json$/, ""), "json");
+      console.log(`⧉ ${S}/${name} → ${to} (yours now; the starter pack's stays as it was)`);
+    }
+    return to;
+  }
+  return rel;
+}
+const STARTER_ONLY = "That's the starter pack's, read-only in a project: change it in the engine (cat run engine)";
 
 const clients = new Set();
 const send = (event, data) => { for (const res of clients) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`); };
@@ -56,6 +145,7 @@ export async function handle(req, res) {
   if (path === "/__config") { answer(res, 200, CONFIG); return true; }
   if (path === "/__scenes") { answer(res, 200, await sceneList()); return true; }
   if (path === "/__assets") { answer(res, 200, assetFiles()); return true; }
+  if (path === "/__moves") { answer(res, 200, filesOf("moves")); return true; }
   if (path === "/__characters") { answer(res, 200, characterFiles()); return true; }
   if (path === "/__materials") { answer(res, 200, materialFiles()); return true; }
   if (path === "/__file") { await readProjectFile(req, res); return true; }
@@ -67,27 +157,35 @@ export async function handle(req, res) {
   return false;
 }
 
-// GET /__scenes: every scene file (engine.config.json "scenes") → [{ file, id, emoji, label }]
+// GET /__scenes: every scene file (engine.config.json "scenes", their subfolders too; in a project, the starter pack's
+// islands as well, unless you have your own of one) → [{ file, id, emoji, label, layer: "yours" | "starter" }]
 async function sceneList() {
-  const out = [];
-  for (const dir of CONFIG.scenes) {
-    let names = [];
-    try { names = readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(".json")).sort(); } catch { continue; }
-    for (const f of names) {
+  const out = new Map();
+  async function walk(dir, layer, deep) {
+    let entries = [];
+    try { entries = readdirSync(join(ROOT, dir), { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)); } catch { return; }
+    for (const e of entries) {
+      const file = `${dir}/${e.name}`;
+      if (e.isDirectory()) { if (deep && !/^\.|^node_modules$|^exports$/.test(e.name)) await walk(file, layer, deep); continue; }
+      if (!e.name.endsWith(".json") || out.has(file)) continue;
+      if (!SOLO && layer === "starter" && existsSync(join(ROOT, CONFIG.content.islands, e.name))) continue;   // (yours of it instead)
       try {
-        const j = JSON.parse(await readFile(join(ROOT, dir, f), "utf8"));
-        if (j && j.format) out.push({ file: `${dir}/${f}`, id: j.id, emoji: j.emoji || "", label: j.label || j.id });
+        const j = JSON.parse(await readFile(join(ROOT, file), "utf8"));
+        if (j && j.format) out.set(file, { file, id: j.id, emoji: j.emoji || "", label: j.label || j.id, layer });
       } catch { /* not readable: the watcher says so */ }
     }
   }
-  return out;
+  for (const dir of CONFIG.scenes) await walk(dir, SOLO ? "starter" : "yours", true);
+  if (!SOLO) await walk(STARTER.islands, "starter", false);
+  return [...out.values()];
 }
 // GET /__file?path=scenes/house.json: a scene or content file, fresh (the editor reads scenes with it)
 async function readProjectFile(req, res) {
   const rel = new URL(req.url, "http://x").searchParams.get("path") || "";
   const file = normalize(join(ROOT, rel));
-  // (only scenes and content: never the project's other files)
-  if (!file.startsWith(ROOT) || rel.includes("..") || !(isScene(rel) || editable(rel))) return answer(res, 403, { error: "not a scene or content file" });
+  // (only scenes and content, the starter pack's too: never the project's other files)
+  const starter = !SOLO && /\.json$/.test(rel) && Object.values(STARTER).some((d) => rel.startsWith(`${d}/`));
+  if (!file.startsWith(ROOT) || rel.includes("..") || !(isScene(rel) || editable(rel) || starter)) return answer(res, 403, { error: "not a scene or content file" });
   try { const body = await readFile(file); res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); res.end(body); }
   catch { answer(res, 404, { error: "no such file" }); }
 }
@@ -148,20 +246,25 @@ function wrapped(head, v, ind, depth = 0) {
 }
 const readBody = (req) => new Promise((ok, no) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => ok(b)); req.on("error", no); });
 const answer = (res, code, data) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(data)); };
-// a file the workshops may change: a .js / .json file in one of the content folders
-const editable = (rel) => /^[\w./-]+\.(js|json)$/.test(rel) && !rel.includes("..") && CONFIG.edits.some((d) => rel.startsWith(`${d}/`));
+// a file the workshops may change: a .js / .json file in one of the content folders (never in the engine or in
+// node_modules, in a project: those are the starter pack's)
+const editable = (rel) => /^[\w./-]+\.(js|json)$/.test(rel) && !rel.includes("..") && !inPackage(rel) && CONFIG.edits.some((d) => rel.startsWith(`${d}/`));
 
 async function setProps(req, res) {
   let body;
   try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
   // header: a new first comment line; atEnd: new settings go last (not after the id line)
-  const { file: rel, props, header, atEnd } = body || {};
-  if (typeof rel !== "string" || !editable(rel) || !props || typeof props !== "object") return answer(res, 400, { error: "bad file or props" });
+  const { file: asked, props, header, atEnd } = body || {};
+  if (typeof asked !== "string" || asked.includes("..") || !props || typeof props !== "object") return answer(res, 400, { error: "bad file or props" });
+  // (a starter pack's thing: yours from now on, a copy in the project; what's saved and where says so: file)
+  let rel;
+  try { rel = await own(asked); } catch (e) { return answer(res, e.status || 400, { error: e.message }); }
+  if (!editable(rel)) return answer(res, inPackage(rel) ? 403 : 400, { error: inPackage(rel) ? STARTER_ONLY : "bad file or props" });
   const file = normalize(join(ROOT, rel));
   if (rel.endsWith(".json")) {   // a data file (engine/workshops/jsonfile.mjs): those settings changed, null = taken out
     try { await setJson(file, props); } catch (e) { return answer(res, e.code === "ENOENT" ? 404 : 400, { error: e.code === "ENOENT" ? "no such file" : e.message }); }
     console.log(`✎ ${rel}: ${Object.keys(props).join(", ")}`);
-    return answer(res, 200, { ok: true });
+    return answer(res, 200, { ok: true, file: rel });
   }
   let text;
   try { text = await readFile(file, "utf8"); } catch { return answer(res, 404, { error: "no such file" }); }
@@ -215,69 +318,59 @@ async function setProps(req, res) {
   if (typeof header === "string" && lines[0].startsWith("//")) lines[0] = `// ${header.replace(/[\r\n]/g, " ").slice(0, 200)}`;
   await writeFile(file, lines.join(eol));
   console.log(`✎ ${rel}: ${Object.keys(props).join(", ")}`);
-  answer(res, 200, { ok: true });
+  answer(res, 200, { ok: true, file: rel });
 }
 
 // POST /__new { kind, id: "picnic", emoji: "🧺", label: "Picnic" }: a new file from a workshop, added to its folder's
 // index.js (an import + a line in its list). It shows in the workshop at once. Each is a .json file.
-// island: a ground and an empty layout · asset: no parts yet · move: no keys yet · mesh: a shared mesh, its shape
-// saved right after (/__set) · material: plain, a colour. Each in its content folder (engine.config.json).
+// island: a ground and an empty layout · scene: the same, in scenes/ (no list: a page opens it by its file) · asset:
+// no parts yet · move: no keys yet · mesh: a shared mesh, its shape saved right after (/__set) · material: plain, a
+// colour. Each in the project's folder for it (the engine on its own: the starter pack's).
+const ISLAND = { format: 1, ground: { shape: "disc", color: "#8FBF6A" }, layout: [] };
 const KINDS = {
-  island: {
-    dir: CONFIG.content.islands, list: "ISLAND_LIST", a: "an island", emoji: "🏝️",
-    json: { format: 1, ground: { shape: "disc", color: "#8FBF6A" }, layout: [] },
-  },
-  asset: {
-    dir: CONFIG.content.assets, list: "LIBRARY", a: "an asset", emoji: "🧩",
-    json: { params: {}, parts: [] },
-  },
-  mesh: {
-    dir: CONFIG.content.meshes, list: "MESH_LIST", a: "a shared mesh", emoji: "🔷",
-    json: { kind: "poly", verts: [], faces: [] },
-  },
-  material: {
-    dir: CONFIG.content.materials, list: "MATERIAL_LIST", a: "a material", emoji: "🎨",
-    json: { color: "#C8B8A0" },
-  },
-  move: {
-    dir: CONFIG.content.moves, list: "MOVE_LIST", a: "an animation", emoji: "🕺", suffix: "Move",   // (throw, …: not names JS allows)
-    json: { pose: "stand", loop: 2, keys: [] },
-  },
-  // (a project's characters, if it has a folder for them: engine.config.json content.characters)
-  ...(CONFIG.content.characters ? { character: { dir: CONFIG.content.characters, list: "CHARACTER_LIST", a: "a character", emoji: "🙂", json: { look: { animal: "dog" } } } } : {}),
+  island: { key: "islands", a: "an island", emoji: "🏝️", json: ISLAND },
+  scene: SOLO ? { key: "islands", a: "a scene", emoji: "🎬", json: ISLAND } : { dir: "scenes", a: "a scene", emoji: "🎬", json: ISLAND },
+  asset: { key: "assets", a: "an asset", emoji: "🧩", json: { params: {}, parts: [] } },
+  mesh: { key: "meshes", a: "a shared mesh", emoji: "🔷", json: { kind: "poly", verts: [], faces: [] } },
+  material: { key: "materials", a: "a material", emoji: "🎨", json: { color: "#C8B8A0" } },
+  move: { key: "moves", a: "an animation", emoji: "🕺", suffix: "Move", json: { pose: "stand", loop: 2, keys: [] } },   // (throw, …: not names JS allows)
+  // (characters: a project's, in its own folder)
+  ...(CONFIG.content.characters ? { character: { key: "characters", a: "a character", emoji: "🙂", json: { look: { animal: "dog" } } } } : {}),
 };
+for (const K of Object.values(KINDS)) if (K.key) Object.assign(K, { dir: CONFIG.content[K.key], list: LISTS[K.key][0] });
 const exists = (f) => readFile(f).then(() => true, () => false);
-async function newItem(req, res) {
-  let body;
-  try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
-  const K = KINDS[body?.kind], { kind, id, emoji = K?.emoji, label = id } = body || {};
-  if (!K || typeof id !== "string" || !/^[a-z][A-Za-z0-9]{1,30}$/.test(id)) return answer(res, 400, { error: "the name: letters and numbers, starting with a small letter" });
-  const ext = K.json ? "json" : "js", file = join(ROOT, K.dir, `${id}.${ext}`), index = join(ROOT, K.dir, "index.js");
-  if (await exists(join(ROOT, K.dir, `${id}.js`)) || await exists(join(ROOT, K.dir, `${id}.json`))) return answer(res, 409, { error: `there's already ${K.a} called ${id}` });
-  const one = (s) => String(s).replace(/[\r\n]/g, " ").slice(0, 60);
-  if (K.json) await writeJson(file, { ...(K.json.format ? { format: K.json.format } : {}), id, emoji: one(emoji), label: one(label), ...K.json });
-  else await writeFile(file, [
-    `// ${one(emoji)} ${one(label)}: ${K.head}`,
-    "export default {",
-    `  id: ${JSON.stringify(id)}, emoji: ${JSON.stringify(one(emoji))}, label: ${JSON.stringify(one(label))},`,
-    ...K.body,
-    "};",
-    "",
-  ].join("\n"));
-  const dir = K.dir, list = K.list, name = id + (K.suffix || "");
-  const imp = `import ${name} from "./${id}.${ext}"${K.json ? ' with { type: "json" }' : ""};`;
-  let idx = await readFile(index, "utf8");
+// its import and its line in the folder's index.js
+async function addToIndex(K, id, ext) {
+  const index = join(ROOT, K.dir, "index.js"), name = id + (K.suffix || "");
+  const imp = `import ${name} from "./${id}.${ext}"${ext === "json" ? ' with { type: "json" }' : ""};`;
+  const idx = await readFile(index, "utf8");
   const eol = idx.includes("\r\n") ? "\r\n" : "\n";
   const lines = idx.split(/\r?\n/);
   const lastImport = lines.reduce((a, l, i) => (l.startsWith("import ") && !l.includes("../") ? i : a), -1);
   if (lastImport >= 0) lines.splice(lastImport + 1, 0, imp);
   else lines.splice(lines.findIndex((l) => l.startsWith("export ")), 0, imp, "");   // (the first one)
-  const listStart = lines.findIndex((l) => l.startsWith(`export const ${list} = [`));
+  const listStart = lines.findIndex((l) => l.startsWith(`export const ${K.list} = [`));
   const listEnd = lines.findIndex((l, i) => i > listStart && l.startsWith("];"));
   lines.splice(listEnd, 0, `  ${name},`);
   await writeFile(index, lines.join(eol));
+}
+async function newItem(req, res) {
+  let body;
+  try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
+  const K = KINDS[body?.kind], { kind, id, emoji = K?.emoji, label = id } = body || {};
+  if (!K || typeof id !== "string" || !/^[a-z][A-Za-z0-9]{1,30}$/.test(id)) return answer(res, 400, { error: "the name: letters and numbers, starting with a small letter" });
+  const file = join(ROOT, K.dir, `${id}.json`);
+  if (await exists(join(ROOT, K.dir, `${id}.js`)) || await exists(file)) return answer(res, 409, { error: `there's already ${K.a} called ${id}` });
+  // (the starter pack's name: yours would take its place everywhere; change theirs instead, and it's yours)
+  const theirs = !SOLO && K.key && STARTER[K.key];
+  if (theirs && (await exists(join(ROOT, theirs, `${id}.js`)) || await exists(join(ROOT, theirs, `${id}.json`)))) return answer(res, 409, { error: `the starter pack has ${K.a} called ${id}: pick another name (or open theirs and change it: it becomes yours)` });
+  if (K.list) await ensureFolder(K.key);
+  else await mkdir(join(ROOT, K.dir), { recursive: true });
+  const one = (s) => String(s).replace(/[\r\n]/g, " ").slice(0, 60);
+  await writeJson(file, { ...(K.json.format ? { format: K.json.format } : {}), id, emoji: one(emoji), label: one(label), ...K.json });
+  if (K.list) await addToIndex(K, id, "json");
   console.log(`✚ new ${kind} ${id}`);
-  answer(res, 200, { ok: true, file: `${dir}/${id}.${ext}` });
+  answer(res, 200, { ok: true, file: `${K.dir}/${id}.json` });
 }
 
 // POST /__delete { kind: "move", id: "cheer" }: an animation's file goes, and its import + line in index.js. (Only
@@ -286,10 +379,12 @@ const KEEP = { move: ["idle", "walk"] };
 async function deleteItem(req, res) {
   let body;
   try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
+  if (body?.kind === "scene") return deleteScene(res, body.file);
   const { kind, id } = body || {}, K = kind === "move" ? KINDS.move : null;
   if (!K || typeof id !== "string" || !/^[a-z][A-Za-z0-9]{1,30}$/.test(id)) return answer(res, 400, { error: "only an animation, by its name" });
   if (KEEP[kind]?.includes(id)) return answer(res, 409, { error: `${id} stays: everyone uses it` });
   const file = join(ROOT, K.dir, `${id}.json`), index = join(ROOT, K.dir, "index.js");
+  if (!(await exists(file)) && !SOLO && await exists(join(ROOT, STARTER.moves, `${id}.json`))) return answer(res, 409, { error: `${id} is the starter pack's: it stays (in a project you can only delete your own)` });
   if (!(await exists(file))) return answer(res, 404, { error: `there's no ${K.a.replace(/^an? /, "")} called ${id}` });
   const idx = await readFile(index, "utf8"), eol = idx.includes("\r\n") ? "\r\n" : "\n";
   const lines = idx.split(/\r?\n/), imp = lines.findIndex((l) => l.startsWith("import ") && l.includes(`from "./${id}.json"`));
@@ -305,15 +400,48 @@ async function deleteItem(req, res) {
   answer(res, 200, { ok: true, file: `${K.dir}/${id}.json` });
 }
 
+// POST /__delete { kind: "scene", file: "scenes/beach.json" }: a scene file goes (and its line in its folder's
+// index.js, an island's). Only yours: never the starter pack's, in a project.
+async function deleteScene(res, rel) {
+  if (typeof rel !== "string" || rel.includes("..") || !rel.endsWith(".json") || !isScene(rel)) return answer(res, 400, { error: "not a scene" });
+  if (inPackage(rel)) return answer(res, 403, { error: STARTER_ONLY });
+  const file = join(ROOT, rel);
+  if (!(await exists(file))) return answer(res, 404, { error: "no such scene" });
+  const dir = rel.slice(0, rel.lastIndexOf("/")), name = rel.slice(dir.length + 1), index = join(ROOT, dir, "index.js");
+  if (await exists(index)) {
+    const idx = await readFile(index, "utf8"), eol = idx.includes("\r\n") ? "\r\n" : "\n";
+    const lines = idx.split(/\r?\n/), imp = lines.findIndex((l) => l.startsWith("import ") && l.includes(`from "./${name}"`));
+    if (imp >= 0) {
+      const id = lines[imp].match(/^import (\w+)/)[1];
+      lines.splice(imp, 1);
+      const at = lines.findIndex((l) => l.trim() === `${id},`);
+      if (at >= 0) lines.splice(at, 1);
+      await writeFile(index, lines.join(eol));
+    }
+  }
+  await unlink(file);
+  console.log(`✖ deleted the scene ${rel}`);
+  answer(res, 200, { ok: true, file: rel });
+}
+
 // POST /__json { file: "<assets folder>/bench.js", data: { … } }: an asset written as code becomes data ("Make it editable"
 // in the asset workshop): bench.json with data, its line in index.js imports that, and bench.js goes.
 async function toJson(req, res) {
   let body;
   try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
   const { file: rel, data } = body || {};
-  const A = CONFIG.content.assets;
-  const m = typeof rel === "string" && rel.startsWith(`${A}/`) && rel.slice(A.length + 1).match(/^(\w+)\.js$/);
+  const A = CONFIG.content.assets, S = STARTER.assets;
+  const dir = typeof rel === "string" && [A, ...(SOLO ? [] : [S])].find((d) => rel.startsWith(`${d}/`));
+  const m = dir && rel.slice(dir.length + 1).match(/^(\w+)\.js$/);
   if (!m || !data || typeof data !== "object" || data.id !== m[1]) return answer(res, 400, { error: "bad file or data" });
+  // (the starter pack's, in a project: yours becomes data, and theirs stays code)
+  if (!SOLO && !existsSync(join(ROOT, A, `${m[1]}.js`)) && existsSync(join(ROOT, S, `${m[1]}.js`))) {
+    await ensureFolder("assets");
+    try { await writeJson(join(ROOT, A, `${m[1]}.json`), data); } catch (e) { return answer(res, 400, { error: e.message }); }
+    await addToIndex(KINDS.asset, m[1], "json");
+    console.log(`✎ ${S}/${m[1]}.js → ${A}/${m[1]}.json (yours)`);
+    return answer(res, 200, { ok: true, file: `${A}/${m[1]}.json` });
+  }
   const index = join(ROOT, A, "index.js");
   let idx = await readFile(index, "utf8");
   const line = new RegExp(String.raw`^import (\w+) from "\./${m[1]}\.js";`, "m");
@@ -329,7 +457,7 @@ async function toJson(req, res) {
 // POST /__export { file: "scenes/islands/pottery.json" }: a web page that plays the scene, in exports/<its id>/: the
 // engine (not its editor, workshops or docs), the project's setup and content, the pictures the scene shows, the scene
 // (scene.json), a page (index.html, play.js: engine/scene/player.js). Open it with any static server, or put it online.
-const SKIP = new Set(["editor", "workshops", "docs", "node_modules", "server.mjs"]);
+const SKIP = new Set(["editor", "workshops", "docs", "node_modules", "server.mjs", "exports", ".git", "test"]);
 async function exportScene(req, res) {
   let body;
   try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
@@ -346,7 +474,8 @@ async function exportScene(req, res) {
     const copy = (from) => cp(join(ROOT, from), join(out, from), { recursive: true, filter: (src) => !SKIP.has(src.split(/[\\/]/).pop()) });
     await copy(ENGINE);
     if (CONFIG.setup) await copy(CONFIG.setup);
-    for (const d of new Set(Object.values(CONFIG.content))) if (!d.startsWith(`${ENGINE}/`) && existsSync(join(ROOT, d)) && !isScene(`${d}/x`)) await copy(d);
+    if (CONFIG.project) await copy(CONFIG.project);
+    for (const d of new Set(Object.values(CONFIG.content))) if (!inPackage(d) && !SOLO && existsSync(join(ROOT, d)) && !isScene(`${d}/x`)) await copy(d);
     // the pictures it shows (a "picture" part's src)
     const srcs = new Set(JSON.stringify(json).match(/"src":"[^"]+"/g)?.map((m) => m.slice(7, -1)) || []);
     for (const src of srcs) if (!src.includes("..") && existsSync(join(ROOT, src))) { await mkdir(join(out, src, ".."), { recursive: true }); await cp(join(ROOT, src), join(out, src)); }
@@ -359,7 +488,8 @@ async function exportScene(req, res) {
       '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
       `<title>${esc(title)}</title>`,
       '<link rel="icon" href="data:,">',
-      `<script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@${three}/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@${three}/examples/jsm/" } }</script>`,
+      `<script type="importmap">${JSON.stringify({ imports: { three: `https://cdn.jsdelivr.net/npm/three@${three}/build/three.module.js`, "three/addons/": `https://cdn.jsdelivr.net/npm/three@${three}/examples/jsm/`,
+        [NAME]: `./${inEngine("api/index.js")}`, [`${NAME}/`]: `./${inEngine("")}` } })}</script>`,
       "<style>html,body{margin:0;height:100%;background:#FBF6EA;font:14px system-ui,sans-serif;color:#1F2433}#view{position:fixed;inset:0}",
       ".bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;background:#FFFFFFEE;border-radius:999px;padding:6px 16px;box-shadow:0 1px 6px #0002}",
       ".bar button{border:0;background:none;font-size:18px;cursor:pointer}.bar code{color:#6B6F7B}</style>",
@@ -368,8 +498,9 @@ async function exportScene(req, res) {
     ].join("\n"));
     await writeFile(join(out, "play.js"), [
       `// ${title}: the scene (scene.json) played by the engine (engine/scene/player.js). Exported by the scene editor.`,
-      CONFIG.setup ? `import "./${CONFIG.setup}";   // the project's own content and cast` : `import "./${ENGINE}/content/index.js";`,
-      `import { createPlayer, defaultLook } from "./${ENGINE}/index.js";`,
+      CONFIG.setup ? `import "./${CONFIG.setup}";   // the project's own cast and more` : `import "./${inEngine("content/index.js")}";`,
+      ...(CONFIG.project ? [`import "./${CONFIG.project}";   // the project's own content`] : []),
+      `import { createPlayer, defaultLook } from "./${inEngine("index.js")}";`,
       "",
       'const json = await fetch("./scene.json").then((r) => r.json());',
       `const cast = ${JSON.stringify((CONFIG.cast || []).map((c) => c.id))}.map((id) => ({ id, look: defaultLook(id) }));`,
@@ -385,32 +516,29 @@ async function exportScene(req, res) {
   answer(res, 200, { ok: true, dir, page: `${dir}/index.html` });
 }
 
-// A scene file (engine.config.json "scenes"): its problems → an error for the page (null if none; warnings: here only)
-const isScene = (rel) => CONFIG.scenes.some((d) => rel.startsWith(`${d}/`));
-// GET /__assets: [{ id, file, data }] the asset library's files (data: a .json, editable; else a .js, code)
-function assetFiles() {
-  const dir = CONFIG.content.assets;
-  try { return readdirSync(join(ROOT, dir)).filter((f) => /\.(json|js)$/.test(f) && f !== "index.js").map((f) => ({ id: f.replace(/\.\w+$/, ""), file: `${dir}/${f}`, data: f.endsWith(".json") })); }
-  catch { return []; }
+// A scene file (engine.config.json "scenes"; the starter pack's islands): its problems → an error for the page (null if none; warnings: here only)
+const isScene = (rel) => CONFIG.scenes.some((d) => rel.startsWith(`${d}/`)) || (!SOLO && rel.startsWith(`${STARTER.islands}/`));
+/** A kind's files, the starter pack's and yours (the same id: yours) → [{ id, file, layer: "starter" | "yours" }] */
+function filesOf(kind, test = (f) => f.endsWith(".json")) {
+  const out = new Map();
+  const read = (dir, layer) => {
+    try { for (const f of readdirSync(join(ROOT, dir))) if (f !== "index.js" && test(f)) { const id = f.replace(/\.\w+$/, ""); out.set(id, { id, file: `${dir}/${f}`, layer }); } }
+    catch { /* no such folder (yet) */ }
+  };
+  if (!SOLO && STARTER[kind]) read(STARTER[kind], "starter");
+  if (CONFIG.content[kind]) read(CONFIG.content[kind], SOLO ? "starter" : "yours");
+  return [...out.values()];
 }
-// GET /__characters: [{ id, file }] the characters' files (engine.config.json content.characters), else []
-function characterFiles() {
-  const dir = CONFIG.content.characters;
-  try { return dir ? readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(".json")).map((f) => ({ id: f.replace(/\.json$/, ""), file: `${dir}/${f}` })) : []; }
-  catch { return []; }
-}
-// GET /__materials: [{ id, file }] the materials' files
-function materialFiles() {
-  const dir = CONFIG.content.materials;
-  try { return readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(".json")).map((f) => ({ id: f.replace(/\.json$/, ""), file: `${dir}/${f}` })); }
-  catch { return []; }
-}
-function assetIds() {
-  try { return new Set(readdirSync(join(ROOT, CONFIG.content.assets)).filter((f) => /\.(json|js)$/.test(f) && f !== "index.js").map((f) => f.replace(/\.\w+$/, ""))); }
-  catch { return null; }
-}
+// GET /__assets: [{ id, file, layer, data }] the asset library's files (data: a .json, editable; else a .js, code)
+const assetFiles = () => filesOf("assets", (f) => /\.(json|js)$/.test(f)).map((a) => ({ ...a, data: a.file.endsWith(".json") }));
+// GET /__characters: [{ id, file, layer }] the project's characters' files, else []
+const characterFiles = () => filesOf("characters");
+// GET /__materials: [{ id, file, layer }] the materials' files
+const materialFiles = () => filesOf("materials");
+const assetIds = () => new Set(assetFiles().map((a) => a.id));
 function checkScene(rel, json) {
-  const problems = validateScene(json, { assetIds: assetIds(), characterIds: CONFIG.content.characters ? new Set(characterFiles().map((c) => c.id)) : null });
+  const characters = characterFiles();
+  const problems = validateScene(json, { assetIds: assetIds(), characterIds: characters.length ? new Set(characters.map((c) => c.id)) : null });
   for (const p of problems.filter((x) => x.warn)) console.log(`  ⚠ ${rel}: ${p.path}: ${p.message}`);
   const errors = problems.filter((x) => !x.warn);
   return errors.length ? `${rel} isn't a valid scene:\n${errors.map((p) => `  ${p.path || "(the file)"}: ${p.message}`).join("\n")}` : null;
@@ -435,6 +563,7 @@ function changed(dir, name) {
       }, () => send("change", { file: rel, error: null }));   // (deleted)
     }
     if (!existsSync(full)) return send("change", { file: rel, error: null });   // (deleted: a .js that became .json…)
+    if (!/\.m?js$/.test(rel)) return send("change", { file: rel, error: null });   // (a page or a style: nothing to check)
     execFile(process.execPath, ["--check", full], (err, _out, stderr) => {
       // just the place, the code and the message (not node's own stack and version)
       const error = err ? String(stderr || err.message).replace(/\r/g, "").split("\n")
@@ -444,12 +573,18 @@ function changed(dir, name) {
     });
   }, 80));
 }
-// (only the top ones: watching engine/ covers engine/content/… too)
+// (only the top ones: watching engine/ covers engine/content/… too; a folder made later is watched then)
+const watched = new Set();
+const covered = (d) => [...watched].some((o) => o === "." || d === o || d.startsWith(`${o}/`));
+function watchDir(dir) {
+  if (covered(dir) || !existsSync(join(ROOT, dir))) return;
+  watched.add(dir);
+  watch(join(ROOT, dir), { recursive: true }, (_e, name) => changed(dir, name));
+}
 const tops = [...new Set([...CONFIG.watch, ...CONFIG.workshops.map((w) => w.page.split("/").slice(0, -1).join("/")).filter(Boolean)])]
-  .filter((d, _i, all) => !all.some((o) => o !== d && d.startsWith(`${o}/`)));
-for (const dir of tops) if (existsSync(join(ROOT, dir))) watch(join(ROOT, dir), { recursive: true }, (_e, name) => changed(dir, name));
+  .filter((d, _i, all) => !all.some((o) => o !== d && (o === "." || d.startsWith(`${o}/`))));
+for (const dir of tops) watchDir(dir);
 /** What the server says at the start: where things are. */
-export const describe = () => CONFIG.engine.startsWith("node_modules/")
-  // (installed: the starter pack is the package's, and npm install would put it back as it was)
-  ? `Your scenes: ${CONFIG.scenes.filter((d) => !d.startsWith("node_modules/")).join(", ")}. To change the starter pack, copy ${CONFIG.engine}/content into your project and say where in engine.config.json ("content").`
-  : `Edit ${CONFIG.edits.join(", ")} and save (each has a README.md).`;
+export const describe = () => SOLO
+  ? `The engine on its own: what you make and change goes into its starter pack (${STARTER.islands}, ${STARTER.assets}, ${STARTER.materials}, ${STARTER.moves}…).`
+  : `Yours: scenes in ${CONFIG.scenes.join(", ")}; assets, materials, moves… in ${[...new Set(CONFIG.edits.filter((d) => !isScene(`${d}/x`)))].join(", ")}. The starter pack (${inEngine("content")}) is read-only: change one of its things and it's copied into yours.`;

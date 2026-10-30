@@ -40,9 +40,60 @@ Scenes: `scenes/first.json` starts as a copy of the starter park; change it in t
 it. `open("#stage", "park")` opens the starter one by its name. What to do with a scene once it's open: the
 [guide](docs/api-guide.md).
 
-The starter pack (`content/`) stays in `node_modules`, where `npm install` puts it back as it was. To change it or add
-your own wardrobe, moves or assets, copy it into your project and point `engine.config.json`'s `content` at it (see
-[The workshops](#the-workshops)).
+### Where things are saved
+
+One rule: **the editor and the workshops save only in your project.** The starter pack (`content/` in
+`node_modules/cat-engine`) is read-only there: `npm install` would put it back as it was.
+
+```
+my-project/
+  scenes/                 every scene (subfolders too; islands in scenes/islands/)
+  content/
+    index.js              registers what's below on top of the starter pack (the server writes it)
+    assets/  assets/meshes/  materials/  moves/  characters/     one file each, and an index.js with the list
+```
+
+- **＋ New** (a scene, an asset, a material…) makes it in your project.
+- **Changing a starter pack's thing** makes your copy, the first time: the bench you change becomes
+  `content/assets/bench.json`, with the same id, so it takes the starter's place everywhere in your project. The
+  starter pack's stays as it was. (Its wardrobe and the assets written as code can't be copied: change those in the
+  engine itself, below.)
+- The editor says where you are (📁 Project or 🧰 Engine, at the top) and whose each thing is (🧰 starter or 📁 yours,
+  on its card in 📂 Browse).
+- Your pages load your own content with `import "./content/index.js";` before `open()` (`npx cat-engine new` puts it in).
+
+Other folders: say so in `engine.config.json`'s `content` (see [The workshops](#the-workshops)).
+
+## Work on the engine itself (no project)
+
+Here the engine is the project, and its starter pack is what you change (`content/`: new scenes go in `content/islands/`).
+
+```sh
+npm start                  # in this folder: the scene editor, on content/islands/
+npm run workshops          # the workshops, saving in content/
+npm link                   # once: then `cat-engine engine` (and `cat-engine engine workshops`) work from any folder
+```
+
+Or `cat run engine` (and `cat run engine workshops`) from anywhere, with a `cat` that hands `run …` to the engine and prints files otherwise.
+cmd: a `cat.cmd` in a folder on your PATH (e.g. `%USERPROFILE%\.local\bin`):
+
+```bat
+@echo off
+if /i "%~1"=="run" (node "%USERPROFILE%\Documents\cat-engine\cli.mjs" %*) else (type %*)
+```
+
+PowerShell (in `$PROFILE`; profiles need `Set-ExecutionPolicy RemoteSigned -Scope CurrentUser` once):
+
+```powershell
+Remove-Item Alias:cat -Force -ErrorAction SilentlyContinue
+function cat { if ($args[0] -eq "run") { node "$HOME\Documents\cat-engine\cli.mjs" @args } else { Get-Content @args } }
+```
+
+Git Bash (in `~/.bashrc`):
+
+```sh
+cat() { if [ "$1" = run ]; then node "$HOME/Documents/cat-engine/cli.mjs" "$@"; else command cat "$@"; fi; }
+```
 
 ## Use it in a page (without the dev server)
 
@@ -198,8 +249,7 @@ What's where in your project goes in **`engine.config.json`**, next to `engine/`
 ```json
 {
   "setup": "js/my-setup.js",
-  "content": { "wardrobe": "engine/content/wardrobe", "moves": "engine/content/moves", "assets": "engine/content/assets",
-               "meshes": "engine/content/assets/meshes", "islands": "scenes/islands" },
+  "content": { "islands": "scenes/islands", "characters": "characters" },
   "workshops": [{ "emoji": "🏠", "label": "House", "page": "dev/house.html", "edits": ["js/house"] }],
   "watch": ["engine", "js", "dev"],
   "cast": [{ "id": "hero", "emoji": "🐼", "label": "The hero" }, { "id": "friend", "emoji": "🦊", "label": "The friend", "look": { "animal": "fox" } }]
@@ -209,14 +259,14 @@ What's where in your project goes in **`engine.config.json`**, next to `engine/`
 | Setting | What |
 |---|---|
 | `setup` | a module loaded with the engine, in the workshops too: where you `register(…)` your own content and cast |
-| `content` | the folders the workshops show and save in (default: the starter pack's). The islands' folder has an `index.js` with `ISLAND_LIST` and `ISLANDS` (and `shownFor(id)` if you like) |
-| `scenes` | folders with scene files: the server checks them on every save (default: the islands' folder and `scenes/`) |
+| `content` | your folders, if not the usual ones (`content/assets`, `content/assets/meshes`, `content/materials`, `content/moves`, `content/characters`, `scenes/islands`). Never in the engine or `node_modules`: such a setting is left out (the server says so). The islands' folder has an `index.js` with `ISLAND_LIST` and `ISLANDS` (and `shownFor(id)` if you like) |
+| `scenes` | folders with scene files, subfolders too: the server checks them on every save (default: `scenes/`) |
 | `workshops` | your own workshop pages, in the menu (they can use `workshops/common.js`); `edits`: folders they may save in |
-| `watch` | where a save rebuilds the workshops (default: `engine/` and the content folders) |
+| `watch` | where a save rebuilds the workshops (default: the engine; your content folders always) |
 | `cast` | the two people the island workshop puts on an island (an island's `steps` and `steps2`) |
 
-The server only saves in the content folders (and `edits`). It's for your computer: don't deploy `workshops/` or
-`server.mjs` (this app's netlify.toml answers them with 404).
+The server only saves in your content folders (and `edits`), never in the engine or in `node_modules`. It's for your
+computer: don't deploy `workshops/` or `server.mjs` (this app's netlify.toml answers them with 404).
 
 ## How this app uses it
 

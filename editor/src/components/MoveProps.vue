@@ -11,6 +11,7 @@ import { state, deleteMove, status } from "../store.js";
 import { M, live, shown, draftAt } from "../moves.js";
 import * as A from "../actions.js";
 import Dial from "./Dial.vue";
+import EmojiField from "./EmojiField.vue";
 import { CHANNELS, SKELETONS, ANIMALS, HOLDS } from "@engine/index.js";
 
 const mv = computed(() => state.scene);
@@ -68,7 +69,7 @@ const newWave = () => A.addMoveWave(Object.keys(CHANNELS).find((n) => CHANNELS[n
   <div class="grid">
     <label>Id</label><code :title="'what they do: act ' + mv.id">{{ mv.id }}</code>
     <label>Name</label><input type="text" :value="mv.label" @change="A.setSceneProp('label', $event.target.value)">
-    <label>Emoji</label><input type="text" :value="mv.emoji" @change="A.setSceneProp('emoji', $event.target.value)">
+    <label>Emoji</label><EmojiField :value="mv.emoji" :title="`An emoji for ${mv.label}`" @change="A.setSceneProp('emoji', $event)" />
     <label>One round</label><span class="inline"><input type="number" min="0.2" max="60" step="0.1" :value="mv.loop" @change="A.setMoveLoop(Number($event.target.value))"> s</span>
     <label>From</label>
     <select :value="mv.pose || 'stand'" title="what it starts from (a key only sets the joints that are ticked)" @change="A.setSceneProp('pose', $event.target.value)">

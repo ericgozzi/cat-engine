@@ -13,7 +13,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { buildCharacter, playMove, basePose, applyPose, CHANNELS, SKELETONS, normalizeLook, defaultLook, MOVE_LIST } from "@engine/index.js";
-import { state, clone, open } from "../store.js";
+import { state, clone, open, moveFile } from "../store.js";
 import { M, live, shown, draftAt } from "../moves.js";
 import * as A from "../actions.js";
 import CurveEditor from "./CurveEditor.vue";
@@ -309,7 +309,7 @@ function resizePanel(which, e) {
 const unsizePanel = (which) => { P[which] = PANEL[which]; keepPanel(); };
 // another animation, from here (the list under the view is gone: this, or 📂 at the top)
 const moveList = computed(() => (state.version, MOVE_LIST));
-const openMove = (id) => open(`${state.config.content.moves}/${id}.json`);
+const openMove = (id) => open(moveFile(id));
 const curveLane = computed(() => lanes.value.find((l) => l.name === selLane.value) || lanes.value[0] || null);
 const seek = (at) => { M.playing = false; M.t = t = at; };
 const short = (label) => (label || "").replace(/\s*\(.*$/, "");

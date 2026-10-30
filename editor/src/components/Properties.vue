@@ -11,6 +11,7 @@ import * as A from "../actions.js";
 import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, paramsDef, paramsOf, validateScene, resolveScene, animationsOf, defaultAnimation, animationLength, STILL } from "@engine/index.js";
 import PlanProps from "./PlanProps.vue";
 import StageProps from "./StageProps.vue";
+import GroundProps from "./GroundProps.vue";
 import RouteProps from "./RouteProps.vue";
 import NodeProps from "./NodeProps.vue";
 import MeshProps from "./MeshProps.vue";
@@ -18,6 +19,7 @@ import MoveProps from "./MoveProps.vue";
 import TimelineProps from "./TimelineProps.vue";
 import MaterialProps from "./MaterialProps.vue";
 import MaterialPick from "./MaterialPick.vue";
+import EmojiField from "./EmojiField.vue";
 import { MATERIALS } from "@engine/index.js";
 
 // the side tabs: "picked" (what's picked) or "doc" (the file's own settings); picking something shows it
@@ -200,8 +202,10 @@ const usedBy = computed(() => {
       <button :class="{ on: !state.sel || propTab === 'doc' }" :title="DOC_TAB[state.doc]?.[1]" @click="propTab = 'doc'">{{ DOC_TAB[state.doc]?.[0] || "🎬" }}</button>
     </nav>
     <div class="body">
+    <!-- 🌍 ground mode: the ground -->
+    <GroundProps v-if="state.doc === 'scene' && state.mode === 'ground' && !sel" />
     <!-- a placed thing -->
-    <template v-if="item">
+    <template v-else-if="item">
       <h2>{{ asset?.emoji }} {{ item.name || item.asset }}</h2>
       <div class="grid">
         <label>Name</label><input type="text" :value="item.name" @change="rename">
@@ -420,7 +424,7 @@ const usedBy = computed(() => {
       <p v-if="local.steps" class="hint pad">They walk a route of {{ local.steps.length }} steps (▶ Play to see it): this is where they stand while you edit.</p>
       <div class="actions">
         <button v-if="local.steps" class="btn" @click="select({ kind: 'route', key: `local:${sel.i}`, j: 0 })">🚶 Their route</button>
-        <button v-else class="btn" title="Somewhere to go, round and round" @click="A.addRoute(`local:${sel.i}`)">＋ 🚶 A route</button>
+        <button v-else class="btn" title="Round and round the scene's spots, the nearest first (no spots: its walking points)" @click="A.addRoute(`local:${sel.i}`)">＋ 🚶 A route</button>
         <button class="btn" title="Ctrl D" @click="A.copyLocal(i())">⧉ Copy</button>
         <button class="btn danger" title="Del" @click="A.removeLocal(i())">🗑 Delete</button>
       </div>
@@ -522,7 +526,7 @@ const usedBy = computed(() => {
       <div class="grid">
         <label>Id</label><code :title="`a scene's local is them with look: &quot;@${state.scene.id}&quot;`">@{{ state.scene.id }}</code>
         <label>Name</label><input type="text" :value="state.scene.label" @change="A.setSceneProp('label', $event.target.value)">
-        <label>Emoji</label><input type="text" :value="state.scene.emoji" @change="A.setSceneProp('emoji', $event.target.value)">
+        <label>Emoji</label><EmojiField :value="state.scene.emoji" :title="`An emoji for ${state.scene.label}`" @change="A.setSceneProp('emoji', $event)" />
       </div>
       <p v-if="isCast(state.scene.id)" class="hint pad">The app's {{ state.scene.label }}: this is their look until it's changed in the app (each phone can dress them its own way).</p>
       <h2>Their look <button class="btn small dice" title="Another outfit (the same animal)" @click="A.randomOutfit()">🎲</button></h2>
@@ -577,7 +581,7 @@ const usedBy = computed(() => {
       <div class="grid">
         <label>Id</label><code>{{ state.scene.id }}</code>
         <label>Name</label><input type="text" :value="state.scene.label" @change="A.setSceneProp('label', $event.target.value)">
-        <label>Emoji</label><input type="text" :value="state.scene.emoji" @change="A.setSceneProp('emoji', $event.target.value)">
+        <label>Emoji</label><EmojiField :value="state.scene.emoji" :title="`An emoji for ${state.scene.label}`" @change="A.setSceneProp('emoji', $event)" />
         <label>Shelf</label>
         <select :value="state.scene.group || 'made'" title="where the library shows it" @change="A.setSceneProp('group', $event.target.value === 'made' ? undefined : $event.target.value)">
           <option v-for="g in [...new Set([...ASSET_GROUPS, state.scene.group || 'made'])]" :key="g">{{ g }}</option>
@@ -672,7 +676,7 @@ const usedBy = computed(() => {
       <div class="grid">
         <label>Id</label><code>{{ state.scene.id }}</code>
         <label>Name</label><input type="text" :value="state.scene.label" @change="A.setSceneProp('label', $event.target.value)">
-        <label>Emoji</label><input type="text" :value="state.scene.emoji" @change="A.setSceneProp('emoji', $event.target.value)">
+        <label>Emoji</label><EmojiField :value="state.scene.emoji" :title="`An emoji for ${state.scene.label}`" @change="A.setSceneProp('emoji', $event)" />
       </div>
       <h2>About</h2>
       <div class="pad"><textarea rows="3" :value="state.scene.about" @change="A.setSceneProp('about', $event.target.value)" /></div>

@@ -4,7 +4,7 @@
 import { computed, ref } from "vue";
 import ExportDialog from "./ExportDialog.vue";
 const exporting = ref(false);
-import { state, open, undo, redo, isCast } from "../store.js";
+import { state, open, undo, redo, isCast, isStarter, moveFile } from "../store.js";
 import { LIBRARY_BY_ID, CHARACTERS, MOVE_LIST, MATERIALS } from "@engine/index.js";
 
 const lastUndo = computed(() => state.undo.at(-1));
@@ -14,7 +14,11 @@ const character = (c) => (c.file === state.file && state.scene ? state.scene : C
 // the cast first, then the others by name
 const characters = computed(() => [...state.characters].sort((a, b) => (isCast(b.id) - isCast(a.id)) || character(a).label.localeCompare(character(b).label)));
 // the animations (the engine's: the one being edited as it is now)
-const moves = computed(() => (state.version, MOVE_LIST.map((m) => ({ file: `${state.config?.content?.moves}/${m.id}.json`, ...(state.doc === "move" && state.scene?.id === m.id ? state.scene : m) }))));
+const moves = computed(() => (state.version, MOVE_LIST.map((m) => ({ file: moveFile(m.id), ...(state.doc === "move" && state.scene?.id === m.id ? state.scene : m) }))));
+// where you are: your project, or the engine's starter pack (cat run engine)
+const where = computed(() => (state.config?.solo
+  ? { icon: "🧰", text: "Engine · starter pack", tip: "The engine on its own: what you make and change goes into its starter pack (content/)" }
+  : { icon: "📁", text: `Project · ${state.config?.name || ""}`, tip: "Your project: what you make and change is saved here. The starter pack's things are read-only: change one and it's copied into your project" }));
 // the other kind: the last one of it opened, else the first
 const last = { scene: null, asset: null, material: null, character: null, move: null };
 // 📂 the browser, on what's open now
@@ -32,6 +36,7 @@ function switchTo(doc) {
 <template>
   <header class="bar">
     <strong class="name">🎬 Editor</strong>
+    <span v-if="state.config" class="where" :class="{ solo: state.config.solo }" :title="where.tip">{{ where.icon }} {{ where.text }}</span>
     <span class="tabs">
       <button :class="{ on: !state.page && state.doc === 'scene' }" title="Scenes: the house, the islands" @click="switchTo('scene')">🎬 Scenes</button>
       <button :class="{ on: !state.page && state.doc === 'asset' }" title="The asset library: the things placed in the scenes" @click="switchTo('asset')">🧩 Assets</button>
@@ -46,6 +51,7 @@ function switchTo(doc) {
     <button v-if="state.doc === 'scene' && state.scene" class="btn" title="A picture, a video, a web page that plays it" @click="exporting = true">⤓ Export</button>
     <ExportDialog v-if="exporting" @close="exporting = false" />
     <code v-if="state.file" class="file">{{ state.file }}</code>
+    <span v-if="state.file && isStarter(state.file)" class="starter" title="The starter pack's: your first change makes your own copy in the project (theirs stays as it was)">starter pack · a change makes it yours</span>
     <span class="spacer" />
     <button class="ib" :disabled="!state.undo.length" :title="lastUndo ? `Undo: ${lastUndo} (Ctrl Z)` : 'Nothing to undo'" aria-label="Undo" @click="undo">↶</button>
     <button class="ib" :disabled="!state.redo.length" :title="lastRedo ? `Redo: ${lastRedo} (Ctrl Y)` : 'Nothing to redo'" aria-label="Redo" @click="redo">↷</button>
@@ -64,6 +70,9 @@ function switchTo(doc) {
 .pick .dd { color: var(--chrome-ink-2); font-size: 10px; }
 .bar :deep(.btn) { background: var(--panel-3); border-color: transparent; color: var(--chrome-ink); }
 .file { color: var(--chrome-ink-2); background: none; }
+.where { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 3px; background: var(--panel-3); white-space: nowrap; cursor: default; }
+.where.solo { background: var(--hot); color: var(--hot-ink); }
+.starter { font-size: 11px; padding: 1px 6px; border-radius: 3px; background: var(--panel-3); color: var(--chrome-ink-2); white-space: nowrap; }
 .spacer { flex: 1; }
 .sep { width: 1px; height: 18px; background: var(--chrome-line); opacity: .8; }
 /* the workspaces (and ⚙ Settings): tabs, the one in use underlined */

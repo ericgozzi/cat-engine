@@ -25,7 +25,7 @@
 // and which lights are off.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { loadScene, placer, defaultLook, TIMELINE_PROPS, restOf, animationLength, walkRoute, createLighting, lightingOf, CAMERA_FOV, camerasOf, cameraPose, cameraAt } from "@engine/index.js";
+import { loadScene, buildGround, groundHeight, placer, defaultLook, TIMELINE_PROPS, restOf, animationLength, walkRoute, createLighting, lightingOf, CAMERA_FOV, camerasOf, cameraPose, cameraAt } from "@engine/index.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { createMeshView } from "./meshview.js";
 
@@ -54,7 +54,7 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
  * a right-click (not a drag: that pans), on what. onOpening(wall, "door" | "window", along): the door or window tool
  * clicked on a wall, so far along it (m from a).
  */
-export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPick, onMeshMoved, onBox, onBatch, onModal, onMenu, onOpening }) {
+export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPick, onMeshMoved, onBox, onBatch, onModal, onMenu, onOpening, onSculpt }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -788,20 +788,61 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     return [Math.round(x * 20) / 20, Math.round(z * 20) / 20];
   }
   function drawPreview(p) {
-    cursor.position.set(p[0], 0.06, p[1]);
-    const pts = !draft ? [] : tool === "room" || tool === "roof"
+    const y = groundY(p[0], p[1]) + 0.06;
+    cursor.position.set(p[0], y, p[1]);
+    brushRing.position.set(p[0], groundY(p[0], p[1]) + 0.03, p[1]);
+    // (the ground's outline or a painted area: its points so far, on to where the mouse is, and back to the first)
+    const poly = (tool === "outline" || tool === "paint") && Array.isArray(draft?.[0]);
+    const pts = !draft ? [] : poly ? [...draft, p, ...(draft.length >= 2 ? [draft[0]] : [])] : tool === "room" || tool === "roof"
       ? [[draft[0], draft[1]], [p[0], draft[1]], [p[0], p[1]], [draft[0], p[1]], [draft[0], draft[1]]]
       : [[draft[0], draft[1]], [p[0], p[1]]];
     draftLine.geometry.dispose();
-    draftLine.geometry = new THREE.BufferGeometry().setFromPoints(pts.map(([x, z]) => new THREE.Vector3(x, 0.06, z)));
+    draftLine.geometry = new THREE.BufferGeometry().setFromPoints(pts.map(([x, z]) => new THREE.Vector3(x, (poly ? groundY(x, z) : 0) + 0.06, z)));
   }
-  const floorPoint = (e) => {
+  // ── 🌍 ground mode: the brush (⛰ sculpt: drag on the ground), its ring; the ground's height under a point ──
+  let brush = { kind: "raise", radius: 0.8, strength: 0.5 }, stroke = null;
+  const brushRing = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 48 }, (_, k) => new THREE.Vector3(Math.cos((k / 48) * Math.PI * 2), 0, Math.sin((k / 48) * Math.PI * 2)))),
+    new THREE.LineBasicMaterial({ color: YELLOW, depthTest: false }));
+  brushRing.renderOrder = 9;
+  brushRing.visible = false;
+  drawing.add(brushRing);
+  const groundY = (x, z) => (current?.json.ground ? groundHeight(stroke ? { relief: stroke.relief } : current.json.ground, x, z) : 0);
+  // one dab of the brush at x, z: the heights near it (within its radius, softer to its edge) go up, down, even out, or level
+  function dab(x, z) {
+    const r = stroke.relief, step = r.step, R = brush.radius, h = r.h, key = (i, j) => `${i},${j}`;
+    const at = (i, j) => h[key(i, j)] || 0;
+    const changes = [];
+    for (let i = Math.floor((x - R) / step); i <= Math.ceil((x + R) / step); i++) for (let j = Math.floor((z - R) / step); j <= Math.ceil((z + R) / step); j++) {
+      const d = Math.hypot(i * step - x, j * step - z) / R;
+      if (d >= 1) continue;
+      const w = (1 - d * d) ** 2, s = brush.strength;
+      const now = at(i, j);
+      const next = brush.kind === "raise" ? now + 0.04 * s * w : brush.kind === "lower" ? now - 0.04 * s * w
+        : brush.kind === "smooth" ? now + ((at(i - 1, j) + at(i + 1, j) + at(i, j - 1) + at(i, j + 1)) / 4 - now) * 0.5 * s * w
+        : now + (stroke.level - now) * 0.35 * s * w;   // flatten: towards the height where the stroke began
+      changes.push([key(i, j), Math.max(-2, Math.min(4, next))]);
+    }
+    for (const [k, v] of changes) if (Math.abs(v) < 0.0005) delete h[k]; else h[k] = v;
+    liveGround();
+  }
+  // the ground again, with the heights as the stroke has them (just the ground: the rest of the scene stays)
+  function liveGround() {
+    const old = current.root.children.find((c) => c.userData.ground);
+    if (!old) return;
+    const now = buildGround(new THREE.Group(), { ...current.json.ground, relief: stroke.relief }, current.json.materials);
+    now.removeFromParent();
+    current.root.add(now);
+    old.removeFromParent();
+    old.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+  }
+  const floorPoint = (e, snapping = true) => {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const p = ray.ray.intersectPlane(ground, new THREE.Vector3());
     if (!p || !current) return null;
     current.root.worldToLocal(p);
+    if (!snapping) return [p.x, p.z];
     const q = snap(p.x, p.z);
     // a wall from where the last one ended: straight on, or round by 15° (Shift: any way), unless it meets a wall's end
     if (tool !== "wall" || !draft || e.shiftKey || (current.json.walls || []).some((w) => [w.a, w.b].some((x) => x[0] === q[0] && x[1] === q[1]))) return q;
@@ -811,8 +852,27 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   let drawAt = null;   // (where the drawing tool is: its length is written there)
   renderer.domElement.addEventListener("pointermove", (e) => {
     if (!tool || tool === "door" || tool === "window" || tool === "link") return;
-    const p = floorPoint(e);
+    const p = tool === "sculpt" ? floorPoint(e, false) : floorPoint(e);
     if (p) { drawPreview(p); drawAt = p; }
+    if (stroke && p) dab(p[0], p[1]);
+  });
+  // ⛰ sculpting: a stroke from the press to the release (the ground's heights then saved, one step)
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    if (tool !== "sculpt" || e.button !== 0 || e.altKey || !current?.json.ground) return;
+    const p = floorPoint(e, false);
+    if (!p) return;
+    const r = current.json.ground.relief;
+    stroke = { relief: { step: r?.step || 0.25, h: { ...(r?.h || {}) } }, level: groundHeight(current.json.ground, p[0], p[1]) };
+    controls.enabled = false;
+    renderer.domElement.setPointerCapture(e.pointerId);
+    dab(p[0], p[1]);
+  });
+  renderer.domElement.addEventListener("pointerup", () => {
+    if (!stroke) return;
+    const relief = stroke.relief;
+    stroke = null;
+    controls.enabled = true;
+    onSculpt?.(relief);
   });
 
   // ── picking: what a clicked mesh belongs to ──
@@ -1075,6 +1135,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
       return onOpening?.(i, tool, ((p.x - w.a[0]) * (w.b[0] - w.a[0]) + (p.z - w.a[1]) * (w.b[1] - w.a[1])) / len);
     }
+    if (tool === "sculpt") return;   // (its strokes: above)
     if (tool && tool !== "link") { const p = floorPoint(e); if (p) onDraw?.(p); return; }   // (drawing: before the gizmo has a say)
     if (mover.busy()) return;
     const r = renderer.domElement.getBoundingClientRect();
@@ -1552,10 +1613,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       }
       mode = m; ghost(false); ghost(); drawOverlay(); drawLabels(); drawHelpers(); select(sel);
     },
+    /** ⛰ The ground brush: { kind: "raise" | "lower" | "smooth" | "flatten", radius (m), strength (0 … 1) }. */
+    setBrush(b) { brush = { ...brush, ...b }; brushRing.scale.setScalar(brush.radius); },
     /** 💡 The lights, previewed (not saved): { night: 0 … 1, off: ["sun", "sky", "light:2", "item:3", "part:5"] }. */
     setLit(l) { lit = { night: l.night || 0, off: [...(l.off || [])] }; applyLit(); },
     /** Drawing: tool null | "wall" | "room", draft = the first point ([x, z]) or null. */
-    setTool(t, d) { tool = t; draft = d; drawing.visible = !!t; renderer.domElement.style.cursor = t ? "crosshair" : placing ? "crosshair" : ""; if (!d) drawPreview(cursor.position ? [cursor.position.x, cursor.position.z] : [0, 0]); },
+    setTool(t, d) { tool = t; draft = d; drawing.visible = !!t; brushRing.visible = t === "sculpt"; cursor.visible = t !== "sculpt"; brushRing.scale.setScalar(brush.radius); renderer.domElement.style.cursor = t ? "crosshair" : placing ? "crosshair" : ""; if (!d) drawPreview(cursor.position ? [cursor.position.x, cursor.position.z] : [0, 0]); },
     get three() { return { renderer, scene, camera, controls, current }; },
     dispose() {
       removeEventListener("pointermove", onBoxMove); removeEventListener("pointerup", onBoxUp);

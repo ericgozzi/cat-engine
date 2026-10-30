@@ -5,6 +5,7 @@
 //   npm run editor            the scene editor, saving in your scenes/
 //   npm test                  the engine's tests on your project (its content and scenes)
 //   npm run build             dist/: your pages with the engine and three.js next to them, for any static host
+//   cat-engine engine         the engine on its own (its editor; `engine workshops`: the workshops), from any folder
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, cpSync, rmSync } from "node:fs";
 import { join, dirname, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -20,6 +21,17 @@ process.env.ENGINE_PROJECT ??= HERE;
 function start() {
   const park = JSON.parse(readFileSync(join(ENGINE, "content/islands/park.json"), "utf8"));
   write("scenes/first.json", JSON.stringify({ ...park, id: "first", emoji: "🌳", label: "My first scene" }, null, 2) + "\n");
+  // (your own assets, materials, moves… go in content/: the dev server and the editor fill this in as they appear)
+  write("content/index.js", [
+    "// Your project's own content, on top of the starter pack (the same id is yours instead). The engine's server writes",
+    "// this file again when a folder of it appears: the editor and the workshops load it, and so do your pages",
+    '// (import "./content/index.js" before open()).',
+    `import "${NAME}/content/index.js";`,
+    `import { register } from "${NAME}/registry.js";`,
+    "",
+    "register({  });",
+    "",
+  ].join("\n"));
   write("index.html", PAGE);
   write(".gitignore", "node_modules/\ndist/\n");
   const pkg = existsSync(join(HERE, "package.json")) ? JSON.parse(readFileSync(join(HERE, "package.json"), "utf8")) : { name: "my-scene", private: true };
@@ -48,6 +60,7 @@ const PAGE = `<!doctype html>
 <body>
 <div id="stage"></div>
 <script type="module">
+  import "./content/index.js";   // your own assets, materials, moves… (made in the editor)
   import { open } from "${NAME}";
 
   const world = await open("#stage", "scenes/first.json");
@@ -132,9 +145,23 @@ function files(dir) {
   return readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p) : [p]; });
 }
 
-const commands = { new: start, dev, editor, build, test };
+// ---- engine: the engine on its own, no project (from any folder): the editor, or `engine workshops`
+async function engine(...args) {
+  process.env.ENGINE_PROJECT = ENGINE;
+  if (args[0] !== "workshops") return editor();
+  await import("./server.mjs");   // (its flags pass through: --no-open, --page /x.html)
+}
+
+// ---- run: `cat run engine` (the shell's `cat` hands `run …` to this, see the README)
+async function run(what, ...rest) {
+  if (what !== "engine") throw new Error(`${NAME} run engine [workshops]`);
+  await engine(...rest);
+}
+
+const commands = { new: start, dev, editor, build, test, engine, run };
 if (!commands[command]) {
   console.log(`${NAME} new | dev | editor | build | test   (in your project's folder)`);
+  console.log(`${NAME} engine [workshops]                  (the engine on its own, from anywhere)`);
   process.exit(command ? 1 : 0);
 }
 await commands[command](...args);

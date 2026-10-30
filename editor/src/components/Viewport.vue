@@ -8,6 +8,7 @@ import { state, select, clone, tlOf, pickFrom, pickMany, unpick, batch, isPicked
 import { moveItem, nodeNear, addNodeFrom, movePart, moveLocal, movePlace, moveSpot, moveGroup, moveStep, movePlacePoint, moveNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom,
   meshPick, meshMoved, setMesh, CHAR_POSES, REF_POSES, setClip, paintPart, addAt, targetName, keyThing, setCamera, setMainCamera, setLighting, setLight, addLight, keyCamera, cameraFromView, addOpeningAt, moveOpening, addRoof, moveRoof, addStairs, moveStairs } from "../actions.js";
 import { keyValues } from "../commands.js";
+import * as A from "../actions.js";
 import { defaultLook, timelineTime, withCast as castIn, resolveScene } from "@engine/index.js";
 import { view } from "../viewapi.js";
 import { createOutline } from "@engine/workshops/outline.js";
@@ -117,6 +118,13 @@ onMounted(() => {
     // drawing: a wall goes on from where the last one ended (Esc stops); a room is two corners
     onDraw: (p) => {
       if (state.tool === "stairs") { addStairs(p); state.tool = null; return; }   // (one click: their foot)
+      // the ground's outline, a painted area: point by point; on the first point again (or Enter): done
+      if (state.tool === "outline" || state.tool === "paint") {
+        const pts = Array.isArray(state.draft?.[0]) ? state.draft : [];
+        if (pts.length >= 3 && Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) < 0.2) { A.finishShape(); return; }
+        state.draft = [...pts, p];
+        return;
+      }
       if (!state.draft && state.tool !== "node") { state.draft = p; return; }
       if (state.tool === "node") {   // walking points click by click, each linked to the last (onto one that's there: linked to it)
         const there = nodeNear(p, 0.15), name = there || addNodeFrom(p, state.draftNode);
@@ -131,6 +139,8 @@ onMounted(() => {
     },
     // the door or window tool, clicked on a wall (it goes on: Esc stops)
     onOpening: (i, type, along) => addOpeningAt(i, type, along),
+    // ⛰ a stroke of the brush, done: the ground's heights now (one step to undo)
+    onSculpt: (relief) => A.setRelief(relief),
     onPlace: (at) => addAt(state.placing, at, state.placeInto),
     // ✏️ editing a mesh's shape: points or faces picked, points moved
     onMeshPick: (ids, add, box) => meshPick(ids, add, box),
@@ -199,8 +209,10 @@ watch(() => state.mode, (m) => {
   if (m !== "walls" && ["wall", "room", "roof", "stairs"].includes(state.sel?.kind)) select(null);
   if (m === "paths" && ["item", "part", "local", "group"].includes(state.sel?.kind)) select(null);
   if (m === "lights" && !["light", "sun", "camera", "item", "part"].includes(state.sel?.kind)) select(null);
+  if (m === "ground") select(null);   // (the panel shows the ground)
   vp?.setMode(m);
 });
+watch(() => ({ ...state.brush }), (b) => vp?.setBrush(b));
 watch(() => [state.tool, state.draft], ([t, d]) => vp?.setTool(t, d ? [...d] : null), { deep: true });
 watch(() => state.draft, (d) => { if (!d) state.draftNode = null; });   // (Esc: the chain ends there)
 const tool = (t) => { state.draft = null; state.draftNode = null; state.placing = null; state.tool = state.tool === t ? null : t; };
@@ -259,6 +271,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
         <button :class="{ on: state.mode === 'things' }" title="What's in the scene" @click="state.mode = 'things'">🪑 Things</button>
         <button :class="{ on: state.mode === 'walls' }" title="Its plan: rooms, walls, doors, windows" @click="state.mode = 'walls'">🧱 Walls</button>
         <button :class="{ on: state.mode === 'paths' }" title="Where people walk and stay: the walking network, the spots, the places, the routes" @click="state.mode = 'paths'">🚶 Paths</button>
+        <button :class="{ on: state.mode === 'ground' }" title="The ground: none or one, its shape or an outline you draw, its size, painted areas, hills and dips" @click="state.mode = 'ground'">🌍 Ground</button>
         <button :class="{ on: state.mode === 'lights' }" title="Only the lights: the sun, the sky, its own lights and the lamps, with their helpers; switch them on and off, see it at night" @click="state.mode = 'lights'">💡 Lights</button>
       </span>
       <span v-else-if="state.doc === 'asset'" class="what">🧩 {{ state.scene?.label }} <small>· the 🐱 shows how big it is · blue: its front</small></span>
@@ -335,6 +348,11 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
           <button :class="{ on: state.tool === 'roof' }" title="A roof: click two opposite corners (over the outside walls)" @click="tool('roof')">🏠</button>
           <button :class="{ on: state.tool === 'stairs' }" title="Stairs: click where their foot is (then turn them: R)" @click="tool('stairs')">🪜</button>
         </template>
+        <template v-else-if="state.doc === 'scene' && state.mode === 'ground'">
+          <button :class="{ on: state.tool === 'outline' }" title="Draw its outline: click point by point; click the first one again (or Enter) to close it" @click="tool('outline')">✏️</button>
+          <button :class="{ on: state.tool === 'paint' }" title="Paint an area (sand, a path, a pond…): click its outline point by point; the first one again (or Enter) closes it" @click="tool('paint')">🖌</button>
+          <button :class="{ on: state.tool === 'sculpt' }" title="Sculpt: drag on the ground (raise, lower, smooth, flatten: on the right)" @click="tool('sculpt')">⛰</button>
+        </template>
         <template v-else-if="state.doc === 'scene' && state.mode === 'lights'">
           <i v-if="state.sel && state.sel.kind !== 'scene'" />
           <button title="A light: a bulb 2 m over the 3D cursor (Shift right-click puts the cursor)" @click="newLight('point')">💡</button>
@@ -368,6 +386,8 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span v-else-if="state.mesh?.emode === 'sculpt' && !outlined" class="hint-line">🖌 Sculpting: drag on it ({{ state.mesh.brush }}) · <kbd>Alt</kbd>-drag or middle-drag turns the view · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> pick again · <kbd>Tab</kbd> done</span>
       <span v-else-if="state.mesh && !outlined" class="hint-line">✏️ Its shape: click {{ state.mesh.emode }}s (<kbd>Shift</kbd> more, drag a box) · drag the arrows (<kbd>G</kbd> <kbd>R</kbd> <kbd>S</kbd>) · <kbd>E</kbd> extrude · <kbd>Tab</kbd> done</span>
       <span v-else-if="state.mesh" class="hint-line">✏️ Its shape: draw its outline on the right · <kbd>Tab</kbd> done</span>
+      <span v-else-if="state.tool === 'outline' || state.tool === 'paint'" class="hint-line">{{ state.draft?.length ? `${state.draft.length} point${state.draft.length === 1 ? "" : "s"}: click the next one · the first one again or ` : `Click the first point of ${state.tool === "outline" ? "the ground's outline" : "the painted area"} · then the next ones · ` }}<kbd>Enter</kbd> closes it · <kbd>Esc</kbd> {{ state.draft ? "drops it" : "stops" }}</span>
+      <span v-else-if="state.tool === 'sculpt'" class="hint-line">⛰ Drag on the ground: {{ state.brush.kind }} ({{ state.brush.radius }} m wide) · settings on the right · middle-drag turns the view · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'wall'" class="hint-line">{{ state.draft ? "Click where the wall ends (it goes on from there)" : "Click where the wall starts" }} · snaps to the walls' ends and by 15° (<kbd>Shift</kbd>: any way) · <kbd>Esc</kbd> {{ state.draft ? "ends it" : "stops" }}</span>
       <span v-else-if="state.tool === 'node'" class="hint-line">{{ state.draftNode ? `Click where the next walking point goes (linked to ${state.draftNode}), or an existing one to link to it` : "Click where the first walking point goes (or an existing one, to go on from it)" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends the line" : "stops" }}</span>
       <span v-else-if="state.tool === 'link'" class="hint-line">{{ state.draftNode ? `Click the point to link ${state.draftNode} to` : "Click a walking point (or a place) to link from" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends" : "stops" }}</span>

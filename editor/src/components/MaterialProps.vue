@@ -6,6 +6,7 @@ import { computed, ref, watch } from "vue";
 import { state, open, change } from "../store.js";
 import * as A from "../actions.js";
 import * as api from "../api.js";
+import EmojiField from "./EmojiField.vue";
 import { LIBRARY, FINISHES, PATTERNS, MATERIAL_GROUPS, materialSwatch, darkerOf } from "@engine/index.js";
 
 const m = computed(() => state.scene);
@@ -56,7 +57,7 @@ const fileOf = (a) => state.assets.find((x) => x.id === a.id)?.file;
     <div class="grid">
       <label>Id</label><code>@{{ m.id }}</code>
       <label>Name</label><input type="text" :value="m.label" @change="set('label', $event.target.value)">
-      <label>Emoji</label><input type="text" :value="m.emoji" @change="set('emoji', $event.target.value)">
+      <label>Emoji</label><EmojiField :value="m.emoji" :title="`An emoji for ${m.label}`" @change="set('emoji', $event)" />
       <label>Shelf</label>
       <select :value="m.group || 'made'" title="where the palettes show it" @change="set('group', $event.target.value === 'made' ? undefined : $event.target.value)">
         <option v-for="(t, g) in MATERIAL_GROUPS" :key="g" :value="g">{{ t }}</option>

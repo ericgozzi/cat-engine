@@ -1,7 +1,8 @@
 /* The workshops' look (dev/*.html). */
+@import url("../fonts/emoji.css");   /* emojis: the engine's own (Noto Color Emoji), the same on every computer */
 :root { --bg: #FBF6EA; --panel: #FFFFFF; --ink: #1F2433; --ink-2: #5B6070; --line: #E8DFCD; --accent: #24459A; --bad: #C2362B; --good: #2E7D4F; }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 14px/1.4 -apple-system, "Segoe UI", Roboto, Arial, "Noto Color Emoji", sans-serif; }
 body { display: grid; grid-template-columns: 320px 1fr; overflow: hidden; }
 aside { overflow-y: auto; background: var(--panel); border-right: 1px solid var(--line); padding: 14px 14px 30px; display: grid; gap: 14px; align-content: start; }
 h1 { font-size: 17px; margin: 0; }

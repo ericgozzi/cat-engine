@@ -1,12 +1,13 @@
 <script setup>
 // 📂 The browser: every scene, asset, material, character and animation as a card with its picture (thumbs.js), by
 // kind and group on the left (🕘 the ones opened last first), found by typing, sorted, bigger or smaller. Click a card:
-// what it is on the right (where it's used, its file); double-click or Enter: open it. An asset can be placed in the
-// scene that's open, a material painted on its parts. ＋ New makes one.
+// what it is on the right (where it's used, its file, whose it is); double-click or Enter: open it. An asset can be
+// placed in the scene that's open, a material painted on its parts. ＋ New makes one (in your project). In a project,
+// each card says whose it is: the starter pack's (read-only: your first change makes your copy) or yours.
 import { computed, ref, watch, onMounted } from "vue";
-import { state, open, askNew, isCast, select } from "../store.js";
+import { state, open, askNew, isCast, select, deleteScene } from "../store.js";
 import * as api from "../api.js";
-import { LIBRARY_BY_ID, MATERIALS, CHARACTERS, MOVE_LIST } from "@engine/index.js";
+import { LIBRARY_BY_ID, MATERIALS, CHARACTERS, MOVES } from "@engine/index.js";
 import { thumb } from "../thumbs.js";
 import Thumb from "./Thumb.vue";
 
@@ -19,7 +20,7 @@ const KINDS = [
   { id: "move", icon: "🕺", label: "Moves" },
 ];
 const GROUPS = {
-  scenes: "🏠 Scenes", "scenes/islands": "🏝 Islands",
+  scenes: "🏠 Scenes", "scenes/islands": "🏝 Islands", "content/islands": "🏝 Islands", starter: "🧰 Starter pack",
   nature: "🌳 Nature", furniture: "🪑 Furniture", home: "🏠 Home", lights: "💡 Lights", people: "🙂 People", made: "🧩 Made", decor: "🎀 Decor",
   moments: "✨ Moments", reminders: "🔔 Reminders", party: "🎉 Party", town: "🏙 Town",
   wood: "🪵 Wood", paint: "🖌 Paint", fabric: "🧵 Fabric", metal: "🔩 Metal", stone: "🪨 Stone", glass: "🪟 Glass",
@@ -29,29 +30,32 @@ const groupLabel = (g) => GROUPS[g] || g;
 // what an asset is now, as text (its picture is drawn again when it changes; one made in code: its id)
 const stampOf = (id, d) => { try { return `${id}:${JSON.stringify(d)}`; } catch { return `code:${id}`; } };
 
-// ── the cards: one list per kind, each { kind, file, id, emoji, label, group, what, stamp, code } ──
+// ── the cards: one list per kind, each { kind, file, id, emoji, label, group, what, stamp, code, starter } ──
+const solo = computed(() => !!state.config?.solo);   // (the engine on its own: everything is the starter pack, and yours to change)
 const all = computed(() => {
   state.version;   // (the file being edited: its picture follows it)
   const cur = (file, data) => (file === state.file && state.scene ? state.scene : data);
+  const starter = (x) => !solo.value && x.layer === "starter";
   return {
-    scene: state.scenes.map((s) => ({ kind: "scene", file: s.file, id: s.id, emoji: s.emoji || "🎬", label: s.label || s.id, group: s.file.split("/").slice(0, -1).join("/") || "scenes",
+    scene: state.scenes.map((s) => ({ kind: "scene", file: s.file, id: s.id, emoji: s.emoji || "🎬", label: s.label || s.id, starter: starter(s),
+      group: starter(s) ? "starter" : s.file.split("/").slice(0, -1).join("/") || "scenes",
       stamp: s.file === state.file ? JSON.stringify(state.scene) : s.file })),
     // (the server says which are files the editor can change: data true; what they are is the engine's library)
     asset: state.assets.map((a) => {
       const d = cur(a.file, LIBRARY_BY_ID[a.id]) || {};
-      return { kind: "asset", file: a.file, id: a.id, emoji: d.emoji || "🧩", label: d.label || a.id, group: d.group || "made", code: !a.data, stamp: stampOf(a.id, d) };
+      return { kind: "asset", file: a.file, id: a.id, emoji: d.emoji || "🧩", label: d.label || a.id, group: d.group || "made", code: !a.data, starter: starter(a), stamp: stampOf(a.id, d) };
     }),
     material: state.materials.map((m) => {
       const d = cur(m.file, MATERIALS[m.id]) || { id: m.id };
-      return { kind: "material", file: m.file, id: m.id, emoji: d.emoji || "🎨", label: d.label || m.id, group: d.group || "made", what: d };
+      return { kind: "material", file: m.file, id: m.id, emoji: d.emoji || "🎨", label: d.label || m.id, group: d.group || "made", starter: starter(m), what: d };
     }),
     character: state.characters.map((c) => {
       const d = cur(c.file, CHARACTERS[c.id]) || { id: c.id };
-      return { kind: "character", file: c.file, id: c.id, emoji: d.emoji || "🙂", label: d.label || c.id, group: isCast(c.id) ? "cast" : "others", what: d };
+      return { kind: "character", file: c.file, id: c.id, emoji: d.emoji || "🙂", label: d.label || c.id, group: isCast(c.id) ? "cast" : "others", starter: starter(c), what: d };
     }),
-    move: MOVE_LIST.map((m) => {
-      const file = `${state.config?.content?.moves}/${m.id}.json`, d = cur(file, m);
-      return { kind: "move", file, id: m.id, emoji: d.emoji || "🕺", label: d.label || m.id, group: d.pose || "stand", what: d };
+    move: state.moves.map((f) => {
+      const m = MOVES[f.id] || { id: f.id }, d = cur(f.file, m);
+      return { kind: "move", file: f.file, id: f.id, emoji: d.emoji || "🕺", label: d.label || f.id, group: d.pose || "stand", starter: starter(f), what: d };
     }),
   };
 });
@@ -125,7 +129,15 @@ const keys = (e) => {
 };
 const searchEl = ref(null);
 onMounted(() => { searchEl.value?.focus(); picked.value = state.file; });
-const NEW = { asset: "＋ New asset", material: "＋ New material", character: "＋ New character", move: "＋ New animation" };
+const NEW = { scene: "＋ New scene", asset: "＋ New asset", material: "＋ New material", character: "＋ New character", move: "＋ New animation" };
+// 🗑 a scene of yours (the engine on its own: any of its scenes), after asking
+async function removeScene(c) {
+  if (!confirm(`Delete the scene “${c.label}” (${c.file})? Its file goes${state.config?.solo ? "" : " (git has it back, if you committed it)"}.`)) return;
+  try { await deleteScene(c.file); picked.value = null; } catch (e) { alert(`Couldn't delete it: ${e.message}`); }
+}
+// whose it is, said in a line (the engine on its own: nothing to say, it's all the starter pack's)
+const whose = (c) => (solo.value ? null : c.code && c.starter ? "The starter pack's, written as code: change it in the engine (cat run engine)"
+  : c.starter ? "The starter pack's: your first change makes your own copy in the project (theirs stays as it was)" : "Yours: in your project");
 </script>
 
 <template>
@@ -166,6 +178,7 @@ const NEW = { asset: "＋ New asset", material: "＋ New material", character: "
             <span class="meta">{{ kind === "recent" ? kinds.find((k) => k.id === c.kind)?.label : groupLabel(c.group) }}<template v-if="uses.get(c.file)"> · {{ uses.get(c.file).length ? `in ${uses.get(c.file).length}` : "unused" }}</template></span>
             <span v-if="c.file === state.file" class="badge">open</span>
             <span v-else-if="c.code" class="badge soft">code</span>
+            <span v-if="!solo" class="layer" :class="{ mine: !c.starter }" :title="whose(c)">{{ c.starter ? "🧰 starter" : "📁 yours" }}</span>
           </button>
           <p v-if="!cards.length" class="hint empty">Nothing {{ find ? `called “${find}”` : "here" }}.</p>
         </div>
@@ -179,10 +192,13 @@ const NEW = { asset: "＋ New asset", material: "＋ New material", character: "
           <div class="facts">
             <span>Name</span><code>{{ pickedCard.id }}</code>
             <span>Group</span><span>{{ groupLabel(pickedCard.group) }}</span>
-            <span>File</span><code class="file">{{ pickedCard.file }}</code>
+            <span>File</span><code class="file" :title="pickedCard.file">{{ pickedCard.file }}</code>
+            <template v-if="whose(pickedCard)"><span>Whose</span><span class="whose">{{ whose(pickedCard) }}</span></template>
           </div>
           <div class="acts">
-            <button class="btn primary" :disabled="pickedCard.code || pickedCard.file === state.file" @click="openCard(pickedCard)">{{ pickedCard.file === state.file ? "Open now" : pickedCard.code ? "Made in code" : "Open (Enter)" }}</button>
+            <button v-if="pickedCard.file === state.file" class="btn primary" title="It's the one open: back to it (Esc)" @click="state.page = null">✓ Open now · back to it</button>
+            <button v-else class="btn primary" :disabled="pickedCard.code" @click="openCard(pickedCard)">{{ pickedCard.code ? "Made in code" : "Open (Enter)" }}</button>
+            <button v-if="pickedCard.kind === 'scene' && !pickedCard.starter" class="btn danger" title="Delete this scene (its file)" @click="removeScene(pickedCard)">🗑 Delete</button>
             <button v-if="pickedCard.kind === 'asset' && sceneOpen" class="btn" :title="`Then click where it goes in ${state.scene.label || state.scene.id}`" @click="place(pickedCard)">＋ Place in {{ state.scene.label || state.scene.id }}</button>
             <button v-if="pickedCard.kind === 'material' && (sceneOpen || state.doc === 'asset')" class="btn" title="Then click parts: they're made of it" @click="paint(pickedCard)">🎨 Paint parts with it</button>
           </div>
@@ -230,6 +246,9 @@ const NEW = { asset: "＋ New asset", material: "＋ New material", character: "
 .card .meta { padding: 0 8px; font-size: 11px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .badge { position: absolute; top: 6px; right: 6px; padding: 0 6px; border-radius: 3px; background: var(--hot); color: var(--hot-ink); font-size: 10.5px; font-weight: 700; }
 .badge.soft { background: var(--panel-3); color: var(--ink-2); }
+.layer { position: absolute; top: 6px; left: 6px; padding: 0 5px; border-radius: 3px; background: var(--panel-3); color: var(--ink-2); font-size: 10px; font-weight: 600; }
+.layer.mine { background: var(--accent-soft); color: var(--ink); }
+.whose { color: var(--ink-2); line-height: 1.35; }
 .empty { grid-column: 1 / -1; }
 .info { overflow: auto; border-left: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
 .info .big { border: 1px solid var(--line); border-radius: 4px; }

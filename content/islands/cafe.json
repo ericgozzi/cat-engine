@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "id": "cafe",
+  "emoji": "☕",
+  "label": "Cafe",
+  "layout": [
+    { "asset": "bistroTable", "name": "bistroTable", "x": 0.32, "z": 0.33, "room": "room" },
+    { "asset": "partyChair", "name": "partyChair", "x": -0.29, "z": 0.39, "room": "room", "turn": 1.571 },
+    { "asset": "armchair", "name": "armchair", "x": 1.45, "z": -1.16, "room": "room", "turn": -0.524 }
+  ],
+  "rooms": { "room": { "label": "Room", "rect": [-2.95, -2.95, 6.05, 4], "floor": "#D8B48A" } },
+  "walls": [
+    { "a": [-2.95, -2.95], "b": [3.1, -2.95], "kind": "ext", "openings": [] },
+    { "a": [-2.95, 1.05], "b": [-2.95, -2.95], "kind": "ext", "openings": [] }
+  ],
+  "parts": [],
+  "paths": {
+    "nodes": { "p1": [-1.95, -0.2], "p2": [-0.25, -2.25], "p3": [2.7, -2.3], "p4": [1.55, -0.05], "p5": [-1.6, 0.8] },
+    "edges": [["p1", "p2"], ["p2", "p3"], ["p3", "p4"], ["p4", "p5"], ["p5", "p1"], ["p4", "p2"]]
+  },
+  "spots": {
+    "spot": { "at": [1.9, -0.03], "node": "p4", "face": -1.047 },
+    "stand": { "at": [-1.55, -0.05], "face": 0.785, "node": "p1" },
+    "stand2": { "at": [-0.1, -1.7], "node": "p2" }
+  },
+  "timeline": { "length": 20, "loop": true, "tracks": [] },
+  "locals": [
+    { "look": 73, "at": [-1.52, -1.95], "turn": 0.785, "steps": [{ "stay": 5, "spot": "stand2" }, { "stay": 5, "spot": "stand", "act": "dance" }, { "stay": 5, "spot": "spot", "act": "wave" }] }
+  ]
+}

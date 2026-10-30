@@ -16,9 +16,9 @@ import { ROOT, CONFIG, handle, describe } from "./workshops/api.mjs";
 import { NAME, threeDir, importsFor, withImportMap } from "./workshops/three.mjs";
 
 const arg = process.argv.indexOf("--page");
-const PAGE = arg > 0 ? process.argv[arg + 1] : `/${CONFIG.engine}/workshops/characters.html`;
+const ENGINE_URL = `/${CONFIG.engine}/`.replace("/./", "/");   // (the engine on its own: it's the project, at /)
+const PAGE = arg > 0 ? process.argv[arg + 1] : `${ENGINE_URL}workshops/characters.html`;
 const three = threeDir(), url = (dir) => "/" + relative(ROOT, dir).split(sep).join("/") + "/";
-const ENGINE_URL = `/${CONFIG.engine}/`.replace("/./", "/");
 const IMPORTS = importsFor({ three: three && !/^\.\.|^[a-z]:/i.test(relative(ROOT, three)) ? url(three) : null, engine: ENGINE_URL });
 const BARE = new RegExp(`((?:from|import)\\s*\\(?\\s*["'])${NAME.replace(/[-]/g, "\\-")}(/[^"']*)?(["'])`, "g");
 const TYPES = {
@@ -58,8 +58,8 @@ function listen(port, tries = 10) {
   server.listen(port, "127.0.0.1", () => {
     server.off("error", busy);
     server.on("error", (e) => console.error("server:", e.message));
-    const url = `http://localhost:${port}${PAGE}`;
-    console.log(`\n  ${arg > 0 ? `🌳 Your page: ${url}\n     🎭 Workshops: http://localhost:${port}/${CONFIG.engine}/workshops/characters.html` : `🎭 Workshops: ${url}`}  (switch at the top: characters, islands, assets${CONFIG.workshops.map((w) => `, ${w.label.toLowerCase()}`).join("")})\n     The project itself: http://localhost:${port}/\n     ${describe()} Ctrl+C to stop.\n`);
+    const url = `http://127.0.0.1:${port}${PAGE}`;
+    console.log(`\n  ${arg > 0 ? `🌳 Your page: ${url}\n     🎭 Workshops: http://127.0.0.1:${port}${ENGINE_URL}workshops/characters.html` : `🎭 Workshops: ${url}`}  (switch at the top: characters, islands, assets${CONFIG.workshops.map((w) => `, ${w.label.toLowerCase()}`).join("")})\n     The project itself: http://127.0.0.1:${port}/\n     ${describe()} Ctrl+C to stop.\n`);
     if (!process.argv.includes("--no-open")) {
       const cmd = process.platform === "win32" ? `start "" "${url}"` : process.platform === "darwin" ? `open "${url}"` : `xdg-open "${url}"`;
       exec(cmd, () => {});

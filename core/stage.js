@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { disposeTree } from "./kit.js";
+import { withEmoji } from "./emoji.js";
 
 const POLAR = 0.96; // same view angle as the apartment
 
@@ -121,5 +122,6 @@ export function canvasSprite(w, h, draw) {
   return { sprite, redraw };
 }
 
-export const EMOJI_FONT = "'Apple Color Emoji','Segoe UI Emoji','Noto Color Emoji',sans-serif";
-export const UI_FONT = "'Plus Jakarta Sans', system-ui, sans-serif";
+// (emojis: the bundled Noto Color Emoji, core/emoji.js; the computer's own only if it can't be had)
+export const EMOJI_FONT = "'Noto Color Emoji','Apple Color Emoji','Segoe UI Emoji',sans-serif";
+export const UI_FONT = withEmoji("'Plus Jakarta Sans', system-ui");

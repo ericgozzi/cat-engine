@@ -18,6 +18,7 @@ import { mat, ownMat, sharedGeometry } from "./kit.js";
 import { meshGeometry } from "./mesh.js";
 import { materialOf, finishOf, hasPattern, patternTexture, metreUVs } from "./materials.js";
 import { MESHES, SETTINGS } from "../registry.js";
+import { withEmoji, emojiReady } from "./emoji.js";
 export { MESHES };
 
 // What the workshop's palette offers: a shape and how a new one starts.
@@ -135,11 +136,15 @@ function textMesh(part, text, bg, fg, glow, sx = 1, sy = 1) {
   const c = document.createElement("canvas");
   c.width = part.px || 256;
   c.height = Math.max(8, Math.min(2048, Math.round((c.width * h * sy) / (w * sx))));
-  const x = c.getContext("2d");
-  x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height);
-  x.fillStyle = fg; x.font = `800 ${part.font || Math.round(Math.min(c.height * 0.6, 64))}px 'Plus Jakarta Sans', system-ui, sans-serif`;
-  x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(text ?? ""), c.width / 2, c.height / 2 + 4, c.width - 20);
+  const x = c.getContext("2d"), font = `800 ${part.font || Math.round(Math.min(c.height * 0.6, 64))}px ${withEmoji("'Plus Jakarta Sans', system-ui")}`;
+  const draw = () => {
+    x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = fg; x.font = font;
+    x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(String(text ?? ""), c.width / 2, c.height / 2 + 4, c.width - 20);
+  };
+  draw();
   const tex = new THREE.CanvasTexture(c);
+  emojiReady(font, String(text ?? ""), () => { draw(); tex.needsUpdate = true; });
   tex.colorSpace = THREE.SRGBColorSpace;
   const m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7, emissive: "#FFFFFF", emissiveMap: tex, emissiveIntensity: 0 });
   glow?.(m, { ...part, bright: part.bright || [0, 0.6] });

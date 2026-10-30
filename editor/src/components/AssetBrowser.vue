@@ -6,10 +6,10 @@ import { state, select } from "../store.js";
 import { LIBRARY, ANIMALS, TOPS, PANTS, HATS, ACCS, normalizeLook } from "@engine/index.js";
 import { NEW_SHAPES, NEW_MESHES, sharedMeshes, setLook } from "../actions.js";
 import { MOVE_LIST, MATERIAL_LIST, MATERIAL_GROUPS, materialSwatch } from "@engine/index.js";
-import { open } from "../store.js";
+import { open, moveFile } from "../store.js";
 // an animation: the others (the engine's)
 const moveList = computed(() => (state.version, MOVE_LIST.filter((m) => !find.value || `${m.label} ${m.id}`.toLowerCase().includes(find.value.toLowerCase()))));
-const openMove = (id) => open(`${state.config.content.moves}/${id}.json`);
+const openMove = (id) => open(moveFile(id));
 // a character: what they can wear (a hat or an extra clicked again comes off)
 const look = computed(() => (state.doc === "character" ? normalizeLook(state.scene?.look, state.scene?.id) : null));
 const wardrobe = computed(() => [["animal", "🐾 Animals", ANIMALS], ["top", "👕 Tops", TOPS], ["pants", "👖 Trousers", PANTS], ["hat", "🎩 Hats", HATS], ["acc", "✨ Extras", ACCS]]

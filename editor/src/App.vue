@@ -10,7 +10,7 @@
 import { computed, ref, reactive, watch, onMounted, onBeforeUnmount } from "vue";
 import { state, start, undo, redo, select, pickMany, picked, hidePicked, hideOthers, showAll } from "./store.js";
 import { view } from "./viewapi.js";
-import { mirrorPart, editMesh, setEmode, meshOp, parentPicked, unparentPicked } from "./actions.js";
+import { mirrorPart, editMesh, setEmode, meshOp, parentPicked, unparentPicked, finishShape } from "./actions.js";
 import { COPY, REMOVE, copyPicked, copyAndMove, removePicked, addItems, allCommands, keyPicked, contextItems } from "./commands.js";
 import TopBar from "./components/TopBar.vue";
 import Outliner from "./components/Outliner.vue";
@@ -22,6 +22,7 @@ import TimelinePanel from "./components/TimelinePanel.vue";
 import Palette from "./components/Palette.vue";
 import Settings from "./components/Settings.vue";
 import Browser from "./components/Browser.vue";
+import EmojiPicker from "./components/EmojiPicker.vue";
 
 // ⚙ the theme (light, dark, as the computer), kept in the browser with the other settings
 const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -83,6 +84,7 @@ function meshKeys(e) {
   return false;
 }
 function keys(e) {
+  if (state.emojiPick) return;   // (😀 the emoji picker has the keys)
   // Ctrl O: 📂 the browser (on what's open), again: back
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") { e.preventDefault(); if (state.page === "browse") state.page = null; else { state.browse.kind = state.doc; state.browse.group = null; state.page = "browse"; } return; }
   if (state.page && e.key === "Escape") { state.page = null; return; }
@@ -112,6 +114,7 @@ function keys(e) {
   else if (!mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "i" && state.sel && (state.doc === "scene" || state.doc === "asset")) { e.preventDefault(); keyPicked(); }
   else if ((e.key === "Delete" || e.key === "Backspace") && REMOVE[state.sel?.kind]) { e.preventDefault(); removePicked(); }
   else if (!mod && e.key.toLowerCase() === "m" && state.doc === "asset" && state.sel?.kind === "part") mirrorPart(state.sel.i);
+  else if (e.key === "Enter" && (state.tool === "outline" || state.tool === "paint")) { e.preventDefault(); finishShape(); }
   else if (e.key === "Escape") {
     if (state.linking) state.linking = null;
     else if (state.tool && state.draft) state.draft = null;   // a wall being drawn: ends there
@@ -145,6 +148,7 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
       <span class="right">🧲 {{ state.snap.on ? SNAP_LABEL[state.snap.to] : "off" }}</span>
     </footer>
     <Palette v-if="palette" v-bind="palette" @close="palette = null" />
+    <EmojiPicker v-if="state.emojiPick" />
   </div>
 </template>
 

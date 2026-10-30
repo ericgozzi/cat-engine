@@ -13,9 +13,11 @@ import { M } from "./moves.js";
 export const state = reactive({
   config: null,
   scenes: [],
-  assets: [],          // the asset library's files: [{ id, file, data }] (data: editable here)
-  characters: [],      // the characters' files: [{ id, file }]
-  materials: [],       // the materials' files: [{ id, file }]
+  // (each file: layer "starter" (the engine's starter pack: changing it makes your copy) | "yours" (the project's))
+  assets: [],          // the asset library's files: [{ id, file, layer, data }] (data: editable here)
+  characters: [],      // the characters' files: [{ id, file, layer }]
+  materials: [],       // the materials' files: [{ id, file, layer }]
+  moves: [],           // the animations' files: [{ id, file, layer }]
   file: null,          // the file being edited ("scenes/house.json", "engine/content/assets/stool.json", "characters/cat.json")
   doc: "scene",        // what it is: "scene" | "asset" | "material" | "character" | "move" (an animation)
   charPose: "stand",   // a character: how it's shown (a pose of CHAR_POSES)
@@ -40,7 +42,9 @@ export const state = reactive({
   mode: "things",      // "things" (what's in the scene) | "walls" (its plan: rooms, walls, doors, windows) | "paths" (network, spots, places, routes) | "lights" (only the lights, with their helpers)
   tool: null,          // drawing in walls mode: "wall" | "room"; in paths mode: "node" (walking points, linked one by one) | "link"
   draftNode: null,     // paths mode's tools: the walking point the next one gets linked to
-  draft: null,         // the first point of what's being drawn ([x, z])
+  draft: null,         // the first point of what's being drawn ([x, z]); an outline or a painted area: its points so far ([[x, z], …])
+  // ⛰ ground mode's brush (sculpting its heights): raise | lower | smooth | flatten, how wide (m), how strong (0 … 1)
+  brush: { kind: "raise", radius: 0.8, strength: 0.5 },
   status: { ok: true, text: "Loading…" },
   error: null,         // a problem with the file (from the server's check), or a failed save
   undo: [], redo: [],  // what each step was ("moved sofa"): the scenes themselves are kept outside (U, R)
@@ -51,6 +55,7 @@ export const state = reactive({
   // what's under the mouse: set down on a table, a shelf) | "corner" (onto the nearest corner of what's under the mouse)
   page: null,          // over the work (the file stays open under it): "browse" (📂 the browser) | "settings" (⚙ the editor's own)
   browse: { kind: "scene", group: null },   // 📂 what the browser shows: a kind ("recent" | "scene" | "asset" | "material" | "character" | "move") and one of its groups
+  emojiPick: null,     // 😀 the emoji picker, open (pickEmoji): { value (the emoji now), title, done(emoji | null) }
   recent: (() => { try { return JSON.parse(localStorage.getItem("editor-recent")) || []; } catch { return []; } })(),   // the files opened last, newest first
   // the editor's own settings (kept in the browser): theme "light" | "dark" | "auto" (as the computer), hints: the
   // key hints in the status bar
@@ -84,11 +89,18 @@ export async function start() {
     onDown: () => say("The server stopped: run npm run editor again", false),
   });
   const wanted = new URLSearchParams(location.search).get("scene") || localStorage.getItem("editor-scene");
-  if (state.assets.some((a) => a.data && a.file === wanted) || state.characters.some((c) => c.file === wanted) || state.materials.some((m) => m.file === wanted) || (wanted && inFolder("moves", wanted))) return open(wanted).catch(() => open("scenes/house.json"));
+  if (state.assets.some((a) => a.data && a.file === wanted) || state.characters.some((c) => c.file === wanted) || state.materials.some((m) => m.file === wanted) || state.moves.some((m) => m.file === wanted)) return open(wanted).catch(() => open("scenes/house.json"));
   const first = state.scenes.find((s) => s.file === wanted) || state.scenes.find((s) => s.id === "house") || state.scenes[0];
   if (first) await open(first.file);
 }
-const inFolder = (kind, file) => !!state.config?.content?.[kind] && file.startsWith(`${state.config.content[kind]}/`);
+// (yours, or the starter pack's)
+const inFolder = (kind, file) => [state.config?.content?.[kind], state.config?.starter?.[kind]].some((d) => d && file.startsWith(`${d}/`));
+/** Every file of the editor's lists (scenes, assets, …): { file, layer, … } by its file. */
+export const fileInfo = (file) => [state.scenes, state.assets, state.materials, state.characters, state.moves].flat().find((x) => x.file === file) || null;
+/** An animation's file, by its id (yours, else the starter pack's). */
+export const moveFile = (id) => state.moves.find((m) => m.id === id)?.file || `${state.config?.content?.moves}/${id}.json`;
+/** Is it the starter pack's (in a project: changing it makes your copy)? */
+export const isStarter = (file) => !state.config?.solo && fileInfo(file)?.layer === "starter";
 /** The cast (engine.config.json): the characters the app is about (their looks are the app's default ones). */
 export const isCast = (id) => !!state.config?.cast?.some((c) => c.id === id);
 // an asset or a character edited here is the engine's at once (the scenes use it, the palettes show its name)
@@ -110,12 +122,18 @@ export async function newItem(kind, id, emoji, label) {
 export const newAsset = (id, emoji, label) => newItem("asset", id, emoji, label);
 /** ＋ New: asks for its name and an emoji, then makes it (a file of its own) and opens it. */
 export async function askNew(kind) {
-  const label = prompt({ asset: "A new asset: its name (a stool, a lamp…)", material: "A new material: its name (Cherry wood, Blue velvet…)", character: "A new character: their name (Grandma, the baker…)", move: "A new animation: its name (Cheer, Jump…)" }[kind])?.trim();
+  const label = prompt({ scene: "A new scene: its name (The beach, Grandma's kitchen…)", asset: "A new asset: its name (a stool, a lamp…)", material: "A new material: its name (Cherry wood, Blue velvet…)", character: "A new character: their name (Grandma, the baker…)", move: "A new animation: its name (Cheer, Jump…)" }[kind])?.trim();
   if (!label) return;
   const id = label.toLowerCase().replace(/[^a-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : "")).replace(/^[^a-z]+/, "");
-  const emoji = prompt("And an emoji for it", { asset: "🧩", material: "🎨", character: "🙂", move: "🕺" }[kind])?.trim() || "🧩";
+  const plain = { scene: "🎬", asset: "🧩", material: "🎨", character: "🙂", move: "🕺" }[kind] || "🧩";
+  const emoji = (await pickEmoji(plain, `An emoji for ${label}`)) || plain;
   try { await newItem(kind, id, emoji, label); } catch (e) { say(`Couldn't make it: ${e.message}`, false); }
 }
+/** 😀 The emoji picker (EmojiPicker.vue), open: the emoji picked, or null (closed without one). */
+export const pickEmoji = (value = "", title = "Pick an emoji") => new Promise((done) => {
+  state.emojiPick?.done(null);
+  state.emojiPick = { value, title, done: (e) => { state.emojiPick = null; done(e); } };
+});
 /** An animation deleted (its file and its lines in index.js; git has it back): gone from the lists, idle opened. */
 export async function deleteMove(id) {
   await api.deleteItem("move", id);
@@ -123,12 +141,26 @@ export async function deleteMove(id) {
   if (i >= 0) MOVE_LIST.splice(i, 1);
   delete MOVES[id];
   state.version++;
-  await open(`${state.config.content.moves}/idle.json`);
+  await refreshScenes();
+  await open(state.moves.find((m) => m.id === "idle")?.file || state.moves[0].file);
   status(`Deleted the animation ${id} (anyone who did it now stands about)`);
 }
+/** A scene deleted (its file; git has it back, if it was in git): gone from the lists; if it was open, another one opened. */
+export async function deleteScene(file) {
+  await api.deleteScene(file);
+  state.recent = state.recent.filter((f) => f !== file);
+  try { localStorage.setItem("editor-recent", JSON.stringify(state.recent)); } catch {}
+  await refreshScenes();
+  if (state.file === file) {
+    const next = state.scenes[0];
+    if (next) await open(next.file); else { state.file = null; state.scene = null; state.version++; }
+  }
+  say(`Deleted the scene ${file}`);
+}
 export async function refreshScenes() {
-  const [list, assets, characters, materials] = await Promise.all([api.getScenes(), api.getAssets().catch(() => []), api.getCharacters().catch(() => []), api.getMaterials().catch(() => [])]);
+  const [list, assets, characters, materials, moves] = await Promise.all([api.getScenes(), api.getAssets().catch(() => []), api.getCharacters().catch(() => []), api.getMaterials().catch(() => []), api.getMoves().catch(() => [])]);
   state.characters = characters;
+  state.moves = moves;
   state.materials = materials.sort((a, b) => (MATERIALS[a.id]?.label || a.id).localeCompare(MATERIALS[b.id]?.label || b.id));
   const name = (a) => LIBRARY_BY_ID[a.id]?.label || a.id;
   state.assets = assets.sort((a, b) => name(a).localeCompare(name(b)));
@@ -221,8 +253,17 @@ async function write(a, b, what) {
   lastSaved = JSON.stringify(b);
   say(`Saving… ${what}`);
   try {
-    await api.save(file, props);
-    if (state.file === file) { say(`Saved · ${what}`); state.error = null; }
+    const saved = await api.save(file, props);
+    // (the starter pack's: it's your copy in the project now, and that's the one being edited)
+    if (saved.file && saved.file !== file && state.file === file) {
+      state.file = saved.file;
+      state.recent = [saved.file, ...state.recent.filter((f) => f !== file && f !== saved.file)].slice(0, 16);
+      try { localStorage.setItem("editor-scene", saved.file); localStorage.setItem("editor-recent", JSON.stringify(state.recent)); } catch {}
+      history.replaceState(null, "", `?scene=${encodeURIComponent(saved.file)}`);
+      await refreshScenes();
+      say(`Saved · ${what} · now yours: ${saved.file} (the starter pack's stays as it was)`);
+      state.error = null;
+    } else if (state.file === file) { say(`Saved · ${what}`); state.error = null; }
   } catch (e) {
     say("Not saved", false);
     state.error = `Couldn't save ${file}: ${e.message}`;

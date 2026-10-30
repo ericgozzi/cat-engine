@@ -18,9 +18,10 @@ export function showError(title, e) {
 export const hideError = () => { $("#error").hidden = true; };
 
 // ── The project: engine.config.json, as the server read it (with its defaults filled in) ──
-// { engine: "engine", setup: "js/…" | null, content: { wardrobe, moves, assets, meshes, islands }, workshops: [{ emoji,
-//   label, page }], cast: [{ id, emoji, label, look? }] }: where each kind of content lives (folders from the project's
-//   root), what to load with the engine, the project's own workshops, the two people on the islands.
+// { engine: "engine", setup: "js/…" | null, project: "content/index.js" | null (the engine on its own), content: { wardrobe,
+//   moves, assets, meshes, islands }, workshops: [{ emoji, label, page }], cast: [{ id, emoji, label, look? }] }: where each
+//   kind of content lives (folders from the project's root; a starter pack's thing saved there becomes yours), what to
+//   load with the engine, the project's own workshops, the two people on the islands.
 const CFG = await fetch("/__config", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
 export const config = CFG || { engine: "engine", setup: null, content: {}, workshops: [], cast: [{ id: "one", emoji: "🔵", label: "The first one" }, { id: "two", emoji: "🩷", label: "The second one" }] };
 /** Where a kind of content lives ("moves" → "engine/content/moves"), and a file of it. */
@@ -31,7 +32,8 @@ export const fileIn = (kind, name) => `${dirOf(kind)}/${name}`;
  * copies), with the project's setup (its own content, its cast) registered too. → the engine's exports (engine/index.js)
  */
 export async function loadEngine(v) {
-  const [E] = await Promise.all([import(`/__v${v}/${config.engine}/index.js`), config.setup ? import(`/__v${v}/${config.setup}`) : null]);
+  const [E] = await Promise.all([import(`/__v${v}/${config.engine}/index.js`), config.setup ? import(`/__v${v}/${config.setup}`) : null,
+    config.project ? import(`/__v${v}/${config.project}`) : null]);
   return E;
 }
 /** A module of the project, fresh (version v): "scenes/islands/index.js" → its exports */

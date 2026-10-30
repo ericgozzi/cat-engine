@@ -9,6 +9,8 @@ import { ball, shade, mix, lum } from "../characters/wardrobe-kit.js";
 import { LIBRARY_BY_ID, LOOKS, CHARACTERS } from "../registry.js";
 import { buildParts } from "../core/parts.js";
 import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
+import { withEmoji } from "../core/emoji.js";
+import { buildTerrain, heightsOf, PRESET_SIZE } from "./ground.js";
 import { timelineRoutine, localTrack, trackFor, castStart } from "./timeline.js";
 import { resolveScene, walkRoute } from "./data.js";
 import { animator, animationsOf } from "./animations.js";
@@ -107,7 +109,7 @@ export function plaque(g, w, h, px, draw, ctx = null) {
 }
 export const sign = (text, bg, fg = "#FFFFFF", size = 64) => (x, w, h) => {
   x.fillStyle = bg; x.fillRect(0, 0, w, h);
-  x.fillStyle = fg; x.font = `800 ${size}px 'Plus Jakarta Sans', system-ui, sans-serif`;
+  x.fillStyle = fg; x.font = `800 ${size}px ${withEmoji("'Plus Jakarta Sans', system-ui")}`;
   x.textAlign = "center"; x.textBaseline = "middle"; x.fillText(text, w / 2, h / 2 + 4, w - 20);
 };
 
@@ -268,12 +270,25 @@ export function routineOf(def, { n, solo }) {
 
 // ── Islands made in the builder: ground + layout (plain data the island workshop writes) ──
 /**
- * ground: { shape: "disc" | "hex" | "blob" | "square" | "long", color, size: [w, d], tiles, planks, material: "@grass" }
- * (a material: color tints it). materials: the scene's own.
+ * ground: { shape: "disc" | "hex" | "blob" | "square" | "long" | "outline", color, size: [w, d], tiles, planks,
+ * material: "@grass" (color tints it), and made to measure: outline, under, paint, relief (scene/ground.js) }.
+ * materials: the scene's own. It's built in a group of its own (userData.ground: the editor rebuilds just that).
  */
 export function buildGround(g, ground, materials) {
-  const material = typeof ground.material === "string" ? findMaterial(ground.material.replace(/^@/, ""), materials) : null;
-  base(g, ground.shape || "disc", ground.color || material?.color || "#8FBF6A", { size: ground.size, tiles: ground.tiles, planks: ground.planks, material });
+  const own = new THREE.Group();
+  own.userData.ground = true;
+  g.add(own);
+  const shape = ground.shape || "disc";
+  // (a preset as it is: base(), as islands always had it; stretched to its size if it has one)
+  if (shape !== "outline" && !heightsOf(ground) && !ground.paint?.length && ground.under !== "flat") {
+    const material = typeof ground.material === "string" ? findMaterial(ground.material.replace(/^@/, ""), materials) : null;
+    const slab = shape === "square" || shape === "long", def = PRESET_SIZE[shape] || PRESET_SIZE.square;
+    if (ground.size && !slab) own.scale.set(ground.size[0] / def[0], 1, ground.size[1] / def[1]);
+    base(own, shape, ground.color || material?.color || "#8FBF6A", { size: slab ? ground.size : undefined, tiles: ground.tiles, planks: ground.planks, material });
+    return own;
+  }
+  buildTerrain(own, ground, materials);
+  return own;
 }
 /**
  * An island's own things (plain data, like an asset's): parts (its scenery: shapes, lights, text, pictures, in groups)

@@ -22,6 +22,7 @@
   --red: #D33A2C; --yellow: #F0BE1E; --good: #2E7D4F; --blue: #3D6FC4;
   --x: #D33A2C; --y: #2E7D4F; --z: #3D6FC4;
   --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+  --emoji: "Noto Color Emoji", sans-serif;   /* the engine's own (engine/fonts/): the same on every computer */
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -42,7 +43,7 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 12px/1.35 Inter, "Segoe UI", Roboto, Arial, sans-serif; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 12px/1.35 Inter, "Segoe UI", Roboto, Arial, "Noto Color Emoji", sans-serif; }
 button, input, select, textarea { font: inherit; color: inherit; }
 .panel { background: var(--panel); overflow: auto; }
 /* a section's bar */

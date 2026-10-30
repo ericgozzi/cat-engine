@@ -1115,15 +1115,47 @@ function setRoute(s, key, list) {
   if (key.startsWith("local:")) { const l = s.locals[Number(key.slice(6))]; if (list) l.steps = list; else delete l.steps; }
   else if (list) s[key] = list; else delete s[key];
 }
-/** A new route: the cast's starts standing in the middle (steps2: a copy of steps), a local's from where they stand. */
+/**
+ * A local's first route, from where they stand ([x, z]), on what the scene has: its spots (the nearest first, then the
+ * nearest from there; a stay at each, walked to along the walking network, or straight there where it doesn't link
+ * them), else its walking points (a round of them, along the network's lines), else null (nowhere to go).
+ */
+function localRound(s, [x, z]) {
+  const data = resolveScene(s), graph = walkGraph(data.nodes, data.edges);
+  const near = (list, at, xz) => list.reduce((b, it, i) => { const [px, pz] = xz(it), d = Math.hypot(px - at[0], pz - at[1]); return d < b.d ? { i, d } : b; }, { i: 0, d: Infinity }).i;
+  const spots = Object.entries(data.spots).filter(([, sp]) => Number.isFinite(sp.x) && Number.isFinite(sp.z));
+  if (spots.length) {
+    const order = [];
+    for (let at = [x, z]; spots.length;) { const [k, sp] = spots.splice(near(spots, at, ([, p]) => [p.x, p.z]), 1)[0]; order.push([k, sp]); at = [sp.x, sp.z]; }
+    const linked = (a, b) => !!(data.nodes[a.node] && data.nodes[b.node] && graph.route(a.node, b.node, { strict: true }));
+    return order.flatMap(([k, sp], i) => {
+      const prev = order[(i - 1 + order.length) % order.length][1];
+      return [...(order.length > 1 && !linked(prev, sp) ? [{ go: [r3(sp.x), r3(sp.z)] }] : []), { stay: sp.stay ?? 5, spot: k }];
+    });
+  }
+  const nodes = Object.keys(data.nodes).filter((n) => data.edges.some((e) => e.includes(n)));
+  if (nodes.length < 2) return null;
+  // (the nearest point first, then the nearest one not been to yet, along the lines; and back to the first)
+  const xz = (n) => data.nodes[n], left = [...nodes], path = [];
+  let cur = left.splice(near(left, [x, z], xz), 1)[0];
+  const first = cur;
+  path.push(cur);
+  const walk = (to) => { const r = graph.route(cur, to, { strict: true }); if (r) { path.push(...r.slice(1)); cur = to; } };
+  while (left.length) walk(left.splice(near(left, xz(cur), xz), 1)[0]);
+  walk(first);
+  if (path.at(-1) === first && path.length > 1) path.pop();   // (the loop goes back to it)
+  return path.map((n) => ({ go: [r3(xz(n)[0]), r3(xz(n)[1])] }));
+}
+/** A new route: the cast's starts standing in the middle (steps2: a copy of steps), a local's on the scene's spots. */
 export function addRoute(key) {
+  let list;
+  if (key.startsWith("local:")) {
+    const l = state.scene.locals[Number(key.slice(6))];
+    list = localRound(state.scene, l.at || [0, 0]);
+    if (!list) return status("No route: the scene has no spots or walking points yet (Paths: add a spot, or walking points)", false);
+  }
   change(`a route: ${routeLabel(key)}`, (s) => {
-    let list;
-    if (key.startsWith("local:")) {
-      const l = s.locals[Number(key.slice(6))], [x, z] = l.at || [0, 0], x2 = r3(x + 0.6);
-      const a = newSpot(s, { at: [x, z], ...(l.turn ? { face: l.turn } : {}) }), b = newSpot(s, { at: [x2, z] });
-      list = [{ stay: 5, spot: a }, { go: [x2, z] }, { stay: 5, spot: b }, { go: [x, z] }];
-    } else list = key !== "steps" && s.steps?.length ? clone(s.steps) : [{ stay: 9, spot: newSpot(s, { at: [key === "steps2" ? 0.35 : -0.35, 0.5], face: 3.142 }) }];
+    list ??= key !== "steps" && s.steps?.length ? clone(s.steps) : [{ stay: 9, spot: newSpot(s, { at: [key === "steps2" ? 0.35 : -0.35, 0.5], face: 3.142 }) }];
     setRoute(s, key, list);
   });
   select({ kind: "route", key, j: 0 });
@@ -1879,4 +1911,46 @@ export function copyLight(i) {
   let j;
   change(`copied ${l.name}`, (s) => { l.name = freeLightName(s, l.type === "spot" ? "spot" : "light"); j = s.lights.push(l) - 1; });
   select({ kind: "light", i: j });
+}
+
+// ── 🌍 The ground (ground mode): none or one, its shape or its outline, its size, what it's made of, its painted
+// areas, its heights (engine/scene/ground.js) ──
+/** A ground the scene has (a plain disc, if it had none). */
+const groundIn = (s) => (s.ground ??= { shape: "disc", color: "#8FBF6A" });
+/** Change the ground's settings ({ key: value }, undefined: taken out); null: no ground at all. */
+export function setGround(patch, what = "changed the ground") {
+  change(patch === null ? "no ground" : what, (s) => {
+    if (patch === null) { delete s.ground; return; }
+    const g = groundIn(s);
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete g[k]; else g[k] = v; }
+  });
+}
+/** Its outline, drawn point by point: the ground takes that shape. */
+export const setOutline = (pts) => setGround({ shape: "outline", outline: pts.map(([x, z]) => [r2(x), r2(z)]) }, "drew the ground's outline");
+/** A painted area (a material on part of the ground: sand, a path, a pond). */
+export function addPaint(pts, material = "@sand") {
+  change("a painted area", (s) => { (groundIn(s).paint ??= []).push({ points: pts.map(([x, z]) => [r2(x), r2(z)]), material }); });
+}
+export function setPaint(k, patch, what = "changed a painted area") {
+  change(what, (s) => { const p = s.ground.paint[k]; for (const [key, v] of Object.entries(patch)) { if (v === undefined || v === "") delete p[key]; else p[key] = v; } });
+}
+export function removePaint(k) {
+  change("deleted a painted area", (s) => { s.ground.paint.splice(k, 1); if (!s.ground.paint.length) delete s.ground.paint; });
+}
+/** Heights, after a stroke of the brush (sculpted in the view): { step, h } (none left: flat again). */
+export function setRelief(relief, what = "sculpted the ground") {
+  change(what, (s) => {
+    const g = groundIn(s), h = Object.fromEntries(Object.entries(relief?.h || {}).map(([k, v]) => [k, Math.round(v * 1000) / 1000]).filter(([, v]) => v !== 0));
+    if (Object.keys(h).length) g.relief = { step: relief.step || 0.25, h }; else delete g.relief;
+  });
+}
+/** Every height back to 0. */
+export const flattenGround = () => setRelief(null, "flattened the ground");
+/** Enter (or a click on its first point): the outline or the painted area being drawn is done. */
+export function finishShape() {
+  const pts = state.draft;
+  if (!Array.isArray(pts?.[0]) || pts.length < 3) return false;
+  if (state.tool === "outline") setOutline(pts); else if (state.tool === "paint") addPaint(pts);
+  state.draft = null;
+  return true;
 }

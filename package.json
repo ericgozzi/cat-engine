@@ -12,6 +12,8 @@
     "cat-engine": "./cli.mjs"
   },
   "scripts": {
+    "start": "node cli.mjs engine",
+    "workshops": "node cli.mjs engine workshops",
     "test": "node --import ./test/three.mjs --test \"test/*.test.mjs\""
   },
   "engines": {

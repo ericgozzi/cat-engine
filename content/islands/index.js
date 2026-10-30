@@ -5,9 +5,11 @@
 // Guide: engine/README.md
 
 import park from "./park.json" with { type: "json" };
+import cafe from "./cafe.json" with { type: "json" };
 
 // in the order the workshop lists them
 export const ISLAND_LIST = [
   park,
+  cafe,
 ];
 export const ISLANDS = Object.fromEntries(ISLAND_LIST.map((x) => [x.id, x]));
