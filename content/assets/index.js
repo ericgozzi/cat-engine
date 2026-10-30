@@ -133,6 +133,7 @@ import tram from "./tram.json" with { type: "json" };
 import stopShelter from "./stopShelter.json" with { type: "json" };
 import roundTree from "./roundTree.json" with { type: "json" };
 import streetLamp from "./streetLamp.json" with { type: "json" };
+import dyvlinge from "./dyvlinge.json" with { type: "json" };
 
 export const LIBRARY = [
   tree,
@@ -263,5 +264,6 @@ export const LIBRARY = [
   stopShelter,
   roundTree,
   streetLamp,
+  dyvlinge,
 ];
 export const LIBRARY_BY_ID = Object.fromEntries(LIBRARY.map((a) => [a.id, a]));
