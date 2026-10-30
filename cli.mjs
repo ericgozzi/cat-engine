@@ -7,6 +7,7 @@
 //   npm run build             dist/: your pages with the engine and three.js next to them, for any static host
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, cpSync } from "node:fs";
 import { join, dirname, relative, resolve, sep } from "node:path";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { NAME, threeDir, importsFor, withImportMap } from "./workshops/three.mjs";
 
@@ -74,7 +75,6 @@ async function editor() {
 
 // ---- test: the engine's tests, on this project (its content and scenes too: engine.config.json, its setup)
 async function test() {
-  const { spawnSync } = await import("node:child_process");
   const { pathToFileURL } = await import("node:url");
   const dir = join(ENGINE, "test"), tests = readdirSync(dir).filter((f) => f.endsWith(".test.mjs")).map((f) => join(dir, f));
   const run = spawnSync(process.execPath, ["--import", pathToFileURL(join(dir, "three.mjs")).href, "--test", ...tests], { stdio: "inherit", cwd: HERE });
@@ -87,7 +87,9 @@ function build(out = "dist") {
   if (!three) throw new Error("three.js isn't installed: npm install");
   const skip = new Set(["node_modules", "package.json", "package-lock.json", "engine.config.json", relative(HERE, OUT).split(sep)[0]]);
   if (resolve(ENGINE).startsWith(HERE + sep)) skip.add(relative(HERE, ENGINE).split(sep)[0]);   // (an engine/ folder in the project)
-  const copied = (src) => !/[\\/](node_modules|\.[^\\/]+)$/.test(src);   // (no node_modules or hidden folders, at any depth)
+  // (no node_modules or hidden folders, at any depth, and nothing git ignores: dist/ may well be served, or committed)
+  const ignored = gitIgnored();
+  const copied = (src) => { const rel = relative(HERE, src).split(sep).join("/"); return !/[\\/](node_modules|\.[^\\/]+)$/.test(src) && !ignored.has(rel) && !ignored.has(`${rel}/`); };
   for (const top of readdirSync(HERE)) if (!top.startsWith(".") && !top.endsWith(".log") && !skip.has(top)) cpSync(join(HERE, top), join(OUT, top), { recursive: true, filter: copied });
 
   const lib = join(OUT, "lib");
@@ -116,6 +118,11 @@ function build(out = "dist") {
     pages++;
   }
   console.log(`  ${relative(HERE, OUT) || "."}/: ${pages} page${pages === 1 ? "" : "s"}, the engine and three.js (${seen.size} files). Put it on any static host.`);
+}
+// what git ignores in the project (its .gitignore): "file", "folder/" (none when it isn't a git repo)
+function gitIgnored() {
+  const run = spawnSync("git", ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"], { cwd: HERE, encoding: "utf8" });
+  return new Set(run.status === 0 ? run.stdout.split("\0").filter(Boolean) : []);
 }
 function files(dir) {
   return readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p) : [p]; });
