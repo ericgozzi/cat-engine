@@ -3,6 +3,7 @@
 //   npx cat-engine new      a page, a first scene and the scripts below, to start from (nothing is overwritten)
 //   npm run dev               your pages, live (they import the engine by name: no import map, no three.js to set up)
 //   npm run editor            the scene editor, saving in your scenes/
+//   npm test                  the engine's tests on your project (its content and scenes)
 //   npm run build             dist/: your pages with the engine and three.js next to them, for any static host
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, cpSync } from "node:fs";
 import { join, dirname, relative, resolve, sep } from "node:path";
@@ -71,13 +72,23 @@ async function editor() {
   await import("./editor/start.mjs");
 }
 
+// ---- test: the engine's tests, on this project (its content and scenes too: engine.config.json, its setup)
+async function test() {
+  const { spawnSync } = await import("node:child_process");
+  const { pathToFileURL } = await import("node:url");
+  const dir = join(ENGINE, "test"), tests = readdirSync(dir).filter((f) => f.endsWith(".test.mjs")).map((f) => join(dir, f));
+  const run = spawnSync(process.execPath, ["--import", pathToFileURL(join(dir, "three.mjs")).href, "--test", ...tests], { stdio: "inherit", cwd: HERE });
+  process.exitCode = run.status ?? 1;
+}
+
 // ---- build: the project's files, the engine and the bits of three.js it uses, in dist/; every page gets its import map
 function build(out = "dist") {
   const OUT = resolve(HERE, out), three = threeDir();
   if (!three) throw new Error("three.js isn't installed: npm install");
   const skip = new Set(["node_modules", "package.json", "package-lock.json", "engine.config.json", relative(HERE, OUT).split(sep)[0]]);
   if (resolve(ENGINE).startsWith(HERE + sep)) skip.add(relative(HERE, ENGINE).split(sep)[0]);   // (an engine/ folder in the project)
-  for (const top of readdirSync(HERE)) if (!top.startsWith(".") && !top.endsWith(".log") && !skip.has(top)) cpSync(join(HERE, top), join(OUT, top), { recursive: true });
+  const copied = (src) => !/[\\/](node_modules|\.[^\\/]+)$/.test(src);   // (no node_modules or hidden folders, at any depth)
+  for (const top of readdirSync(HERE)) if (!top.startsWith(".") && !top.endsWith(".log") && !skip.has(top)) cpSync(join(HERE, top), join(OUT, top), { recursive: true, filter: copied });
 
   const lib = join(OUT, "lib");
   for (const part of ["api", "core", "characters", "scene", "content", "index.js", "engine.js", "looks.js", "registry.js"]) {
@@ -110,9 +121,9 @@ function files(dir) {
   return readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p) : [p]; });
 }
 
-const commands = { new: start, dev, editor, build };
+const commands = { new: start, dev, editor, build, test };
 if (!commands[command]) {
-  console.log(`${NAME} new | dev | editor | build   (in your project's folder)`);
+  console.log(`${NAME} new | dev | editor | build | test   (in your project's folder)`);
   process.exit(command ? 1 : 0);
 }
 await commands[command](...args);

@@ -6,13 +6,13 @@ import { readFile, writeFile, unlink, cp, rm, mkdir, readdir } from "node:fs/pro
 import { watch, existsSync, readFileSync, readdirSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { join, normalize, relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
 import { setJson, writeJson } from "./jsonfile.mjs";
 import { validateScene } from "../scene/data.js";
+import { engineDir } from "./three.mjs";
 
 // the project (the folder you run this in, or ENGINE_PROJECT) and where the engine is in it
 export const ROOT = normalize((process.env.ENGINE_PROJECT || process.cwd()) + sep);
-const ENGINE = relative(ROOT, fileURLToPath(new URL("..", import.meta.url))).split(sep).join("/") || ".";
+const ENGINE = relative(ROOT, engineDir(ROOT)).split(sep).join("/") || ".";
 /**
  * engine.config.json: { setup: a module that registers the project's own content (loaded with the engine),
  *   content: { wardrobe, moves, assets, meshes, materials, islands }: the folders the workshops edit,

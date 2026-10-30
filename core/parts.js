@@ -147,12 +147,15 @@ function textMesh(part, text, bg, fg, glow, sx = 1, sy = 1) {
   mesh.scale.set(w, h, 1);
   return mesh;
 }
-// a picture (a .png in the project: src from its root, engine/registry.js SETTINGS) on a board; it glows a little in the evening, like a sign
+// a picture (a .png in the project: src from its root, engine/registry.js SETTINGS) on a board; it glows a little in the evening, like a sign.
+// src "engine/…": one of the engine's own (the starter pack's pictures), wherever the engine is.
 const pictures = new Map();
+const ENGINE_ROOT = new URL("../", import.meta.url);
+const pictureURL = (src) => (src.startsWith("engine/") ? new URL(src.slice(7), ENGINE_ROOT) : new URL(src, SETTINGS.root)).href;
 function pictureMesh(part, glow) {
   const [w, h] = part.size || [0.5, 0.5];
   if (!pictures.has(part.src)) {
-    const tex = new THREE.TextureLoader().load(new URL(part.src, SETTINGS.root).href);
+    const tex = new THREE.TextureLoader().load(pictureURL(part.src));
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.userData.shared = true;
     pictures.set(part.src, tex);

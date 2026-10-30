@@ -21,7 +21,7 @@ In a new, empty folder:
 
 ```sh
 npm init -y
-npm install github:<you>/cat-engine
+npm install github:ericgozzi/cat-engine
 npx cat-engine new
 npm run dev
 ```

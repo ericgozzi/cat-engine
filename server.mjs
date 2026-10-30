@@ -5,19 +5,22 @@
 // after `node --check` says the file is fine (a .json file: that it reads; if not, the page shows the error and the line).
 // Everything is served at /__v<n>/… too, so each save loads a fresh copy of the modules (the browser caches by URL).
 // What the workshops read and save with is engine/workshops/api.mjs (the editor uses it too).
-// A page without an import map gets one: "three" and the engine by its name (import { open } from "cat-engine").
+// A page's import map gets the engine by its name (import { open } from "cat-engine"), and "three" when it doesn't say
+// where three.js is. In the fresh copies (/__v<n>/…), "cat-engine/…" is that copy's engine too (one engine, not two).
 // Only on your computer. Options: PORT=5180 npm run dev, npm run dev -- --no-open, --page /index.html (the one to open).
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { exec } from "node:child_process";
 import { join, extname, normalize, relative, sep } from "node:path";
 import { ROOT, CONFIG, handle, describe } from "./workshops/api.mjs";
-import { threeDir, importsFor, withImportMap } from "./workshops/three.mjs";
+import { NAME, threeDir, importsFor, withImportMap } from "./workshops/three.mjs";
 
 const arg = process.argv.indexOf("--page");
 const PAGE = arg > 0 ? process.argv[arg + 1] : `/${CONFIG.engine}/workshops/characters.html`;
 const three = threeDir(), url = (dir) => "/" + relative(ROOT, dir).split(sep).join("/") + "/";
-const IMPORTS = three && !/^\.\.|^[a-z]:/i.test(relative(ROOT, three)) ? importsFor({ three: url(three), engine: `/${CONFIG.engine}/`.replace("/./", "/") }) : null;
+const ENGINE_URL = `/${CONFIG.engine}/`.replace("/./", "/");
+const IMPORTS = importsFor({ three: three && !/^\.\.|^[a-z]:/i.test(relative(ROOT, three)) ? url(three) : null, engine: ENGINE_URL });
+const BARE = new RegExp(`((?:from|import)\\s*\\(?\\s*["'])${NAME.replace(/[-]/g, "\\-")}(/[^"']*)?(["'])`, "g");
 const TYPES = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png",
@@ -27,13 +30,16 @@ const TYPES = {
 const server = createServer(async (req, res) => {
   if (await handle(req, res)) return;
   let path = decodeURIComponent(new URL(req.url, "http://x").pathname);
+  const v = /^\/__v\d+\//.exec(path)?.[0];
   path = path.replace(/^\/__v\d+\//, "/");                 // versioned copies of the modules
   if (path.endsWith("/")) path += "index.html";
   const file = normalize(join(ROOT, path));
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
   try {
     let body = await readFile(file);
-    if (IMPORTS && extname(file) === ".html") body = withImportMap(body.toString("utf8"), IMPORTS);
+    if (extname(file) === ".html") body = withImportMap(body.toString("utf8"), IMPORTS);
+    // (a fresh copy's "cat-engine/x.js" → that copy's engine/x.js; "cat-engine" → its api/index.js)
+    if (v && /\.m?js$/.test(file)) body = body.toString("utf8").replace(BARE, (_, a, sub, b) => `${a}${v}${ENGINE_URL.slice(1)}${sub ? sub.slice(1) : "api/index.js"}${b}`);
     res.writeHead(200, { "content-type": TYPES[extname(file)] || "application/octet-stream", "cache-control": "no-store" });
     res.end(body);
   } catch {

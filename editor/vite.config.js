@@ -5,7 +5,7 @@ import { defineConfig } from "vite";
 import vue from "@vitejs/plugin-vue";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, realpathSync } from "node:fs";
 import { threeDir } from "../workshops/three.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -15,7 +15,9 @@ const PROJECT = resolve(process.env.ENGINE_PROJECT || (existsSync(join(process.e
 process.env.ENGINE_PROJECT = PROJECT;
 const config = (() => { try { return JSON.parse(readFileSync(join(PROJECT, "engine.config.json"), "utf8")); } catch { return {}; } })();
 const THREE = threeDir();
-const CONTENT = Object.values(config.content || {}).map((d) => join(PROJECT, d).replace(/\\/g, "/") + "/");
+// (Vite sees files where they really are: content in a linked node_modules/cat-engine is in the engine's own folder)
+const real = (p) => { try { return realpathSync(p); } catch { return p; } };
+const CONTENT = Object.values(config.content || {}).map((d) => real(join(PROJECT, d)).replace(/\\/g, "/") + "/");
 
 /** The workshops' API inside Vite's server. */
 function workshopsApi() {

@@ -2,10 +2,11 @@
 // (engine/workshops/api.mjs), with its setup registered, so its own content and scenes are checked too.
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join, relative } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { pathToFileURL } from "node:url";
+import { engineDir } from "../workshops/three.mjs";
 
 export const ROOT = process.env.ENGINE_PROJECT || process.cwd();
-const ENGINE = relative(ROOT, fileURLToPath(new URL("..", import.meta.url))).split("\\").join("/") || ".";
+const ENGINE = relative(ROOT, engineDir(ROOT)).split("\\").join("/") || ".";
 let c = {};
 try { c = JSON.parse(readFileSync(join(ROOT, "engine.config.json"), "utf8")); } catch (e) { if (e.code !== "ENOENT") throw e; }
 const content = { wardrobe: `${ENGINE}/content/wardrobe`, moves: `${ENGINE}/content/moves`, assets: `${ENGINE}/content/assets`,

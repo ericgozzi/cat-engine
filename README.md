@@ -11,7 +11,7 @@ brings three.js (and the editor's Vite and Vue) along.
 ## Start a new project
 
 ```sh
-npm install github:<you>/cat-engine     # the engine, and three.js with it
+npm install github:ericgozzi/cat-engine     # the engine, and three.js with it
 npx cat-engine new                      # index.html, scenes/first.json, the scripts below (nothing is overwritten)
 npm run dev                               # your page, live
 ```
