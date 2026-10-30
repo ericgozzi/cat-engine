@@ -26,8 +26,9 @@ export const CHARACTER_LIST = [], CHARACTERS = {};
  */
 export const CAST = {};
 export const LOOKS = { defaultLook: null, reserved: [] };
-/** root: where a "picture" part's src is read from (default: the folder engine/ is in). */
-export const SETTINGS = { root: new URL("../", import.meta.url) };
+/** root: where a "picture" part's src is read from (default: the folder engine/ is in; installed, or built into a
+ *  project's lib/: the project's). */
+export const SETTINGS = { root: new URL(/\/(node_modules|lib)\/[^/]+\/registry\.js$/.test(import.meta.url) ? "../../" : "../", import.meta.url) };
 
 const own = { hats: [], extras: [] };   // the wardrobe's own hats / extras (the worn assets join them)
 function merge(list, items = [], byId = null) {

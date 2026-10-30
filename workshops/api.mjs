@@ -449,4 +449,7 @@ const tops = [...new Set([...CONFIG.watch, ...CONFIG.workshops.map((w) => w.page
   .filter((d, _i, all) => !all.some((o) => o !== d && d.startsWith(`${o}/`)));
 for (const dir of tops) if (existsSync(join(ROOT, dir))) watch(join(ROOT, dir), { recursive: true }, (_e, name) => changed(dir, name));
 /** What the server says at the start: where things are. */
-export const describe = () => `Edit ${CONFIG.edits.join(", ")} and save (each has a README.md).`;
+export const describe = () => CONFIG.engine.startsWith("node_modules/")
+  // (installed: the starter pack is the package's, and npm install would put it back as it was)
+  ? `Your scenes: ${CONFIG.scenes.filter((d) => !d.startsWith("node_modules/")).join(", ")}. To change the starter pack, copy ${CONFIG.engine}/content into your project and say where in engine.config.json ("content").`
+  : `Edit ${CONFIG.edits.join(", ")} and save (each has a README.md).`;

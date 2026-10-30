@@ -1,0 +1,118 @@
+#!/usr/bin/env node
+// The engine's command, in your project's folder (after npm install of the engine):
+//   npx cat-engine new      a page, a first scene and the scripts below, to start from (nothing is overwritten)
+//   npm run dev               your pages, live (they import the engine by name: no import map, no three.js to set up)
+//   npm run editor            the scene editor, saving in your scenes/
+//   npm run build             dist/: your pages with the engine and three.js next to them, for any static host
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, cpSync } from "node:fs";
+import { join, dirname, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+import { NAME, threeDir, importsFor, withImportMap } from "./workshops/three.mjs";
+
+const ENGINE = dirname(fileURLToPath(import.meta.url));
+const HERE = process.cwd();
+const [command, ...args] = process.argv.slice(2);
+process.env.ENGINE_PROJECT ??= HERE;
+
+// ---- new: what a project starts with
+function start() {
+  const park = JSON.parse(readFileSync(join(ENGINE, "content/islands/park.json"), "utf8"));
+  write("scenes/first.json", JSON.stringify({ ...park, id: "first", emoji: "🌳", label: "My first scene" }, null, 2) + "\n");
+  write("index.html", PAGE);
+  write(".gitignore", "node_modules/\ndist/\n");
+  const pkg = existsSync(join(HERE, "package.json")) ? JSON.parse(readFileSync(join(HERE, "package.json"), "utf8")) : { name: "my-scene", private: true };
+  pkg.scripts = { dev: `${NAME} dev`, editor: `${NAME} editor`, build: `${NAME} build`, ...pkg.scripts };
+  writeFileSync(join(HERE, "package.json"), JSON.stringify(pkg, null, 2) + "\n");
+  console.log(`\n  Ready. npm run dev shows index.html; npm run editor edits scenes/first.json.\n`);
+}
+function write(file, text) {
+  const to = join(HERE, file);
+  if (existsSync(to)) return console.log(`  ${file}: there already, left as it is`);
+  mkdirSync(dirname(to), { recursive: true });
+  writeFileSync(to, text);
+  console.log(`  ${file}`);
+}
+const PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My scene</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #F4EFE6; }
+  #stage { height: 100%; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<script type="module">
+  import { open } from "${NAME}";
+
+  const world = await open("#stage", "scenes/first.json");
+  window.world = world;   // (try things in the browser's console too: world.names())
+
+  const fox = world.character("fox");
+  await fox.walkTo("stand");
+  await fox.say("Hello!");
+  fox.do("wave", { times: 2 });
+</script>
+</body>
+</html>
+`;
+
+// ---- dev: the workshops' server, opening your page
+async function dev() {
+  if (!process.argv.includes("--page")) process.argv.push("--page", "/");
+  await import("./server.mjs");
+}
+
+// ---- editor
+async function editor() {
+  await import("./editor/start.mjs");
+}
+
+// ---- build: the project's files, the engine and the bits of three.js it uses, in dist/; every page gets its import map
+function build(out = "dist") {
+  const OUT = resolve(HERE, out), three = threeDir();
+  if (!three) throw new Error("three.js isn't installed: npm install");
+  const skip = new Set(["node_modules", "package.json", "package-lock.json", "engine.config.json", relative(HERE, OUT).split(sep)[0]]);
+  if (resolve(ENGINE).startsWith(HERE + sep)) skip.add(relative(HERE, ENGINE).split(sep)[0]);   // (an engine/ folder in the project)
+  for (const top of readdirSync(HERE)) if (!top.startsWith(".") && !top.endsWith(".log") && !skip.has(top)) cpSync(join(HERE, top), join(OUT, top), { recursive: true });
+
+  const lib = join(OUT, "lib");
+  for (const part of ["api", "core", "characters", "scene", "content", "index.js", "engine.js", "looks.js", "registry.js"]) {
+    cpSync(join(ENGINE, part), join(lib, NAME, part), { recursive: true, filter: (src) => !/README\.md$|TUTORIAL\.md$/.test(src) });
+  }
+  // three.js: the module and the addons the engine uses, with what they import
+  const addons = new Set();
+  for (const file of files(join(lib, NAME))) for (const m of readFileSync(file, "utf8").matchAll(/["']three\/addons\/([^"']+)["']/g)) addons.add(m[1]);
+  const wanted = [join(three, "build/three.module.js"), ...[...addons].map((a) => join(three, "examples/jsm", a))], seen = new Set();
+  while (wanted.length) {
+    const file = wanted.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    const to = join(lib, "three", relative(three, file));
+    mkdirSync(dirname(to), { recursive: true });
+    cpSync(file, to);
+    for (const m of readFileSync(file, "utf8").matchAll(/(?:from|import)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g)) wanted.push(join(dirname(file), m[1]));
+  }
+
+  let pages = 0;
+  for (const file of files(OUT)) {
+    if (!file.endsWith(".html") || file.startsWith(lib + sep)) continue;
+    const up = relative(dirname(file), OUT).split(sep).join("/"), base = up ? `${up}/lib/` : "./lib/";
+    writeFileSync(file, withImportMap(readFileSync(file, "utf8"), importsFor({ three: `${base}three/`, engine: `${base}${NAME}/` })));
+    pages++;
+  }
+  console.log(`  ${relative(HERE, OUT) || "."}/: ${pages} page${pages === 1 ? "" : "s"}, the engine and three.js (${seen.size} files). Put it on any static host.`);
+}
+function files(dir) {
+  return readdirSync(dir).flatMap((f) => { const p = join(dir, f); return statSync(p).isDirectory() ? files(p) : [p]; });
+}
+
+const commands = { new: start, dev, editor, build };
+if (!commands[command]) {
+  console.log(`${NAME} new | dev | editor | build   (in your project's folder)`);
+  process.exit(command ? 1 : 0);
+}
+await commands[command](...args);

@@ -1,4 +1,4 @@
-// The scene engine without any content (engine/index.js = this + the starter pack). Guide: engine/README.md
+// The Cat engine without any content (engine/index.js = this + the starter pack). Guide: engine/README.md
 export * from "./registry.js";
 export * from "./looks.js";
 export * from "./core/kit.js";

@@ -6,6 +6,7 @@ import vue from "@vitejs/plugin-vue";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { readFileSync, existsSync } from "node:fs";
+import { threeDir } from "../workshops/three.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ENGINE = resolve(HERE, "..");
@@ -13,7 +14,7 @@ const ENGINE = resolve(HERE, "..");
 const PROJECT = resolve(process.env.ENGINE_PROJECT || (existsSync(join(process.env.INIT_CWD || "", "engine.config.json")) ? process.env.INIT_CWD : resolve(ENGINE, "..")));
 process.env.ENGINE_PROJECT = PROJECT;
 const config = (() => { try { return JSON.parse(readFileSync(join(PROJECT, "engine.config.json"), "utf8")); } catch { return {}; } })();
-const THREE = join(HERE, "node_modules", "three");
+const THREE = threeDir();
 const CONTENT = Object.values(config.content || {}).map((d) => join(PROJECT, d).replace(/\\/g, "/") + "/");
 
 /** The workshops' API inside Vite's server. */

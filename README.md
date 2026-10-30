@@ -1,13 +1,50 @@
-# The scene engine
+# The Cat engine
 
 Little 3D worlds in the browser: characters (big heads on thin necks, 23 animals, a wardrobe), their poses and
 animations, things made of simple shapes (an asset library), floating islands with locals and routines, day and
 night. Plus the **workshops** to make all of it with the mouse. Plain ES modules and [three.js](https://threejs.org),
 no build step.
 
-This folder doesn't import anything outside itself. To use it somewhere else, copy the `engine/` folder.
+This folder doesn't import anything outside itself, and it's an npm package (`cat-engine`): its own `package.json`
+brings three.js (and the editor's Vite and Vue) along.
 
-## Use it in a page
+## Start a new project
+
+```sh
+npm install github:<you>/cat-engine     # the engine, and three.js with it
+npx cat-engine new                      # index.html, scenes/first.json, the scripts below (nothing is overwritten)
+npm run dev                               # your page, live
+```
+
+The page it makes is all you write. No import map, no three.js:
+
+```html
+<div id="stage"></div>
+<script type="module">
+  import { open } from "cat-engine";
+
+  const world = await open("#stage", "scenes/first.json");
+  const fox = world.character("fox");
+  await fox.walkTo("stand");
+  fox.say("Hello!");
+</script>
+```
+
+| | |
+|---|---|
+| `npm run dev` | serves the project and opens `index.html`. A page without an import map gets one, so `"cat-engine"` and `"three"` are found in `node_modules` |
+| `npm run editor` | the scene editor, saving in your `scenes/` |
+| `npm run build` | `dist/`: your pages, the engine and the bits of three.js it uses (about 3.5 MB), each page with its import map. Any static host serves it |
+
+Scenes: `scenes/first.json` starts as a copy of the starter park; change it in the editor, or add more files next to
+it. `open("#stage", "park")` opens the starter one by its name. What to do with a scene once it's open: the
+[guide](docs/api-guide.md).
+
+The starter pack (`content/`) stays in `node_modules`, where `npm install` puts it back as it was. To change it or add
+your own wardrobe, moves or assets, copy it into your project and point `engine.config.json`'s `content` at it (see
+[The workshops](#the-workshops)).
+
+## Use it in a page (without the dev server)
 
 three.js comes from an import map (the engine is tested with 0.186.1):
 

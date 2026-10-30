@@ -1,14 +1,13 @@
 // Lets Node load the engine as a page does (npm test): "three" and "three/addons/" (a page's import map) come from
-// node_modules (the editor's, after npm run editor:install, or the project's), and a pretend DOM is just enough to build
+// node_modules (the project's, or the editor's after npm run editor:install), and a pretend DOM is just enough to build
 // scenes: canvases (drawn textures, text) draw nothing, pictures never load. node --import ./engine/test/three.mjs …
 import { registerHooks } from "node:module";
-import { pathToFileURL, fileURLToPath } from "node:url";
-import { existsSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { join } from "node:path";
+import { threeDir } from "../workshops/three.mjs";
 
-const where = [fileURLToPath(new URL("../editor/", import.meta.url)), process.cwd(), join(process.cwd(), "tests")];
-const three = where.map((dir) => join(dir, "node_modules/three")).find((dir) => existsSync(join(dir, "build/three.module.js")));
-if (!three) throw new Error("three.js isn't installed: npm run editor:install");
+const three = threeDir();
+if (!three) throw new Error("three.js isn't installed: npm install (or here: npm run editor:install)");
 const url = (p) => pathToFileURL(join(three, p)).href;
 
 registerHooks({

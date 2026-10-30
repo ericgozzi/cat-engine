@@ -12,15 +12,18 @@
 // has what they built, for what this doesn't do.
 import * as THREE from "three";
 import "../content/index.js";
+import { ISLANDS } from "../content/islands/index.js";
 import { createStage } from "../core/stage.js";
 import { createWorld } from "./world.js";
+import { notFound } from "./names.js";
 
 export { createWorld };
 export { Interrupted } from "./clock.js";
 
 /**
  * open(el, scene, { latitude, time, around, lighting }) → the world, on the page.
- * el: an element or a selector ("#stage"); scene: a scene file's JSON, or its URL ("scenes/house.json").
+ * el: an element or a selector ("#stage"); scene: a scene file's JSON, its URL ("scenes/house.json"), or the name of
+ * one of the starter pack's ("park").
  * time: "21:30" / a Date / "now" (default: the scene's own light).
  * around: how far people may turn it, in degrees to each side (default: all the way round; a diorama made to be seen
  * from the front: 40). lighting: a sun and sky of your own (see createWorld). The view is the scene's (the editor's
@@ -29,7 +32,7 @@ export { Interrupted } from "./clock.js";
 export async function open(el, scene, { latitude = 47.4, time, around = Infinity, lighting } = {}) {
   const box = typeof el === "string" ? document.querySelector(el) : el;
   if (!box) throw new Error(`open: there's no element "${el}" on the page`);
-  const json = typeof scene === "string" ? await load(scene) : scene;
+  const json = typeof scene !== "string" ? scene : /[./]/.test(scene) ? await load(scene) : starter(scene);
 
   const view = json.view || {}, size = view.size || [6, 6], [cx, cz] = view.center || [0, 0];
   const stage = createStage(box, {
@@ -57,6 +60,12 @@ export async function open(el, scene, { latitude = 47.4, time, around = Infinity
 
   if (time) world.time(time, { over: 0 });
   return world;
+}
+
+// a scene of the starter pack, by its name: open("#stage", "park")
+function starter(name) {
+  if (!ISLANDS[name]) throw notFound("starter scene", name, Object.keys(ISLANDS));
+  return ISLANDS[name];
 }
 
 async function load(url) {
