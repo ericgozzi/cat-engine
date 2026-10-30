@@ -19,19 +19,26 @@ export { createWorld };
 export { Interrupted } from "./clock.js";
 
 /**
- * open(el, scene, { latitude, time }) → the world, on the page.
+ * open(el, scene, { latitude, time, around, lighting }) → the world, on the page.
  * el: an element or a selector ("#stage"); scene: a scene file's JSON, or its URL ("scenes/house.json").
  * time: "21:30" / a Date / "now" (default: the scene's own light).
+ * around: how far people may turn it, in degrees to each side (default: all the way round; a diorama made to be seen
+ * from the front: 40). lighting: a sun and sky of your own (see createWorld). The view is the scene's (the editor's
+ * view: fit, target), else all of it.
  */
-export async function open(el, scene, { latitude = 47.4, time } = {}) {
+export async function open(el, scene, { latitude = 47.4, time, around = Infinity, lighting } = {}) {
   const box = typeof el === "string" ? document.querySelector(el) : el;
   if (!box) throw new Error(`open: there's no element "${el}" on the page`);
   const json = typeof scene === "string" ? await load(scene) : scene;
 
-  const size = json.view?.size || [6, 6];
-  const stage = createStage(box, { fit: [Math.max(...size) * 1.02, (size[0] + size[1]) * 0.68], target: [0, 0.6, 0], azRange: Infinity });
+  const view = json.view || {}, size = view.size || [6, 6], [cx, cz] = view.center || [0, 0];
+  const stage = createStage(box, {
+    fit: view.fit || [Math.max(...size) * 1.02, (size[0] + size[1]) * 0.68],
+    target: view.target ? [view.target[0] - cx, view.target[1], view.target[2] - cz] : [0, 0.6, 0],   // (the scene's middle is the stage's)
+    azRange: (around * Math.PI) / 180,
+  });
   const { camera, controls } = stage;
-  const world = createWorld(json, { latitude, sun: stage.sun, sky: stage.hemi, camera, controls });
+  const world = createWorld(json, { latitude, sun: stage.sun, sky: stage.hemi, camera, controls, lighting });
   const loaded = world.three.loaded;
   stage.scene.add(world.root);
   world.root.userData.tap = (hit) => world.tap(hit);

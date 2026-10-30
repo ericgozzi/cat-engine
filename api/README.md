@@ -55,7 +55,7 @@ Wherever an action takes a place to go to (`walkTo`, `moveTo`, `face`, `focus`, 
 
 | | |
 |---|---|
-| `await open(el, scene, { time, latitude })` | `el`: an element or `"#selector"`; `scene`: a scene file's URL or its JSON |
+| `await open(el, scene, { time, latitude, around, lighting })` | `el`: an element or `"#selector"`; `scene`: a scene file's URL or its JSON. It's seen as the editor's view says (else all of it); `around: 40`: people can turn it 40° each way (a diorama made to be seen from the front) |
 | `world.character(name, { at, label, animal, hat, … })` | someone: the first call brings them in (by the door unless `at` says where), later calls give the same one. A cast member (`"cat"`) has their own look, an animal's name (`"fox"`) gives that animal, any other name gets the look you pass |
 | `world.lamp(name)` | a lamp of the scene |
 | `world.addLamp(name, { at, high, color, power, reach })` | a light of your own where the scene has none: `world.addLamp("hallCeiling", { at: "hall" })` (`high`: how high, 2.3 m unless the place says) |
