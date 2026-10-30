@@ -110,8 +110,8 @@ function build(out = "dist") {
   for (const top of readdirSync(HERE)) if (!top.startsWith(".") && !top.endsWith(".log") && !skip.has(top)) cpSync(join(HERE, top), join(OUT, top), { recursive: true, filter: copied });
 
   const lib = join(OUT, "lib");
-  for (const part of ["api", "core", "characters", "scene", "content", "index.js", "engine.js", "looks.js", "registry.js"]) {
-    cpSync(join(ENGINE, part), join(lib, NAME, part), { recursive: true, filter: (src) => !/README\.md$|TUTORIAL\.md$/.test(src) });
+  for (const part of ["api", "core", "characters", "scene", "content", "fonts", "index.js", "engine.js", "looks.js", "registry.js"]) {
+    cpSync(join(ENGINE, part), join(lib, NAME, part), { recursive: true, filter: (src) => !/README\.md$|TUTORIAL\.md$|update\.mjs$/.test(src) });
   }
   // three.js: the module and the addons the engine uses, with what they import
   const addons = new Set();
