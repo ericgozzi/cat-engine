@@ -61,6 +61,7 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
           const l = new THREE.PointLight(color, power, reach, part?.decay ?? 2);
           l.position.set(x, y, z);
           l.name = part?.name || "";
+          l.userData.lampOf = i;   // (whose lamp: the editor lists it by it)
           a.add(l);
           return l;
         },
@@ -69,7 +70,7 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
     } else {
       // lights go in the scene's group (switched with the evening): where the thing is
       const at = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(a.matrix);
-      actx = { ...ctx, light: (x, y, z, ...rest) => { const v = at(x, y, z); return ctx.light(v.x, v.y, v.z, ...rest); } };
+      actx = { ...ctx, light: (x, y, z, ...rest) => { const v = at(x, y, z), l = ctx.light(v.x, v.y, v.z, ...rest); l.userData.lampOf = i; return l; } };
     }
     buildAsset(a, actx, asset, paramsOf(asset, item), { anim: item.anim });
   });

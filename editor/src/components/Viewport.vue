@@ -6,7 +6,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
 import { state, select, clone, tlOf, pickFrom, pickMany, unpick, batch, isPicked } from "../store.js";
 import { moveItem, nodeNear, addNodeFrom, movePart, moveLocal, movePlace, moveSpot, moveGroup, moveStep, movePlacePoint, moveNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom,
-  meshPick, meshMoved, setMesh, CHAR_POSES, REF_POSES, setClip, paintPart, addAt, targetName, keyThing, setCamera, setMainCamera, setLighting, setLight, keyCamera, cameraFromView, addOpeningAt, moveOpening, addRoof, moveRoof, addStairs, moveStairs } from "../actions.js";
+  meshPick, meshMoved, setMesh, CHAR_POSES, REF_POSES, setClip, paintPart, addAt, targetName, keyThing, setCamera, setMainCamera, setLighting, setLight, addLight, keyCamera, cameraFromView, addOpeningAt, moveOpening, addRoof, moveRoof, addStairs, moveStairs } from "../actions.js";
 import { keyValues } from "../commands.js";
 import { defaultLook, timelineTime, withCast as castIn, resolveScene } from "@engine/index.js";
 import { view } from "../viewapi.js";
@@ -139,6 +139,7 @@ onMounted(() => {
   vp.setShow(state.show);
   vp.setHidden(state.hidden);
   vp.setLocked(state.locked);
+  vp.setLit(state.lit);
   vp.setSnap(state.snap);
   view.vp = vp;
   if (import.meta.env.DEV) window.__vp = vp;   // (for poking at it from the console)
@@ -187,10 +188,17 @@ watch(() => state.placing, (p) => vp?.setPlacing(p === "@node" || p === "@spot" 
 watch(() => state.show, (s) => vp?.setShow(s), { deep: true });
 watch(() => state.hidden, (h) => vp?.setHidden(h), { deep: true });
 watch(() => state.locked, (l) => vp?.setLocked(l), { deep: true });
+watch(() => state.lit, (l) => vp?.setLit(clone(l)), { deep: true });
+// lights mode: a new light where the 3D cursor is (a bulb 2 m over it; a spot shining down on it)
+const newLight = (type) => {
+  const c = vp?.cursor || { x: 0, y: 0, z: 0 };
+  if (type === "spot") addLight("spot", [c.x + 1, c.y + 3, c.z + 1], [c.x, c.y, c.z]); else addLight("point", [c.x, c.y + 2, c.z]);
+};
 watch(() => state.mode, (m) => {
   state.tool = null; state.draft = null; state.draftNode = null; state.placing = null;
   if (m !== "walls" && ["wall", "room", "roof", "stairs"].includes(state.sel?.kind)) select(null);
   if (m === "paths" && ["item", "part", "local", "group"].includes(state.sel?.kind)) select(null);
+  if (m === "lights" && !["light", "sun", "camera", "item", "part"].includes(state.sel?.kind)) select(null);
   vp?.setMode(m);
 });
 watch(() => [state.tool, state.draft], ([t, d]) => vp?.setTool(t, d ? [...d] : null), { deep: true });
@@ -251,6 +259,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
         <button :class="{ on: state.mode === 'things' }" title="What's in the scene" @click="state.mode = 'things'">🪑 Things</button>
         <button :class="{ on: state.mode === 'walls' }" title="Its plan: rooms, walls, doors, windows" @click="state.mode = 'walls'">🧱 Walls</button>
         <button :class="{ on: state.mode === 'paths' }" title="Where people walk and stay: the walking network, the spots, the places, the routes" @click="state.mode = 'paths'">🚶 Paths</button>
+        <button :class="{ on: state.mode === 'lights' }" title="Only the lights: the sun, the sky, its own lights and the lamps, with their helpers; switch them on and off, see it at night" @click="state.mode = 'lights'">💡 Lights</button>
       </span>
       <span v-else-if="state.doc === 'asset'" class="what">🧩 {{ state.scene?.label }} <small>· the 🐱 shows how big it is · blue: its front</small></span>
       <span v-else-if="state.doc === 'material'" class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· on a ball, a cube, a pot, a board and a wall · grid squares: 10 cm</small></span>
@@ -264,6 +273,11 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
           <span class="mh">Pose</span>
           <button v-for="(p, id) in REF_POSES" :key="id" :class="{ on: state.refCat.pose === id }" @click="state.refCat.pose = id; catMenu = false">{{ p.label }}</button>
         </span>
+      </span>
+      <span v-if="state.doc === 'scene' && (state.mode === 'lights' || state.lit.night > 0)" class="night" title="See it by day or at night (only here: the file keeps its own light)">
+        <span>☀️</span><input v-model.number="state.lit.night" type="range" min="0" max="1" step="0.05" aria-label="Day to night"><span>🌙</span>
+        <button v-if="state.lit.night > 0" class="hb" title="Back to day" @click="state.lit.night = 0">✕</button>
+        <button v-if="state.lit.off.length" class="hb bd" title="Every light on again (only here)" @click="state.lit.off = []">💡 All on</button>
       </span>
       <label v-if="state.tool === 'room'" class="opt" title="Inside walls round it too (not where there's one already)"><input v-model="state.roomWalls" type="checkbox"> with walls</label>
       <span class="sp" />
@@ -320,6 +334,11 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
           <button :class="{ on: state.tool === 'window' }" title="Windows: click on a wall where one goes (Esc stops)" @click="tool('window')">🪟</button>
           <button :class="{ on: state.tool === 'roof' }" title="A roof: click two opposite corners (over the outside walls)" @click="tool('roof')">🏠</button>
           <button :class="{ on: state.tool === 'stairs' }" title="Stairs: click where their foot is (then turn them: R)" @click="tool('stairs')">🪜</button>
+        </template>
+        <template v-else-if="state.doc === 'scene' && state.mode === 'lights'">
+          <i v-if="state.sel && state.sel.kind !== 'scene'" />
+          <button title="A light: a bulb 2 m over the 3D cursor (Shift right-click puts the cursor)" @click="newLight('point')">💡</button>
+          <button title="A spot light: shining down on the 3D cursor" @click="newLight('spot')">🔦</button>
         </template>
         <template v-else-if="state.doc === 'scene' && state.mode === 'paths'">
           <i v-if="state.sel && state.sel.kind !== 'scene'" />
@@ -379,6 +398,8 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 .modes button.on { color: var(--ink); background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--hot); }
 .what { padding: 0 10px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .what small { color: var(--ink-2); font-weight: 400; }
+.night { display: flex; gap: 4px; align-items: center; margin-left: 10px; }
+.night input { width: 90px; }
 .opt { display: flex; gap: 4px; align-items: center; margin-left: 8px; color: var(--ink-2); }
 .sp { flex: 1; }
 .grp { display: inline-flex; gap: 2px; }

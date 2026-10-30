@@ -27,6 +27,9 @@ export const state = reactive({
   version: 0,          // bumped on every change (the viewport rebuilds)
   sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot" | "group", name } | { kind: "room", id } | { kind: "route", key, j }
   hidden: [],          // hidden in the view (H; not saved): "item:3", "part:5", "local:1", "group:legs", "spot:sofa0"
+  // 💡 the lights, previewed (not saved): night 0 (as the file has it) … 1 (the sun a moon, the sky dark, the lamps on);
+  // off: the lights switched off in the view ("sun", "sky", "light:2" its own, "item:3" a placed thing's lamps, "part:5")
+  lit: { night: 0, off: [] },
   locked: [],          // 🔒 not picked in the view (a click goes through it, a box leaves it out; the outliner still picks it; not saved): the same keys
   multi: [],           // picked too (Shift-click, a box, A), besides sel (the active one): MULTI kinds only
   placing: null,       // an asset id while placing one (click in the viewport); "@local": a new local; "@shape:box": a new part
@@ -34,7 +37,7 @@ export const state = reactive({
   linking: null,       // a walking point's name: the next one clicked gets linked to it
   mesh: null,          // ✏️ a mesh part's shape being edited: { part, emode: "point" | "face", sel: [numbers], sym, xray }
   playing: false,      // ▶ the scene runs (locals, motions); stopped while editing
-  mode: "things",      // "things" (what's in the scene) | "walls" (its plan: rooms, walls, doors, windows) | "paths" (network, spots, places, routes)
+  mode: "things",      // "things" (what's in the scene) | "walls" (its plan: rooms, walls, doors, windows) | "paths" (network, spots, places, routes) | "lights" (only the lights, with their helpers)
   tool: null,          // drawing in walls mode: "wall" | "room"; in paths mode: "node" (walking points, linked one by one) | "link"
   draftNode: null,     // paths mode's tools: the walking point the next one gets linked to
   draft: null,         // the first point of what's being drawn ([x, z])
@@ -147,6 +150,7 @@ export async function open(file) {
   if (state.doc === "asset") state.bottom = state.anim ? "timeline" : "library";
   lastSaved = JSON.stringify(json);
   state.sel = null; state.multi = []; state.hidden = []; state.locked = [];
+  state.lit.off = [];
   state.placing = null;
   state.tool = null; state.draft = null;
   state.undo = []; state.redo = []; U.length = 0; R.length = 0;
@@ -343,6 +347,15 @@ export const isLocked = (sel) => state.locked.includes(hideKey(sel));
 export function toggleLocked(sel) {
   const k = hideKey(sel);
   state.locked = state.locked.includes(k) ? state.locked.filter((h) => h !== k) : [...state.locked, k];
+}
+// ── 💡 a light on or off in the view (only here, never saved) ──
+export const isLitOff = (key) => state.lit.off.includes(key);
+/** Switch one light (its key) on or off; solo: only it on (again: all on). all: every light's key (for solo). */
+export function toggleLit(key, solo = false, all = []) {
+  const off = state.lit.off;
+  if (!solo) { state.lit.off = off.includes(key) ? off.filter((k) => k !== key) : [...off, key]; return; }
+  const only = !off.includes(key) && all.every((k) => k === key || off.includes(k));
+  state.lit.off = only ? [] : all.filter((k) => k !== key);
 }
 /** A click on a row or in the view: Shift (or Ctrl) adds it, else it's the one picked. */
 export const pickFrom = (e, sel) => (e?.shiftKey || e?.ctrlKey || e?.metaKey ? togglePick(sel) : select(sel));

@@ -7,11 +7,13 @@
 // What's on what shows as a tree: a placed thing's spots, places and walking points under it (▸ opens them), a group's
 // parts and groups under it. Drag a row onto a placed thing or a group to put it on (in) it, onto the scene's row to
 // take it off. Each row: 👁 hide / show in the view, 🔒 lock (not picked in the view by mistake).
+// 💡 Lights (lights mode first): the sun, the sky, its own lights, the lamps of placed things and its own light parts,
+// each with a 💡 to switch it off in the view (Ctrl-click: only it on; not saved).
 import { computed, ref } from "vue";
-import { state, select, pickFrom, picked, isHidden, isLocked, isPicked } from "../store.js";
+import { state, select, pickFrom, picked, isHidden, isLocked, isPicked, isLitOff, toggleLit } from "../store.js";
 import { view } from "../viewapi.js";
 import { LIBRARY_BY_ID, resolveScene } from "@engine/index.js";
-import { wallLength, addGroup, addRoute, addCamera, CAST_ROUTES, CHAR_POSES, isMark, parentPicked, unparentPicked } from "../actions.js";
+import { wallLength, addGroup, addRoute, addCamera, addLight, CAST_ROUTES, CHAR_POSES, isMark, parentPicked, unparentPicked } from "../actions.js";
 import { camerasOf, mainCamera, CHANNELS } from "@engine/index.js";
 import { M } from "../moves.js";
 import Eye from "./Eye.vue";
@@ -94,7 +96,7 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
 
 // open or closed: sections, sub-lists and rooms ("room:kitchen"); what wasn't touched follows the mode (its own section open)
 const open = ref((() => { try { return JSON.parse(localStorage.getItem("editor-outliner")) || {}; } catch { return {}; } })());
-const ORDER = { things: ["things", "stage", "parts", "people", "plan", "paths"], walls: ["plan", "things", "parts", "people", "paths", "stage"], paths: ["paths", "people", "things", "parts", "plan", "stage"] };
+const ORDER = { lights: ["lights", "things", "parts", "people", "plan", "paths"], things: ["things", "stage", "parts", "people", "plan", "paths"], walls: ["plan", "things", "parts", "people", "paths", "stage"], paths: ["paths", "people", "things", "parts", "plan", "stage"] };
 const isStage = (kind, i) => state.sel?.kind === kind && (i === undefined || state.sel.i === i);
 const order = computed(() => (state.doc === "asset" ? ["parts"] : ORDER[state.mode] || ORDER.things));
 const SUB_OPEN = { locals: true, routes: true, nodes: true, spots: true, places: true, rooms: true, walls: true, extras: true, stage: true };
@@ -131,6 +133,31 @@ const isActive = (kind, i) => state.sel?.kind === kind && state.sel.i === i;
 // a placed thing's own: open (▸, kept for next time by its name), or shown while it's picked
 const ownOpen = (it, i) => isOpen(`own:${it.name || i}`) || isActive("item", i) || (!!filter.value && ownOf(it, i).some((o) => has(o.name)));
 const isOn = (sel) => picked().some((p) => p.kind === sel.kind && p.name === sel.name && (sel.owner === undefined || p.owner === sel.owner));
+
+// ── 💡 every light, each with its key (state.lit.off) and what a click picks ──
+const lampsIn = (it) => ((LIBRARY_BY_ID[it.asset] || s.value.assets?.[it.asset])?.parts || []).filter((p) => p.shape === "light");
+const lights = computed(() => {
+  const L = s.value.lighting || {};
+  const out = [
+    { key: "sun", ic: "☀️", name: "Sun", note: L.sun ? "its own" : "as usual", color: L.sun?.color || "#FFF1DC", sel: { kind: "sun" } },
+    { key: "sky", ic: "🌤", name: "Sky", note: L.sky ? "its own" : "as usual", color: L.sky?.color || "#FFFFFF", sel: { kind: "sun" } },
+  ];
+  (s.value.lights || []).forEach((l, i) => out.push({ key: `light:${i}`, ic: l.type === "spot" ? "🔦" : "💡", name: l.name || `light ${i + 1}`, note: `${l.power ?? 3}`, color: l.color || "#FFE2B0", sel: { kind: "light", i }, own: true }));
+  (s.value.layout || []).forEach((it, i) => {
+    const ls = lampsIn(it);
+    if (ls.length) out.push({ key: `item:${i}`, ic: LIBRARY_BY_ID[it.asset]?.emoji || "🪔", name: it.name || it.asset, note: ls.length > 1 ? `${ls.length} lights` : it.room || "", color: ls[0].color || "#FFD9A0", sel: { kind: "item", i }, lamp: true });
+  });
+  (s.value.parts || []).forEach((p, i) => { if (p.shape === "light") out.push({ key: `part:${i}`, ic: "💡", name: partName(p, i), note: "its own part", color: p.color || "#FFD9A0", sel: { kind: "part", i }, lamp: true }); });
+  return out.filter((l) => has(`${l.name} ${l.key} light`));
+});
+const lightKeys = computed(() => lights.value.map((l) => l.key));
+const isLightOn = (l) => picked().some((p) => p.kind === l.sel.kind && (p.kind === "sun" ? l.key === "sun" : p.i === l.sel.i));
+const switchLight = (e, l) => toggleLit(l.key, e.ctrlKey || e.metaKey, lightKeys.value);
+const litCount = computed(() => lights.value.filter((l) => !isLitOff(l.key)).length);
+const newLight = (type) => {
+  const c = view.vp?.cursor || { x: 0, y: 0, z: 0 };
+  if (type === "spot") addLight("spot", [c.x + 1, c.y + 3, c.z + 1], [c.x, c.y, c.z]); else addLight("point", [c.x, c.y + 2, c.z]);
+};
 
 // ── drag a row onto another: onto a placed thing (spots, places, walking points), into a group (parts, groups), onto
 // the scene's row (off what it's on) ──
@@ -224,6 +251,22 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
           </template>
         </template>
 
+        <!-- 💡 every light: the sun, the sky, its own, the lamps (each switched on / off in the view) -->
+        <template v-if="sec === 'lights' && state.doc === 'scene'">
+          <h2 class="sec" @click="toggle('lights')"><span class="chev">{{ chev("lights") }}</span> 💡 Lights <small>{{ litCount }} of {{ lights.length }} on</small></h2>
+          <template v-if="isOpen('lights')">
+            <template v-for="(l, k) in lights" :key="l.key">
+              <div v-if="l.lamp && !lights[k - 1]?.lamp" class="sub">Lamps <small>in things</small></div>
+              <button class="row" :class="{ on: isLightOn(l), dim: isLitOff(l.key), in: l.lamp }" @click="l.sel.kind === 'item' || l.sel.kind === 'part' ? pickFrom($event, l.sel) : select(l.sel)" @contextmenu.prevent="rowMenu($event, l.sel)">
+                <span class="ic">{{ l.ic }}</span> {{ l.name }} <small>{{ l.note }}</small>
+                <small class="swatch" :style="{ background: l.color }" />
+                <span class="bulb" :class="{ off: isLitOff(l.key) }" :title="isLitOff(l.key) ? 'Off in the view: click to switch it on (Ctrl-click: only it on)' : 'Switch it off in the view (Ctrl-click: only it on; not saved)'" @click.stop="switchLight($event, l)">{{ isLitOff(l.key) ? "⚫" : "💡" }}</span>
+              </button>
+            </template>
+            <div class="pad"><button class="btn small" title="A bulb 2 m over the 3D cursor" @click="newLight('point')">＋ 💡 Light</button> <button class="btn small" title="Shining down on the 3D cursor" @click="newLight('spot')">＋ 🔦 Spot</button></div>
+          </template>
+        </template>
+
         <!-- 🎬 the stage: the camera, the sun and the sky, the lights -->
         <template v-if="sec === 'stage' && state.doc === 'scene'">
           <h2 class="sec" @click="toggle('stage')"><span class="chev">{{ chev("stage") }}</span> 🎬 Stage <small>{{ camerasOf(s).length }} camera{{ camerasOf(s).length === 1 ? "" : "s" }} · {{ (s.lights || []).length }} lights</small></h2>
@@ -238,9 +281,11 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
             </button>
             <button class="row" :class="{ on: isStage('sun') }" @click="select({ kind: 'sun' })">
               <span class="ic">☀️</span> Sun & sky <small>{{ s.lighting ? "its own" : "as usual" }}</small>
+              <span class="bulb" :class="{ off: isLitOff('sun') }" title="The sun on / off in the view (not saved)" @click.stop="toggleLit('sun')">{{ isLitOff("sun") ? "⚫" : "💡" }}</span>
             </button>
             <button v-for="(l, i) in s.lights || []" :key="`l${i}`" class="row" :class="{ on: isStage('light', i) }" @click="select({ kind: 'light', i })" @contextmenu.prevent="rowMenu($event, { kind: 'light', i })">
               <span class="ic">{{ l.type === "spot" ? "🔦" : "💡" }}</span> {{ l.name || `light ${i + 1}` }} <small class="swatch" :style="{ background: l.color || '#FFE2B0' }" />
+              <span class="bulb" :class="{ off: isLitOff(`light:${i}`) }" title="On / off in the view (Ctrl-click: only it on; not saved)" @click.stop="toggleLit(`light:${i}`, $event.ctrlKey || $event.metaKey, lightKeys)">{{ isLitOff(`light:${i}`) ? "⚫" : "💡" }}</span>
             </button>
             <p v-if="!(s.lights || []).length" class="hint pad">Lights of its own: Shift A, then 💡 or 🔦.</p>
           </template>
@@ -410,6 +455,9 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
 .row.dim .ic { opacity: .4; }
 .row.ghost { color: var(--ink-2); font-style: italic; }
 .main { color: var(--yellow); margin-left: 3px; }
+.bulb { flex: none; width: 18px; text-align: center; font-size: 11px; margin-left: 4px; cursor: pointer; }
+.bulb.off { opacity: .7; }
+.row.dim .swatch { opacity: .35; }
 .btn.small { padding: 2px 9px; font-size: 12px; margin-top: 4px; }
 .pad { padding: 4px 10px; margin: 0; }
 </style>

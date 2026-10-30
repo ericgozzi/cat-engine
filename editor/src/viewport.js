@@ -19,6 +19,10 @@
 // Paths mode: the walking network, the spots and the places (always shown, the only things picked; a dotted line from
 // each spot to its walking point) and every route as it's walked; its tools: walking points click by click (each
 // linked to the last), links (click one point, then the next…).
+// Lights mode: only the lights are picked (the stage's, and the lamps of placed things and of its own parts), each
+// with three.js's helper (its shape, its cone, where the sun shines; a switched-off one grey; a picked point light: how
+// far it reaches). In any mode, a preview that isn't saved (setLit): night (the sun a moon, the sky dark, the lamps on)
+// and which lights are off.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { loadScene, placer, defaultLook, TIMELINE_PROPS, restOf, animationLength, walkRoute, createLighting, lightingOf, CAMERA_FOV, camerasOf, cameraPose, cameraAt } from "@engine/index.js";
@@ -160,14 +164,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     try {
       const interior = !!(json.rooms || json.walls);
       current = loadScene(json, { lights: interior ? "on" : "night" });
-      if (!interior) current.light(0);   // an island by day
       current.json = json;
+      current.interior = interior;
       world.add(current.root);
       current.tick(0, 0, {});            // (everyone in their first pose)
     } finally {
       applyHidden();
-      lighting.set(isAsset ? null : json);
+      applyLit();   // (the sun and the sky as the file has them, then the preview: night, what's off)
       drawStage();
+      drawHelpers();
       if (followCam) lookThrough(t);
       current?.showRoofs?.(show.roofs !== false);
       drawLabels();
@@ -389,7 +394,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const vA = new THREE.Vector3(), vB = new THREE.Vector3();
   // every frame: where they are now (the camera at the playhead; a light as its keys move it), facing you
   function updateStage() {
-    stage.visible = mode === "things" && show.stage !== false && !followCam && !!current && !isAsset;
+    stage.visible = (mode === "lights" || (mode === "things" && show.stage !== false)) && !followCam && !!current && !isAsset;
     if (!stage.visible) return;
     const live = marks3.cams.length && cameraNow()?.name, cs = camerasOf(current.json);
     for (let i = 0; i < marks3.cams.length; i++) {
@@ -420,6 +425,81 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (s.kind === "sun") { const L = lightingOf(current.json).sun; return s.look ? L.look : L.at; }
     const l = current.json.lights?.[s.i];
     return l && (s.look ? l.look : l.at);
+  }
+
+  // ── 💡 the lights: a preview (night, which are off; never saved) and three.js's helpers ──
+  let lit = { night: 0, off: [] };
+  const litOff = (key) => lit.off.includes(key);
+  const MOON = { sun: new THREE.Color("#9DB4FF"), sky: new THREE.Color("#3A4A80"), ground: new THREE.Color("#22222E"), bg: new THREE.Color("#1B2340"), day: new THREE.Color("#D9E2EC") };
+  /** Every light in the scene: [{ key, o }] (key: "light:2" its own, "item:3" a placed thing's lamp, "part:5" its own part's). */
+  function lampsOf() {
+    const out = [];
+    current?.root.traverse((o) => {
+      if (!o.isLight) return;
+      const u = o.userData, key = u.light !== undefined ? `light:${u.light}` : u.lampOf !== undefined ? `item:${u.lampOf}` : typeof u.part === "number" ? `part:${u.part}` : null;
+      if (key) out.push({ key, o });
+    });
+    return out;
+  }
+  // the sun and the sky as the file has them, towards a moonlit night (night), the lamps on with it; what's off, off
+  function applyLit() {
+    lighting.set(isAsset || !current ? null : current.json);
+    const n = isAsset ? 0 : lit.night;
+    lighting.sun.color.lerp(MOON.sun, n); lighting.sun.intensity *= 1 - 0.8 * n;
+    lighting.sky.color.lerp(MOON.sky, n); lighting.sky.groundColor.lerp(MOON.ground, n); lighting.sky.intensity *= 1 - 0.45 * n;
+    lighting.sun.visible = !litOff("sun"); lighting.sky.visible = !litOff("sky");
+    scene.background = n > 0 ? MOON.day.clone().lerp(MOON.bg, n) : null;
+    grid.material.transparent = true; grid.material.opacity = 1 - 0.8 * n;   // (not glaring in the dark)
+    if (!current) return;
+    // (an island's lamps and glows go with the evening; an interior's lamps are on, its own light parts with the night)
+    if (!current.interior || n > 0 || current.lit) { current.light(n); current.lit = n > 0; }
+    for (const { key, o } of lampsOf()) {
+      o.visible = !litOff(key);
+      // (a placed thing's lamp the app switches on itself: no power in the file; at night, as a lamp would be)
+      if (current.interior && key.startsWith("item:")) { o.userData.own ??= o.intensity; if (!o.userData.own) o.intensity = LAMP * n; }
+    }
+  }
+  const LAMP = 2.5;   // (the preview's power of a lamp the app switches on)
+  const helpers = new THREE.Group();
+  helpers.userData.overlay = true;
+  scene.add(helpers);
+  let helped = [];   // [{ h, key, sel? }]: a helper, whose light, what a click on it picks
+  const GREY = "#9A9A9A";
+  const reach = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshBasicMaterial({ color: YELLOW, wireframe: true, transparent: true, opacity: 0.18, depthWrite: false }));
+  reach.userData.overlay = true;
+  reach.visible = false;
+  scene.add(reach);
+  function drawHelpers() {
+    for (const { h } of helped) { helpers.remove(h); h.dispose(); }
+    helped = [];
+    if (!current || isAsset && mode !== "lights") return;
+    const add = (h, key, sel) => { h.traverse((o) => { if (o.material) { o.material.depthTest = false; o.material.transparent = true; } o.renderOrder = 11; if (sel) o.userData.pick = sel; }); helpers.add(h); helped.push({ h, key, sel }); };
+    if (!isAsset) {
+      const b = new THREE.Box3();
+      for (const ch of current.root.children) if (ch !== current.catcher && !ch.isLight) b.expandByObject(ch);
+      const c = b.isEmpty() ? new THREE.Vector3() : b.getCenter(new THREE.Vector3());
+      lighting.sky.position.set(c.x, (b.isEmpty() ? 0 : b.max.y) + 1.2, c.z);   // (only its direction lights: up)
+      lighting.sky.updateMatrixWorld();
+      add(new THREE.DirectionalLightHelper(lighting.sun, 0.9), "sun");
+      add(new THREE.HemisphereLightHelper(lighting.sky, 0.45), "sky", { kind: "sun" });
+    }
+    for (const { key, o } of lampsOf()) {
+      const [kind, i] = key.split(":");
+      if (kind === "light") add(o.isSpotLight ? new THREE.SpotLightHelper(o) : new THREE.PointLightHelper(o, 0.25), key);
+      else if (mode === "lights") add(new THREE.PointLightHelper(o, 0.12), key, kind === "item" ? { kind: "item", i: Number(i) } : { kind: "part", i: Number(i) });
+    }
+    updateHelpers();
+  }
+  // every frame: where they are, their colour (grey: off), how far the picked point light reaches
+  function updateHelpers() {
+    helpers.visible = stage.visible || (isAsset && mode === "lights");
+    for (const x of helped) {
+      x.h.color = litOff(x.key) ? GREY : undefined;
+      x.h.update();
+    }
+    const l = helpers.visible && sel?.kind === "light" ? current?.stageLights?.[sel.i] : null;
+    reach.visible = !!l && !l.isSpotLight && l.distance > 0;
+    if (reach.visible) { l.getWorldPosition(reach.position); reach.scale.setScalar(l.distance); reach.material.color.set(litOff(`light:${sel.i}`) ? GREY : l.color); }
   }
 
   // ── walls mode: the plan written on it: each room's name and size, each wall's length; what's being drawn, how long ──
@@ -536,7 +616,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     const data = current?.data;
     if (!data) return;
     const Y = 0.03;
-    const on = (k) => show[k] || mode === "paths";   // (paths mode: all of them, always)
+    const on = (k) => mode !== "lights" && (show[k] || mode === "paths");   // (paths mode: all of them, always; lights mode: none)
     const off = (kind, name) => hiddenKeys.includes(`${kind}:${name}`);   // (hidden: H, or the outliner's eye)
     const dashed = (pts, color, y = Y, dash = 0.06) => {
       const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(([x, z, h = 0]) => new THREE.Vector3(x, y + h, z))), new THREE.LineDashedMaterial({ color, dashSize: dash, gapSize: dash * 0.8, depthTest: false }));
@@ -737,7 +817,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
 
   // ── picking: what a clicked mesh belongs to ──
   const itemGroup = (i) => current?.root.children.find((c) => c.userData.item === i) || null;
-  const isScenePart = (o) => typeof o.userData.part === "number";
+  const isScenePart = (o) => typeof o.userData.part === "number" && o.userData.lampOf === undefined;   // (not a placed thing's lamp)
   // the scene's own (not a placed thing's or a local's: their parts and groups are theirs)
   const ownGroup = (o, name) => {
     if (o.userData.group !== name) return false;
@@ -1008,6 +1088,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (step) return onPick({ ...step.object.userData.pick });
       const st = stage.visible && ray.intersectObject(stage, true).find((h) => h.object.userData.pick);
       if (st) return onPick({ ...st.object.userData.pick });
+      if (mode === "lights") {   // (only the lights: a lamp by its helper)
+        const lamp = helpers.visible && ray.intersectObject(helpers, true).find((h) => h.object.userData.pick && !locked(h.object.userData.pick));
+        return onPick(lamp ? { ...lamp.object.userData.pick } : null);
+      }
       const mark = mode !== "walls" && ray.intersectObject(overlay, true).find((h) => h.object.userData.pick && !locked(h.object.userData.pick));
       if (mark) return onPick({ ...mark.object.userData.pick });
       if (mode === "paths") return onPick(null);   // (paths mode: only the network, the spots, the places)
@@ -1355,6 +1439,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     for (const b of extraBoxes) b.update();
     drawCursor();
     updateStage();
+    updateHelpers();
     renderer.render(scene, camera);
     placeLabels();
     drawNav();
@@ -1455,7 +1540,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     setGizmo: (m) => mover.setMode(m),
     /** 🧲 Snapping: { on, to: "increment" | "grid" | "surface" | "corner" }. */
     setSnap(cfg) { snapCfg = { ...snapCfg, ...cfg }; mover.setSnap(snapCfg.on, { move: snapCfg.to === "increment" }); },
-    /** "things" (what's in the scene) or "walls" (its plan). */
+    /** "things" (what's in the scene), "walls" (its plan), "paths" or "lights". */
     setMode(m) {
       // walls mode: from the top, flat (like a plan); leaving it, the view you had
       if (m === "walls" && mode !== "walls") { planView = { ortho: camera === ortho, target: controls.target.clone(), dir: eyeDir(), dist: eyeDist(), axisView, autoOrtho }; setView("top"); }
@@ -1465,8 +1550,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
         ({ axisView, autoOrtho } = planView);
         planView = null;
       }
-      mode = m; ghost(false); ghost(); drawOverlay(); drawLabels(); select(sel);
+      mode = m; ghost(false); ghost(); drawOverlay(); drawLabels(); drawHelpers(); select(sel);
     },
+    /** 💡 The lights, previewed (not saved): { night: 0 … 1, off: ["sun", "sky", "light:2", "item:3", "part:5"] }. */
+    setLit(l) { lit = { night: l.night || 0, off: [...(l.off || [])] }; applyLit(); },
     /** Drawing: tool null | "wall" | "room", draft = the first point ([x, z]) or null. */
     setTool(t, d) { tool = t; draft = d; drawing.visible = !!t; renderer.domElement.style.cursor = t ? "crosshair" : placing ? "crosshair" : ""; if (!d) drawPreview(cursor.position ? [cursor.position.x, cursor.position.z] : [0, 0]); },
     get three() { return { renderer, scene, camera, controls, current }; },
