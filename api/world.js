@@ -13,6 +13,7 @@ import { makeCharacter } from "./character.js";
 import { makeLamp } from "./lamp.js";
 import { makeThing } from "./thing.js";
 import { notFound } from "./names.js";
+import { makeCamera } from "./camera.js";
 
 const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
 const GLOWS = /shade|bulb|glow|flame/i;   // a lamp's parts that light up with it
@@ -24,8 +25,9 @@ const D2R = Math.PI / 180;
  * loaded: the scene, already built by loadScene(json, { lights: "on" }) and on show (an app that draws it itself):
  * the world lives in it as it is, and the app goes on ticking and disposing it.
  * lighting: { sun: { power, color }, sky: { power, color, ground } } instead of the scene's own (what the editor says).
+ * camera, controls: the app's camera and its OrbitControls: world.camera moves them (focus, home, turn, zoom).
  */
-export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting } = {}) {
+export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting, camera, controls } = {}) {
   const scene = new THREE.Scene();
   const s = loaded || loadScene(json, { lights: "on" });   // (its lamps: ours to switch)
   const root = s.root, center = s.data.center || { x: 0, z: 0 };
@@ -260,6 +262,8 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting 
     three: { scene, root, loaded: s, sun, sky },
     dispose() { clock.clear(); listeners.clear(); for (const p of [...people.values()]) p.remove(); if (!loaded) s.dispose(); },
   };
+
+  if (camera && controls) world.camera = makeCamera(world, camera, controls);
 
   function assetOf(o) {
     for (let x = o; x && x !== root; x = x.parent) {

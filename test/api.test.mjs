@@ -278,3 +278,29 @@ test("a name tag (label), kept through new clothes; a toast holds a glass", () =
   play(world, 0.1);
   assert.equal(anna.three.props.glass.visible, false);
 });
+
+test("the camera: focus (zoom, from the other side, raised), turn, home", async () => {
+  const THREE = await import("three");
+  const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100), controls = { target: new THREE.Vector3(0, 1, 0), enabled: true };
+  camera.position.set(10, 10, 10);
+  const world = createWorld(json, { camera, controls }), room = world.names().rooms[0];
+  const az = () => Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z);
+  const home = az();
+  if (room) {
+    const done = world.camera.focus(room, { zoom: 2, from: 180 });
+    play(world, 1.2);
+    assert.equal(await done, true);
+    const p = world.pointOf(room).x + world.root.position.x;
+    assert.ok(Math.abs(controls.target.x - p) < 1e-6);
+    assert.equal(camera.zoom, 2);
+    assert.ok(Math.abs(Math.abs(az() - home) - Math.PI) < 1e-6, "seen from the other side");
+    world.camera.focus(room, { zoom: 2, raise: 0.2, over: 0 });
+    assert.ok(controls.target.y < 0.6, "raised in the view: it looks a little below it");
+  }
+  world.camera.turn(90, { over: 0 });
+  world.camera.home({ over: 0 });
+  assert.ok(controls.target.distanceTo(new THREE.Vector3(0, 1, 0)) < 1e-9);
+  assert.equal(camera.zoom, 1);
+  world.camera.controls = false;
+  assert.equal(controls.enabled, false);
+});

@@ -116,7 +116,7 @@ with it, in its colour.
 
 | | |
 |---|---|
-| `world.camera.focus(place, { zoom, over })` | look at a room, a thing, someone… |
+| `world.camera.focus(place, { zoom, from, raise, over })` | look at a room, a thing, someone…; `from: 180`: from the other side (degrees round from the usual one); `raise: 0.2`: a fifth higher in the view (a card covers the bottom) |
 | `world.camera.home()` | everything in view again |
 | `world.camera.turn(degrees)`, `world.camera.zoom(z)` | |
 | `world.camera.controls = false` | people can't turn or zoom it themselves |
@@ -128,6 +128,8 @@ with it, in its colour.
 
 `createWorld(json, { lighting: { sun: { power: 2.6 }, sky: { power: 1.5 } } })`: a sun and sky of your own instead of
 the scene's (what the editor shows).
+
+An app with its own camera: `createWorld(json, { camera, controls })` (an OrbitControls), and `world.camera` moves it.
 
 An app that already builds and draws the scene itself can bring it to life all the same:
 `createWorld(json, { loaded })`, with what `loadScene(json, { lights: "on" })` gave it. The world then lives in that

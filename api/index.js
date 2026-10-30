@@ -30,8 +30,9 @@ export async function open(el, scene, { latitude = 47.4, time } = {}) {
 
   const size = json.view?.size || [6, 6];
   const stage = createStage(box, { fit: [Math.max(...size) * 1.02, (size[0] + size[1]) * 0.68], target: [0, 0.6, 0], azRange: Infinity });
-  const world = createWorld(json, { latitude, sun: stage.sun, sky: stage.hemi });
-  const { camera, controls } = stage, loaded = world.three.loaded;
+  const { camera, controls } = stage;
+  const world = createWorld(json, { latitude, sun: stage.sun, sky: stage.hemi, camera, controls });
+  const loaded = world.three.loaded;
   stage.scene.add(world.root);
   world.root.userData.tap = (hit) => world.tap(hit);
 
@@ -40,34 +41,6 @@ export async function open(el, scene, { latitude = 47.4, time } = {}) {
     world.tick(dt);
     loaded.faceCamera(camera.getWorldDirection(look), dt);   // (an interior's walls fold down when they face us)
   });
-
-  // the camera: where it looks, how close, from which side
-  const home = { target: controls.target.clone(), zoom: camera.zoom };
-  function move(target, zoom, degrees, over) {
-    const fromT = controls.target.clone(), fromZ = camera.zoom, off = camera.position.clone().sub(controls.target);
-    const toT = target ?? fromT, toZ = zoom ?? fromZ, a = ((degrees || 0) * Math.PI) / 180;
-    return world.clock.change("world.camera", over, (k) => {
-      controls.target.lerpVectors(fromT, toT, k);
-      camera.zoom = fromZ + (toZ - fromZ) * k;
-      camera.position.copy(controls.target).add(off.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, a * k));
-      camera.updateProjectionMatrix();
-    });
-  }
-  world.camera = {
-    /** Look at a room, thing, spot, someone, or [x, z]: { zoom (1: all of it), over: seconds } */
-    focus(target, { zoom = 1.8, over = 0.9 } = {}) {
-      const p = world.pointOf(target);
-      return move(new THREE.Vector3(p.x, 0.6, p.z).add(world.root.position), zoom, 0, over);
-    },
-    /** Back to seeing it all */
-    home({ over = 0.9 } = {}) { return move(home.target.clone(), home.zoom, 0, over); },
-    /** Go round it, in degrees (+: to the left) */
-    turn(degrees, { over = 0.8 } = {}) { return move(null, null, degrees, over); },
-    zoom(z, { over = 0.6 } = {}) { return move(null, z, 0, over); },
-    /** Let people turn and zoom it with the mouse / fingers (default: yes) */
-    set controls(on) { controls.enabled = !!on; },
-    get controls() { return controls.enabled; },
-  };
 
   Object.assign(world.three, { stage, camera, controls, renderer: stage.renderer });
   const dispose = world.dispose;
