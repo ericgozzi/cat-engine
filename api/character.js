@@ -14,7 +14,7 @@ const WALK = 1.1, RUN = 2.6;   // m/s
 const turn = (from, to, k) => from + ((((to - from) % (2 * PI)) + 3 * PI) % (2 * PI) - PI) * k;
 const seedOf = (name) => { let h = 7; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return (h % 1000) / 1000; };
 
-export function makeCharacter(world, name, { at, look, ...lookBits } = {}) {
+export function makeCharacter(world, name, { at, look, label, ...lookBits } = {}) {
   const parent = world.root;
   let c = buildCharacter(parent, name, lookOf(name, look, lookBits));
   const s = { seed: seedOf(name), blink: 2, twitch: 3, phase: 0 };
@@ -24,7 +24,7 @@ export function makeCharacter(world, name, { at, look, ...lookBits } = {}) {
     act: MOVES[start.act] ? start.act : "idle", pose: start.pose || "stand", path: [], speed: WALK, arrive: start,
     scale: 1, shown: true, cur: poseFor("idle", start.pose || "stand", 0, s.seed),
   };
-  let pending = null, token = 0, bubble = null;
+  let pending = null, token = 0, bubble = null, tag = null, labelText = null;
   // a new action: the one before it fails (Interrupted), and whoever was waiting for it stops there
   const begin = () => { pending?.reject(new Interrupted(`${name}: ${pending.what}`)); pending = null; return ++token; };
   const until = (t, what) => { const [p, resolve, reject] = quietly(); if (t === token) pending = { resolve, reject, what }; else reject(new Interrupted(`${name}: ${what}`)); return p; };
@@ -71,7 +71,7 @@ export function makeCharacter(world, name, { at, look, ...lookBits } = {}) {
     say(text, { for: secs = 1.5 + String(text).length * 0.06 } = {}) {
       bubble?.remove();
       bubble?.stop(new Interrupted(`${name}: say`));
-      const [p, resolve, reject] = quietly(), b = (bubble = { ...speech(c, String(text)), stop: reject });
+      const [p, resolve, reject] = quietly(), b = (bubble = { ...speech(c, String(text), tag ? 0.3 : 0), stop: reject });
       world.clock.wait(secs).then(() => { if (bubble === b) { b.remove(); bubble = null; resolve(true); } });
       return p;
     },
@@ -100,19 +100,27 @@ export function makeCharacter(world, name, { at, look, ...lookBits } = {}) {
       const old = c, look = normalizeLook({ ...old.look, ...bits }, name);
       if (lookKey(look) === old.key) return person;   // (the same clothes: nothing to change)
       c = buildCharacter(parent, name, look);
-      tag(c);
+      mark(c);
       c.root.visible = old.root.visible;
       if (bubble) { c.root.add(bubble.sprite); }
+      if (tag) { c.root.add(tag.sprite); }
       disposeCharacter(old);
       return person;
     },
     get look() { return { ...c.look }; },
+    /** A name tag over their head: person.label = "Anna" (null: none). Also world.character(name, { label }). */
+    get label() { return labelText; },
+    set label(text) {
+      tag?.remove();
+      labelText = text == null || text === "" ? null : String(text);
+      tag = labelText ? nameTag(c, labelText) : null;
+    },
     /** Pop in / out: { over: 0 } at once. */
     show({ over = 0.4 } = {}) { st.shown = true; if (!(over > 0)) st.scale = 1; return world.clock.wait(over); },
     hide({ over = 0.4 } = {}) { st.shown = false; if (!(over > 0)) st.scale = 0; return world.clock.wait(over); },
     /** person.on("tap", fn) → off() */
     on(event, fn) { return world.listen(event, fn, (e) => e.character === person); },
-    remove() { begin(); world.forget(person); bubble?.remove(); disposeCharacter(c); },
+    remove() { begin(); world.forget(person); bubble?.remove(); tag?.remove(); disposeCharacter(c); },
     get three() { return c; },
 
     // (the world calls this every frame)
@@ -147,8 +155,9 @@ export function makeCharacter(world, name, { at, look, ...lookBits } = {}) {
     if (p?.act && MOVES[p.act]) st.act = p.act;   // (a spot that says what's done there: they do it)
     finish(token);
   }
-  const tag = (ch) => { ch.root.userData.person = person; };
-  tag(c);
+  const mark = (ch) => { ch.root.userData.person = person; };
+  mark(c);
+  if (label != null) person.label = label;
   if (st.rot != null) c.root.rotation.y = st.rot;
   return person;
 }
@@ -161,8 +170,33 @@ function lookOf(name, look, bits) {
   return undefined;
 }
 
-// a speech bubble over their head
-function speech(c, text) {
+// how high their head goes (over their root)
+function topOf(c) {
+  const top = new THREE.Box3().setFromObject(c.root).max.y - c.root.position.y;
+  return (Number.isFinite(top) ? top : 1.6) / Math.max(0.001, c.root.scale.y);
+}
+
+// a name tag over their head
+function nameTag(c, text) {
+  const font = `700 44px ${UI_FONT}`, w = Math.min(420, 44 + text.length * 26), h = 72;
+  const { sprite } = canvasSprite(w, h, (x) => {
+    x.fillStyle = "rgba(255,255,255,0.92)";
+    round(x, 2, 6, w - 4, 60, 30); x.fill();
+    x.fillStyle = "#2A2622";
+    x.font = font;
+    x.textAlign = "center"; x.textBaseline = "middle";
+    x.fillText(text, w / 2, 38, w - 30);
+  });
+  sprite.scale.set((w / h) * 0.26, 0.26, 1);
+  sprite.renderOrder = 10;
+  sprite.material.depthTest = false;
+  sprite.position.set(0, topOf(c) + 0.14, 0);
+  c.root.add(sprite);
+  return { sprite, remove() { sprite.parent?.remove(sprite); sprite.material.map.dispose(); sprite.material.dispose(); } };
+}
+
+// a speech bubble over their head (higher: over their name tag)
+function speech(c, text, higher = 0) {
   const px = 44, w = Math.min(900, 60 + text.length * px * 0.55), h = 110;
   const { sprite } = canvasSprite(w, h, (x) => {
     x.fillStyle = "rgba(0,0,0,.15)";
@@ -180,8 +214,7 @@ function speech(c, text) {
   sprite.center.set(0.5, 0);
   sprite.renderOrder = 10;
   sprite.material.depthTest = false;
-  const top = new THREE.Box3().setFromObject(c.root).max.y - c.root.position.y;
-  sprite.position.set(0, (Number.isFinite(top) ? top : 1.6) / Math.max(0.001, c.root.scale.y) + 0.12, 0);
+  sprite.position.set(0, topOf(c) + 0.12 + higher, 0);
   c.root.add(sprite);
   return { sprite, remove() { sprite.parent?.remove(sprite); sprite.material.map.dispose(); sprite.material.dispose(); } };
 }

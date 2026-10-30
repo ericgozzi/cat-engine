@@ -127,6 +127,11 @@ export function buildCharacter(parent, kind, lookIn) {
   rod(props.spoon, [0, 0, 0], [0, -0.03, 0.22], 0.008, "#C79A6B");
   props.knife = group(arms[1].hand, 0, -0.05, 0.02);
   box(props.knife, 0.012, 0.03, 0.16, "#B8C2C8", 0, -0.015, 0.1, { r: 0.004 });
+  props.glass = group(arms[1].hand, 0, -0.07, 0.05);
+  const glassM = mat("#E9F4F8", { transparent: true, opacity: 0.6, roughness: 0.1 });
+  cyl(props.glass, 0.03, 0.03, 0.006, null, 0, -0.1, 0, { m: glassM, seg: 12, shadow: false });
+  cyl(props.glass, 0.006, 0.006, 0.07, null, 0, -0.1, 0, { m: glassM, seg: 6, shadow: false });
+  cyl(props.glass, 0.038, 0.022, 0.06, "#B23A4A", 0, -0.03, 0, { seg: 12, shadow: false });
   for (const p of Object.values(props)) p.visible = false;
   tagParts(root, "props", seen);
 
@@ -192,7 +197,7 @@ export function showHolds(c, act) {
   for (const [name, o] of Object.entries(c.props)) o.visible = holds.includes(name);
 }
 /** The things an animation can say they hold (holds: […]), on everyone. */
-export const HOLDS = { book: "📖 A book", spoon: "🥄 A spoon", knife: "🔪 A knife" };
+export const HOLDS = { book: "📖 A book", spoon: "🥄 A spoon", knife: "🔪 A knife", glass: "🍷 A glass" };
 
 // ── Animations (engine/content/moves/, the editor's 🕺 Moves): key poses, blended in a loop, plus waves on top ──
 /** A pose's value of a channel, as an animation writes it (base: the pose it starts from; body.up is from there). */

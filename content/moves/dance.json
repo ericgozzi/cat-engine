@@ -13,6 +13,7 @@
   "waves": [
     { "joint": "shoulder.forward", "amp": [-28.6, 28.6], "period": 1.257 },
     { "joint": "spine.lean", "amp": 5.7, "period": 2.513 },
-    { "joint": "head.turn", "amp": 22.9, "period": 2.513 }
+    { "joint": "head.turn", "amp": 22.9, "period": 2.513 },
+    { "joint": "body.turn", "amp": 28.6, "period": 4.833 }
   ]
 }

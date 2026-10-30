@@ -17,6 +17,9 @@ world.time("21:30");                  // the sun goes down
 
 Try it live: `npm run dev`, then open **`/dev/api.html`**, a playground with the house and examples you can edit and run.
 
+New to it? **[The guide](../docs/api-guide.md)** goes through it all step by step, with recipes. This page is the short
+reference.
+
 ## Four ideas
 
 1. **Everything has a name, the one you gave it in the editor.** `world.thing("sofa")`, `world.lamp("pendant")`,
@@ -53,7 +56,7 @@ Wherever an action takes a place to go to (`walkTo`, `moveTo`, `face`, `focus`, 
 | | |
 |---|---|
 | `await open(el, scene, { time, latitude })` | `el`: an element or `"#selector"`; `scene`: a scene file's URL or its JSON |
-| `world.character(name, { at, animal, hat, … })` | someone: the first call brings them in (by the door unless `at` says where), later calls give the same one. A cast member (`"cat"`) has their own look, an animal's name (`"fox"`) gives that animal, any other name gets the look you pass |
+| `world.character(name, { at, label, animal, hat, … })` | someone: the first call brings them in (by the door unless `at` says where), later calls give the same one. A cast member (`"cat"`) has their own look, an animal's name (`"fox"`) gives that animal, any other name gets the look you pass |
 | `world.lamp(name)` | a lamp of the scene |
 | `world.addLamp(name, { at, high, color, power, reach })` | a light of your own where the scene has none: `world.addLamp("hallCeiling", { at: "hall" })` (`high`: how high, 2.3 m unless the place says) |
 | `world.windows.set({ glow, over })` | the windows glow warm (0 … 1), as if the lights were on inside |
@@ -75,8 +78,9 @@ Wherever an action takes a place to go to (`walkTo`, `moveTo`, `face`, `focus`, 
 | | |
 |---|---|
 | `walkTo(place, { do, run, speed })` | walk (or run) there along the scene's paths; `do: "read"`: that move once they're there (instead of the spot's) |
-| `do(move, { for, times })` | any move: `"dance"`, `"wave"`, `"read"`, `"sleep"`… Without `for`/`times` they keep at it and the promise is done at once; with them, they go back to idle afterwards and the promise waits |
+| `do(move, { for, times })` | any move: `"dance"`, `"wave"`, `"read"`, `"sleep"`, `"toast"` (with a glass)… Without `for`/`times` they keep at it and the promise is done at once; with them, they go back to idle afterwards and the promise waits |
 | `say(text, { for })` | a speech bubble; the promise waits until it's gone |
+| `label = "Anna"` | a name tag over their head (`null`: none) |
 | `face(place)`, `turnTo(degrees)` | look that way |
 | `teleport(place, { do })` | be there at once |
 | `wear({ hat: "cowboy" })` | new clothes, or a new animal; what you leave out stays |
@@ -129,4 +133,4 @@ An app that already builds and draws the scene itself can bring it to life all t
 `createWorld(json, { loaded })`, with what `loadScene(json, { lights: "on" })` gave it. The world then lives in that
 scene as it is (where it stands, on the app's stage); the app calls `world.tick(dt)` every frame and goes on ticking
 and disposing the scene. The flat in this app does that (`js/apartment/scene.js`: its lamps, the time of day and taps; `residents.js`: the Cat and the
-Bunny; `moments.js`, `reminders.js`, `decor.js`, `people.js`, `party3d.js`: what pops in and out; `plant.js`, `fish.js`: attached).
+Bunny; `moments.js`, `reminders.js`, `decor.js`, `people.js`, `party3d.js`: what pops in and out, and the guests; `plant.js`, `fish.js`: attached).

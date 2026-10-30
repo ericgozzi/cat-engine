@@ -3,6 +3,7 @@
   "emoji": "🥂",
   "label": "Toast",
   "pose": "stand",
+  "holds": ["glass"],
   "loop": 6.67,
   "keys": [
     { "at": 0, "shoulder.forward": [5.7, 31.5], "elbow.bend": [11.5, 74.5], "head.nod": 0 },

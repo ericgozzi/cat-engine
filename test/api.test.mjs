@@ -261,3 +261,20 @@ test("attach: your own object, as a thing (tapped, shown, hidden, gone)", async 
   assert.equal(g.parent, null);
   assert.throws(() => world.thing("fish"), /No thing called "fish"/);
 });
+
+test("a name tag (label), kept through new clothes; a toast holds a glass", () => {
+  const world = fresh(), anna = world.character("anna", { animal: "fox", label: "Anna" });
+  const tags = (p) => p.three.root.children.filter((o) => o.isSprite).length;
+  assert.equal(anna.label, "Anna");
+  assert.equal(tags(anna), 1);
+  anna.wear({ hat: "cowboy" });
+  assert.equal(tags(anna), 1);
+  anna.label = null;
+  assert.equal(tags(anna), 0);
+  anna.do("toast");
+  play(world, 0.1);
+  assert.equal(anna.three.props.glass.visible, true);
+  anna.do("idle");
+  play(world, 0.1);
+  assert.equal(anna.three.props.glass.visible, false);
+});
