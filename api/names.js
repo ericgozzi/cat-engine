@@ -27,7 +27,7 @@ export function closest(name, names) {
 
 /** An error that helps: No lamp called "floorlamp". Did you mean "floorLamp"? Lamps here: … */
 export function notFound(what, name, names) {
-  const near = closest(name, names), list = [...names];
+  const list = [...names], near = closest(name, list);   // (names may be an iterator: it can be gone through once)
   const shown = list.length > 24 ? `${list.slice(0, 24).join(", ")}… (${list.length})` : list.join(", ");
   return new Error(`No ${what} called "${name}".${near ? ` Did you mean "${near}"?` : ""} ${list.length ? `${what[0].toUpperCase()}${what.slice(1)}s here: ${shown}` : `There are no ${what}s here.`}`);
 }

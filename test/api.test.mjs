@@ -22,6 +22,12 @@ test("a typo says what it probably meant", () => {
   assert.throws(() => world.time("half past nine"), /isn't a time/);
 });
 
+test("a lamp that isn't there: what it probably meant, and the lamps there are", () => {
+  const world = createWorld({ format: 1, id: "lit", ground: { w: 4, d: 4 }, lights: [{ name: "floorLamp", kind: "point", at: [0, 1.5, 0] }] });
+  assert.deepEqual(world.names().lamps, ["floorLamp"]);
+  assert.throws(() => world.lamp("floorlamp"), /Did you mean "floorLamp"\? Lamps here: floorLamp/);
+});
+
 test("someone walks to a spot, gets there, and does what the spot says", async () => {
   const world = fresh(), spots = world.names().spots;
   if (!spots.length) return;
