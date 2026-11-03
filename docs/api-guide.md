@@ -414,6 +414,61 @@ await world.camera.home();                      // back to seeing everything
 world.camera.controls = false;                  // visitors can't spin or zoom it
 ```
 
+### Shots
+
+The view people turn and zoom is flat, like a diorama. A **shot** is seen through a camera in perspective, closer and
+lower, like a film. It glides in from the flat view and back to it, without a jump.
+
+**The scene's own cameras.** Put a camera where you want it in the editor (📷 *A camera, from the view*) and name
+it. Then:
+
+```js
+world.camera.cut("stoveShot");                   // seen through it, at once
+await world.camera.moveTo("stoveShot");          // glide there (over: 1.5 s)
+await world.camera.moveTo({ at: [1, 1.6, 3], look: [1, 0.8, 0], fov: 40 });   // or somewhere of your own
+await world.camera.home();                       // back to the flat view
+```
+
+**A shot of someone**, worked out from their size and the way they face, so it works wherever they are:
+
+```js
+await world.camera.focus(cat, { shot: "closeup" });               // the face
+await world.camera.focus(cat, { shot: "portrait" });              // head and shoulders
+await world.camera.focus(cat, { shot: "full", from: "left" });    // all of them, from their left
+await world.camera.focus(cat, { shot: "wide", from: "view" });    // them and around them, from the view's side
+```
+
+`from`: `"front"` (the default), `"left"`, `"right"`, `"back"`, `"view"` (from where the view is now: handy when
+they face a wall, cooking), or degrees round from their front. `zoom: 1.5` is closer still; `raise: 0.2` puts
+them a fifth higher in the view. In a shot, `turn(90)` goes round what it looks at, and `zoom(2)` goes twice as close.
+Whatever stands between the camera and them (the cooker hood over someone cooking, the wall cabinets) is out of the
+picture while the shot lasts, as the walls fold down in the flat view; people never are.
+
+**Going along with someone.** The camera keeps them in the middle while they walk, until it's told something else
+(or `world.camera.stop()`):
+
+```js
+await world.camera.follow(cat);                         // the flat view, sliding along (zoom, raise as focus)
+world.camera.follow(cat, { shot: "full", from: "view" });   // a shot that goes with them
+await cat.walkTo("stove", { do: "stir" });
+world.camera.stop();
+```
+
+### A picture of someone
+
+`world.snapshot` takes a picture from a camera of its own, so the view doesn't move. It's good for profile pictures:
+
+```js
+const url = await world.snapshot(cat, { shot: "portrait", size: 256, alone: true });
+img.src = url;   // a PNG, see-through around them
+```
+
+`alone: true`: no one and nothing else in it; `background: "#FDF3E7"`: a colour behind them; `from`, `zoom`,
+`raise`: as for a shot; `as: "blob"` (or `"canvas"`) instead of a data URL. Name tags and bubbles stay out of it.
+
+An app that draws the scene itself gives `createWorld` its renderer (`{ renderer }`) for snapshots, and draws through
+`world.camera.view` (the flat camera, or a shot's): `renderer.render(scene, world.camera.view)`.
+
 ---
 
 ## 10. Every frame

@@ -69,7 +69,7 @@ Wherever an action takes a place to go to (`walkTo`, `moveTo`, `face`, `focus`, 
 | `world.wait(seconds)` | `await world.wait(2)` |
 | `world.every((dt, t) => …)` | something every frame; returns `stop()` |
 | `world.on("tap", ({ thing, character, room, point, handled }) => …)` | a tap anywhere; returns `off()`. A thing's or someone's own `on("tap")` hears it first; then `handled` is true |
-| `world.names()` | `{ things, lamps, spots, places, rooms, characters, moves, assets }` |
+| `world.names()` | `{ things, lamps, spots, places, rooms, characters, moves, assets, cameras }` |
 | `world.pause(on)` / `world.dispose()` | stop and go on / take it all away |
 | `world.three` | the three.js insides (`scene`, `camera`, `renderer`, `controls`…), for what the API doesn't do |
 
@@ -120,6 +120,12 @@ with it, in its colour.
 | `world.camera.home()` | everything in view again |
 | `world.camera.turn(degrees)`, `world.camera.zoom(z)` | |
 | `world.camera.controls = false` | people can't turn or zoom it themselves |
+| `world.camera.cut(name)`, `world.camera.moveTo(name \| { at, look, fov }, { over })` | seen through one of the scene's cameras (made in the editor), at once or gliding there. `home()` (or `focus` without a shot) goes back to the flat view |
+| `world.camera.focus(someone, { shot, from, zoom, raise, over })` | a shot of them, in perspective: `shot`: `"closeup"`, `"portrait"`, `"full"`, `"wide"`; `from`: `"front"`, `"left"`, `"right"`, `"back"`, `"view"` or degrees round from their front |
+| `world.camera.follow(someone, { shot, from, zoom, raise })` | goes along with them while they walk (the flat view, or a shot), until the camera's told something else; the promise: once they're in the view |
+| `world.camera.stop()` | stays where it is |
+| `world.camera.view`, `world.camera.inShot` | the camera to draw through now (the flat one, or a shot's). In a shot, what stands between the camera and who it looks at (a cooker hood, wall cabinets) is out of the picture while it lasts, as the walls fold down; never anyone |
+| `world.snapshot(someone, { shot, from, size, alone, background, as })` | a picture of them from a camera of its own (the view doesn't move): a promise of a PNG data URL. `alone`: nothing else in it; `as: "blob"`, `"canvas"` |
 
 ## Without a screen
 
@@ -130,6 +136,8 @@ with it, in its colour.
 the scene's (what the editor shows).
 
 An app with its own camera: `createWorld(json, { camera, controls })` (an OrbitControls), and `world.camera` moves it.
+It draws through `world.camera.view` (the shots have a camera of their own), and gives `{ renderer }` for
+`world.snapshot`.
 
 An app that already builds and draws the scene itself can bring it to life all the same:
 `createWorld(json, { loaded })`, with what `loadScene(json, { lights: "on" })` gave it. The world then lives in that

@@ -304,3 +304,125 @@ test("the camera: focus (zoom, from the other side, raised), turn, home", async 
   world.camera.controls = false;
   assert.equal(controls.enabled, false);
 });
+
+// a world with a camera (the stage's kind: flat, an orbit's controls) and two cameras of the scene's own
+async function filmed() {
+  const THREE = await import("three");
+  const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100), controls = { target: new THREE.Vector3(0, 0.6, 0), enabled: true };
+  camera.position.set(10, 14, 10);
+  camera.lookAt(controls.target);
+  const cams = [{ name: "stoveShot", at: [1, 1.6, 3], look: [1, 0.8, 0], fov: 40 }, { name: "wide", at: [6, 5, 6], look: [0, 0, 0] }];
+  const world = createWorld({ ...json, cameras: cams }, { camera, controls });
+  return { THREE, world, camera, controls };
+}
+const inView = (THREE, cam, p) => { cam.updateMatrixWorld(); const v = p.clone().project(cam); return Math.max(Math.abs(v.x), Math.abs(v.y)); };
+
+test("the scene's cameras: a cut, a glide, and back to the flat view", async () => {
+  const { THREE, world, camera, controls } = await filmed();
+  assert.deepEqual(world.names().cameras, ["stoveShot", "wide"]);
+  assert.throws(() => world.camera.cut("stoveshto"), /Did you mean "stoveShot"/);
+  world.camera.cut("stoveShot");
+  const v = world.camera.view, at = world.root.localToWorld(new THREE.Vector3(1, 1.6, 3));
+  assert.ok(v.isPerspectiveCamera && v !== camera, "seen through the shot's camera");
+  assert.ok(v.position.distanceTo(at) < 1e-6, "where the editor put it");
+  assert.ok(Math.abs(v.fov - 40) < 1e-6);
+  assert.equal(controls.enabled, false, "people can't turn it in a shot");
+  const going = world.camera.moveTo("wide", { over: 1 });
+  play(world, 0.5);
+  assert.ok(world.camera.view.position.distanceTo(at) > 0.1, "on the way");
+  play(world, 0.7);
+  assert.equal(await going, true);
+  assert.ok(world.camera.view.position.distanceTo(world.root.localToWorld(new THREE.Vector3(6, 5, 6))) < 1e-6);
+  const back = world.camera.home({ over: 1 });
+  play(world, 1.2);
+  assert.equal(await back, true);
+  assert.equal(world.camera.view, camera);
+  assert.equal(controls.enabled, true);
+});
+
+test("a shot of someone: from the front, the face in the middle; closer is closer", async () => {
+  const { THREE, world } = await filmed();
+  const cat = world.character("cat", { at: [0, 0] });
+  cat.turnTo(90, { over: 0 });
+  play(world, 0.1);
+  world.camera.focus(cat, { shot: "closeup", over: 0 });
+  const v = world.camera.view, face = cat.three.head.localToWorld(new THREE.Vector3(0, 0.15, 0));
+  assert.ok(inView(THREE, v, face) < 0.15, "the face in the middle");
+  const feet = world.root.localToWorld(new THREE.Vector3(cat.position.x, 0, cat.position.z));
+  assert.ok(v.position.x - feet.x > 0.5, "in front of them (they face +x)");
+  const close = v.position.distanceTo(face);
+  world.camera.focus("cat", { shot: "full", from: "back", over: 0 });
+  assert.ok(world.camera.view.position.x < feet.x, "from behind");
+  assert.ok(world.camera.view.position.distanceTo(face) > close * 1.5, "a full shot is further away");
+  assert.throws(() => world.camera.focus(cat, { shot: "selfie" }), /No shot called/);
+  assert.throws(() => world.camera.focus(cat, { shot: "portrait", from: "behind" }), /side/);
+});
+
+test("follow: the view goes along with someone who walks (flat, and in a shot)", async () => {
+  const { THREE, world, controls } = await filmed();
+  const spots = world.names().spots;
+  if (spots.length < 2) return;
+  const cat = world.character("walker", { at: spots[0] });
+  const framed = world.camera.follow(cat);
+  play(world, 3);
+  assert.equal(await framed, true);
+  cat.walkTo(spots.at(-1));
+  play(world, 40);
+  const p = world.root.localToWorld(new THREE.Vector3(cat.position.x, 0, cat.position.z));
+  assert.ok(Math.hypot(controls.target.x - p.x, controls.target.z - p.z) < 0.05, "the view's middle is where they are");
+
+  world.camera.follow(cat, { shot: "full", over: 0.5 });
+  play(world, 1);
+  cat.walkTo(spots[0]);
+  play(world, 40);
+  const face = cat.three.head.localToWorld(new THREE.Vector3(0, 0.15, 0));
+  assert.ok(inView(THREE, world.camera.view, face) < 0.6, "still in the shot");
+  world.camera.stop();
+  const stays = world.camera.view.position.clone();
+  cat.walkTo(spots.at(-1));
+  play(world, 2);
+  assert.ok(world.camera.view.position.distanceTo(stays) < 1e-9, "stopped: it stays");
+});
+
+test("a snapshot of someone: from a camera of its own, the view untouched, everything as it was", async () => {
+  const { THREE, world, camera } = await filmed();
+  const cat = world.character("cat", { at: [0, 0], label: "Mimi" });
+  play(world, 0.1);
+  const renders = [], vp = new THREE.Vector4(0, 0, 400, 300);
+  const renderer = {
+    domElement: {}, getPixelRatio: () => 2, getDrawingBufferSize: (v) => v.set(800, 600),
+    getViewport: (v) => v.copy(vp), setViewport() {}, getScissor: (v) => v.set(0, 0, 400, 300), setScissor() {},
+    getScissorTest: () => false, setScissorTest() {},
+    render: (scene, cam) => renders.push({ cam, tag: cat.three.root.children.find((o) => o.isSprite)?.visible, seen: world.root.children.filter((o) => o.visible && !o.isLight).length }),
+  };
+  const w2 = createWorld(json, { renderer });
+  await assert.rejects(() => fresh().snapshot("cat"), /needs a screen/);
+  assert.ok(w2.snapshot);
+  const { snapshot } = await import("../api/camera.js");
+  const before = world.root.children.filter((o) => o.visible).length;
+  const url = await snapshot(world, renderer, cat, { alone: true, size: 128 });
+  assert.equal(typeof url, "string");
+  assert.ok(renders[0].cam.isPerspectiveCamera && renders[0].cam !== world.camera.view);
+  assert.equal(renders[0].tag, false, "no name tag in the picture");
+  assert.equal(renders[0].seen, 1, "alone: just them");
+  assert.equal(renders[1].cam, camera, "the view drawn again straight after");
+  assert.equal(cat.three.root.children.find((o) => o.isSprite).visible, true);
+  assert.equal(world.root.children.filter((o) => o.visible).length, before, "everything back");
+});
+
+test("a shot: what's in the way is out of it while it lasts (never anyone), and back after", async () => {
+  const { THREE, world } = await filmed();
+  const cat = world.character("cat", { at: [0, 0] }), dog = world.character("dog", { at: [0, 0.6] });
+  play(world, 0.1);
+  // a cupboard between the camera and the cat's face, the dog too
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.6, 0.1), new THREE.MeshBasicMaterial());
+  const face = cat.three.head.localToWorld(new THREE.Vector3(0, 0.15, 0));
+  box.position.copy(world.root.worldToLocal(face.clone())).add(new THREE.Vector3(0, 0, 0.8));
+  world.root.add(box);
+  world.root.updateMatrixWorld(true);   // (as a frame drawn would)
+  world.camera.focus(cat, { shot: "closeup", from: "front", over: 0 });
+  assert.equal(box.visible, false, "the cupboard's out of the shot");
+  assert.ok(dog.three.root.visible, "people stay");
+  world.camera.home({ over: 0 });
+  assert.equal(box.visible, true, "and back in the house");
+});

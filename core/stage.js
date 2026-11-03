@@ -67,7 +67,7 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
   renderer.domElement.addEventListener("pointerup", (e) => {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
     const r = renderer.domElement.getBoundingClientRect();
-    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), viewOf());
     for (const hit of ray.intersectObjects(scene.children, true)) {
       if (!hit.object.visible) continue;
       for (let o = hit.object; o; o = o.parent) if (o.userData.tap) { o.userData.tap(hit); return; }
@@ -75,6 +75,7 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
   });
 
   const frames = [];
+  let viewOf = () => camera;   // the camera it's seen through (setView: another one, now and then)
   const timer = new THREE.Timer();
   let visible = true, paused = false;
   const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0 });
@@ -85,12 +86,14 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
     if (paused || !visible || document.hidden) return;
     controls.update();
     for (const fn of frames) fn(t, dt);
-    renderer.render(scene, camera);
+    renderer.render(scene, viewOf());
   });
 
   return {
     scene, camera, renderer, controls, sun, hemi,
     onFrame(fn) { frames.push(fn); },
+    /** fn() → the camera to draw through, every frame (default: the stage's own) */
+    setView(fn) { viewOf = fn || (() => camera); },
     setPaused(p) { paused = p; },
     reset() { controls.reset(); },
     /** stop drawing, free the GPU and remove the canvas */

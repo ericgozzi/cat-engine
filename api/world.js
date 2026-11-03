@@ -3,7 +3,7 @@
 // createWorld has no screen (Node can run it: the tests do); open() (index.js) puts one on the page.
 import * as THREE from "three";
 import { loadScene } from "../scene/build.js";
-import { lightingOf } from "../scene/lighting.js";
+import { lightingOf, camerasOf } from "../scene/lighting.js";
 import { buildAsset, paramsOf } from "../scene/kit.js";
 import { group } from "../core/kit.js";
 import { sunAt } from "../core/sun.js";
@@ -13,7 +13,7 @@ import { makeCharacter } from "./character.js";
 import { makeLamp } from "./lamp.js";
 import { makeThing } from "./thing.js";
 import { notFound } from "./names.js";
-import { makeCamera } from "./camera.js";
+import { makeCamera, snapshot } from "./camera.js";
 
 const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
 const GLOWS = /shade|bulb|glow|flame/i;   // a lamp's parts that light up with it
@@ -25,9 +25,11 @@ const D2R = Math.PI / 180;
  * loaded: the scene, already built by loadScene(json, { lights: "on" }) and on show (an app that draws it itself):
  * the world lives in it as it is, and the app goes on ticking and disposing it.
  * lighting: { sun: { power, color }, sky: { power, color, ground } } instead of the scene's own (what the editor says).
- * camera, controls: the app's camera and its OrbitControls: world.camera moves them (focus, home, turn, zoom).
+ * camera, controls: the app's camera and its OrbitControls: world.camera moves them (focus, home, turn, zoom), and has
+ * shots (the scene's cameras, someone's close-up): the app draws through world.camera.view.
+ * renderer: the app's WebGLRenderer, for world.snapshot (pictures of someone).
  */
-export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting, camera, controls } = {}) {
+export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting, camera, controls, renderer } = {}) {
   const scene = new THREE.Scene();
   const s = loaded || loadScene(json, { lights: "on" });   // (its lamps: ours to switch)
   const root = s.root, center = s.data.center || { x: 0, z: 0 };
@@ -233,11 +235,16 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
       world.emit("tap", e);
     },
 
-    /** Every name there is: { things, lamps, spots, places, rooms, characters, moves, assets } */
+    /** A picture of someone (a profile picture), from a camera of its own: the view doesn't move. → a promise of a
+     *  data URL. world.snapshot(cat, { shot: "portrait", from: "front", size: 256, alone: true, background }) */
+    snapshot(target, opts) { return snapshot(world, renderer, target, opts); },
+
+    /** Every name there is: { things, lamps, spots, places, rooms, characters, moves, assets, cameras } */
     names() {
       return {
         things: items.map((i) => i.name), lamps: [...lampSources.keys()], spots: Object.keys(s.spots), places: Object.keys(s.places),
         rooms: Object.keys(s.rooms), characters: [...people.keys()], moves: MOVE_LIST.map((m) => m.id), assets: LIBRARY.map((a) => a.id),
+        cameras: camerasOf(json).map((c) => c.name),
       };
     },
 
@@ -259,11 +266,11 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
       for (const [k, v] of things) if (v === x) { things.delete(k); moving.delete(k); const i = items.indexOf(k); if (i >= 0) items.splice(i, 1); }
     },
     /** what the engine built: { scene, root, loaded (loadScene's) } */
-    three: { scene, root, loaded: s, sun, sky },
+    three: { scene, root, loaded: s, sun, sky, renderer },
     dispose() { clock.clear(); listeners.clear(); for (const p of [...people.values()]) p.remove(); if (!loaded) s.dispose(); },
   };
 
-  if (camera && controls) world.camera = makeCamera(world, camera, controls);
+  if (camera && controls) world.camera = makeCamera(world, camera, controls, { json });
 
   function assetOf(o) {
     for (let x = o; x && x !== root; x = x.parent) {

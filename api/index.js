@@ -41,15 +41,16 @@ export async function open(el, scene, { latitude = 47.4, time, around = Infinity
     azRange: (around * Math.PI) / 180,
   });
   const { camera, controls } = stage;
-  const world = createWorld(json, { latitude, sun: stage.sun, sky: stage.hemi, camera, controls, lighting });
+  const world = createWorld(json, { latitude, sun: stage.sun, sky: stage.hemi, camera, controls, lighting, renderer: stage.renderer });
   const loaded = world.three.loaded;
   stage.scene.add(world.root);
   world.root.userData.tap = (hit) => world.tap(hit);
 
   const look = new THREE.Vector3();
+  stage.setView(() => world.camera.view);   // (the flat view, or a shot's camera)
   stage.onFrame((t, dt) => {
     world.tick(dt);
-    loaded.faceCamera(camera.getWorldDirection(look), dt);   // (an interior's walls fold down when they face us)
+    loaded.faceCamera(world.camera.view.getWorldDirection(look), dt);   // (an interior's walls fold down when they face us)
   });
 
   Object.assign(world.three, { stage, camera, controls, renderer: stage.renderer });

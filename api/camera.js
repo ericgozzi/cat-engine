@@ -1,47 +1,370 @@
-// The camera, the easy way: look at a room, a thing, someone; back to seeing it all; go round; zoom. For any
-// camera and OrbitControls (open() gives the stage's; an app with its own: createWorld(json, { camera, controls })).
+// The camera, the easy way: look at a room, a thing, someone; back to seeing it all; go round; zoom. Shots too: the
+// scene's own cameras (made in the editor: cut to one, glide to it), shots of someone (a close-up, a portrait…), going
+// along with someone who walks, and pictures of someone (world.snapshot: a profile picture).
+// For any camera and OrbitControls (open() gives the stage's; an app with its own: createWorld(json, { camera,
+// controls }), and it draws through world.camera.view).
+//
+// The view people turn and zoom is the camera they gave (flat, in the stage: a diorama). A shot is seen through a
+// second camera, in perspective: on the way to a shot it starts as the flat view's double (far away, nearly flat, the
+// same size), so the glide doesn't jump; on the way back it ends there, and the flat one takes over again.
 import * as THREE from "three";
+import { camerasOf, cameraPose, CAMERA_FOV } from "../scene/lighting.js";
+import { notFound } from "./names.js";
+import { quietly, Interrupted } from "./clock.js";
 
 const D2R = Math.PI / 180;
+const UP = new THREE.Vector3(0, 1, 0);
 const out = (x) => 1 - Math.pow(1 - x, 3);   // (quick, then settling: it answers a tap)
+const inOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);   // (a camera move: gently off, gently in)
 const wrap = (a) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+const KEY = "world.camera";
+
+/** How far the flat view's double stands, in perspective (far: nearly flat) */
+const FAR = 150;
+/** A shot's lens (degrees, from top to bottom of the view) */
+export const SHOT_FOV = 30;
+/** The shots of someone: y: the middle of the view (m), frame: how much is seen (the view's height, m), tilt: how far
+ *  the camera looks down at them (degrees). From their body: feet, height (feet to the top of the head), the head's
+ *  middle and size. */
+export const SHOTS = {
+  closeup: (b) => ({ y: b.face.y - b.headSize * 0.1, frame: b.headSize * 2.3, tilt: 5 }),
+  portrait: (b) => ({ y: b.face.y - b.headSize * 0.35, frame: b.headSize * 2.6, tilt: 9 }),
+  full: (b) => ({ y: b.feet + b.height * 0.5, frame: b.height * 1.3, tilt: 14 }),
+  wide: (b) => ({ y: b.feet + b.height * 0.45, frame: Math.max(3, b.height * 3.5), tilt: 26 }),
+};
+/** Where from, round someone: degrees from their front (+: their left) */
+const SIDES = { front: 0, left: 90, right: -90, back: 180 };
+
+// ── A pose of the shot camera: look (where it looks, world), dir (from there to the camera), dist, frame (how much it
+// sees there, top to bottom); its lens follows from them.
+function applyPose(cam, p) {
+  cam.position.copy(p.look).addScaledVector(p.dir, p.dist);
+  cam.up.copy(UP);
+  cam.lookAt(p.look);
+  cam.fov = (2 * Math.atan(p.frame / 2 / p.dist)) / D2R;
+  cam.near = THREE.MathUtils.clamp(p.dist * 0.02, 0.02, 2);
+  cam.far = p.dist + 200;
+  cam.updateProjectionMatrix();
+}
+const clonePose = (p) => ({ look: p.look.clone(), dir: p.dir.clone(), dist: p.dist, frame: p.frame });
+const geo = (a, b, k) => a * Math.pow(b / a, k);
+
+/** On the way between two poses. Closing in, it gets over there before it's close (what it goes to stays in the view);
+ *  going out, the same way backwards. */
+function lerpPose(a, b, k) {
+  if (b.frame > a.frame * 1.0001) return lerpPose(b, a, 1 - k);
+  const frame = geo(a.frame, b.frame, k), far = a.look.distanceTo(b.look);
+  const kLook = far > 1e-6 ? Math.max(k, Math.min(1, 1 - (0.3 * frame) / far)) : k;
+  const q = new THREE.Quaternion().setFromUnitVectors(a.dir, b.dir);
+  return {
+    look: a.look.clone().lerp(b.look, kLook),
+    dir: a.dir.clone().applyQuaternion(new THREE.Quaternion().slerp(q, k)).normalize(),
+    dist: geo(a.dist, b.dist, k), frame,
+  };
+}
+
+/** What stands between a shot's camera and who it looks at (a cooker hood, the wall cabinets, a fridge) is out of the
+ *  picture while it does, as the diorama's walls fold down when they face the view. Never anyone, and not what's right
+ *  by them (the pot on the hob). hidden: a Set of what's out now (what isn't in the way any more comes back). */
+const ray = new THREE.Raycaster();
+function cutAway(root, cam, p, hidden) {
+  for (const o of hidden) o.visible = true;
+  hidden.clear();
+  if (!(p.dist < 8)) return;   // (from afar it's the diorama: nothing in the way)
+  cam.updateMatrixWorld();
+  const up = UP.clone().addScaledVector(p.dir, -p.dir.y).normalize(), side = new THREE.Vector3().crossVectors(up, p.dir).normalize();
+  const f = p.frame;
+  const aims = [[0, 0], [0, 0.22], [0, -0.22], [0.2, 0], [-0.2, 0], [0, 0.4]].map(([x, y]) => p.look.clone().addScaledVector(side, x * f).addScaledVector(up, y * f));
+  const from = cam.position;
+  ray.camera = cam;   // (sprites ask for it)
+  for (const aim of aims) {
+    const d = aim.distanceTo(from);
+    ray.set(from, aim.clone().sub(from).normalize());
+    ray.far = d - Math.max(0.35, d * 0.12);
+    for (const h of ray.intersectObject(root, true)) {
+      const o = h.object;
+      if (!o.visible || o.isSprite || !o.isMesh || hidden.has(o)) continue;
+      let person = false;
+      for (let x = o; x && x !== root; x = x.parent) if (x.userData.person) { person = true; break; }
+      if (person) continue;
+      o.visible = false;
+      hidden.add(o);
+    }
+  }
+}
+
+/** A camera's pose as the shot camera's (a flat one: its double, far away). */
+function poseOf(camera, target) {
+  const off = camera.position.clone().sub(target), dir = off.clone().normalize();
+  if (camera.isOrthographicCamera) return { look: target.clone(), dir, dist: FAR, frame: (camera.top - camera.bottom) / camera.zoom };
+  const dist = off.length();
+  return { look: target.clone(), dir, dist, frame: (2 * dist * Math.tan((camera.fov * D2R) / 2)) / (camera.zoom || 1) };
+}
+
+/** Someone's (or something's) body, in the world: { at (their feet), feet, height, face, headSize, facing, person } */
+function bodyOf(world, target) {
+  const person = typeof target === "string" ? world.characters.find((p) => p.name === target) : target?.three?.head ? target : null;
+  if (person) {
+    person.update?.(world.clock.now, 0);   // (where they are now: just told to be somewhere else, they're not drawn there yet)
+    const c = person.three;
+    c.root.updateWorldMatrix(true, true);
+    const at = c.root.getWorldPosition(new THREE.Vector3());
+    const face = c.head.localToWorld(new THREE.Vector3(0, 0.15, 0)), headSize = 0.34 * c.head.getWorldScale(new THREE.Vector3()).y;
+    const fwd = c.root.getWorldDirection(new THREE.Vector3());
+    return { person, at, feet: at.y, height: face.y + headSize / 2 - at.y, face, headSize, facing: Math.atan2(fwd.x, fwd.z) };
+  }
+  // a thing, a spot, a place, a room, a point: as tall as the thing (else as someone is)
+  const p = world.pointOf(target), root = world.root;
+  root.updateWorldMatrix(true, false);
+  const at = root.localToWorld(new THREE.Vector3(p.x, p.y ?? 0, p.z));
+  let height = 1;
+  if (p.thing) {
+    const box = new THREE.Box3().setFromObject(world.thing(target).three);
+    if (!box.isEmpty()) { at.y = box.min.y; height = Math.max(0.1, box.max.y - box.min.y); }
+  }
+  const headSize = Math.min(0.45, height * 0.4);
+  const turn = p.rot != null ? p.rot + new THREE.Euler().setFromQuaternion(root.getWorldQuaternion(new THREE.Quaternion()), "YXZ").y : null;
+  return { person: null, at, feet: at.y, height, face: new THREE.Vector3(at.x, at.y + height - headSize / 2, at.z), headSize, facing: turn };
+}
+
+/** A shot of someone (or something) → a pose. viewDir: where the view is seen from now (for from: "view"). */
+export function shotPose(world, target, { shot = "portrait", from, zoom = 1, raise = 0 } = {}, viewDir) {
+  const S = SHOTS[shot];
+  if (!S) throw notFound("shot", shot, Object.keys(SHOTS));
+  const b = bodyOf(world, target), s = S(b);
+  const side = from ?? (b.facing != null ? "front" : "view");
+  if (typeof side === "string" && side !== "view" && !(side in SIDES)) throw notFound("side", side, [...Object.keys(SIDES), "view"]);
+  const fromView = viewDir ? Math.atan2(viewDir.x, viewDir.z) : Math.PI / 4;
+  const round = typeof side === "number" ? side * D2R : side === "view" ? 0 : SIDES[side] * D2R;
+  // (round from their front; from the view's side when it's said, or when there's no front to go by)
+  const az = side === "view" || b.facing == null ? fromView + (typeof side === "number" ? round : 0) : b.facing + round;
+  const tilt = s.tilt * D2R, dir = new THREE.Vector3(Math.sin(az) * Math.cos(tilt), Math.sin(tilt), Math.cos(az) * Math.cos(tilt));
+  const frame = s.frame / zoom, dist = frame / 2 / Math.tan((SHOT_FOV * D2R) / 2);
+  const look = new THREE.Vector3(b.at.x, s.y, b.at.z);
+  if (raise) look.addScaledVector(UP.clone().addScaledVector(dir, -dir.y).normalize(), -frame * raise);
+  return { look, dir, dist, frame };
+}
+
+/** A camera of the scene (its name), or { at, look, fov } in the scene file's metres → a pose */
+function scenePose(world, json, where) {
+  let cam = where;
+  if (typeof where === "string") {
+    const c = camerasOf(json).find((x) => x.name === where);
+    if (!c) throw notFound("camera", where, camerasOf(json).map((x) => x.name));
+    cam = cameraPose(json, c, 0);
+  }
+  if (!cam?.at || !cam?.look) throw new Error("world.camera.moveTo: a camera's name, or { at: [x, y, z], look: [x, y, z], fov }");
+  const root = world.root;
+  root.updateWorldMatrix(true, false);
+  const at = root.localToWorld(new THREE.Vector3(...cam.at)), look = root.localToWorld(new THREE.Vector3(...cam.look));
+  const off = at.clone().sub(look), dist = Math.max(1e-3, off.length());
+  return { look, dir: off.normalize(), dist, frame: 2 * dist * Math.tan(((cam.fov ?? CAMERA_FOV) * D2R) / 2) };
+}
 
 /** → world.camera. Where the camera looks when it's made is "home". high: how high it looks at a place (m). */
-export function makeCamera(world, camera, controls, { high = 0.6 } = {}) {
+export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = {}) {
   const home = { target: controls.target.clone(), zoom: camera.zoom };
   const azimuth = () => { const o = camera.position.clone().sub(controls.target); return Math.atan2(o.x, o.z); };
   const homeAz = azimuth();
+  const shot = new THREE.PerspectiveCamera(SHOT_FOV, 1, 0.05, 400);
+  shot.name = "shot";
+  let view = camera, cur = null, userControls = controls.enabled, follow = null;
+  const hidden = new Set();   // (what's out of the shot: in the way)
 
-  function move(target, zoom, turn, over) {
-    const fromT = controls.target.clone(), fromZ = camera.zoom, off = camera.position.clone().sub(controls.target);
-    const toT = target ?? fromT, toZ = zoom ?? fromZ;
-    return world.clock.change("world.camera", over, (k) => {
-      controls.target.lerpVectors(fromT, toT, k);
-      camera.zoom = fromZ + (toZ - fromZ) * k;
-      camera.position.copy(controls.target).add(off.clone().applyAxisAngle(THREE.Object3D.DEFAULT_UP, turn * k));
-      camera.updateProjectionMatrix();
-    }, out);
+  const aspect = () => (camera.isOrthographicCamera ? (camera.right - camera.left) / (camera.top - camera.bottom) : camera.aspect);
+  const set = (p) => { cur = p; shot.aspect = aspect(); applyPose(shot, p); cutAway(world.root, shot, p, hidden); };
+  const viewDir = () => (view === shot ? cur.dir : camera.position.clone().sub(controls.target).normalize());
+  function into() { if (view !== shot) { userControls = controls.enabled; controls.enabled = false; view = shot; } }
+  function leave() {
+    if (view !== shot) return;
+    view = camera; controls.enabled = userControls;
+    for (const o of hidden) o.visible = true;
+    hidden.clear();
   }
 
-  return {
+  /** Glide the shot camera to a pose (or to () => a pose, when it moves) */
+  function glide(to, over, then) {
+    const from = view === shot ? clonePose(cur) : poseOf(camera, controls.target), want = typeof to === "function" ? to : () => to;
+    into();
+    return world.clock.change(KEY, over, (k) => { set(k >= 1 ? clonePose(want()) : lerpPose(from, want(), k)); if (k >= 1) then?.(); }, inOut);
+  }
+  /** From a shot back to the flat view (as it is then: it may move on the way) */
+  const back = (over) => glide(() => poseOf(camera, controls.target), over, leave);
+
+  /** The flat view, moved: k 0 → 1 */
+  function flat(target, zoom, turn) {
+    const fromT = controls.target.clone(), fromZ = camera.zoom, off = camera.position.clone().sub(controls.target);
+    const toT = target ?? fromT, toZ = zoom ?? fromZ;
+    return (k) => {
+      controls.target.lerpVectors(fromT, toT, k);
+      camera.zoom = fromZ + (toZ - fromZ) * k;
+      camera.position.copy(controls.target).add(off.clone().applyAxisAngle(UP, turn * k));
+      camera.updateProjectionMatrix();
+    };
+  }
+  function move(target, zoom, turn, over) {
+    stopFollowing();
+    if (view === shot) { flat(target, zoom, turn)(1); return back(over); }   // (the flat view, there at once; and back to it)
+    return world.clock.change(KEY, over, flat(target, zoom, turn), out);
+  }
+  function stopFollowing() {
+    if (!follow) return;
+    const f = follow;
+    follow = null;
+    f.stop();
+    f.reject(new Interrupted(`${KEY}: follow`));
+  }
+  /** Where someone (or something) is now, at their feet (world) */
+  const feetOf = (target) => bodyOf(world, target).at;
+
+  const cam = {
     /** Look at a room, thing, spot, someone, or [x, z]: { zoom (1: as at home), from: degrees round from home's side
      *  (180: from the other side), raise: how far up the view it sits (0.2: a fifth higher, for a card over the
-     *  bottom), high: how high to look (m), over: seconds } */
-    focus(target, { zoom = 1.8, from, raise = 0, high: h = high, over = 0.9 } = {}) {
-      const p = world.pointOf(target), to = new THREE.Vector3(p.x, h, p.z).add(world.root.position);
+     *  bottom), high: how high to look (m), over: seconds }.
+     *  A shot of them ({ shot: "closeup" | "portrait" | "full" | "wide" }): in perspective, from: "front" | "left" |
+     *  "right" | "back" | "view" (from where the view is) | degrees round from their front; zoom: closer (2: twice). */
+    focus(target, { zoom, from, raise = 0, high: h = high, over, shot: s } = {}) {
+      if (s) { stopFollowing(); return glide(shotPose(world, target, { shot: s, from, zoom, raise }, viewDir()), over ?? 1.4); }
+      const p = world.pointOf(target), to = new THREE.Vector3(p.x, h, p.z).add(world.root.position), z = zoom ?? 1.8;
       if (raise && camera.isOrthographicCamera) {
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-        to.addScaledVector(up, -((camera.top - camera.bottom) / zoom) * raise);
+        to.addScaledVector(up, -((camera.top - camera.bottom) / z) * raise);
       }
-      return move(to, zoom, from == null ? 0 : wrap(homeAz + from * D2R - azimuth()), over);
+      return move(to, z, from == null ? 0 : wrap(homeAz + from * D2R - azimuth()), over ?? 0.9);
     },
+    /** Glide to one of the scene's cameras (made in the editor), by its name, or to { at, look, fov } (the scene
+     *  file's metres): { over: seconds } */
+    moveTo(where, { over = 1.5 } = {}) {
+      const p = scenePose(world, json, where);
+      stopFollowing();
+      return glide(p, over);
+    },
+    /** Be seen through one of the scene's cameras at once (a cut) */
+    cut(where) { return cam.moveTo(where, { over: 0 }); },
+    /** Go along with someone (or something that moves) until the camera's told something else: the view keeps them in
+     *  the middle. { shot, from, zoom, raise }: a shot of them that goes with them (as focus says; it stays on the side
+     *  it starts on); without: the flat view (zoom, raise, high as focus). → done once they're in the view */
+    follow(target, { shot: s, from, zoom, raise = 0, high: h = high, over = 1.2 } = {}) {
+      stopFollowing();
+      const [p, resolve, reject] = quietly();
+      let stop;
+      if (s) {
+        const p0 = shotPose(world, target, { shot: s, from, zoom, raise }, viewDir()), off = p0.look.clone().sub(feetOf(target));
+        const want = () => ({ ...clonePose(p0), look: feetOf(target).add(off) });
+        let there = false;
+        glide(want, over).then(() => { there = true; resolve(true); }, () => {});
+        stop = world.clock.every((dt) => {
+          if (!there || view !== shot) return;
+          const w = want();
+          cur.look.lerp(w.look, 1 - Math.exp(-dt * 6));
+          set(cur);
+        });
+      } else {
+        if (view === shot) back(over);
+        const z = zoom;
+        let there = false;
+        stop = world.clock.every((dt) => {
+          const to = feetOf(target).setY(h), k = 1 - Math.exp(-dt * 3);
+          if (raise && camera.isOrthographicCamera) {
+            const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+            to.addScaledVector(up, -((camera.top - camera.bottom) / camera.zoom) * raise);
+          }
+          const d = to.sub(controls.target).multiplyScalar(k);
+          controls.target.add(d);
+          camera.position.add(d);
+          if (z != null) { camera.zoom += (z - camera.zoom) * k; camera.updateProjectionMatrix(); }
+          if (!there && view === camera && d.length() / k < 0.05 && (z == null || Math.abs(z - camera.zoom) < 0.02)) { there = true; resolve(true); }
+        });
+      }
+      follow = { stop, reject: (e) => reject(e) };
+      return p;
+    },
+    /** Stay where it is now (stop following, stop gliding) */
+    stop() { stopFollowing(); world.clock.cancel(KEY); return cam; },
     /** Back to seeing it all */
     home({ over = 0.9 } = {}) { return move(home.target.clone(), home.zoom, 0, over); },
-    /** Go round it, in degrees (+: to the left) */
-    turn(degrees, { over = 0.8 } = {}) { return move(null, null, degrees * D2R, over); },
-    zoom(z, { over = 0.6 } = {}) { return move(null, z, 0, over); },
-    /** Let people turn and zoom it with the mouse / fingers (default: yes) */
-    set controls(on) { controls.enabled = !!on; },
-    get controls() { return controls.enabled; },
+    /** Go round it, in degrees (+: to the left). In a shot: round what it looks at. */
+    turn(degrees, { over = 0.8 } = {}) {
+      if (view !== shot) return move(null, null, degrees * D2R, over);
+      stopFollowing();
+      const p = clonePose(cur);
+      p.dir.applyAxisAngle(UP, degrees * D2R);
+      return glide(p, over);
+    },
+    /** The flat view: how close (1: as at home). In a shot: z times closer than now. */
+    zoom(z, { over = 0.6 } = {}) {
+      if (view !== shot) return move(null, z, 0, over);
+      stopFollowing();
+      return glide({ ...clonePose(cur), dist: cur.dist / z, frame: cur.frame / z }, over);
+    },
+    /** The camera to draw through now: the flat view, or a shot's (open() does it; an app that draws the scene
+     *  itself: renderer.render(scene, world.camera.view)) */
+    get view() {
+      if (view === shot) { shot.aspect = aspect(); shot.updateProjectionMatrix(); }
+      return view;
+    },
+    /** In a shot (the scene's camera, someone's close-up…) rather than the flat view */
+    get inShot() { return view === shot; },
+    /** Let people turn and zoom it with the mouse / fingers (default: yes; not while in a shot) */
+    set controls(on) { userControls = !!on; if (view !== shot) controls.enabled = !!on; },
+    get controls() { return userControls; },
+    /** The scene's cameras' names */
+    get names() { return camerasOf(json).map((c) => c.name); },
   };
+  return cam;
+}
+
+/**
+ * A picture of someone (or something), from a camera of its own: the view doesn't move. → a promise of a data URL
+ * (as: "blob" a Blob, "canvas" the canvas). { shot: "portrait" (as focus), from: "front", zoom, raise, size: 256 (px,
+ * square), alone: true (no one and nothing else in it), background: a CSS colour (else see-through), type: "image/png" }
+ */
+export async function snapshot(world, renderer, target, { shot = "portrait", from = "front", zoom = 1, raise = 0, size = 256, alone = false, background = null, as = "dataURL", type = "image/png" } = {}) {
+  if (!renderer) throw new Error("world.snapshot needs a screen: open(…), or createWorld(json, { renderer })");
+  const person = typeof target === "string" ? world.characters.find((p) => p.name === target) : target?.three?.head ? target : null;
+  const seen = world.camera?.view, dir = seen ? seen.getWorldDirection(new THREE.Vector3()).negate() : null;
+  const pose = shotPose(world, target, { shot, from, zoom, raise }, dir);
+  let scene = world.root;
+  while (scene.parent) scene = scene.parent;
+
+  // their name tag and bubble out of it; alone: everything else too
+  const hidden = [];
+  const hide = (o) => { if (o.visible) { o.visible = false; hidden.push(o); } };
+  if (person) for (const o of person.three.root.children) if (o.isSprite) hide(o);
+  if (alone) {
+    let keep = person?.three.root ?? null;
+    if (!keep) try { keep = world.thing(target).three; } catch { /* (a spot, a place: nothing of its own to keep) */ }
+    while (keep && keep.parent && keep.parent !== world.root) keep = keep.parent;
+    for (const o of world.root.children) if (o !== keep && !o.isLight) hide(o);
+  }
+
+  const cam = new THREE.PerspectiveCamera(SHOT_FOV, 1, 0.05, 400);
+  applyPose(cam, pose);
+  const inWay = new Set();
+  if (!alone) cutAway(world.root, cam, pose, inWay);
+  const buf = renderer.getDrawingBufferSize(new THREE.Vector2()), px = Math.max(1, Math.floor(Math.min(size, buf.x, buf.y)));
+  const pr = renderer.getPixelRatio(), vp = renderer.getViewport(new THREE.Vector4()), sc = renderer.getScissor(new THREE.Vector4()), scOn = renderer.getScissorTest();
+  const outC = document.createElement("canvas");
+  outC.width = outC.height = size;
+  try {
+    // drawn in a corner of the screen's canvas, copied out, and the view drawn again before anyone sees it
+    renderer.setViewport(0, 0, px / pr, px / pr);
+    renderer.setScissor(0, 0, px / pr, px / pr);
+    renderer.setScissorTest(true);
+    scene.updateMatrixWorld(true);
+    renderer.render(scene, cam);
+    const g = outC.getContext("2d");
+    if (background) { g.fillStyle = background; g.fillRect(0, 0, size, size); }
+    g.drawImage(renderer.domElement, 0, buf.y - px, px, px, 0, 0, size, size);
+  } finally {
+    for (const o of hidden) o.visible = true;
+    for (const o of inWay) o.visible = true;
+    renderer.setViewport(vp);
+    renderer.setScissor(sc);
+    renderer.setScissorTest(scOn);
+    if (world.camera) renderer.render(scene, world.camera.view);
+  }
+  if (as === "canvas") return outC;
+  if (as === "blob") return new Promise((resolve) => outC.toBlob(resolve, type));
+  return outC.toDataURL(type);
 }
