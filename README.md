@@ -124,7 +124,8 @@ three.js comes from an import map (the engine is tested with 0.186.1):
 
 **The easy way: [`api/`](api/README.md).** Open a scene and tell it what to do, everything by the names the editor
 gave it: `world.character("cat").walkTo("sofa0")`, `world.lamp("floorLamp").set({ color: "#FF6FAE" })`,
-`world.time("21:30")`. The playground, `dev/api.html`, has examples to run and change.
+`world.time("21:30")`. To try it: the editor's **▶ Play** (`npm run editor`, open a scene), the scene alive with
+buttons, examples and a script of your own to run and keep.
 
 ## What's in it
 

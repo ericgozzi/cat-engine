@@ -1,6 +1,6 @@
 <script setup>
 // The bar at the top: scenes, assets, materials, characters or moves, which one, undo / redo, and how saving is
-// going. ＋ New asset / material / character / animation makes one (a file of its own). ⚙ Settings: the editor's own.
+// going. ▶ Play: the scene alive, to rehearse in (PlayPage.vue). ＋ New asset / material / character / animation makes one (a file of its own). ⚙ Settings: the editor's own.
 import { computed, ref } from "vue";
 import ExportDialog from "./ExportDialog.vue";
 const exporting = ref(false);
@@ -48,6 +48,7 @@ function switchTo(doc) {
     <button class="pick" title="📂 Browse: every scene, asset, material, character and animation, with pictures (Ctrl O)" @click="browse">
       📂 <span class="cur">{{ state.scene?.emoji }} {{ state.scene?.label || state.scene?.id || "Open…" }}</span> <span class="dd">▾</span>
     </button>
+    <button v-if="state.doc === 'scene' && state.scene" class="btn" :class="{ on: state.page === 'play' }" title="▶ Play: the scene alive, to rehearse in (tell it what to do: buttons, examples, a script of your own, kept next to the scene)" @click="state.page = state.page === 'play' ? null : 'play'">▶ Play</button>
     <button v-if="state.doc === 'scene' && state.scene" class="btn" title="A picture, a video, a web page that plays it" @click="exporting = true">⤓ Export</button>
     <ExportDialog v-if="exporting" @close="exporting = false" />
     <code v-if="state.file" class="file">{{ state.file }}</code>

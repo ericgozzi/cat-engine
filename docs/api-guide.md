@@ -6,9 +6,9 @@ pops onto the table when someone taps it.
 
 No three.js knowledge needed. If you know `await`, you know enough.
 
-> **In a hurry?** Run `npm run dev` and open **`/dev/api.html`**. It's a playground with the house and a row of
-> examples. Change the code, press **Run** (or Ctrl+Enter), and watch. Everything in this guide works there: paste
-> any snippet in and run it.
+> **In a hurry?** Run `npm run editor`, open a scene and press **▶ Play** at the top. It's the scene alive, with
+> buttons for what's in it and a row of examples. Change the code, press **Run** (or Ctrl+Enter), and watch.
+> Everything in this guide works there: paste any snippet in and run it.
 >
 > **Looking something up?** [`engine/api/README.md`](../api/README.md) is the short reference, with every method in a
 > table. This guide is the long, gentle version.

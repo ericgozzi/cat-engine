@@ -32,6 +32,11 @@ export const readFile = (file) => fetch(`/__file?path=${encodeURIComponent(file)
  *  pack's, in a project: your copy). */
 export const save = (file, props) => fetch("/__set", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ file, props }) }).then(json);
 
+/** ▶ A scene's rehearsals (scripts for its world, in <scene>.play/) → { dir, plays: [{ name, file, code }] }. */
+export const getPlays = (scene) => fetch(`/__plays?scene=${encodeURIComponent(scene)}`, { cache: "no-store" }).then(json);
+/** A rehearsal saved (code: null takes it out) → { name, file }: its name as a file's (lower case, dashes). */
+export const savePlay = (scene, name, code) => fetch("/__play", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scene, name, code }) }).then(json);
+
 /** Listen to the server: onChange({ file, error }) after a file was saved (checked), onHello() when it (re)starts. */
 export function listen({ onChange, onHello, onDown }) {
   const es = new EventSource("/__events");

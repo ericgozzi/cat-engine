@@ -53,7 +53,7 @@ export const state = reactive({
   // 🧲 snapping (moving with G or the arrows; kept in the browser): on (Shift Tab; Ctrl while moving: the other way,
   // Shift: free), to: "increment" (by 5 cm, 15°, ×0.1 from where it was) | "grid" (onto the 5 cm grid) | "surface" (onto
   // what's under the mouse: set down on a table, a shelf) | "corner" (onto the nearest corner of what's under the mouse)
-  page: null,          // over the work (the file stays open under it): "browse" (📂 the browser) | "settings" (⚙ the editor's own)
+  page: null,          // over the work (the file stays open under it): "browse" (📂 the browser) | "settings" (⚙ the editor's own) | "play" (▶ the scene alive)
   browse: { kind: "scene", group: null },   // 📂 what the browser shows: a kind ("recent" | "scene" | "asset" | "material" | "character" | "move") and one of its groups
   emojiPick: null,     // 😀 the emoji picker, open (pickEmoji): { value (the emoji now), title, done(emoji | null) }
   recent: (() => { try { return JSON.parse(localStorage.getItem("editor-recent")) || []; } catch { return []; } })(),   // the files opened last, newest first

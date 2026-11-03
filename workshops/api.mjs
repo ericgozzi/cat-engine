@@ -1,6 +1,6 @@
 // The workshops' side of a dev server: the project's settings (engine.config.json), the live link to the pages
 // (/__events: Server-Sent Events after a watched file is saved, once it's checked), and what the workshops and the
-// editor read and save with (/__scenes, /__assets, /__materials, /__characters, /__file, /__set, /__new, /__delete, /__json, /__export). Used by engine/server.mjs (the workshops)
+// editor read and save with (/__scenes, /__assets, /__materials, /__characters, /__file, /__set, /__new, /__delete, /__json, /__export, /__plays, /__play). Used by engine/server.mjs (the workshops)
 // and by the editor's Vite plugin (engine/editor/vite.config.js). Only on your computer.
 import { readFile, writeFile, unlink, cp, rm, mkdir, readdir } from "node:fs/promises";
 import { watch, existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
@@ -154,6 +154,8 @@ export async function handle(req, res) {
   if (path === "/__delete" && req.method === "POST") { await deleteItem(req, res); return true; }
   if (path === "/__export" && req.method === "POST") { await exportScene(req, res); return true; }
   if (path === "/__json" && req.method === "POST") { await toJson(req, res); return true; }
+  if (path === "/__plays") { await listPlays(req, res); return true; }
+  if (path === "/__play" && req.method === "POST") { await savePlay(req, res); return true; }
   return false;
 }
 
@@ -188,6 +190,44 @@ async function readProjectFile(req, res) {
   if (!file.startsWith(ROOT) || rel.includes("..") || !(isScene(rel) || editable(rel) || starter)) return answer(res, 403, { error: "not a scene or content file" });
   try { const body = await readFile(file); res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); res.end(body); }
   catch { answer(res, 404, { error: "no such file" }); }
+}
+
+// ▶ A scene's rehearsals (the editor's Play): scripts that tell its world what to do (`world` is the scene), one file
+// each in <scene>.play/ next to the scene (house.json → house.play/coming-home.js). A starter pack's island, in a
+// project: in your islands folder (nothing of yours goes in the engine).
+function playDir(scene) {
+  if (!/^[\w./-]+\.json$/.test(scene) || scene.includes("..") || !isScene(scene)) return null;
+  const dir = scene.split("/").slice(0, -1).join("/");
+  return `${inPackage(dir) ? CONFIG.content.islands : dir}/${basename(scene, ".json")}.play`;
+}
+const playName = (s) => String(s || "").trim().toLowerCase().replace(/[^\w-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+// GET /__plays?scene=scenes/house.json → { dir, plays: [{ name, file, code }] }
+async function listPlays(req, res) {
+  const dir = playDir(new URL(req.url, "http://x").searchParams.get("scene") || "");
+  if (!dir) return answer(res, 403, { error: "not a scene file" });
+  let names = [];
+  try { names = (await readdir(join(ROOT, dir))).filter((f) => f.endsWith(".js")).sort(); } catch { /* none yet */ }
+  const plays = await Promise.all(names.map(async (f) => ({ name: f.slice(0, -3), file: `${dir}/${f}`, code: await readFile(join(ROOT, dir, f), "utf8") })));
+  answer(res, 200, { dir, plays });
+}
+// POST /__play { scene, name, code } → { name, file }: saved (code: null → taken out)
+async function savePlay(req, res) {
+  let b;
+  try { b = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "not JSON" }); }
+  const dir = playDir(b.scene || ""), name = playName(b.name);
+  if (!dir) return answer(res, 403, { error: "not a scene file" });
+  if (!name) return answer(res, 400, { error: "a rehearsal needs a name" });
+  if (b.code !== null && (typeof b.code !== "string" || b.code.length > 200_000)) return answer(res, 400, { error: "no code, or too much" });
+  const file = `${dir}/${name}.js`;
+  try {
+    if (b.code === null) await unlink(join(ROOT, file)).catch((e) => { if (e.code !== "ENOENT") throw e; });
+    else {
+      await mkdir(join(ROOT, dir), { recursive: true });
+      await writeFile(join(ROOT, file), b.code.replace(/\r\n/g, "\n").trimEnd() + "\n");
+    }
+    console.log(`${b.code === null ? "✕" : "▶"} ${file}`);
+    answer(res, 200, { name, file });
+  } catch (e) { answer(res, 500, { error: e.message }); }
 }
 
 // POST /__set { file: "scenes/house.json", props: { layout: [ … ] } }
@@ -547,7 +587,8 @@ function checkScene(rel, json) {
 // Watch the engine, the content and the workshops (engine.config.json "watch"): a burst of saves → one message per file.
 const timers = new Map();
 function changed(dir, name) {
-  if (!name || !/\.(m?js|json|html|css)$/.test(name) || /(^|[\\/])(node_modules|\.vite)[\\/]/.test(name)) return;
+  // (a rehearsal isn't a module: `world` is given, await at the top; the editor's Play runs and says what's wrong)
+  if (!name || !/\.(m?js|json|html|css)$/.test(name) || /(^|[\\/])(node_modules|\.vite|[^\\/]+\.play)[\\/]/.test(name)) return;
   const full = join(ROOT, dir, name), rel = relative(ROOT, full).split(sep).join("/");
   clearTimeout(timers.get(rel));
   timers.set(rel, setTimeout(() => {

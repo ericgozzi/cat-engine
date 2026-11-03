@@ -65,6 +65,20 @@ a local), a named thing and what of it changes (where, how it's turned, its size
 | the camera | double-click its lane: a key from the view's camera (or **📷 From the view** on a key); **🎥 Its camera**: ▶ through it |
 | take out | **Del**: the picked clip, key or track; the track's panel: **🗑 The whole timeline** |
 
+### ▶ Play
+
+**▶ Play** (top, a scene): the scene alive, as an app has it (the easy API, `engine/api/`), to rehearse in. It's the
+working copy that plays, what isn't saved yet too.
+
+| | |
+|---|---|
+| 🎛 Try | someone (the cast, and whoever's come in), then: **🕺 Do** a move (they keep at it; **🧍** stops them), **🚶 Go** / **🏃** to a spot, **💬 Say**; the camera: **🎥 Shot** of them (close-up, portrait, full, wide; from the front, left, right, back), **🎯** follow them, **🏠** all of it, **📷** one of the scene's cameras; the time **🌅 ☀️ 🌇 🌙**. Each plays at once |
+| ✍ Write it down | on: each button's line goes at the end of the script (**⏱** a second's pause too), so a rehearsal can be clicked together and then run again |
+| 💡 Examples | made from this scene's names (its people, spots, moves, lamps, cameras): click one, it's in the script and runs |
+| the script | `world` is the scene, `log(…)` prints below, `await` waits; the last line's value is shown, as in a console (`world.names()`: every name there is). **▶ Run** (**Ctrl Enter**) plays it from the start (**from the start** off: on from where the scene is now), **⏹** stops it, **↺** the scene from the start. A mistake says what's wrong (`No lamp called "lamp1". Did you mean "lamp"?`). `world` is in the browser's console too |
+| 💾 rehearsals | **Keep…** (**Ctrl S**): the script as a file next to the scene, `<scene>.play/<name>.js` (`scenes/house.play/coming-home.js`; a starter pack's island: in your islands folder). Its button under **This scene's rehearsals** loads and runs it; **Save** after a change, **as…** under another name, **🗑** deletes it. They're plain code for `world`: what an app does with the same scene |
+| 🎞 Timeline | a scene with a timeline: it plays as an exported page plays it (the cast following their tracks, its camera) |
+
 ### ⤓ Export
 
 **⤓ Export** (top, a scene): a preview of it as it will be, played by the engine (`engine/scene/player.js`: no grid or

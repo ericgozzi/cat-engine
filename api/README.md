@@ -15,7 +15,9 @@ world.lamp("floorLamp").set({ color: "#FF6FAE", power: 3 });
 world.time("21:30");                  // the sun goes down
 ```
 
-Try it live: `npm run dev`, then open **`/dev/api.html`**, a playground with the house and examples you can edit and run.
+Try it live: `npm run editor`, open a scene and press **▶ Play** at the top: the scene alive, with buttons for what's in
+it, examples made from its names and a script of your own to run (and keep, next to the scene). See
+[the editor's README](../editor/README.md#-play).
 
 New to it? **[The guide](../docs/api-guide.md)** goes through it all step by step, with recipes. This page is the short
 reference.
