@@ -13,6 +13,7 @@
   },
   "scripts": {
     "start": "node cli.mjs engine",
+    "editor": "node cli.mjs engine",
     "workshops": "node cli.mjs engine workshops",
     "test": "node --import ./test/three.mjs --test \"test/*.test.mjs\""
   },
