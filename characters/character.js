@@ -107,7 +107,7 @@ export function buildCharacter(parent, kind, lookIn) {
   if (!top.hidesTrousers) skirt = trousers.hips?.({ torso, body, L }, KIT) || skirt;
   tagParts(root, `pants:${L.pants}`, seen);
 
-  // ── tail (wardrobe/animals: tail(), on the hips pointing back; Cat & Bunny have none, like the drawings) ──
+  // ── tail (wardrobe/animals: tail(), on the hips pointing back) ──
   let tail = null;
   if (animal.tail) {
     tail = group(body, 0, 0.04, -0.1);

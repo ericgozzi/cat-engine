@@ -27,6 +27,7 @@ import monkey from "./animals/monkey.js";
 import raccoon from "./animals/raccoon.js";
 import unicorn from "./animals/unicorn.js";
 import giraffe from "./animals/giraffe.js";
+import duck from "./animals/duck.js";
 
 // tops
 import top_hoodie from "./tops/hoodie.js";
@@ -97,7 +98,7 @@ import acc_balloon from "./extras/balloon.js";
 
 export const ANIMALS = [
   cat, bunny, fox, bear, frog, panda, mouse, dog, lion, tiger, crocodile, otter, elephant, pig, cow, sheep, koala,
-  penguin, owl, monkey, raccoon, unicorn, giraffe,
+  penguin, owl, duck, monkey, raccoon, unicorn, giraffe,
 ];
 export const TOPS = [
   top_hoodie, top_sweater, top_tee, top_shirt, top_stripes, top_tank, top_hawaiian, top_suit, top_dress, top_cape,

@@ -15,4 +15,10 @@ export default {
       return p;
     });
   },
+  tail({ t, fur, W }, kit) {
+    const { chain } = kit;
+    chain(t, [[0, -0.02, -0.04, 0.03], [0, -0.05, -0.12, 0.028], [0, -0.03, -0.2, 0.027], [0, 0.05, -0.25, 0.026],
+      [0, 0.15, -0.27, 0.025], [0.02, 0.23, -0.24, 0.024], [0.05, 0.27, -0.19, 0.022]], fur); // back, then up, the tip curled
+    Object.assign(W, { speed: 1.1, amp: 0.25 }); // a slow sway
+  },
 };

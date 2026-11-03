@@ -16,4 +16,9 @@ export default {
       return p;
     });
   },
+  tail({ t, fur, W }, kit) {
+    const { ball, mix } = kit;
+    ball(t, 0.055, mix(fur, "#FFFFFF", 0.6), 0, 0.01, -0.03); // the cotton puff
+    Object.assign(W, { speed: 6, amp: 0.2 });
+  },
 };
