@@ -376,7 +376,7 @@ test("follow: the view goes along with someone who walks (flat, and in a shot)",
   cat.walkTo(spots[0]);
   play(world, 40);
   const face = cat.three.head.localToWorld(new THREE.Vector3(0, 0.15, 0));
-  assert.ok(inView(THREE, world.camera.view, face) < 0.6, "still in the shot");
+  assert.ok(inView(THREE, world.camera.view, face) < 0.85, "still in the shot (a full shot: the face near the top)");
   world.camera.stop();
   const stays = world.camera.view.position.clone();
   cat.walkTo(spots.at(-1));

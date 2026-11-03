@@ -23,14 +23,15 @@ const KEY = "world.camera";
 const FAR = 150;
 /** A shot's lens (degrees, from top to bottom of the view) */
 export const SHOT_FOV = 30;
-/** The shots of someone: y: the middle of the view (m), frame: how much is seen (the view's height, m), tilt: how far
- *  the camera looks down at them (degrees). From their body: feet, height (feet to the top of the head), the head's
- *  middle and size. */
+/** The shots of someone: y: the middle of the view (m), on: what's in the middle ("face", or "body": between their
+ *  feet and their face, so someone lying down is in it too), frame: how much is seen (the view's height, m), tilt: how
+ *  far the camera looks down at them (degrees). From their body: feet, height (feet to the top of the head), the
+ *  head's middle and size. */
 export const SHOTS = {
-  closeup: (b) => ({ y: b.face.y - b.headSize * 0.1, frame: b.headSize * 2.3, tilt: 5 }),
-  portrait: (b) => ({ y: b.face.y - b.headSize * 0.35, frame: b.headSize * 2.6, tilt: 9 }),
-  full: (b) => ({ y: b.feet + b.height * 0.5, frame: b.height * 1.3, tilt: 14 }),
-  wide: (b) => ({ y: b.feet + b.height * 0.45, frame: Math.max(3, b.height * 3.5), tilt: 26 }),
+  closeup: (b) => ({ y: b.face.y - b.headSize * 0.1, on: "face", frame: b.headSize * 2.3, tilt: 5 }),
+  portrait: (b) => ({ y: b.face.y - b.headSize * 0.35, on: "face", frame: b.headSize * 2.6, tilt: 9 }),
+  full: (b) => ({ y: b.feet + b.height * 0.5, on: "body", frame: b.height * 1.3, tilt: 14 }),
+  wide: (b) => ({ y: b.feet + b.height * 0.45, on: "body", frame: Math.max(3, b.height * 3.5), tilt: 26 }),
 };
 /** Where from, round someone: degrees from their front (+: their left) */
 const SIDES = { front: 0, left: 90, right: -90, back: 180 };
@@ -127,8 +128,9 @@ function bodyOf(world, target) {
   return { person: null, at, feet: at.y, height, face: new THREE.Vector3(at.x, at.y + height - headSize / 2, at.z), headSize, facing: turn };
 }
 
-/** A shot of someone (or something) → a pose. viewDir: where the view is seen from now (for from: "view"). */
-export function shotPose(world, target, { shot = "portrait", from, zoom = 1, raise = 0 } = {}, viewDir) {
+/** A shot of someone (or something) → a pose. viewDir: where the view is seen from now (for from: "view"); keep: the
+ *  pose of this shot a moment ago (following them: from the same side, the same way, just where they are now). */
+export function shotPose(world, target, { shot = "portrait", from, zoom = 1, raise = 0 } = {}, viewDir, keep) {
   const S = SHOTS[shot];
   if (!S) throw notFound("shot", shot, Object.keys(SHOTS));
   const b = bodyOf(world, target), s = S(b);
@@ -138,9 +140,9 @@ export function shotPose(world, target, { shot = "portrait", from, zoom = 1, rai
   const round = typeof side === "number" ? side * D2R : side === "view" ? 0 : SIDES[side] * D2R;
   // (round from their front; from the view's side when it's said, or when there's no front to go by)
   const az = side === "view" || b.facing == null ? fromView + (typeof side === "number" ? round : 0) : b.facing + round;
-  const tilt = s.tilt * D2R, dir = new THREE.Vector3(Math.sin(az) * Math.cos(tilt), Math.sin(tilt), Math.cos(az) * Math.cos(tilt));
-  const frame = s.frame / zoom, dist = frame / 2 / Math.tan((SHOT_FOV * D2R) / 2);
-  const look = new THREE.Vector3(b.at.x, s.y, b.at.z);
+  const tilt = s.tilt * D2R, dir = keep?.dir.clone() ?? new THREE.Vector3(Math.sin(az) * Math.cos(tilt), Math.sin(tilt), Math.cos(az) * Math.cos(tilt));
+  const frame = keep?.frame ?? s.frame / zoom, dist = keep?.dist ?? frame / 2 / Math.tan((SHOT_FOV * D2R) / 2);
+  const mid = s.on === "face" ? b.face : b.at.clone().lerp(b.face, 0.5), look = new THREE.Vector3(mid.x, s.y, mid.z);
   if (raise) look.addScaledVector(UP.clone().addScaledVector(dir, -dir.y).normalize(), -frame * raise);
   return { look, dir, dist, frame };
 }
@@ -215,7 +217,7 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
     f.reject(new Interrupted(`${KEY}: follow`));
   }
   /** Where someone (or something) is now, at their feet (world) */
-  const feetOf = (target) => bodyOf(world, target).at;
+  const feetOf = (target) => bodyOf(world, target).at;   // (the flat view's following)
 
   const cam = {
     /** Look at a room, thing, spot, someone, or [x, z]: { zoom (1: as at home), from: degrees round from home's side
@@ -249,10 +251,10 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
       const [p, resolve, reject] = quietly();
       let stop;
       if (s) {
-        const p0 = shotPose(world, target, { shot: s, from, zoom, raise }, viewDir()), off = p0.look.clone().sub(feetOf(target));
-        const want = () => ({ ...clonePose(p0), look: feetOf(target).add(off) });
+        const opts = { shot: s, from, zoom, raise }, p0 = shotPose(world, target, opts, viewDir());
+        const want = () => shotPose(world, target, opts, null, p0);   // (from the side it started on, where they are now)
         let there = false;
-        glide(want, over).then(() => { there = true; resolve(true); }, () => {});
+        glide(want, over, () => { there = true; resolve(true); });   // (there: from then on, it goes along with them)
         stop = world.clock.every((dt) => {
           if (!there || view !== shot) return;
           const w = want();
