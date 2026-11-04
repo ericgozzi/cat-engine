@@ -142,6 +142,7 @@ export function buildCharacter(parent, kind, lookIn) {
   if (hat.build) {
     const g = group(head, 0, face.hatY, 0);
     c.spin = hat.build({ g, L, y: face.hatY }, { ...KIT, ...hatTools(g) }) || null;
+    if (L.hatColor) tintHat(g, L.hatColor);
   }
   tagParts(root, `hat:${L.hat}`, seen);
   // ── extra (wardrobe/extras): build() may return what flaps (the wings) ──
@@ -150,6 +151,16 @@ export function buildCharacter(parent, kind, lookIn) {
   tagParts(root, `acc:${L.acc}`, seen);
   root.traverse((o) => { o.userData.character = kind; });
   return c;
+}
+/** A hat in another colour (look.hatColor): every part of it in that colour, lighter and darker as it was made. */
+function tintHat(g, color) {
+  const want = new THREE.Color(color).getHSL({}), was = {};
+  g.traverse((m) => {
+    if (!m.isMesh || !m.material?.color) return;
+    m.material.color.getHSL(was);
+    m.material = m.material.clone();   // (the kit's materials are shared)
+    m.material.color.setHSL(want.h, want.s, Math.min(0.94, Math.max(0.06, want.l + (was.l - 0.5) * 0.35)));
+  });
 }
 /**
  * The skeleton's bones as groups under root, by id (a pair: [their right, their left]); each one knows what it is

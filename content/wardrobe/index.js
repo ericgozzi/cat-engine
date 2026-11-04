@@ -55,6 +55,7 @@ import pants_tutu from "./trousers/tutu.js";
 
 // hats
 import hat_party from "./hats/party.js";
+import hat_helmet from "./hats/helmet.js";
 import hat_beanie from "./hats/beanie.js";
 import hat_cap from "./hats/cap.js";
 import hat_tophat from "./hats/tophat.js";
@@ -110,7 +111,7 @@ export const TROUSERS = [
 export const HATS = [
   { id: "none", emoji: "🚫", label: "No hat" }, hat_party, hat_beanie, hat_cap, hat_tophat, hat_crown, hat_flowers,
   hat_bow, hat_beret, hat_bucket, hat_cowboy, hat_chef, hat_headphones, hat_tiara, hat_graduate, hat_wizard,
-  hat_pirate, hat_viking, hat_santa, hat_propeller, hat_antlers, hat_halo, hat_mushroom, hat_duck,
+  hat_pirate, hat_viking, hat_helmet, hat_santa, hat_propeller, hat_antlers, hat_halo, hat_mushroom, hat_duck,
 ];
 export const EXTRAS = [
   { id: "none", emoji: "🚫", label: "Nothing" }, acc_glasses, acc_sunnies, acc_bowtie, acc_scarf, acc_necktie,

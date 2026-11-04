@@ -285,6 +285,19 @@ test("a name tag (label), kept through new clothes; a toast holds a glass", () =
   assert.equal(anna.three.props.glass.visible, false);
 });
 
+test("a hat in a colour: the look keeps it, the hat wears it, and it isn't there otherwise", async () => {
+  const world = fresh(), plain = { animal: "fox", hat: "helmet" };
+  const red = world.character("red", { look: { ...plain, hatColor: "#D8433B" } }), own = world.character("own", { look: plain });
+  assert.equal(red.look.hatColor, "#D8433B");
+  assert.ok(!("hatColor" in own.look), "no colour: no field (a look is saved as it is)");
+  const reds = [], greys = [];
+  red.three.root.traverse((m) => { if (m.isMesh && m.userData.part === "hat:helmet") reds.push(m.material.color); });
+  own.three.root.traverse((m) => { if (m.isMesh && m.userData.part === "hat:helmet") greys.push(m.material.color); });
+  assert.ok(reds.length > 3 && reds.length === greys.length);
+  assert.ok(reds.every((c) => c.r > c.b * 1.3), "all of it red");
+  assert.ok(greys.some((c) => Math.abs(c.r - c.b) < 0.2), "the other one is still metal");
+});
+
 test("the camera: focus (zoom, from the other side, raised), turn, home", async () => {
   const THREE = await import("three");
   const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100), controls = { target: new THREE.Vector3(0, 1, 0), enabled: true };

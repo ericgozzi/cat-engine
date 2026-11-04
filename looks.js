@@ -1,4 +1,4 @@
-// What a character looks like: { animal, fur, top, topColor, pants, pantsColor, hat, acc }, each an id of the
+// What a character looks like: { animal, fur, top, topColor, pants, pantsColor, hat, acc, hatColor? }, each an id of the
 // wardrobe (engine/registry.js; the starter pack's items are in engine/content/wardrobe/, guide: its README.md).
 // This file makes any look valid. No three.js here: the items' build code only runs when
 // engine/characters/character.js calls it, so a look editor can use this before the 3D has loaded.
@@ -39,10 +39,11 @@ export function normalizeLook(look, kind) {
   if (!PANTS.some((t) => t.id === l.pants)) l.pants = base.pants;
   if (!HATS.some((t) => t.id === l.hat)) l.hat = "none";
   if (!ACCS.some((t) => t.id === l.acc)) l.acc = "none";
-  return { animal: l.animal, fur: l.fur, top: l.top, topColor: l.topColor, pants: l.pants, pantsColor: l.pantsColor, hat: l.hat, acc: l.acc };
+  // (hatColor: a hat in that colour, for a costume; most looks have none, and then there's no such field)
+  return { animal: l.animal, fur: l.fur, top: l.top, topColor: l.topColor, pants: l.pants, pantsColor: l.pantsColor, hat: l.hat, acc: l.acc, ...(hex(l.hatColor) ? { hatColor: l.hatColor } : {}) };
 }
 export const defaultLook = (kind) => normalizeLook(null, kind);
-export const lookKey = (l) => [l.animal, l.fur, l.top, l.topColor, l.pants, l.pantsColor, l.hat, l.acc].join("|");
+export const lookKey = (l) => [l.animal, l.fur, l.top, l.topColor, l.pants, l.pantsColor, l.hat, l.acc, l.hatColor || ""].join("|");
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 /** A random outfit (the 🎲 button). Keeps the animal when one is given. */
