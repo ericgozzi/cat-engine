@@ -126,6 +126,7 @@ with it, in its colour.
 | `world.camera.focus(someone, { shot, from, zoom, raise, over })` | a shot of them, in perspective: `shot`: `"closeup"`, `"portrait"`, `"full"`, `"wide"`; `from`: `"front"`, `"left"`, `"right"`, `"back"`, `"view"` or degrees round from their front |
 | `world.camera.follow(someone, { shot, from, zoom, raise })` | goes along with them while they walk (the flat view, or a shot), until the camera's told something else; the promise: once they're in the view |
 | `world.camera.stop()` | stays where it is |
+| | Every move eases in and out, and a move that takes over from another goes on at the speed that one had, so telling the camera something new mid-move doesn't jerk it |
 | `world.camera.view`, `world.camera.inShot` | the camera to draw through now (the flat one, or a shot's). In a shot, what stands between the camera and who it looks at (a cooker hood, wall cabinets) is out of the picture while it lasts, as the walls fold down; never anyone |
 | `world.snapshot(someone, { shot, from, size, alone, background, as })` | a picture of them from a camera of its own (the view doesn't move): a promise of a PNG data URL. `alone`: nothing else in it; `as: "blob"`, `"canvas"` |
 

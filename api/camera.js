@@ -14,13 +14,18 @@ import { quietly, Interrupted } from "./clock.js";
 
 const D2R = Math.PI / 180;
 const UP = new THREE.Vector3(0, 1, 0);
-const out = (x) => 1 - Math.pow(1 - x, 3);   // (quick, then settling: it answers a tap)
-const inOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);   // (a camera move: gently off, gently in)
+/** A camera move: gently in at the end, and off at `speed` (0: from standing; the rest of the move's length per
+ *  `over`, up to 3: it stays one curve from 0 to 1). A move that takes over from another one goes on at the speed that
+ *  one had, instead of stopping dead and starting again. */
+const eased = (speed = 0) => (x) => speed * (x * x * x - 2 * x * x + x) + 3 * x * x - 2 * x * x * x;
 const wrap = (a) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
 const KEY = "world.camera";
 
-/** How far the flat view's double stands, in perspective (far: nearly flat) */
-const FAR = 150;
+/** How far the flat view's double stands, in perspective (far: so nearly flat that taking over from it doesn't show) */
+const FAR = 400;
+/** How far a shot's camera moves before what's in its way is looked for again (m): a look through the house is slow,
+ *  every frame of a glide would stutter on a phone */
+const CUT_EVERY = 0.15;
 /** A shot's lens (degrees, from top to bottom of the view) */
 export const SHOT_FOV = 30;
 /** The shots of someone: y: the middle of the view (m), on: what's in the middle ("face", or "body": between their
@@ -55,7 +60,9 @@ const geo = (a, b, k) => a * Math.pow(b / a, k);
 function lerpPose(a, b, k) {
   if (b.frame > a.frame * 1.0001) return lerpPose(b, a, 1 - k);
   const frame = geo(a.frame, b.frame, k), far = a.look.distanceTo(b.look);
-  const kLook = far > 1e-6 ? Math.max(k, Math.min(1, 1 - (0.3 * frame) / far)) : k;
+  // (the look goes ahead of k as far as it takes: the larger of the two, without a corner where they cross)
+  const need = far > 1e-6 ? 1 - (0.3 * frame) / far : 0, soft = (k + need + Math.sqrt((k - need) ** 2 + 0.02)) / 2;
+  const kLook = k + (Math.min(1, soft) - k) * Math.sin(Math.PI * k) * (1 - b.frame / a.frame);   // (just as much as it's closing in: from one shot to the next it's even)
   const q = new THREE.Quaternion().setFromUnitVectors(a.dir, b.dir);
   return {
     look: a.look.clone().lerp(b.look, kLook),
@@ -174,7 +181,36 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
   const hidden = new Set();   // (what's out of the shot: in the way)
 
   const aspect = () => (camera.isOrthographicCamera ? (camera.right - camera.left) / (camera.top - camera.bottom) : camera.aspect);
-  const set = (p) => { cur = p; shot.aspect = aspect(); applyPose(shot, p); cutAway(world.root, shot, p, hidden); };
+  // how it's moving now, in views per second, for the move that takes over (see eased)
+  const moving = { pose: null, at: -1, look: new THREE.Vector3(), zoom: 0, when: -1 };
+  function track(p) {
+    const now = world.clock.now, dt = now - moving.at;
+    if (moving.pose && dt > 0 && dt < 0.2) {
+      moving.look.copy(p.look).sub(moving.pose.look).divideScalar(dt * p.frame);
+      moving.zoom = Math.log(p.frame / moving.pose.frame) / dt;
+      moving.when = now;
+    }
+    moving.pose = clonePose(p);
+    moving.at = now;
+  }
+  /** The speed a move from a to b sets off at, to go on from how it's moving now (not when it's going the other way). */
+  function speedInto(a, b, over) {
+    if (!(over > 0) || world.clock.now - moving.when > 0.1) return 0;
+    const path = b.look.clone().sub(a.look).divideScalar(a.frame), zoom = Math.log(b.frame / a.frame), len = path.lengthSq() + zoom * zoom;
+    if (len < 1e-6) return 0;
+    return THREE.MathUtils.clamp(((moving.look.dot(path) + moving.zoom * zoom) / len) * over, 0, 3);
+  }
+  let cutAt = null;   // (where the camera was when what's in the way was looked for)
+  const set = (p, last = false) => {
+    cur = p;
+    track(p);
+    shot.aspect = aspect();
+    applyPose(shot, p);
+    if (last || !cutAt || shot.position.distanceTo(cutAt) > CUT_EVERY) {
+      cutAway(world.root, shot, p, hidden);
+      (cutAt ??= new THREE.Vector3()).copy(shot.position);
+    }
+  };
   const viewDir = () => (view === shot ? cur.dir : camera.position.clone().sub(controls.target).normalize());
   function into() { if (view !== shot) { userControls = controls.enabled; controls.enabled = false; view = shot; } }
   function leave() {
@@ -187,8 +223,11 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
   /** Glide the shot camera to a pose (or to () => a pose, when it moves) */
   function glide(to, over, then) {
     const from = view === shot ? clonePose(cur) : poseOf(camera, controls.target), want = typeof to === "function" ? to : () => to;
+    const curve = eased(speedInto(from, want(), over));
     into();
-    return world.clock.change(KEY, over, (k) => { set(k >= 1 ? clonePose(want()) : lerpPose(from, want(), k)); if (k >= 1) then?.(); }, inOut);
+    const done = world.clock.change(KEY, over, (k) => { set(k >= 1 ? clonePose(want()) : lerpPose(from, want(), k), k >= 1); if (k >= 1) then?.(); }, curve);
+    if (!(over > 0)) { moving.pose = null; moving.when = -1; }   // (a cut isn't moving fast: the next move sets off from standing)
+    return done;
   }
   /** From a shot back to the flat view (as it is then: it may move on the way) */
   const back = (over) => glide(() => poseOf(camera, controls.target), over, leave);
@@ -199,15 +238,17 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
     const toT = target ?? fromT, toZ = zoom ?? fromZ;
     return (k) => {
       controls.target.lerpVectors(fromT, toT, k);
-      camera.zoom = fromZ + (toZ - fromZ) * k;
+      camera.zoom = fromZ * Math.pow(toZ / fromZ, k);   // (a zoom looks even when it goes by the same ratio each moment)
       camera.position.copy(controls.target).add(off.clone().applyAxisAngle(UP, turn * k));
       camera.updateProjectionMatrix();
+      track(poseOf(camera, controls.target));
     };
   }
   function move(target, zoom, turn, over) {
     stopFollowing();
     if (view === shot) { flat(target, zoom, turn)(1); return back(over); }   // (the flat view, there at once; and back to it)
-    return world.clock.change(KEY, over, flat(target, zoom, turn), out);
+    const from = poseOf(camera, controls.target), to = { look: target ?? from.look, frame: (from.frame * camera.zoom) / (zoom ?? camera.zoom) };
+    return world.clock.change(KEY, over, flat(target, zoom, turn), eased(speedInto(from, to, over)));
   }
   function stopFollowing() {
     if (!follow) return;
@@ -226,17 +267,17 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
      *  A shot of them ({ shot: "closeup" | "portrait" | "full" | "wide" }): in perspective, from: "front" | "left" |
      *  "right" | "back" | "view" (from where the view is) | degrees round from their front; zoom: closer (2: twice). */
     focus(target, { zoom, from, raise = 0, high: h = high, over, shot: s } = {}) {
-      if (s) { stopFollowing(); return glide(shotPose(world, target, { shot: s, from, zoom, raise }, viewDir()), over ?? 1.4); }
+      if (s) { stopFollowing(); return glide(shotPose(world, target, { shot: s, from, zoom, raise }, viewDir()), over ?? 1.8); }
       const p = world.pointOf(target), to = new THREE.Vector3(p.x, h, p.z).add(world.root.position), z = zoom ?? 1.8;
       if (raise && camera.isOrthographicCamera) {
         const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
         to.addScaledVector(up, -((camera.top - camera.bottom) / z) * raise);
       }
-      return move(to, z, from == null ? 0 : wrap(homeAz + from * D2R - azimuth()), over ?? 0.9);
+      return move(to, z, from == null ? 0 : wrap(homeAz + from * D2R - azimuth()), over ?? 1.1);
     },
     /** Glide to one of the scene's cameras (made in the editor), by its name, or to { at, look, fov } (the scene
      *  file's metres): { over: seconds } */
-    moveTo(where, { over = 1.5 } = {}) {
+    moveTo(where, { over = 1.8 } = {}) {
       const p = scenePose(world, json, where);
       stopFollowing();
       return glide(p, over);
@@ -284,9 +325,9 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
     /** Stay where it is now (stop following, stop gliding) */
     stop() { stopFollowing(); world.clock.cancel(KEY); return cam; },
     /** Back to seeing it all */
-    home({ over = 0.9 } = {}) { return move(home.target.clone(), home.zoom, 0, over); },
+    home({ over = 1.1 } = {}) { return move(home.target.clone(), home.zoom, 0, over); },
     /** Go round it, in degrees (+: to the left). In a shot: round what it looks at. */
-    turn(degrees, { over = 0.8 } = {}) {
+    turn(degrees, { over = 1 } = {}) {
       if (view !== shot) return move(null, null, degrees * D2R, over);
       stopFollowing();
       const p = clonePose(cur);
@@ -294,7 +335,7 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
       return glide(p, over);
     },
     /** The flat view: how close (1: as at home). In a shot: z times closer than now. */
-    zoom(z, { over = 0.6 } = {}) {
+    zoom(z, { over = 0.8 } = {}) {
       if (view !== shot) return move(null, z, 0, over);
       stopFollowing();
       return glide({ ...clonePose(cur), dist: cur.dist / z, frame: cur.frame / z }, over);

@@ -429,6 +429,32 @@ test("a snapshot of someone: from a camera of its own, the view untouched, every
   assert.equal(world.root.children.filter((o) => o.visible).length, before, "everything back");
 });
 
+test("the camera moves smoothly: it eases off and in, and a new move takes over without stopping", async () => {
+  const { THREE, world } = await filmed();
+  world.camera.moveTo({ at: [0, 2, 8], look: [0, 1, 0], fov: 30 }, { over: 0 });
+  const step = () => { const v = world.camera.view.position.clone(); world.tick(1 / 60); return world.camera.view.position.distanceTo(v); };
+  const run = (frames) => Array.from({ length: frames }, step);
+
+  world.camera.moveTo({ at: [6, 2, 8], look: [6, 1, 0], fov: 30 }, { over: 2 });
+  const one = run(70);
+  assert.ok(one[1] < one[60] / 8, "it eases off");
+  assert.ok(one.every((d, i) => !i || Math.abs(d - one[i - 1]) < 0.02), "no jumps in its speed");
+
+  // told something else in full flight: it carries on, it doesn't stop and start again
+  const was = one.at(-1);
+  world.camera.moveTo({ at: [14, 2, 8], look: [14, 1, 0], fov: 30 }, { over: 2 });
+  const two = run(125);
+  assert.ok(two[0] > was * 0.5 && two[0] < was * 1.6, `a new move goes on at about the same speed (${was.toFixed(3)} → ${two[0].toFixed(3)})`);
+  assert.ok(two.at(-3) < two[60] / 8, "and it eases in");
+  assert.equal(await world.camera.moveTo({ at: [14, 2, 8], look: [14, 1, 0], fov: 30 }, { over: 0 }), true);
+
+  // the way back: going against the way it was moving, it doesn't lurch
+  world.camera.moveTo({ at: [20, 2, 8], look: [20, 1, 0], fov: 30 }, { over: 2 });
+  run(60);
+  world.camera.moveTo({ at: [0, 2, 8], look: [0, 1, 0], fov: 30 }, { over: 2 });
+  assert.ok(step() < 0.05, "turning back starts gently");
+});
+
 test("a shot: what's in the way is out of it while it lasts (never anyone), and back after", async () => {
   const { THREE, world } = await filmed();
   const cat = world.character("cat", { at: [0, 0] }), dog = world.character("dog", { at: [0, 0.6] });

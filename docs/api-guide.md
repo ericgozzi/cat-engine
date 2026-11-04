@@ -424,7 +424,7 @@ it. Then:
 
 ```js
 world.camera.cut("stoveShot");                   // seen through it, at once
-await world.camera.moveTo("stoveShot");          // glide there (over: 1.5 s)
+await world.camera.moveTo("stoveShot");          // glide there (over: 1.8 s)
 await world.camera.moveTo({ at: [1, 1.6, 3], look: [1, 0.8, 0], fov: 40 });   // or somewhere of your own
 await world.camera.home();                       // back to the flat view
 ```
