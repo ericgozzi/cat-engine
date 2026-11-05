@@ -23,6 +23,7 @@ export function makeCharacter(world, name, { at, look, label, ...lookBits } = {}
   const st = {
     x: start.x, z: start.z, y: start.y ?? 0, rot: start.rot ?? 0,
     act: MOVES[start.act] ? start.act : "idle", pose: start.pose || "stand", path: [], speed: WALK, arrive: start,
+    node: start.node ?? null,   // the point of the paths they're on: where their next walk starts, when floors overlap
     scale: 1, shown: true, cur: poseFor("idle", start.pose || "stand", 0, s.seed),
   };
   let pending = null, token = 0, bubble = null, tag = null, labelText = null;
@@ -35,6 +36,8 @@ export function makeCharacter(world, name, { at, look, label, ...lookBits } = {}
     name,
     get position() { return { x: st.x, y: st.y, z: st.z }; },
     get doing() { return st.path.length ? (st.speed > WALK ? "run" : "walk") : st.act; },
+    /** Is the point of the paths they're on, one they're walking to or where they're heading what's asked? (test: a node's name → true) */
+    passes(test) { return test(st.node) || test(st.arrive?.node) || st.path.some((leg) => test(leg.node)); },
     /** Shown? person.visible = false pops them out (true: in). */
     get visible() { return st.shown; },
     set visible(on) { if (!!on !== st.shown) (on ? person.show() : person.hide()); },
@@ -45,7 +48,8 @@ export function makeCharacter(world, name, { at, look, label, ...lookBits } = {}
     walkTo(target, { run = false, speed = run ? RUN : WALK, do: move } = {}) {
       if (move != null && !MOVES[move]) throw notFound("move", move, MOVE_LIST.map((m) => m.id));
       const t = begin(), p = world.pointOf(target);
-      st.path = Math.hypot(p.x - st.x, p.z - st.z) < 0.01 ? [] : world.route(st.x, st.z, p);   // (there already: no step)
+      const there = Math.hypot(p.x - st.x, p.z - st.z) < 0.01 && Math.abs((p.y ?? st.y) - st.y) < 0.5;   // (right under them is another floor)
+      st.path = there ? [] : world.route(st.x, st.z, p, st.node);   // (there already: no step)
       st.speed = speed;
       st.arrive = move != null ? { ...p, act: move } : p;
       st.act = "idle";
@@ -92,7 +96,7 @@ export function makeCharacter(world, name, { at, look, label, ...lookBits } = {}
       if (move != null && !MOVES[move]) throw notFound("move", move, MOVE_LIST.map((m) => m.id));
       begin();
       const p = world.pointOf(target), act = move ?? p.act;
-      Object.assign(st, { x: p.x, z: p.z, y: p.y ?? 0, path: [], act: MOVES[act] ? act : "idle", pose: p.pose || "stand", arrive: p });
+      Object.assign(st, { x: p.x, z: p.z, y: p.y ?? 0, path: [], act: MOVES[act] ? act : "idle", pose: p.pose || "stand", arrive: p, node: p.node ?? null });
       if (p.rot != null) st.rot = p.rot;
       return person;
     },
@@ -132,16 +136,26 @@ export function makeCharacter(world, name, { at, look, label, ...lookBits } = {}
       const walking = st.path.length > 0;
       let target;
       if (walking) {
-        const [px, pz] = st.path[0], dx = px - st.x, dz = pz - st.z, d = Math.hypot(dx, dz), step = st.speed * dt;
-        if (d <= step) { st.x = px; st.z = pz; st.path.shift(); if (!st.path.length) arrive(); }
-        else { st.x += (dx / d) * step; st.z += (dz / d) * step; st.rot = turn(st.rot, Math.atan2(dx, dz), Math.min(1, dt * 10)); }
+        // (a leg with a height: up or down the stairs, at the same speed as along the floor)
+        const leg = st.path[0], [px, pz, py] = leg, dx = px - st.x, dz = pz - st.z, dy = py == null ? 0 : py - st.y;
+        const d = Math.hypot(dx, dy, dz), step = st.speed * dt;
+        if (d <= step) {
+          st.x = px; st.z = pz;
+          if (py != null) st.y = py;
+          if (leg.node) st.node = leg.node;
+          st.path.shift();
+          if (!st.path.length) arrive();
+        } else {
+          st.x += (dx / d) * step; st.z += (dz / d) * step; st.y += (dy / d) * step;
+          if (dx || dz) st.rot = turn(st.rot, Math.atan2(dx, dz), Math.min(1, dt * 10));
+        }
         s.phase += dt * 9 * (st.speed / WALK);
         target = st.speed > WALK * 1.5 && MOVES.run ? poseFor("run", "stand", t, s.seed) : walkPose(s.phase);
       } else {
         if (st.arrive?.rot != null) st.rot = turn(st.rot, st.arrive.rot, Math.min(1, dt * 6));
         target = poseFor(st.act, st.pose, t, s.seed);
       }
-      st.y += ((st.arrive?.y ?? st.y) - st.y) * Math.min(1, dt * 6);
+      if (st.path[0]?.[2] == null) st.y += ((st.arrive?.y ?? st.y) - st.y) * Math.min(1, dt * 6);   // (a leg with a height says it itself)
       blendPose(st.cur, target, Math.min(1, dt * (walking ? 14 : 6)));
       c.root.position.set(st.x, st.y, st.z);
       c.root.rotation.y = st.rot;
@@ -152,6 +166,7 @@ export function makeCharacter(world, name, { at, look, label, ...lookBits } = {}
   };
   function arrive() {
     const p = st.arrive;
+    st.node = p?.node ?? null;
     if (p?.pose) st.pose = p.pose;
     if (p?.act && MOVES[p.act]) st.act = p.act;   // (a spot that says what's done there: they do it)
     finish(token);

@@ -75,6 +75,30 @@ Wherever an action takes a place to go to (`walkTo`, `moveTo`, `face`, `focus`, 
 | `world.pause(on)` / `world.dispose()` | stop and go on / take it all away |
 | `world.three` | the three.js insides (`scene`, `camera`, `renderer`, `controls`…), for what the API doesn't do |
 
+## Scenes in a scene
+
+One world can hold several scenes, joined by their paths. The first one is the base: its names stay as they are, and
+its metres are the world's. Every other scene is loaded at a point, and its names get its own name in front.
+
+```js
+world.load("gym", GYM, { at: [14, 2] });      // or [x, z, y], and { turn: 90 } in degrees
+world.link("door", "gym:gate");               // an edge between two scenes
+await cat.walkTo("gym:bench");                // the shortest way through the edges, across both
+await world.unload("gym");                    // waits until nobody's there, or on the way there
+```
+
+| | |
+|---|---|
+| `load(name, scene, { at, turn })` | bring a scene in (its JSON). Loaded already: that one. Its spots, places, paths and things are `"name:spot"` |
+| `link(a, b)` | join two points: a spot, a place or a point of the paths, in any scene. Each side can be a list (each one to each of the others). A spot needs a `node`. → a function that takes the link away |
+| `unload(name)` | take it away, with its paths and links, once nobody's on it. → `true` when it's gone. `load` it again meanwhile: it stays, and this gives `false` |
+
+Stairs are paths: give the points a height, `[x, z, y]`, and draw the edges (see `paths` in docs/scene-format.md).
+Which way someone goes only ever comes from the edges. A character remembers the point they're on, so floors over each
+other don't get mixed up.
+
+A loaded scene shows and moves as it does on its own, but its `steps` (someone's routine) aren't played by `load`.
+
 ## Characters
 
 | | |

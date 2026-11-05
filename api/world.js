@@ -3,6 +3,7 @@
 // createWorld has no screen (Node can run it: the tests do); open() (index.js) puts one on the page.
 import * as THREE from "three";
 import { loadScene } from "../scene/build.js";
+import { walkGraph } from "../scene/data.js";
 import { lightingOf, camerasOf } from "../scene/lighting.js";
 import { buildAsset, paramsOf } from "../scene/kit.js";
 import { group } from "../core/kit.js";
@@ -46,6 +47,11 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
   sky.color.set(L.sky.color); sky.groundColor.set(L.sky.ground); sky.intensity = L.sky.power;
 
   const people = new Map(), things = new Map(), lamps = new Map(), listeners = new Set();
+  // The walking network of everything that's here: the base scene's paths, plus what load() and link() add.
+  const net = { nodes: { ...s.data.nodes }, edges: [...(s.data.edges || [])], graph: null };
+  const remap = () => { net.graph = walkGraph(net.nodes, net.edges); };
+  remap();
+  const scenes = new Map();   // load(): name → { name, scene, spots, places, nodes, leaving }
   const moving = new Map();   // an added thing's object → what moves on it ({ ticks, glows, phase }), while it's shown
   const items = root.children.filter((o) => o.userData.item !== undefined && o.name);
   const itemNamed = (name) => items.find((o) => o.name === name);
@@ -163,6 +169,7 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
 
     /** Where a name is: a spot, a place, a room, a thing, someone; or [x, z] / [x, z, y] → { x, y, z, rot?, pose?, node? } */
     pointOf(target) {
+      if (typeof target === "string" && target.includes(":")) { const inside = pointInScene(target); if (inside) return inside; }
       if (Array.isArray(target)) return { x: target[0], z: target[1], y: target[2] };
       if (target?.position) { const p = target.position; return { x: p.x, z: p.z, y: p.y }; }
       if (target && typeof target === "object" && "x" in target) return target;
@@ -175,19 +182,98 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
       if (people.has(target)) return world.pointOf(people.get(target));
       const o = itemNamed(target) || s.find(target);
       if (o) { const v = root.worldToLocal(o.getWorldPosition(new THREE.Vector3())); return { x: v.x, z: v.z, thing: true }; }
+      const n = net.nodes[target];
+      if (n) return { x: n[0], z: n[1], y: n[2], node: target };
       throw notFound("spot, place, room or thing", target, [...Object.keys(s.spots), ...Object.keys(s.places), ...Object.keys(s.rooms), ...items.map((i) => i.name)]);
     },
-    /** A walk from (x, z) to a point, along the scene's paths: [[x, z], …] (to a thing: up to the path beside it). */
-    route(x, z, p) {
-      const nodes = s.data.nodes || {};
+    /** A walk from (x, z) to a point, along the paths: [[x, z], …], or [[x, z, y], …] when the paths have heights; each
+     *  leg on a node has its name in .node (to a thing: up to the path beside it). The way is the shortest one through the
+     *  edges, as they were drawn. from: the node they're on. With floors over each other it has to be given: which point
+     *  is nearest says nothing about which floor they're on. */
+    route(x, z, p, from) {
+      const { nodes, graph } = net;
       if (!Object.keys(nodes).length) return [[p.x, p.z]];
-      const from = s.graph.nearest(x, z), to = p.node || s.graph.nearest(p.x, p.z);
-      const path = s.graph.route(from, to).map((n) => nodes[n]);
-      if (!p.thing) path.push([p.x, p.z]);
-      // (straight there when it's closer than the first node; and no node behind them)
-      if (Math.hypot(p.x - x, p.z - z) < Math.hypot(path[0][0] - x, path[0][1] - z)) return p.thing ? [] : [[p.x, p.z]];
+      const floors = Object.values(nodes).some((n) => n[2] != null);
+      const first = floors && nodes[from] ? from : graph.nearest(x, z), to = p.node || graph.nearest(p.x, p.z);
+      const names = graph.route(first, to);
+      const high = names.some((n) => nodes[n][2] != null);
+      const path = names.map((n) => Object.assign(high ? [nodes[n][0], nodes[n][1], nodes[n][2] ?? 0] : [nodes[n][0], nodes[n][1]], { node: n }));
+      const end = high ? [p.x, p.z, p.y ?? path.at(-1)[2]] : [p.x, p.z];
+      if (!p.thing) path.push(end);
+      // (straight there when it's closer than the first node, unless the way goes up or down; and no node behind them)
+      const flat = !high || path.every((q) => q[2] === path[0][2]);
+      if (flat && Math.hypot(p.x - x, p.z - z) < Math.hypot(path[0][0] - x, path[0][1] - z)) return p.thing ? [] : [end];
       if (path.length > 1 && Math.hypot(path[0][0] - x, path[0][1] - z) < 0.3) path.shift();
       return path;
+    },
+
+    /** Bring another scene into this world, where it says: world.load("gym", GYM, { at: [14, 2] }).
+     *  at: [x, z] or [x, z, y], in metres, where the scene's own 0, 0 goes. turn: how far it's turned, in degrees.
+     *  Its names get the scene's name in front: "gym:bench". → the loaded scene. Loaded already: that one, as it is. */
+    load(name, json, { at = [0, 0], turn = 0 } = {}) {
+      if (String(name).includes(":")) throw new Error(`world.load: a scene's name can't have a ":" in it (${name})`);
+      const there = scenes.get(name);
+      if (there) { there.stay?.(); return there; }
+      const [ax, az, ay = 0] = at, a = turn * D2R, cos = Math.cos(a), sin = Math.sin(a);
+      const inner = (n) => `${name}:${n}`;
+      const mapped = (x, z) => ({ x: ax + x * cos + z * sin, z: az - x * sin + z * cos });   // (as three.js turns a group)
+
+      const scene = loadScene(json);
+      scene.root.position.set(ax, ay, az);
+      scene.root.rotation.y = a;
+      root.add(scene.root);
+      scene.light(night);
+
+      const spots = {}, places = {}, nodes = {};
+      for (const [k, sp] of Object.entries(scene.spots)) {
+        spots[k] = { ...sp, ...mapped(sp.x, sp.z), y: (sp.y ?? 0) + ay, rot: (sp.rot ?? 0) + a, node: sp.node ? inner(sp.node) : sp.node };
+      }
+      for (const [k, pl] of Object.entries(scene.places)) places[k] = { ...pl, ...mapped(pl.x, pl.z), y: (pl.y ?? 0) + ay, rot: (pl.turn ?? 0) + a };
+      for (const [k, n] of Object.entries(scene.nodes || {})) {
+        const { x, z } = mapped(n[0], n[1]);
+        nodes[k] = n[2] != null || ay ? [x, z, (n[2] ?? 0) + ay] : [x, z];
+        net.nodes[inner(k)] = nodes[k];
+      }
+      for (const [p, q] of scene.data.edges || []) net.edges.push([inner(p), inner(q)]);
+      remap();
+      const loaded = { name, scene, spots, places, nodes };
+      scenes.set(name, loaded);
+      return loaded;
+    },
+
+    /** Take a loaded scene away, and its paths and links. It waits until nobody's there, or on the way there.
+     *  → true when it's gone (false: nothing by that name, or it was loaded again meanwhile) */
+    unload(name) {
+      const loaded = scenes.get(name);
+      if (!loaded) return Promise.resolve(false);
+      if (loaded.leaving) return loaded.leaving;
+      const prefix = `${name}:`, ours = (n) => typeof n === "string" && n.startsWith(prefix);
+      const busy = () => [...people.values()].some((p) => p.passes(ours));
+      const gone = () => {
+        for (const n of Object.keys(net.nodes)) if (ours(n)) delete net.nodes[n];
+        net.edges = net.edges.filter(([p, q]) => !ours(p) && !ours(q));
+        remap();
+        loaded.scene.dispose();
+        scenes.delete(name);
+        return true;
+      };
+      if (!busy()) return Promise.resolve(gone());
+      loaded.leaving = new Promise((done) => {
+        const stop = clock.every(() => { if (!busy()) { stop(); done(gone()); } });
+        loaded.stay = () => { stop(); loaded.leaving = loaded.stay = null; done(false); };
+      });
+      return loaded.leaving;
+    },
+
+    /** Join two parts of the walking network, as you'd draw an edge: world.link("door", "gym:gate").
+     *  Each side: a spot, a place or a point of the paths, or a list of them (each one is joined to each of the others).
+     *  → a function that takes the link away again */
+    link(a, b) {
+      const added = [];
+      for (const p of [a].flat()) for (const q of [b].flat()) added.push([nodeOf(p), nodeOf(q)]);
+      net.edges.push(...added);
+      remap();
+      return () => { net.edges = net.edges.filter((e) => !added.includes(e)); remap(); };
     },
     /** Where someone new comes in: the spot "door", else the first spot, else the middle. */
     entrance() { return s.spots.door ? "door" : Object.keys(s.spots)[0] || [center.x, center.z]; },
@@ -243,7 +329,7 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
     names() {
       return {
         things: items.map((i) => i.name), lamps: [...lampSources.keys()], spots: Object.keys(s.spots), places: Object.keys(s.places),
-        rooms: Object.keys(s.rooms), characters: [...people.keys()], moves: MOVE_LIST.map((m) => m.id), assets: LIBRARY.map((a) => a.id),
+        scenes: [...scenes.keys()], rooms: Object.keys(s.rooms), characters: [...people.keys()], moves: MOVE_LIST.map((m) => m.id), assets: LIBRARY.map((a) => a.id),
         cameras: camerasOf(json).map((c) => c.name),
       };
     },
@@ -254,6 +340,7 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
       sun.intensity = light.sun * (1 - clouds * 0.6);
       sky.intensity = light.sky * (1 - clouds * 0.12);
       if (!loaded) s.tick(clock.now, dt, { dark: night > 0.5 });
+      for (const { scene } of scenes.values()) { scene.light(night); scene.tick(clock.now, dt, { dark: night > 0.5 }); }
       for (const [o, m] of moving) {
         if (!o.visible) continue;
         for (const g of m.glows) g.m.emissiveIntensity = night > 0.5 ? g.night : g.day;
@@ -267,10 +354,37 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
     },
     /** what the engine built: { scene, root, loaded (loadScene's) } */
     three: { scene, root, loaded: s, sun, sky, renderer },
-    dispose() { clock.clear(); listeners.clear(); for (const p of [...people.values()]) p.remove(); if (!loaded) s.dispose(); },
+    dispose() {
+      clock.clear();
+      listeners.clear();
+      for (const p of [...people.values()]) p.remove();
+      for (const { scene } of scenes.values()) scene.dispose();
+      scenes.clear();
+      if (!loaded) s.dispose();
+    },
   };
 
   if (camera && controls) world.camera = makeCamera(world, camera, controls, { json });
+
+  // "gym:bench": a spot, a place, a point of the paths or a thing of a loaded scene (null: no scene by that name)
+  function pointInScene(target) {
+    const cut = target.indexOf(":"), inside = scenes.get(target.slice(0, cut)), name = target.slice(cut + 1);
+    if (!inside) return null;
+    if (inside.spots[name]) return { ...inside.spots[name] };
+    if (inside.places[name]) return { ...inside.places[name] };
+    const n = inside.nodes[name];
+    if (n) return { x: n[0], z: n[1], y: n[2], node: target };
+    const o = inside.scene.find(name);
+    if (o) { const v = root.worldToLocal(o.getWorldPosition(new THREE.Vector3())); return { x: v.x, z: v.z, thing: true }; }
+    throw notFound(`spot, place or thing of ${inside.name}`, name, [...Object.keys(inside.spots), ...Object.keys(inside.places), ...Object.keys(inside.nodes)]);
+  }
+  // The point of the paths that stands for a name, to link it.
+  function nodeOf(name) {
+    if (net.nodes[name]) return name;
+    const p = world.pointOf(name);
+    if (net.nodes[p.node]) return p.node;
+    throw new Error(`world.link: ${name} isn't on the paths. Give it a node, or link a point of the paths.`);
+  }
 
   function assetOf(o) {
     for (let x = o; x && x !== root; x = x.parent) {
