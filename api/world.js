@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { loadScene } from "../scene/build.js";
 import { walkGraph } from "../scene/data.js";
+import { makeCast } from "../scene/cast.js";
 import { lightingOf, camerasOf } from "../scene/lighting.js";
 import { buildAsset, paramsOf } from "../scene/kit.js";
 import { group } from "../core/kit.js";
@@ -51,7 +52,14 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
   const net = { nodes: { ...s.data.nodes }, edges: [...(s.data.edges || [])], graph: null };
   const remap = () => { net.graph = walkGraph(net.nodes, net.edges); };
   remap();
-  const scenes = new Map();   // load(): name → { name, scene, spots, places, nodes, leaving }
+  const scenes = new Map();   // load(): name → { name, scene, spots, places, nodes, cast, enact, leaving }
+  const roads = new Set();    // link({ road }): { mesh, ends }
+  function pave(road) {
+    roads.delete(road);
+    root.remove(road.mesh);
+    road.mesh.geometry.dispose();
+    road.mesh.material.dispose();
+  }
   const moving = new Map();   // an added thing's object → what moves on it ({ ticks, glows, phase }), while it's shown
   const items = root.children.filter((o) => o.userData.item !== undefined && o.name);
   const itemNamed = (name) => items.find((o) => o.name === name);
@@ -236,7 +244,9 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
       }
       for (const [p, q] of scene.data.edges || []) net.edges.push([inner(p), inner(q)]);
       remap();
-      const loaded = { name, scene, spots, places, nodes };
+      const cast = makeCast(scene, json);
+      // Who's there, playing the scene's own routine (its steps): [{ kind, look }], [] for nobody.
+      const loaded = { name, scene, spots, places, nodes, cast, enact: (people) => cast.set(people) };
       scenes.set(name, loaded);
       return loaded;
     },
@@ -253,6 +263,8 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
         for (const n of Object.keys(net.nodes)) if (ours(n)) delete net.nodes[n];
         net.edges = net.edges.filter(([p, q]) => !ours(p) && !ours(q));
         remap();
+        for (const road of [...roads]) if (road.ends.some(ours)) pave(road);
+        loaded.cast.dispose();
         loaded.scene.dispose();
         scenes.delete(name);
         return true;
@@ -267,13 +279,19 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
 
     /** Join two parts of the walking network, as you'd draw an edge: world.link("door", "gym:gate").
      *  Each side: a spot, a place or a point of the paths, or a list of them (each one is joined to each of the others).
-     *  → a function that takes the link away again */
-    link(a, b) {
-      const added = [];
+     *  { road: true } also lays a road along it ({ road: "#B8B0A4" }: in that colour; { width }, 0.8 m by default).
+     *  → a function that takes the link away again, with its road */
+    link(a, b, { road = false, width = 0.8 } = {}) {
+      const added = [], laid = [];
       for (const p of [a].flat()) for (const q of [b].flat()) added.push([nodeOf(p), nodeOf(q)]);
       net.edges.push(...added);
       remap();
-      return () => { net.edges = net.edges.filter((e) => !added.includes(e)); remap(); };
+      if (road) for (const ends of added) laid.push(layRoad(ends, width, road === true ? "#D9D4CC" : road));
+      return () => {
+        net.edges = net.edges.filter((e) => !added.includes(e));
+        remap();
+        for (const r of laid) if (roads.has(r)) pave(r);
+      };
     },
     /** Where someone new comes in: the spot "door", else the first spot, else the middle. */
     entrance() { return s.spots.door ? "door" : Object.keys(s.spots)[0] || [center.x, center.z]; },
@@ -340,7 +358,10 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
       sun.intensity = light.sun * (1 - clouds * 0.6);
       sky.intensity = light.sky * (1 - clouds * 0.12);
       if (!loaded) s.tick(clock.now, dt, { dark: night > 0.5 });
-      for (const { scene } of scenes.values()) { scene.light(night); scene.tick(clock.now, dt, { dark: night > 0.5 }); }
+      for (const { scene, cast } of scenes.values()) {
+        scene.light(night);
+        scene.tick(clock.now, dt, { dark: night > 0.5, who: cast.tick(clock.now, dt) });
+      }
       for (const [o, m] of moving) {
         if (!o.visible) continue;
         for (const g of m.glows) g.m.emissiveIntensity = night > 0.5 ? g.night : g.day;
@@ -358,8 +379,9 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
       clock.clear();
       listeners.clear();
       for (const p of [...people.values()]) p.remove();
-      for (const { scene } of scenes.values()) scene.dispose();
+      for (const { scene, cast } of scenes.values()) { cast.dispose(); scene.dispose(); }
       scenes.clear();
+      for (const road of [...roads]) pave(road);
       if (!loaded) s.dispose();
     },
   };
@@ -377,6 +399,19 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
     const o = inside.scene.find(name);
     if (o) { const v = root.worldToLocal(o.getWorldPosition(new THREE.Vector3())); return { x: v.x, z: v.z, thing: true }; }
     throw notFound(`spot, place or thing of ${inside.name}`, name, [...Object.keys(inside.spots), ...Object.keys(inside.places), ...Object.keys(inside.nodes)]);
+  }
+  // A strip of road along an edge of the paths, just under where people walk.
+  function layRoad(ends, width, color) {
+    const [p, q] = ends.map((n) => net.nodes[n]), dx = q[0] - p[0], dz = q[1] - p[1], y = ((p[2] ?? 0) + (q[2] ?? 0)) / 2;
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, 0.06, Math.hypot(dx, dz)), new THREE.MeshStandardMaterial({ color, roughness: 0.9 }));
+    mesh.position.set((p[0] + q[0]) / 2, y - 0.03, (p[1] + q[1]) / 2);
+    mesh.rotation.y = Math.atan2(dx, dz);
+    mesh.receiveShadow = true;
+    mesh.userData.road = true;
+    root.add(mesh);
+    const road = { mesh, ends };
+    roads.add(road);
+    return road;
   }
   // The point of the paths that stands for a name, to link it.
   function nodeOf(name) {

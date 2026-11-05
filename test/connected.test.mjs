@@ -137,3 +137,39 @@ test("loading it again while it's waiting to go: it stays", async () => {
   assert.equal(await leaving, false);
   assert.ok(world.pointOf("gym:gate"));
 });
+
+test("enact: people play a loaded scene's routine there, and leave it again", () => {
+  const world = createWorld(house()), before = () => world.names().characters.length;
+  const scene = { ...island(), steps: [{ stay: 0.2, act: "idle", spot: "gate" }, { stay: 0.2, act: "idle", spot: "bench" }] };
+  const gym = world.load("gym", scene, { at: [10, 0] });
+  const kids = () => gym.scene.root.children.length, empty = kids();
+  gym.enact([{ kind: "cat" }]);
+  assert.deepEqual(gym.cast.people, ["cat"]);
+  assert.equal(kids(), empty + 1, "they're in the scene");
+  assert.equal(before(), 0, "not one of the world's characters: those walk the paths");
+  const one = gym.scene.root.children.at(-1);
+  gym.enact([{ kind: "cat" }]);
+  assert.equal(gym.scene.root.children.at(-1), one, "the same people: they go on");
+  play(world, 2);
+  gym.enact([{ kind: "cat" }, { kind: "bunny" }]);
+  assert.equal(kids(), empty + 2);
+  play(world, 1);
+  gym.enact([]);
+  assert.equal(kids(), empty);
+});
+
+test("a link can lay a road, and its road goes with it", async () => {
+  const world = createWorld(house());
+  const roadsNow = () => world.three.root.children.filter((o) => o.userData.road).length;
+  world.load("gym", island(), { at: [10, 0] });
+  const off = world.link("top", "gym:bench", { road: true });
+  assert.equal(roadsNow(), 1);
+  const road = world.three.root.children.find((o) => o.userData.road);
+  near(road.position.x, 6); near(road.geometry.parameters.depth, 6);
+  off();
+  assert.equal(roadsNow(), 0);
+  world.link("top", "gym:bench", { road: "#333333" });
+  assert.equal(roadsNow(), 1);
+  await world.unload("gym");
+  assert.equal(roadsNow(), 0, "a scene that goes takes its roads");
+});

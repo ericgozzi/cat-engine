@@ -90,14 +90,15 @@ await world.unload("gym");                    // waits until nobody's there, or 
 | | |
 |---|---|
 | `load(name, scene, { at, turn })` | bring a scene in (its JSON). Loaded already: that one. Its spots, places, paths and things are `"name:spot"` |
-| `link(a, b)` | join two points: a spot, a place or a point of the paths, in any scene. Each side can be a list (each one to each of the others). A spot needs a `node`. → a function that takes the link away |
+| `link(a, b)` | join two points: a spot, a place or a point of the paths, in any scene. Each side can be a list (each one to each of the others). A spot needs a `node`. `{ road: true }` lays a road along it (or a colour; `{ width }`). → a function that takes the link away, with its road |
+| `.enact([{ kind, look }])` | on what `load` gives back: these people play the scene's own routine (its `steps`), there, with what they carry. `[]`: nobody |
 | `unload(name)` | take it away, with its paths and links, once nobody's on it. → `true` when it's gone. `load` it again meanwhile: it stays, and this gives `false` |
 
 Stairs are paths: give the points a height, `[x, z, y]`, and draw the edges (see `paths` in docs/scene-format.md).
 Which way someone goes only ever comes from the edges. A character remembers the point they're on, so floors over each
 other don't get mixed up.
 
-A loaded scene shows and moves as it does on its own, but its `steps` (someone's routine) aren't played by `load`.
+A loaded scene shows and moves as it does on its own. Its `steps` play when someone `enact`s them.
 
 ## Characters
 
