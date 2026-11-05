@@ -1,6 +1,7 @@
 // Scenes joined together: paths with heights (stairs), other scenes loaded into a world (world.load), their paths
 // linked (world.link), and taken away again (world.unload).   npm test
 import { test } from "node:test";
+import * as THREE from "three";
 import assert from "node:assert/strict";
 import { createWorld, applyWorld, validateWorld, worldFiles, isWorld } from "../api/index.js";
 
@@ -218,4 +219,70 @@ test("way: the points of a walk, or null if the paths don't join", () => {
   world.load("gym", island(), { at: [10, 0] });
   assert.equal(world.way("room", "gym:gate"), null);
   assert.deepEqual(world.way("room", "cellar"), ["room", "top", "bottom", "cellar"]);
+});
+
+test("a world file's camera views: what's wrong with them", () => {
+  const def = { ...worldFile(), cameraSpots: [{ name: "street", look: [1, 2, 3], zoom: 1 }, { name: "front", at: [0, 1, 9], look: [0, 1, 0], fov: 40 }] };
+  assert.deepEqual(validateWorld({ ...def, slots: [{ ...def.slots[0], camera: "street" }] }), []);
+  assert.ok(validateWorld({ ...def, slots: [{ ...def.slots[0], camera: "nope" }] }).some((p) => p.path === "slots[0].camera"));
+  const bad = validateWorld({ ...def, cameraSpots: [{ name: "a b", look: [1] }, { name: "x", look: [0, 0, 0], at: [1, 2] }, { name: "x", look: [0, 0, 0] }] }).map((p) => p.path);
+  for (const p of ["cameraSpots[0].name", "cameraSpots[0].look", "cameraSpots[1].at", "cameraSpots[2].name"]) assert.ok(bad.includes(p), p);
+});
+
+test("world.camera.goTo: a view you can turn, a fixed one, and back", () => {
+  const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100), controls = { target: new THREE.Vector3(0, 1, 0), enabled: true, update() {} };
+  camera.position.set(10, 10, 10);
+  const world = createWorld(house(), { camera, controls });
+  applyWorld(world, { ...worldFile(), scenes: [], links: [], slots: [], cameraSpots: [{ name: "street", look: [4, 2, 1], zoom: 2, turn: 90 }, { name: "front", at: [0, 1, 9], look: [0, 1, 0], fov: 40 }] }, {});
+  assert.deepEqual(world.camera.spots, ["street", "front"]);
+  assert.throws(() => world.camera.goTo("stret"), /Did you mean "street"/);
+  world.camera.goTo("street", { over: 0 });
+  assert.equal(camera.zoom, 2);
+  assert.equal(world.camera.inShot, false, "people can still turn it");
+  const here = world.camera.here();
+  near(here.look[0], 4); near(here.look[1], 2); near(here.look[2], 1); near(here.zoom, 2); near(here.turn, 90);
+  world.camera.goTo("front", { over: 0 });
+  assert.equal(world.camera.inShot, true, "a fixed view: fingers don't move it");
+  near(world.camera.view.position.z, 9 + world.root.position.z);
+});
+
+test("a loaded scene's own cameras go with it", () => {
+  const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100), controls = { target: new THREE.Vector3(0, 1, 0), enabled: true, update() {} };
+  camera.position.set(10, 10, 10);
+  const world = createWorld(house(), { camera, controls });
+  world.load("gym", { ...island(), cameras: [{ name: "front", at: [0, 1, 5], look: [0, 1, 0], fov: 40 }] }, { at: [10, 2, -3] });
+  assert.deepEqual(world.camera.spots, ["gym:front"]);
+  assert.deepEqual(world.scene("gym").cameras[0].at, [10, -2, 7]);
+  assert.throws(() => world.camera.goTo("gym:fron"), /Did you mean "gym:front"/);
+  world.camera.goTo("gym:front", { over: 0 });
+  assert.equal(world.camera.inShot, true);
+  near(world.camera.view.position.x, 10 + world.root.position.x);
+});
+
+test("a camera view says all about itself: projection, zoom, turn, tilt, lens", () => {
+  const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100), controls = { target: new THREE.Vector3(0, 1, 0), enabled: true, minPolarAngle: 0.7, maxPolarAngle: 1.1, update() {} };
+  camera.position.set(10, 10, 10);
+  const world = createWorld(house(), { camera, controls });
+  world.camera.setSpots([
+    { name: "plan", projection: "iso", look: [1, 0, 2], zoom: 1.5, turn: -45, tilt: 0 },
+    { name: "low", projection: "iso", look: [1, 0, 2], zoom: 1, turn: 0, tilt: 80 },
+    { name: "wide", projection: "perspective", at: [0, 1, 9], look: [0, 1, 0], fov: 40, zoom: 1 },
+    { name: "long", projection: "perspective", at: [0, 1, 9], look: [0, 1, 0], fov: 40, zoom: 2 },
+  ]);
+  world.camera.goTo("plan", { over: 0 });
+  const h = world.camera.here();
+  assert.equal(h.projection, "iso");
+  assert.ok(h.tilt < 0.2, `from above, not ${h.tilt}`);
+  near(h.zoom, 1.5); near(h.look[0], 1); near(h.look[2], 2);
+  assert.ok(controls.minPolarAngle < 0.01, "people can look from there too");
+  world.camera.goTo("low", { over: 0 });
+  near(world.camera.here().tilt, 80);
+  assert.ok(controls.maxPolarAngle >= 80 * Math.PI / 180 - 1e-6);
+  world.camera.goTo("wide", { over: 0 });
+  const wide = world.camera.view.fov;
+  near(wide, 40);
+  world.camera.goTo("long", { over: 0 });
+  assert.ok(world.camera.view.fov < wide * 0.6, "zoomed in: a longer lens");
+  const bad = validateWorld({ ...worldFile(), cameraSpots: [{ name: "a", projection: "cube", look: [0, 0, 0] }, { name: "b", projection: "perspective", look: [0, 0, 0] }, { name: "c", look: [0, 0, 0], zoom: 0, tilt: 120 }] }).map((p) => p.path);
+  for (const p of ["cameraSpots[0].projection", "cameraSpots[1].at", "cameraSpots[2].zoom", "cameraSpots[2].tilt"]) assert.ok(bad.includes(p), p);
 });

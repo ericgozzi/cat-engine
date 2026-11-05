@@ -247,11 +247,14 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
         nodes[k] = n[2] != null || ay ? [x, z, (n[2] ?? 0) + ay] : [x, z];
         net.nodes[inner(k)] = nodes[k];
       }
+      // its own cameras: they go with it ("gym:front", world.camera.goTo)
+      const lifted = ([x, y, z]) => { const m = mapped(x, z); return [m.x, y + ay, m.z]; };
+      const cameras = camerasOf(json).filter((c) => c.at && c.look).map((c) => ({ ...c, at: lifted(c.at), look: lifted(c.look) }));
       for (const [p, q] of scene.data.edges || []) net.edges.push([inner(p), inner(q)]);
       remap();
       const cast = makeCast(scene, json);
       // Who's there, playing the scene's own routine (its steps): [{ kind, look }], [] for nobody.
-      const loaded = { name, scene, spots, places, nodes, cast, enact: (people) => cast.set(people) };
+      const loaded = { name, scene, spots, places, nodes, cameras, cast, enact: (people) => cast.set(people) };
       scenes.set(name, loaded);
       return loaded;
     },

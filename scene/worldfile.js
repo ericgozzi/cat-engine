@@ -4,18 +4,27 @@
 //   { "format": 1, "kind": "world", "id": "home", "emoji": "🌍", "label": "Our world", "base": "scenes/house.json",
 //     "scenes": [{ "name": "stops", "file": "scenes/stops.json", "at": [16.8, 6.5, -2.6], "turn": 0 }],
 //     "links":  [{ "a": "stairsBottom", "b": "stops:roadEnd", "road": false }],
-//     "slots":  [{ "name": "island0", "at": [28, 3.2, -2.6], "from": "stops:east", "dock": "stops:dockA" }] }
+//     "slots":  [{ "name": "island0", "at": [28, 3.2, -2.6], "from": "stops:east", "dock": "stops:dockA", "camera": "island0" }],
+//     "cameraSpots": [{ "name": "street", "projection": "iso", "look": [16.8, -1.6, 6.5], "zoom": 1, "turn": 0, "tilt": 55 },
+//                     { "name": "laundry", "projection": "perspective", "at": [2.4, -1.2, 17], "look": [2.4, -1.4, 4], "fov": 46, "zoom": 1 }] }
 //
 // base: the scene the world starts from (its names stay as they are, and its metres are the world's).
 // scenes: what's loaded into it (world.load), at [x, z] or [x, z, y], turned in degrees.
 // links: world.link's: a and b are spots or points of the paths, road: lay one (true, or a colour).
-// slots: places kept free for a scene that comes and goes (an island, while someone's on it): from → dock is its road.
+// slots: places kept free for a scene that comes and goes (an island, while someone's on it): from → dock is its road,
+// camera: the camera view that looks at it.
+// cameraSpots: camera views, by name (world.camera.goTo). projection "iso": the flat view, that people can still turn and
+// zoom: where it looks, zoom, turn (degrees round from the usual corner), tilt (degrees from straight down: 0 is a plan).
+// "perspective": a fixed view: at (where it stands), where it looks, fov (the lens, in degrees), zoom.
+// x, y, z (up), in metres: a scene's and a slot's at are x, z, y. A scene's
+// own cameras (made in 🎬 Scenes) go with it when it's loaded: world.camera.goTo("gym:front").
 
 /** Is this file a world, not a scene? */
 export const isWorld = (json) => json?.kind === "world";
 
 const NAME = /^[\w-]+$/;
 const point = (v) => Array.isArray(v) && (v.length === 2 || v.length === 3) && v.every(Number.isFinite);
+const point3 = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
 
 /** What's wrong with a world file: [{ path, message }] (empty: nothing). */
 export function validateWorld(def) {
@@ -45,6 +54,22 @@ export function validateWorld(def) {
     named(s, where);
     if (!point(s?.at)) err(`${where}.at`, "[x, z] or [x, z, y], in metres");
     for (const end of ["from", "dock"]) if (typeof s?.[end] !== "string" || !s[end]) err(`${where}.${end}`, "a point of the paths");
+    if (s?.camera && !(def.cameraSpots || []).some((c) => c.name === s.camera)) err(`${where}.camera`, `there's no camera view called ${s.camera}`);
+  });
+  const views = new Set();
+  (def.cameraSpots || []).forEach((c, i) => {
+    const where = `cameraSpots[${i}]`;
+    if (typeof c?.name !== "string" || !NAME.test(c.name)) err(`${where}.name`, "letters, numbers, _ and -");
+    else if (views.has(c.name)) err(`${where}.name`, `${c.name} is there twice`);
+    views.add(c?.name);
+    if (!point3(c?.look)) err(`${where}.look`, "[x, y, z], in metres");
+    if (c?.at != null && !point3(c.at)) err(`${where}.at`, "[x, y, z], in metres");
+    if (c?.projection != null && !["iso", "perspective"].includes(c.projection)) err(`${where}.projection`, `"iso" or "perspective"`);
+    if (c?.projection === "perspective" && c.at == null) err(`${where}.at`, "a perspective view needs where it stands");
+    if (c?.projection === "iso" && c.at != null) err(`${where}.at`, "an iso view has no place of its own: take this out");
+    if (c?.zoom != null && !(c.zoom > 0)) err(`${where}.zoom`, "more than 0");
+    if (c?.tilt != null && !(c.tilt >= 0 && c.tilt <= 90)) err(`${where}.tilt`, "0 (a plan) to 90 degrees (from the side)");
+    if (c?.fov != null && !(c.fov > 0 && c.fov < 180)) err(`${where}.fov`, "the lens, in degrees");
   });
   return out;
 }
@@ -67,6 +92,7 @@ export function applyWorld(world, def, files, { only = null } = {}) {
   }
   const sceneOf = (end) => (end.includes(":") ? end.slice(0, end.indexOf(":")) : null);
   const here = (end) => { const s = sceneOf(end); return !s || world.names().scenes.includes(s); };
+  world.camera?.setSpots(def.cameraSpots);
   const problems = [];
   for (const link of def.links || []) {
     if (!here(link.a) || !here(link.b)) continue;

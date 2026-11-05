@@ -1,8 +1,9 @@
 <script setup>
 // 🌍 World: a world file (engine/scene/worldfile.js) on screen as an app has it, its base scene with the others loaded
-// in. Pick a scene or a slot and drag the arrows, or type its numbers. Link spots, try an island in a slot, and send
-// someone on a walk to see the paths really join. Saved into the file as you go. Editing what's inside a scene is
-// still 🎬 Scenes: this page says where the scenes go and how they join. Esc closes it.
+// in. Scenes, island slots and camera views are all picked the same way, like a spot: click it in the view or in the
+// list, drag the arrows, R turns it, W moves it again; or type its numbers. Link spots, try an island in a slot, look
+// through a camera view, and send someone on a walk to see the paths really join. Saved into the file as you go.
+// Editing what's inside a scene is still 🎬 Scenes: this page says where the scenes go and how they join. Esc closes it.
 import { ref, reactive, computed, onMounted, onBeforeUnmount } from "vue";
 import * as THREE from "three";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
@@ -13,7 +14,7 @@ import { open, applyWorld, validateWorld, worldFiles } from "@engine/api/index.j
 const WALKER = "walker", ROUND = (n) => Math.round(n * 1000) / 1000;
 const box = ref(null);
 const worlds = ref([]), file = ref(null), def = ref(null), error = ref("");
-const picked = ref(null);        // { kind: "scene" | "slot", name }
+const picked = ref(null);        // { kind: "scene" | "slot" | "camera" | "look", name }
 const preview = reactive({});    // slot → the scene file tried in it (not saved)
 const problems = ref([]);        // the links that didn't work
 const points = ref([]);          // every spot and point of the paths, to link and walk between
@@ -21,15 +22,20 @@ const showPaths = ref(true), follow = ref(false);
 const addFile = ref(""), linkA = ref(""), linkB = ref(""), walkFrom = ref(""), walkTo = ref("");
 const walk = ref(null);          // { good, text }
 let world = null, gizmo = null, lines = null, epoch = 0;
-const markers = new Map();       // slot → its ring
+const markers = new Map();       // "slot:name", "camera:name", "look:name" → what stands for it in the view
+const mode = ref("translate");   // the arrows, or (R) the ring that turns it
+const looking = ref(null);       // the camera view we're looking through
+const sceneViews = ref([]);      // the scenes' own cameras ("gym:front"), edited in 🎬 Scenes
 
 const spare = computed(() => {
   const taken = new Set([def.value?.base, ...(def.value?.scenes || []).map((s) => s.file)]);
   return state.scenes.filter((s) => !taken.has(s.file));
 });
 const trouble = (l) => problems.value.find((p) => p.link.a === l.a && p.link.b === l.b)?.message;
-const entry = (p) => (p?.kind === "scene" ? def.value?.scenes : def.value?.slots)?.find((x) => x.name === p?.name);
-const isOn = (kind, name) => picked.value?.kind === kind && picked.value.name === name;
+const listOf = (kind) => (kind === "scene" ? def.value?.scenes : kind === "slot" ? def.value?.slots : def.value?.cameraSpots);
+const entry = (p) => listOf(p?.kind)?.find((x) => x.name === p?.name);
+const isOn = (kind, name) => picked.value?.name === name && (picked.value.kind === kind || (kind === "camera" && picked.value.kind === "look"));
+const uniqueIn = (list, base) => { let name = base; for (let i = 2; list.some((x) => x.name === name); i++) name = `${base}${i}`; return name; };
 
 // ── Building it ──
 async function build() {
@@ -55,10 +61,13 @@ async function build() {
     problems.value = applyWorld(w, def.value, files);
     for (const slot of def.value.slots || []) await fillSlot(slot);
     if (mine !== epoch) return;
+    for (const c of def.value.cameraSpots || []) cameraMarker(c);
     makeGizmo();
+    listenForPicks();
     drawPaths();
     if (!cam) frameAll();
     listPoints();
+    sceneViews.value = w.camera.spots.filter((n) => n.includes(":"));
     pick(picked.value);
   } catch (e) { error.value = e.message; }
 }
@@ -75,14 +84,55 @@ async function fillSlot(slot) {
   const ring = new THREE.Mesh(new THREE.RingGeometry(2.3, 2.45, 48), new THREE.MeshBasicMaterial({ color: "#24459A", side: THREE.DoubleSide, transparent: true, opacity: 0.6 }));
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(x, y + 0.03, z);
+  ring.userData.pick = { kind: "slot", name: slot.name };
   world.root.add(ring);
-  markers.set(slot.name, ring);
+  markers.set(`slot:${slot.name}`, ring);
   try { world.link(slot.from, slot.dock, { road: true }); }
   catch (e) { problems.value.push({ link: { a: slot.from, b: slot.dock }, message: e.message }); }
   if (!preview[slot.name]) return;
   const loaded = world.load(slot.name, await api.readFile(preview[slot.name]), { at: slot.at, turn: slot.turn || 0 });
   loaded.enact((state.config?.cast || []).slice(0, 1).map((c) => ({ kind: c.id, look: c.look })));
 }
+// A camera view in the view, like a spot's dot: an orange diamond where it looks, and for a fixed view a blue one where
+// it stands, with a line between them.
+function cameraMarker(c) {
+  const dot = (color, kind, p) => {
+    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true }));
+    m.position.set(p[0], p[1], p[2]);
+    m.renderOrder = 21;
+    m.userData.pick = { kind, name: c.name };
+    world.root.add(m);
+    markers.set(`${kind}:${c.name}`, m);
+    return m;
+  };
+  if (!perspective(c)) { dot("#E8872B", "camera", c.look).rotation.y = ((c.turn || 0) * Math.PI) / 180; return; }
+  dot("#2F6FD0", "camera", c.at);
+  dot("#E8872B", "look", c.look);
+  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...c.at), new THREE.Vector3(...c.look)]), new THREE.LineBasicMaterial({ color: "#E8872B", depthTest: false, transparent: true }));
+  line.renderOrder = 20;
+  world.root.add(line);
+}
+// A click in the view picks what's under it: a marker first, then a scene.
+function listenForPicks() {
+  const el = world.three.renderer.domElement, ray = new THREE.Raycaster();
+  let down = null;
+  el.addEventListener("pointerdown", (e) => { down = gizmo?.axis ? null : { x: e.clientX, y: e.clientY }; }, true);
+  el.addEventListener("pointerup", (e) => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
+    const r = el.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), world.three.camera);
+    const hit = ray.intersectObjects([...markers.values()].filter((m) => m.isMesh), false)[0];
+    if (hit) return pick(hit.object.userData.pick);
+    const roots = (def.value.scenes || []).map((s) => world.scene(s.name)?.scene.root).filter(Boolean);
+    const inScene = ray.intersectObjects(roots, true)[0];
+    if (!inScene) return;
+    for (let o = inScene.object; o; o = o.parent) {
+      const s = def.value.scenes.find((x) => world.scene(x.name)?.scene.root === o);
+      if (s) return pick({ kind: "scene", name: s.name });
+    }
+  });
+}
+
 // The whole world in the view: all the walking points, and the slots.
 function frameAll() {
   const { camera } = world.three;
@@ -132,24 +182,44 @@ function makeGizmo() {
     if (!e.value) moved();
   });
 }
-const targetOf = (p) => (p?.kind === "scene" ? world?.scene(p.name)?.scene.root ?? null : p?.kind === "slot" ? markers.get(p.name) ?? null : null);
+const targetOf = (p) => (p?.kind === "scene" ? world?.scene(p.name)?.scene.root ?? null : p ? markers.get(`${p.kind}:${p.name}`) ?? null : null);
+// (a slot's ring and where a camera stands or looks only move; a scene and a turnable view turn too)
+const perspective = (c) => (c?.projection ?? (c?.at ? "perspective" : "iso")) === "perspective";
+const turns = (p) => p?.kind === "scene" || (p?.kind === "camera" && !perspective(entry(p)));
 function pick(p) {
-  picked.value = p && entry(p) ? p : null;
+  if (p?.kind === "look") picked.value = p && def.value.cameraSpots.some((c) => c.name === p.name) ? p : null;
+  else picked.value = p && entry(p) ? p : null;
+  setMode(turns(picked.value) ? mode.value : "translate");
   const o = targetOf(picked.value);
   if (o) gizmo?.attach(o); else gizmo?.detach();
 }
+function setMode(m) {
+  mode.value = m;
+  gizmo?.setMode(m);
+  if (gizmo) { gizmo.showX = gizmo.showZ = m === "translate"; gizmo.showY = true; }
+}
 function moved() {
-  const e = entry(picked.value), o = targetOf(picked.value);
-  if (!e || !o) return;
-  e.at = [ROUND(o.position.x), ROUND(o.position.z), ROUND(picked.value.kind === "slot" ? o.position.y - 0.03 : o.position.y)];
+  const p = picked.value, o = targetOf(p);
+  if (!p || !o) return;
+  const e = p.kind === "look" ? def.value.cameraSpots.find((c) => c.name === p.name) : entry(p), { x, y, z } = o.position;
+  if (mode.value === "rotate" && turns(p)) e.turn = ROUND((o.rotation.y * 180) / Math.PI);
+  else if (p.kind === "scene") e.at = [ROUND(x), ROUND(z), ROUND(y)];
+  else if (p.kind === "slot") e.at = [ROUND(x), ROUND(z), ROUND(y - 0.03)];
+  else if (p.kind === "look" || !e.at) e.look = [ROUND(x), ROUND(y), ROUND(z)];
+  else e.at = [ROUND(x), ROUND(y), ROUND(z)];
   save();
+}
+function keys(e) {
+  if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (e.key === "r" || e.key === "R") { if (turns(picked.value)) setMode("rotate"); }
+  else if (e.key === "w" || e.key === "W") setMode("translate");
 }
 
 // ── Saving: into the file, then built again ──
 async function save() {
-  const { scenes, links, slots } = def.value;
+  const { scenes, links, slots, cameraSpots } = def.value;
   try {
-    await api.save(file.value, clone({ scenes, links, slots }));
+    await api.save(file.value, clone({ scenes, links, slots, cameraSpots }));
     status("Saved");
   } catch (e) { error.value = e.message; return; }
   build();
@@ -161,6 +231,68 @@ function setNumber(x, i, value) {
   else { x.at = [x.at[0], x.at[1], x.at[2] ?? 0]; x.at[i] = v; }
   save();
 }
+// a name, renamed: what uses it follows
+function rename(kind, x, value) {
+  const name = value.trim();
+  if (!/^[\w-]+$/.test(name) || listOf(kind).some((o) => o !== x && o.name === name)) { error.value = `${value}: letters, numbers, _ and -, and not one that's there`; return; }
+  const wasPicked = picked.value?.name === x.name;
+  if (kind === "camera") for (const s of def.value.slots) if (s.camera === x.name) s.camera = name;
+  if (kind === "slot" && preview[x.name]) { preview[name] = preview[x.name]; delete preview[x.name]; }
+  x.name = name;
+  if (wasPicked) picked.value = { ...picked.value, name };
+  save();
+}
+// ── Island slots ──
+function addSlot() {
+  const list = def.value.slots, last = list.at(-1);
+  const name = uniqueIn(list, "island");
+  list.push({ name, at: last ? [last.at[0], last.at[1] + 7, last.at[2] ?? 0] : [0, 0, 0], from: last?.from || points.value[0] || "", dock: last?.dock || points.value[0] || "" });
+  picked.value = { kind: "slot", name };
+  save();
+}
+function removeSlot(name) {
+  def.value.slots = def.value.slots.filter((s) => s.name !== name);
+  delete preview[name];
+  if (picked.value?.name === name) picked.value = null;
+  save();
+}
+const setSlot = (s, key, value) => { if (value) s[key] = value; else delete s[key]; save(); };
+// ── Camera views ──
+const round3 = (v) => v.map(ROUND);
+const asView = (h) => ({ projection: "iso", look: round3(h.look), zoom: ROUND(h.zoom), turn: ROUND(h.turn), tilt: ROUND(h.tilt) });
+function addCamera() {
+  const name = uniqueIn(def.value.cameraSpots, "view");
+  def.value.cameraSpots.push({ name, ...asView(world.camera.here()) });
+  picked.value = { kind: "camera", name };
+  save();
+}
+function removeCamera(name) {
+  def.value.cameraSpots = def.value.cameraSpots.filter((c) => c.name !== name);
+  for (const s of def.value.slots) if (s.camera === name) delete s.camera;
+  if (picked.value?.name === name) picked.value = null;
+  if (looking.value === name) looking.value = null;
+  save();
+}
+function useThisView(c) {
+  delete c.at; delete c.fov;
+  Object.assign(c, asView(world.camera.here()));
+  save();
+}
+// iso: the flat view, people can still turn it. perspective: a fixed view, from a place, through a lens.
+function setProjection(c, projection) {
+  c.projection = projection;
+  if (projection === "perspective") { c.at = [c.look[0], c.look[1] + 1, c.look[2] + 12]; c.fov = 40; delete c.turn; delete c.tilt; }
+  else { delete c.at; delete c.fov; c.turn = 0; c.tilt = 55; }
+  save();
+}
+function setCam(c, key, i, value) {
+  const v = Number(value);
+  if (!Number.isFinite(v)) return;
+  if (i == null) c[key] = v; else c[key][i] = v;
+  save();
+}
+function lookThrough(name) { world.camera.goTo(name); looking.value = name; }
+function stopLooking() { looking.value = null; world.camera.home({ over: 0 }); frameAll(); }
 function addScene() {
   if (!addFile.value) return;
   const base = addFile.value.split("/").pop().replace(".json", "").replace(/[^\w-]/g, "");
@@ -206,18 +338,19 @@ async function openWorld(f) {
   picked.value = null;
   takeDown();
   const d = await api.readFile(f);
-  d.scenes ??= []; d.links ??= []; d.slots ??= [];
+  d.scenes ??= []; d.links ??= []; d.slots ??= []; d.cameraSpots ??= [];
   def.value = d;
   await build();
 }
 onMounted(async () => {
+  addEventListener("keydown", keys);
   try {
     worlds.value = await api.getWorlds();
     if (worlds.value.length) await openWorld(worlds.value[0].file);
     else error.value = `No world file yet. Make one in a scene folder, like scenes/world.json:\n{ "format": 1, "kind": "world", "id": "home", "base": "scenes/house.json", "scenes": [], "links": [] }`;
   } catch (e) { error.value = e.message; }
 });
-onBeforeUnmount(() => { epoch++; takeDown(); });
+onBeforeUnmount(() => { removeEventListener("keydown", keys); epoch++; takeDown(); });
 const close = () => { state.page = null; };
 </script>
 
@@ -226,7 +359,7 @@ const close = () => { state.page = null; };
     <div class="ptabs">
       <span class="ptab on">🌍 World {{ def?.emoji && def.emoji !== "🌍" ? def.emoji : "" }} {{ def?.label || def?.id }}</span>
       <span style="flex: 1" />
-      <span class="note">blue lines: links between scenes · green: paths inside one</span>
+      <span class="note">click something, drag the arrows · R turns it, W moves it · blue lines: links · green: paths</span>
       <button class="close" title="Back to the work (Esc)" @click="close">✕ Close</button>
     </div>
     <div class="body">
@@ -273,19 +406,56 @@ const close = () => { state.page = null; };
           <button class="btn" :disabled="!linkA || !linkB" @click="addLink">＋ Link them</button>
         </div>
 
-        <div v-if="def.slots.length" class="block">
-          <h2>Slots</h2>
+        <div class="block">
+          <h2>Island slots</h2>
           <div v-for="s in def.slots" :key="s.name" class="item" :class="{ on: isOn('slot', s.name) }">
-            <div class="top"><b @click="pick({ kind: 'slot', name: s.name })">{{ s.name }}</b><span class="hint">{{ s.from }} → {{ s.dock }}</span></div>
+            <div class="top"><b @click="pick({ kind: 'slot', name: s.name })">{{ s.name }}</b><button class="x" title="Take it away" @click="removeSlot(s.name)">✖</button></div>
+            <label class="line">Name<input :value="s.name" @change="rename('slot', s, $event.target.value)"></label>
             <div class="nums">
               <label v-for="(k, i) in ['x', 'z', 'y', 'turn °']" :key="k">{{ k }}<input type="number" step="0.05" :value="i === 3 ? s.turn || 0 : s.at[i] ?? 0" @change="setNumber(s, i, $event.target.value)"></label>
             </div>
+            <label class="line">Road from<select :value="s.from" @change="setSlot(s, 'from', $event.target.value)"><option v-for="p in points" :key="p">{{ p }}</option></select></label>
+            <label class="line">Dock<select :value="s.dock" @change="setSlot(s, 'dock', $event.target.value)"><option v-for="p in points" :key="p">{{ p }}</option></select></label>
+            <label class="line">Camera<select :value="s.camera || ''" @change="setSlot(s, 'camera', $event.target.value)"><option value="">None</option><option v-for="c in def.cameraSpots" :key="c.name">{{ c.name }}</option></select></label>
             <select :value="preview[s.name] || ''" @change="tryIn(s.name, $event.target.value)">
               <option value="">Try a scene here…</option>
               <option v-for="x in state.scenes" :key="x.file" :value="x.file">{{ x.emoji }} {{ x.label }}</option>
             </select>
           </div>
-          <p class="hint">A place for a scene that comes and goes. Trying one is only a preview: it isn't saved.</p>
+          <button class="btn" @click="addSlot">＋ Add a slot</button>
+          <p class="hint">A place for a scene that comes and goes. The road runs from "Road from" to "Dock". Trying a scene is only a preview: it isn't saved.</p>
+        </div>
+
+        <div class="block">
+          <h2>📷 Camera views</h2>
+          <div v-for="c in def.cameraSpots" :key="c.name" class="item" :class="{ on: isOn('camera', c.name) }">
+            <div class="top"><b @click="pick({ kind: 'camera', name: c.name })">{{ c.name }}</b>
+              <span class="acts">
+                <button class="mini" :class="{ on: looking === c.name }" title="Look through it" @click="lookThrough(c.name)">👁</button>
+                <button class="x" title="Take it away" @click="removeCamera(c.name)">✖</button>
+              </span></div>
+            <label class="line">Name<input :value="c.name" @change="rename('camera', c, $event.target.value)"></label>
+            <label class="line">Type<select :value="perspective(c) ? 'perspective' : 'iso'" @change="setProjection(c, $event.target.value)"><option value="iso">Iso: fingers can turn it</option><option value="perspective">Perspective: fixed</option></select></label>
+            <div v-if="c.at" class="nums three"><label v-for="(k, i) in ['stands x', 'y', 'z']" :key="k">{{ k }}<input type="number" step="0.05" :value="c.at[i]" @change="setCam(c, 'at', i, $event.target.value)"></label></div>
+            <div class="nums three"><label v-for="(k, i) in ['looks x', 'y', 'z']" :key="k">{{ k }}<input type="number" step="0.05" :value="c.look[i]" @change="setCam(c, 'look', i, $event.target.value)"></label></div>
+            <div class="nums three">
+              <label>zoom<input type="number" step="0.1" min="0.05" :value="c.zoom ?? 1" @change="setCam(c, 'zoom', null, $event.target.value)"></label>
+              <label v-if="c.at">lens °<input type="number" step="1" :value="c.fov ?? 40" @change="setCam(c, 'fov', null, $event.target.value)"></label>
+              <template v-else>
+                <label>turn °<input type="number" step="5" :value="c.turn ?? 0" @change="setCam(c, 'turn', null, $event.target.value)"></label>
+                <label>tilt °<input type="number" step="5" min="0" max="90" :value="c.tilt ?? 55" title="0 is a plan, from straight above; 90 is from the side" @change="setCam(c, 'tilt', null, $event.target.value)"></label>
+              </template>
+            </div>
+            <button class="btn" title="This view, as you see it now" @click="useThisView(c)">📷 Use the view I'm seeing</button>
+          </div>
+          <p v-if="!def.cameraSpots.length" class="hint">No camera views yet.</p>
+          <button class="btn" @click="addCamera">＋ Add this view</button>
+          <button v-if="looking" class="btn" @click="stopLooking">↺ Back to the whole world</button>
+          <template v-if="sceneViews.length">
+            <p class="hint">The scenes' own, which go with them (edit them in 🎬 Scenes):</p>
+            <div class="row wrap"><button v-for="n in sceneViews" :key="n" class="btn" :class="{ on: looking === n }" @click="lookThrough(n)">👁 {{ n }}</button></div>
+          </template>
+          <p class="hint">In your code: world.camera.goTo("{{ def.cameraSpots[0]?.name || "name" }}")</p>
         </div>
 
         <div class="block">
@@ -315,10 +485,17 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .block h2 { margin: 2px 0 0; }
 .row { display: flex; gap: 4px; align-items: center; }
 .row select { flex: 1; min-width: 0; }
+.row.wrap { flex-wrap: wrap; }
 .check { display: flex; gap: 5px; align-items: center; color: var(--ink-2); font-size: 11.5px; }
 .hint { color: var(--ink-3); font-size: 11px; margin: 0; }
 .item { border: 1px solid var(--line-2); border-radius: 5px; padding: 6px; display: grid; gap: 4px; font-size: 12px; }
 .item.on { border-color: var(--accent); }
+.line { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 5px; align-items: center; color: var(--ink-3); font-size: 11px; }
+.line input, .line select { min-width: 0; width: 100%; }
+.nums.three { grid-template-columns: repeat(3, 1fr); }
+.acts { display: flex; gap: 2px; align-items: center; }
+.mini { border: 0; background: none; cursor: pointer; padding: 0 3px; border-radius: 3px; }
+.mini.on { background: var(--accent); }
 .item.bad { border-color: var(--red); }
 .item b { cursor: pointer; }
 .top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }

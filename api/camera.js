@@ -233,22 +233,29 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
   const back = (over) => glide(() => poseOf(camera, controls.target), over, leave);
 
   /** The flat view, moved: k 0 → 1 */
-  function flat(target, zoom, turn) {
+  function flat(target, zoom, turn, tilt = null) {
     const fromT = controls.target.clone(), fromZ = camera.zoom, off = camera.position.clone().sub(controls.target);
     const toT = target ?? fromT, toZ = zoom ?? fromZ;
+    const round = new THREE.Spherical().setFromVector3(off), fromTilt = round.phi;
     return (k) => {
       controls.target.lerpVectors(fromT, toT, k);
       camera.zoom = fromZ * Math.pow(toZ / fromZ, k);   // (a zoom looks even when it goes by the same ratio each moment)
+      // (tilt: how far from straight down it looks; said by a camera view)
+      if (tilt != null) off.setFromSphericalCoords(round.radius, fromTilt + (tilt - fromTilt) * k, round.theta);
       camera.position.copy(controls.target).add(off.clone().applyAxisAngle(UP, turn * k));
       camera.updateProjectionMatrix();
       track(poseOf(camera, controls.target));
     };
   }
-  function move(target, zoom, turn, over) {
+  function move(target, zoom, turn, over, tilt = null) {
     stopFollowing();
-    if (view === shot) { flat(target, zoom, turn)(1); return back(over); }   // (the flat view, there at once; and back to it)
+    if (tilt != null) {   // (a view may look from further round than people can turn it themselves)
+      controls.minPolarAngle = Math.min(controls.minPolarAngle ?? tilt, tilt);
+      controls.maxPolarAngle = Math.max(controls.maxPolarAngle ?? tilt, tilt);
+    }
+    if (view === shot) { flat(target, zoom, turn, tilt)(1); return back(over); }   // (the flat view, there at once; and back to it)
     const from = poseOf(camera, controls.target), to = { look: target ?? from.look, frame: (from.frame * camera.zoom) / (zoom ?? camera.zoom) };
-    return world.clock.change(KEY, over, flat(target, zoom, turn), eased(speedInto(from, to, over)));
+    return world.clock.change(KEY, over, flat(target, zoom, turn, tilt), eased(speedInto(from, to, over)));
   }
   function stopFollowing() {
     if (!follow) return;
@@ -260,7 +267,33 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
   /** Where someone (or something) is now, at their feet (world) */
   const feetOf = (target) => bodyOf(world, target).at;   // (the flat view's following)
 
+  let spots = {};   // the world's camera views, by name (setSpots)
   const cam = {
+    /** The camera views of a world (its file's cameraSpots). Each one says all about itself:
+     *  { name, projection: "iso", look: [x, y, z], zoom, turn, tilt }: the flat view, that people can still turn and zoom
+     *  (turn: degrees round from the usual corner, tilt: degrees from straight down: 0 is a plan), or
+     *  { name, projection: "perspective", at: [x, y, z], look: [x, y, z], fov, zoom }: a fixed view (fov: the lens, in degrees). */
+    setSpots(list = []) { spots = Object.fromEntries(list.map((s) => [s.name, s])); return cam; },
+    /** The names of the camera views: the world's, and each loaded scene's own ("gym:front") */
+    get spots() { return [...Object.keys(spots), ...world.names().scenes.flatMap((n) => world.scene(n).cameras.map((c) => `${n}:${c.name}`))]; },
+    /** Go to a camera view, by its name: { over: seconds } */
+    goTo(name, { over } = {}) {
+      const cut = name.indexOf(":");
+      const s = spots[name] || (cut > 0 ? world.scene(name.slice(0, cut))?.cameras.find((c) => c.name === name.slice(cut + 1)) : null);
+      if (!s) throw notFound("camera view", name, cam.spots);
+      if (s.at) {   // (a zoom on a fixed view: a longer lens, from the same place)
+        const half = Math.tan((((s.fov ?? CAMERA_FOV) * D2R) / 2)) / (s.zoom ?? 1);
+        return cam.moveTo({ at: s.at, look: s.look, fov: (2 * Math.atan(half)) / D2R }, { over: over ?? 1.8 });
+      }
+      const p = world.root.position, to = new THREE.Vector3(s.look[0] + p.x, s.look[1] + p.y, s.look[2] + p.z);
+      return move(to, s.zoom ?? 1, wrap(homeAz + (s.turn ?? 0) * D2R - azimuth()), over ?? 1.6, s.tilt == null ? null : Math.max(0.001, s.tilt * D2R));
+    },
+    /** Where the flat view is now, as a camera view: { look, zoom, turn } */
+    here() {
+      const q = world.root.worldToLocal(controls.target.clone());
+      const tilt = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)).phi;
+      return { projection: "iso", look: [q.x, q.y, q.z], zoom: camera.zoom, turn: wrap(azimuth() - homeAz) / D2R, tilt: tilt / D2R };
+    },
     /** Look at a room, thing, spot, someone, or [x, z]: { zoom (1: as at home), from: degrees round from home's side
      *  (180: from the other side), raise: how far up the view it sits (0.2: a fifth higher, for a card over the
      *  bottom), high: how high to look (m), over: seconds }.
