@@ -58,11 +58,12 @@ async function load(why = "") {
     world?.dispose();
     $("#stage").innerHTML = "";
     world = await A.open("#stage", files[def.base], { time: "12:00" });
-    if (cam) { world.three.camera.position.copy(cam.position); world.three.camera.zoom = cam.zoom; world.three.camera.updateProjectionMatrix(); world.three.controls.target.copy(cam.target); }
+    if (cam) { world.three.controls.minZoom = 0.1; world.three.camera.position.copy(cam.position); world.three.camera.zoom = cam.zoom; world.three.camera.updateProjectionMatrix(); world.three.controls.target.copy(cam.target); }
     problems = applyWorld(world, def, files);
     for (const slot of def.slots || []) await fillSlot(slot);
     makeGizmo();
     drawPaths();
+    if (!cam) frameAll();
     renderPanel();
     pick(picked);
     hideError();
@@ -85,6 +86,19 @@ async function fillSlot(slot) {
   if (!tried) return;
   const loaded = world.load(slot.name, await read(tried), { at: slot.at, turn: slot.turn || 0 });
   loaded.enact((config.cast || []).slice(0, 1).map((c) => ({ kind: c.id, look: c.look })));
+}
+
+// The whole world in the view: all the walking points, and the slots.
+function frameAll() {
+  const { camera, controls } = world.three;
+  const points = [...Object.values(world.paths().nodes), ...(def.slots || []).map((s) => s.at)];
+  if (!points.length) return;
+  const xs = points.map((p) => p[0]), zs = points.map((p) => p[1]);
+  const x0 = Math.min(...xs) - 4, x1 = Math.max(...xs) + 4, z0 = Math.min(...zs) - 4, z1 = Math.max(...zs) + 4;
+  controls.minZoom = 0.1;
+  // (seen from the corner, a world this wide and this deep is about this big across)
+  const across = ((x1 - x0) + (z1 - z0)) * Math.SQRT1_2, zoom = Math.min((camera.right - camera.left) / across, (camera.top - camera.bottom) / (across * 0.75));
+  world.camera.focus([(x0 + x1) / 2, (z0 + z1) / 2], { zoom, over: 0 });
 }
 
 function drawPaths() {
