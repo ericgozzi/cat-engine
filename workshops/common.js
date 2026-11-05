@@ -41,7 +41,7 @@ export const loadFile = (v, file) => import(`/__v${v}/${file}`);
 
 // ── The menu at the top: the engine's workshops, then the project's own (engine.config.json "workshops") ──
 const OWN = [
-  { emoji: "🎭", label: "Characters", page: "characters.html" }, { emoji: "🏝️", label: "Islands", page: "islands.html" },
+  { emoji: "🎭", label: "Characters", page: "characters.html" }, { emoji: "🏝️", label: "Islands", page: "islands.html" }, { emoji: "🌍", label: "World", page: "world.html" },
   { emoji: "🧩", label: "Assets", page: "assets.html" },   // (animations: the editor, npm run editor → 🕺 Moves)
 ];
 function menu() {

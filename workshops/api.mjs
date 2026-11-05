@@ -8,6 +8,7 @@ import { execFile } from "node:child_process";
 import { basename, join, normalize, relative, sep } from "node:path";
 import { setJson, writeJson } from "./jsonfile.mjs";
 import { validateScene } from "../scene/data.js";
+import { isWorld, validateWorld } from "../scene/worldfile.js";
 import { engineDir, NAME } from "./three.mjs";
 
 // the project (the folder you run this in, or ENGINE_PROJECT) and where the engine is in it
@@ -144,6 +145,7 @@ export async function handle(req, res) {
   }
   if (path === "/__config") { answer(res, 200, CONFIG); return true; }
   if (path === "/__scenes") { answer(res, 200, await sceneList()); return true; }
+  if (path === "/__worlds") { answer(res, 200, await sceneList({ worlds: true })); return true; }
   if (path === "/__assets") { answer(res, 200, assetFiles()); return true; }
   if (path === "/__moves") { answer(res, 200, filesOf("moves")); return true; }
   if (path === "/__characters") { answer(res, 200, characterFiles()); return true; }
@@ -161,7 +163,8 @@ export async function handle(req, res) {
 
 // GET /__scenes: every scene file (engine.config.json "scenes", their subfolders too; in a project, the starter pack's
 // islands as well, unless you have your own of one) → [{ file, id, emoji, label, layer: "yours" | "starter" }]
-async function sceneList() {
+// GET /__worlds: the world files among them (engine/scene/worldfile.js), which aren't scenes.
+async function sceneList({ worlds = false } = {}) {
   const out = new Map();
   async function walk(dir, layer, deep) {
     let entries = [];
@@ -173,7 +176,7 @@ async function sceneList() {
       if (!SOLO && layer === "starter" && existsSync(join(ROOT, CONFIG.content.islands, e.name))) continue;   // (yours of it instead)
       try {
         const j = JSON.parse(await readFile(join(ROOT, file), "utf8"));
-        if (j && j.format) out.set(file, { file, id: j.id, emoji: j.emoji || "", label: j.label || j.id, layer });
+        if (j && j.format && isWorld(j) === worlds) out.set(file, { file, id: j.id, emoji: j.emoji || "", label: j.label || j.id, layer });
       } catch { /* not readable: the watcher says so */ }
     }
   }
@@ -577,6 +580,10 @@ const characterFiles = () => filesOf("characters");
 const materialFiles = () => filesOf("materials");
 const assetIds = () => new Set(assetFiles().map((a) => a.id));
 function checkScene(rel, json) {
+  if (isWorld(json)) {
+    const wrong = validateWorld(json);
+    return wrong.length ? `${rel} isn't a valid world:\n${wrong.map((p) => `  ${p.path || "(the file)"}: ${p.message}`).join("\n")}` : null;
+  }
   const characters = characterFiles();
   const problems = validateScene(json, { assetIds: assetIds(), characterIds: characters.length ? new Set(characters.map((c) => c.id)) : null });
   for (const p of problems.filter((x) => x.warn)) console.log(`  ⚠ ${rel}: ${p.path}: ${p.message}`);

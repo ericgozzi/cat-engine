@@ -194,6 +194,11 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
       if (n) return { x: n[0], z: n[1], y: n[2], node: target };
       throw notFound("spot, place, room or thing", target, [...Object.keys(s.spots), ...Object.keys(s.places), ...Object.keys(s.rooms), ...items.map((i) => i.name)]);
     },
+    /** The walking network of everything that's here: { nodes: { name: [x, z, y?] }, edges: [[a, b]] } */
+    paths() { return { nodes: { ...net.nodes }, edges: net.edges.map((e) => [...e]) }; },
+    /** The way from one spot or point of the paths to another, through the edges: [node names], or null if they don't join. */
+    way(from, to) { return net.graph.route(nodeOf(from), nodeOf(to), { strict: true }); },
+
     /** A walk from (x, z) to a point, along the paths: [[x, z], …], or [[x, z, y], …] when the paths have heights; each
      *  leg on a node has its name in .node (to a thing: up to the path beside it). The way is the shortest one through the
      *  edges, as they were drawn. from: the node they're on. With floors over each other it has to be given: which point
@@ -250,6 +255,9 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
       scenes.set(name, loaded);
       return loaded;
     },
+
+    /** A loaded scene by its name, or null. */
+    scene(name) { return scenes.get(name) || null; },
 
     /** Take a loaded scene away, and its paths and links. It waits until nobody's there, or on the way there.
      *  → true when it's gone (false: nothing by that name, or it was loaded again meanwhile) */

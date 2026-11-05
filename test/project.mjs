@@ -21,7 +21,7 @@ export const R = await import("../registry.js");
 const jsonIn = (dir) => (existsSync(join(ROOT, dir)) ? readdirSync(join(ROOT, dir)).filter((f) => f.endsWith(".json")).sort().map((f) => `${dir}/${f}`) : []);
 export const readJson = (file) => JSON.parse(readFileSync(join(ROOT, file), "utf8"));
 /** Every scene file: [{ file, json }] (a .json with a format in a scene folder, or the engine's own islands). */
-export const sceneFiles = () => [...new Set([...CONFIG.scenes, `${ENGINE}/content/islands`].flatMap(jsonIn))].map((file) => ({ file, json: readJson(file) })).filter((s) => s.json?.format);
+export const sceneFiles = () => [...new Set([...CONFIG.scenes, `${ENGINE}/content/islands`].flatMap(jsonIn))].map((file) => ({ file, json: readJson(file) })).filter((s) => s.json?.kind !== "world").filter((s) => s.json?.format);
 /** A content folder's .json files, and the ones its index.js imports. */
 export function listed(kind) {
   const dir = CONFIG.content[kind];

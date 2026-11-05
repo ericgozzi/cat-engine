@@ -94,6 +94,16 @@ await world.unload("gym");                    // waits until nobody's there, or 
 | `.enact([{ kind, look }])` | on what `load` gives back: these people play the scene's own routine (its `steps`), there, with what they carry. `[]`: nobody |
 | `unload(name)` | take it away, with its paths and links, once nobody's on it. → `true` when it's gone. `load` it again meanwhile: it stays, and this gives `false` |
 
+`world.paths()` gives the whole network, and `world.way(a, b)` the way between two points, or `null` if they don't join.
+
+A **world file** says all this as data, so a workshop can edit it and an app can read it: see `scene/worldfile.js`, and
+**🌍 World** in the workshops, which shows it all together. Drag a scene or a slot by its arrows, link spots, try an
+island in a slot, and send someone on a walk to check the paths really join. In your app:
+
+```js
+const problems = applyWorld(world, WORLD, { "scenes/stops.json": STOPS });   // { only: ["stops"] }: just those, for now
+```
+
 Stairs are paths: give the points a height, `[x, z, y]`, and draw the edges (see `paths` in docs/scene-format.md).
 Which way someone goes only ever comes from the edges. A character remembers the point they're on, so floors over each
 other don't get mixed up.

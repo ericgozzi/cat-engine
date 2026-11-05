@@ -2,7 +2,7 @@
 // linked (world.link), and taken away again (world.unload).   npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createWorld } from "../api/index.js";
+import { createWorld, applyWorld, validateWorld, worldFiles, isWorld } from "../api/index.js";
 
 const play = (world, seconds, each) => { for (let t = 0; t < seconds; t += 1 / 30) { world.tick(1 / 30); each?.(); } };
 const near = (a, b, msg) => assert.ok(Math.abs(a - b) < 0.01, `${msg ?? "value"}: ${a}, not ${b}`);
@@ -172,4 +172,50 @@ test("a link can lay a road, and its road goes with it", async () => {
   assert.equal(roadsNow(), 1);
   await world.unload("gym");
   assert.equal(roadsNow(), 0, "a scene that goes takes its roads");
+});
+
+const worldFile = () => ({
+  format: 1, kind: "world", id: "home", base: "h.json",
+  scenes: [{ name: "gym", file: "i.json", at: [10, 0] }, { name: "pool", file: "i.json", at: [20, 0], turn: 0 }],
+  links: [{ a: "top", b: "gym:bench", road: true }, { a: "gym:gate", b: "pool:bench" }],
+  slots: [{ name: "island0", at: [30, 0], from: "pool:gate", dock: "pool:bench" }],
+});
+
+test("a world file: what's wrong with it, and what it needs", () => {
+  assert.ok(isWorld(worldFile()));
+  assert.deepEqual(validateWorld(worldFile()), []);
+  assert.deepEqual(worldFiles(worldFile()), ["h.json", "i.json"]);
+  const bad = { ...worldFile(), base: 1, scenes: [{ name: "a:b", file: "x", at: [1] }, { name: "ok", file: "i.json", at: [0, 0] }, { name: "ok", file: "i.json", at: [0, 0] }], links: [{ a: "" }] };
+  const paths = validateWorld(bad).map((p) => p.path);
+  for (const p of ["base", "scenes[0].name", "scenes[0].file", "scenes[0].at", "scenes[2].name", "links[0].a", "links[0].b"]) assert.ok(paths.includes(p), p);
+});
+
+test("applyWorld puts a world file's scenes and links in, and says which links don't work", () => {
+  const files = { "i.json": island() };
+  const world = createWorld(house());
+  const problems = applyWorld(world, { ...worldFile(), links: [...worldFile().links, { a: "nowhere", b: "gym:gate" }] }, files);
+  assert.deepEqual(world.names().scenes, ["gym", "pool"]);
+  assert.equal(problems.length, 1);
+  assert.match(problems[0].message, /nowhere/);
+  assert.deepEqual(world.way("room", "pool:gate").slice(-2), ["pool:p2", "pool:p1"]);
+  assert.equal(world.three.root.children.filter((o) => o.userData.road).length, 1);
+  assert.ok(Object.keys(world.paths().nodes).includes("gym:p1"));
+});
+
+test("applyWorld { only }: the rest later, and a link once both its ends are here", () => {
+  const files = { "i.json": island() }, world = createWorld(house()), def = worldFile();
+  applyWorld(world, def, files, { only: ["gym"] });
+  assert.deepEqual(world.names().scenes, ["gym"]);
+  assert.ok(world.way("top", "gym:gate"));
+  assert.equal(world.paths().edges.filter(([a, b]) => a === "top" && b === "gym:p2").length, 1);
+  applyWorld(world, def, files, { only: ["pool"] });
+  assert.ok(world.way("top", "pool:gate"), "joined now");
+  assert.equal(world.paths().edges.filter(([a, b]) => a === "top" && b === "gym:p2").length, 1, "not linked twice");
+});
+
+test("way: the points of a walk, or null if the paths don't join", () => {
+  const world = createWorld(house());
+  world.load("gym", island(), { at: [10, 0] });
+  assert.equal(world.way("room", "gym:gate"), null);
+  assert.deepEqual(world.way("room", "cellar"), ["room", "top", "bottom", "cellar"]);
 });

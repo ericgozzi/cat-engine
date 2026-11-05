@@ -18,6 +18,7 @@ import { createWorld } from "./world.js";
 import { notFound } from "./names.js";
 
 export { createWorld };
+export { applyWorld, validateWorld, worldFiles, isWorld } from "../scene/worldfile.js";
 export { Interrupted } from "./clock.js";
 
 /**
