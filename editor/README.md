@@ -20,6 +20,7 @@ in an old workshop) shows at once; a mistake in it shows at the bottom of the vi
 
 | | |
 |---|---|
+| 🌍 World | at the top: a world file (several scenes as one world, `scene/worldfile.js`). Pick a scene or a slot and drag its arrows, or type its numbers; link spots, lay roads; try a scene in a slot; 🚶 send someone on a walk to see the paths join. Saved as you go. What's inside a scene is still 🎬 Scenes |
 | pick a scene | **📂** at the top (or **Ctrl O**): the browser, every scene, asset, material, character and animation as a card with its picture; by kind and group on the left (🕘 Recent first), find by typing, sort (A → Z, by group, most used), S / M / L cards, **Unused only**. Click a card: what it is and where it's used; double-click or **Enter**: open it. An asset: **＋ Place** in the open scene; a material: **🎨 Paint parts with it**. ＋ New makes one. (The pictures are drawn once and kept in the browser) |
 | ⚙ Settings | at the top right: light or dark theme, the key hints in the status bar, snapping, the panels' sizes |
 | look around | drag to turn, right-drag (or Shift-drag) to move, wheel to zoom, **F** frames it (or what's picked) |

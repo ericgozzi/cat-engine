@@ -23,6 +23,7 @@ import Palette from "./components/Palette.vue";
 import Settings from "./components/Settings.vue";
 import Browser from "./components/Browser.vue";
 import PlayPage from "./components/PlayPage.vue";
+import WorldPage from "./components/WorldPage.vue";
 import EmojiPicker from "./components/EmojiPicker.vue";
 
 // ⚙ the theme (light, dark, as the computer), kept in the browser with the other settings
@@ -144,6 +145,7 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
     <Settings v-if="state.page === 'settings'" class="page" @reset-panels="resetSizes" />
     <Browser v-else-if="state.page === 'browse'" class="page" />
     <PlayPage v-else-if="state.page === 'play' && state.doc === 'scene' && state.scene" :key="state.file" class="page" />
+    <WorldPage v-else-if="state.page === 'world'" class="page" />
     <footer class="status">
       <b v-if="pickedText">{{ pickedText }}</b>
       <span id="hints" class="hints" />

@@ -9,6 +9,8 @@ const json = async (r) => {
 export const getConfig = () => fetch("/__config").then(json);
 /** [{ file, id, emoji, label }] */
 export const getScenes = () => fetch("/__scenes").then(json);
+/** The world files (engine/scene/worldfile.js): [{ file, id, emoji, label }] */
+export const getWorlds = () => fetch("/__worlds", { cache: "no-store" }).then(json);
 /** [{ id, file, data }] the asset library's files (data: a .json the editor can change; else code). */
 export const getAssets = () => fetch("/__assets", { cache: "no-store" }).then(json);
 /** A new content file (and its line in its folder's index.js) → { file }. kind: "asset" | "mesh" (a shared mesh) | "material" | "move" | "character". */

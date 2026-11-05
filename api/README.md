@@ -97,7 +97,7 @@ await world.unload("gym");                    // waits until nobody's there, or 
 `world.paths()` gives the whole network, and `world.way(a, b)` the way between two points, or `null` if they don't join.
 
 A **world file** says all this as data, so a workshop can edit it and an app can read it: see `scene/worldfile.js`, and
-**🌍 World** in the workshops, which shows it all together. Drag a scene or a slot by its arrows, link spots, try an
+**🌍 World** in the editor, which shows it all together. Drag a scene or a slot by its arrows, link spots, try an
 island in a slot, and send someone on a walk to check the paths really join. In your app:
 
 ```js

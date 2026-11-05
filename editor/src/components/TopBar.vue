@@ -43,6 +43,7 @@ function switchTo(doc) {
       <button :class="{ on: !state.page && state.doc === 'material' }" title="The materials: what things are made of (oak, linen, brass…), for any asset or scene" @click="switchTo('material')">🎨 Materials</button>
       <button v-if="state.config?.content?.characters" :class="{ on: !state.page && state.doc === 'character' }" title="The characters: the cast, and anyone a scene has as a local" @click="switchTo('character')">🙂 Characters</button>
       <button :class="{ on: !state.page && state.doc === 'move' }" title="The animations: how they move when they do something (cheer, dance…)" @click="switchTo('move')">🕺 Moves</button>
+      <button :class="{ on: state.page === 'world' }" title="The world: where the scenes go, how their paths join" @click="state.page = state.page === 'world' ? null : 'world'">🌍 World</button>
     </span>
     <span class="sep" />
     <button class="pick" title="📂 Browse: every scene, asset, material, character and animation, with pictures (Ctrl O)" @click="browse">

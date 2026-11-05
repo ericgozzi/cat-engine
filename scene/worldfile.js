@@ -1,5 +1,5 @@
 // A world file: which scenes are in a world, where, and how their paths are joined. Plain data, like a scene, so it can
-// be edited in a workshop (🌍 World) and read by an app:
+// be edited in the editor (🌍 World) and read by an app:
 //
 //   { "format": 1, "kind": "world", "id": "home", "emoji": "🌍", "label": "Our world", "base": "scenes/house.json",
 //     "scenes": [{ "name": "stops", "file": "scenes/stops.json", "at": [16.8, 6.5, -2.6], "turn": 0 }],
