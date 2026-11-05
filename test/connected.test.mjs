@@ -286,3 +286,17 @@ test("a camera view says all about itself: projection, zoom, turn, tilt, lens", 
   const bad = validateWorld({ ...worldFile(), cameraSpots: [{ name: "a", projection: "cube", look: [0, 0, 0] }, { name: "b", projection: "perspective", look: [0, 0, 0] }, { name: "c", look: [0, 0, 0], zoom: 0, tilt: 120 }] }).map((p) => p.path);
   for (const p of ["cameraSpots[0].projection", "cameraSpots[1].at", "cameraSpots[2].zoom", "cameraSpots[2].tilt"]) assert.ok(bad.includes(p), p);
 });
+
+test("a scene's camera can be iso: the flat view, looking the way it looks", () => {
+  const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100), controls = { target: new THREE.Vector3(0, 1, 0), enabled: true, update() {} };
+  camera.position.set(10, 10, 10);
+  const world = createWorld(house(), { camera, controls });
+  world.load("gym", { ...island(), cameras: [{ name: "top", projection: "iso", at: [0, 8, 0.001], look: [0, 0, 0], zoom: 2 }] }, { at: [10, 0] });
+  world.camera.goTo("gym:top", { over: 0 });
+  assert.equal(world.camera.inShot, false, "people can still turn it");
+  const h = world.camera.here();
+  assert.ok(h.tilt < 0.5, `from above, not ${h.tilt}`);
+  near(h.zoom, 2); near(h.look[0], 10);
+  const d = world.camera.directionOf({ turn: 0, tilt: 0 });
+  near(d[1], 1);
+});

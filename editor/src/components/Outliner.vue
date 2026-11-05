@@ -96,7 +96,7 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
 
 // open or closed: sections, sub-lists and rooms ("room:kitchen"); what wasn't touched follows the mode (its own section open)
 const open = ref((() => { try { return JSON.parse(localStorage.getItem("editor-outliner")) || {}; } catch { return {}; } })());
-const ORDER = { lights: ["lights", "things", "parts", "people", "plan", "paths"], things: ["things", "stage", "parts", "people", "plan", "paths"], walls: ["plan", "things", "parts", "people", "paths", "stage"], paths: ["paths", "people", "things", "parts", "plan", "stage"] };
+const ORDER = { cameras: ["cameras", "things", "parts", "people", "plan", "paths"], lights: ["lights", "things", "parts", "people", "plan", "paths"], things: ["things", "stage", "parts", "people", "plan", "paths"], walls: ["plan", "things", "parts", "people", "paths", "stage"], paths: ["paths", "people", "things", "parts", "plan", "stage"] };
 const isStage = (kind, i) => state.sel?.kind === kind && (i === undefined || state.sel.i === i);
 const order = computed(() => (state.doc === "asset" ? ["parts"] : ORDER[state.mode] || ORDER.things));
 const SUB_OPEN = { locals: true, routes: true, nodes: true, spots: true, places: true, rooms: true, walls: true, extras: true, stage: true };
@@ -264,6 +264,20 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
               </button>
             </template>
             <div class="pad"><button class="btn small" title="A bulb 2 m over the 3D cursor" @click="newLight('point')">＋ 💡 Light</button> <button class="btn small" title="Shining down on the 3D cursor" @click="newLight('spot')">＋ 🔦 Spot</button></div>
+          </template>
+        </template>
+
+        <!-- 📷 the cameras: their own list, in cameras mode -->
+        <template v-if="sec === 'cameras' && state.doc === 'scene'">
+          <h2 class="sec" @click="toggle('cameras')"><span class="chev">{{ chev("cameras") }}</span> 📷 Cameras <small>{{ camerasOf(s).length }}</small></h2>
+          <template v-if="isOpen('cameras')">
+            <button v-for="(c, i) in camerasOf(s)" :key="`c${i}`" class="row" :class="{ on: isStage('camera', i) }" @click="select({ kind: 'camera', i })" @contextmenu.prevent="rowMenu($event, { kind: 'camera', i })">
+              <span class="ic">📷</span> {{ c.name }}<span v-if="c === mainCamera(s)" class="main" title="the main camera">★</span>
+              <small>{{ c.projection === "iso" ? "iso" : `${c.fov ?? 35}°` }}{{ c.zoom && c.zoom !== 1 ? ` · ×${c.zoom}` : "" }}</small>
+            </button>
+            <button class="row ghost" title="A camera where the view is now" @click="addCamera(view.vp?.cameraPose())">
+              <span class="ic">📷</span> {{ camerasOf(s).length ? "Another camera" : "A camera" }} <small>＋ from the view</small>
+            </button>
           </template>
         </template>
 

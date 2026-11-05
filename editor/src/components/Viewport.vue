@@ -6,7 +6,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
 import { state, select, clone, tlOf, pickFrom, pickMany, unpick, batch, isPicked } from "../store.js";
 import { moveItem, nodeNear, addNodeFrom, movePart, moveLocal, movePlace, moveSpot, moveGroup, moveStep, movePlacePoint, moveNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom,
-  meshPick, meshMoved, setMesh, CHAR_POSES, REF_POSES, setClip, paintPart, addAt, targetName, keyThing, setCamera, setMainCamera, setLighting, setLight, addLight, keyCamera, cameraFromView, addOpeningAt, moveOpening, addRoof, moveRoof, addStairs, moveStairs } from "../actions.js";
+  meshPick, meshMoved, setMesh, CHAR_POSES, REF_POSES, setClip, paintPart, addAt, targetName, keyThing, setCamera, setMainCamera, setLighting, setLight, addLight, keyCamera, cameraFromView, addOpeningAt, moveOpening, addRoof, moveRoof, addStairs, moveStairs, addCamera } from "../actions.js";
 import { keyValues } from "../commands.js";
 import * as A from "../actions.js";
 import { defaultLook, timelineTime, withCast as castIn, resolveScene } from "@engine/index.js";
@@ -210,7 +210,9 @@ watch(() => state.mode, (m) => {
   if (m === "paths" && ["item", "part", "local", "group"].includes(state.sel?.kind)) select(null);
   if (m === "lights" && !["light", "sun", "camera", "item", "part"].includes(state.sel?.kind)) select(null);
   if (m === "ground") select(null);   // (the panel shows the ground)
+  if (m === "cameras" && state.sel?.kind !== "camera") select(null);
   vp?.setMode(m);
+  if (m === "cameras") vp?.frameCameras();   // (they usually stand outside the scene)
 });
 watch(() => ({ ...state.brush }), (b) => vp?.setBrush(b));
 watch(() => [state.tool, state.draft], ([t, d]) => vp?.setTool(t, d ? [...d] : null), { deep: true });
@@ -272,6 +274,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
         <button :class="{ on: state.mode === 'walls' }" title="Its plan: rooms, walls, doors, windows" @click="state.mode = 'walls'">🧱 Walls</button>
         <button :class="{ on: state.mode === 'paths' }" title="Where people walk and stay: the walking network, the spots, the places, the routes" @click="state.mode = 'paths'">🚶 Paths</button>
         <button :class="{ on: state.mode === 'ground' }" title="The ground: none or one, its shape or an outline you draw, its size, painted areas, hills and dips" @click="state.mode = 'ground'">🌍 Ground</button>
+        <button :class="{ on: state.mode === 'cameras' }" title="Only the cameras: where each one stands, where it points, its type and zoom" @click="state.mode = 'cameras'">📷 Cameras</button>
         <button :class="{ on: state.mode === 'lights' }" title="Only the lights: the sun, the sky, its own lights and the lamps, with their helpers; switch them on and off, see it at night" @click="state.mode = 'lights'">💡 Lights</button>
       </span>
       <span v-else-if="state.doc === 'asset'" class="what">🧩 {{ state.scene?.label }} <small>· the 🐱 shows how big it is · blue: its front</small></span>
@@ -352,6 +355,10 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
           <button :class="{ on: state.tool === 'outline' }" title="Draw its outline: click point by point; click the first one again (or Enter) to close it" @click="tool('outline')">✏️</button>
           <button :class="{ on: state.tool === 'paint' }" title="Paint an area (sand, a path, a pond…): click its outline point by point; the first one again (or Enter) closes it" @click="tool('paint')">🖌</button>
           <button :class="{ on: state.tool === 'sculpt' }" title="Sculpt: drag on the ground (raise, lower, smooth, flatten: on the right)" @click="tool('sculpt')">⛰</button>
+        </template>
+        <template v-else-if="state.doc === 'scene' && state.mode === 'cameras'">
+          <i v-if="state.sel && state.sel.kind !== 'scene'" />
+          <button title="A camera where the view is now" @click="addCamera(vp?.cameraPose())">📷</button>
         </template>
         <template v-else-if="state.doc === 'scene' && state.mode === 'lights'">
           <i v-if="state.sel && state.sel.kind !== 'scene'" />

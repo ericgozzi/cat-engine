@@ -24,6 +24,7 @@
 // far it reaches). In any mode, a preview that isn't saved (setLit): night (the sun a moon, the sky dark, the lamps on)
 // and which lights are off.
 import * as THREE from "three";
+import { cameraShape } from "./cameramark.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { loadScene, buildGround, groundHeight, placer, defaultLook, TIMELINE_PROPS, restOf, animationLength, walkRoute, createLighting, lightingOf, CAMERA_FOV, camerasOf, cameraPose, cameraAt } from "@engine/index.js";
 import { createMover } from "@engine/workshops/edit3d.js";
@@ -342,15 +343,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     const cs = camerasOf(j), cam = typeof i === "string" ? cs.find((c) => c.name === i) : cs[i];
     return cam ? cameraPose(j, cam, t) : null;
   }
-  // a camera: a box with its frustum (16:9) pointing along +z, and a little roof on its top edge
-  function cameraMark(fov, i, color) {
-    const g = new THREE.Group(), h = 0.55 * Math.tan(THREE.MathUtils.degToRad(fov / 2)), w = (h * 16) / 9, d = 0.55;
-    g.add(mark(new THREE.BoxGeometry(0.2, 0.16, 0.22), color, { kind: "camera", i }));
-    const c = [[-w, -h], [w, -h], [w, h], [-w, h]].map(([x, y]) => new THREE.Vector3(x, y, d));
-    const seg = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints([...c.flatMap((p) => [new THREE.Vector3(), p]), ...c.flatMap((p, k) => [p, c[(k + 1) % 4]]),
-      new THREE.Vector3(-w * 0.5, h * 1.1, d), new THREE.Vector3(0, h * 1.6, d), new THREE.Vector3(0, h * 1.6, d), new THREE.Vector3(w * 0.5, h * 1.1, d)]), new THREE.LineBasicMaterial(onTopOf(color)));
-    seg.renderOrder = 12;
-    g.add(seg);
+  // a camera: the same one as in 🌍 World (cameramark.js), pointing along +z
+  function cameraMark(fov, i, color, projection) {
+    const g = cameraShape({ fov, projection, color, size: mode === "cameras" ? 1.7 : 0.7 });
+    for (const m of g.userData.solids) m.userData.pick = { kind: "camera", i };
     return g;
   }
   function drawStage() {
@@ -360,7 +356,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     const live = cameraNow()?.name;
     camerasOf(current.json).forEach((c, i) => {
       const pose = cameraNow(i), color = c.name === live ? NAVY : CAM_OFF;
-      const m = { g: cameraMark(pose.fov, i, color), fov: pose.fov, live: c.name === live,
+      const m = { g: cameraMark(pose.fov, i, color, c.projection), fov: pose.fov, projection: c.projection, sized: mode, live: c.name === live,
         look: mark(new THREE.SphereGeometry(0.06, 12, 8), color, { kind: "camera", i, look: true }), line: lineOf([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)], color, true) };
       stage.add(m.g, m.look, m.line);
       marks3.cams.push(m);
@@ -394,18 +390,22 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const vA = new THREE.Vector3(), vB = new THREE.Vector3();
   // every frame: where they are now (the camera at the playhead; a light as its keys move it), facing you
   function updateStage() {
-    stage.visible = (mode === "lights" || (mode === "things" && show.stage !== false)) && !followCam && !!current && !isAsset;
+    stage.visible = (mode === "lights" || mode === "cameras" || (mode === "things" && show.stage !== false)) && !followCam && !!current && !isAsset;
     if (!stage.visible) return;
     const live = marks3.cams.length && cameraNow()?.name, cs = camerasOf(current.json);
     for (let i = 0; i < marks3.cams.length; i++) {
       const m = marks3.cams[i], cam = cameraNow(i);
-      if (!cam || cam.fov !== m.fov || (cs[i]?.name === live) !== m.live) return drawStage();   // (wider, or cut to: drawn again)
+      if (!cam || cam.fov !== m.fov || cs[i]?.projection !== m.projection || m.sized !== mode || (cs[i]?.name === live) !== m.live) return drawStage();   // (wider, or cut to: drawn again)
       m.g.position.set(...cam.at);
       m.g.lookAt(vA.set(...cam.look));
       m.look.position.set(...cam.look);
       m.line.geometry.setFromPoints([vA.set(...cam.at), vB.set(...cam.look)]);
       m.line.computeLineDistances();
     }
+    // (📷 cameras mode: only the cameras)
+    const others = mode !== "cameras";
+    if (marks3.sun) marks3.sun.visible = marks3.sunLine.visible = others;
+    for (const m of marks3.lights) { m.g.visible = others; if (m.look) m.look.visible = m.line.visible = others; }
     marks3.sun?.quaternion.copy(camera.quaternion);
     marks3.lights.forEach((m, i) => {
       const o = current.stageLights?.[i];
@@ -616,7 +616,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     const data = current?.data;
     if (!data) return;
     const Y = 0.03;
-    const on = (k) => mode !== "lights" && (show[k] || mode === "paths");   // (paths mode: all of them, always; lights mode: none)
+    const on = (k) => mode !== "lights" && mode !== "cameras" && (show[k] || mode === "paths");   // (paths mode: all of them, always; lights mode: none)
     const off = (kind, name) => hiddenKeys.includes(`${kind}:${name}`);   // (hidden: H, or the outliner's eye)
     const dashed = (pts, color, y = Y, dash = 0.06) => {
       const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map(([x, z, h = 0]) => new THREE.Vector3(x, y + h, z))), new THREE.LineDashedMaterial({ color, dashSize: dash, gapSize: dash * 0.8, depthTest: false }));
@@ -1147,8 +1147,9 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (end) { const { i, end: e, opening } = end.object.userData.pick; return onPick(e ? { kind: "wall", i, end: e } : { kind: "wall", i, opening }); }
       const step = ray.intersectObject(route, true).find((h) => h.object.userData.pick);
       if (step) return onPick({ ...step.object.userData.pick });
-      const st = stage.visible && ray.intersectObject(stage, true).find((h) => h.object.userData.pick);
+      const st = stage.visible && ray.intersectObject(stage, true).find((h) => h.object.userData.pick && (mode !== "cameras" || h.object.userData.pick.kind === "camera"));
       if (st) return onPick({ ...st.object.userData.pick });
+      if (mode === "cameras") return onPick(null);   // (only the cameras)
       if (mode === "lights") {   // (only the lights: a lamp by its helper)
         const lamp = helpers.visible && ray.intersectObject(helpers, true).find((h) => h.object.userData.pick && !locked(h.object.userData.pick));
         return onPick(lamp ? { ...lamp.object.userData.pick } : null);
@@ -1522,6 +1523,14 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     frame: () => frame(meshView.focus() || (pickedObjects().length ? pickedObjects() : current?.root)),
     /** All of it (Home). */
     frameAll: () => frame(current?.root),
+    /** The scene and all its cameras in view (they often stand far outside it). */
+    frameCameras: () => {
+      if (!current) return;
+      updateStage();   // (a change of mode: drawn again…)
+      updateStage();   // (…and only now where they stand)
+      // (not the soft shadow under an interior, far bigger than it)
+      frame([...current.root.children.filter((c) => c !== current.catcher), ...marks3.cams.flatMap((m) => [m.g, m.look])]);
+    },
     /** Look along an axis: "front" | "back" | "right" | "left" | "top" | "bottom" (flat, till you turn away). */
     view: setView,
     /** Flat ↔ in perspective (the numpad's 5). */
@@ -1601,7 +1610,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     setGizmo: (m) => mover.setMode(m),
     /** 🧲 Snapping: { on, to: "increment" | "grid" | "surface" | "corner" }. */
     setSnap(cfg) { snapCfg = { ...snapCfg, ...cfg }; mover.setSnap(snapCfg.on, { move: snapCfg.to === "increment" }); },
-    /** "things" (what's in the scene), "walls" (its plan), "paths" or "lights". */
+    /** "things" (what's in the scene), "walls" (its plan), "paths", "lights" or "cameras". */
     setMode(m) {
       // walls mode: from the top, flat (like a plan); leaving it, the view you had
       if (m === "walls" && mode !== "walls") { planView = { ortho: camera === ortho, target: controls.target.clone(), dir: eyeDir(), dist: eyeDist(), axisView, autoOrtho }; setView("top"); }

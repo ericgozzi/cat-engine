@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { state, clone, status } from "../store.js";
 import * as api from "../api.js";
+import { cameraShape } from "../cameramark.js";
 import { open, applyWorld, validateWorld, worldFiles } from "@engine/api/index.js";
 
 const WALKER = "walker", ROUND = (n) => Math.round(n * 1000) / 1000;
@@ -22,7 +23,8 @@ const showPaths = ref(true), follow = ref(false);
 const addFile = ref(""), linkA = ref(""), linkB = ref(""), walkFrom = ref(""), walkTo = ref("");
 const walk = ref(null);          // { good, text }
 let world = null, gizmo = null, lines = null, epoch = 0;
-const markers = new Map();       // "slot:name", "camera:name", "look:name" → what stands for it in the view
+const markers = new Map();       // "slot:name", "camera:name", "look:name" → what the arrows move
+const aims = new Map();          // a camera view's name → its camera, its dot and the line between them
 const mode = ref("translate");   // the arrows, or (R) the ring that turns it
 const looking = ref(null);       // the camera view we're looking through
 const sceneViews = ref([]);      // the scenes' own cameras ("gym:front"), edited in 🎬 Scenes
@@ -75,6 +77,7 @@ function takeDown() {
   gizmo?.detach(); gizmo?.dispose(); gizmo = null;
   lines = null;
   markers.clear();
+  aims.clear();
   world?.dispose(); world = null;
   box.value?.replaceChildren();
 }
@@ -93,24 +96,36 @@ async function fillSlot(slot) {
   const loaded = world.load(slot.name, await api.readFile(preview[slot.name]), { at: slot.at, turn: slot.turn || 0 });
   loaded.enact((state.config?.cast || []).slice(0, 1).map((c) => ({ kind: c.id, look: c.look })));
 }
-// A camera view in the view, like a spot's dot: an orange diamond where it looks, and for a fixed view a blue one where
-// it stands, with a line between them.
+// A camera view in the view: a little camera aimed at where it looks (cameramark.js), and the dot it looks at. A
+// perspective view's camera stands where it stands. An iso view has no place of its own, so it's drawn back along the way
+// it looks; its dot is what moves it.
+const SEEN = 3, STANDS_OFF = 6;
 function cameraMarker(c) {
-  const dot = (color, kind, p) => {
-    const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.32), new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true }));
-    m.position.set(p[0], p[1], p[2]);
-    m.renderOrder = 21;
-    m.userData.pick = { kind, name: c.name };
-    world.root.add(m);
-    markers.set(`${kind}:${c.name}`, m);
-    return m;
-  };
-  if (!perspective(c)) { dot("#E8872B", "camera", c.look).rotation.y = ((c.turn || 0) * Math.PI) / 180; return; }
-  dot("#2F6FD0", "camera", c.at);
-  dot("#E8872B", "look", c.look);
-  const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(...c.at), new THREE.Vector3(...c.look)]), new THREE.LineBasicMaterial({ color: "#E8872B", depthTest: false, transparent: true }));
+  const iso = !perspective(c), picks = (o, pick) => { o.userData.pick = pick; };
+  const body = cameraShape({ fov: c.fov ?? 40, projection: iso ? "iso" : "perspective", color: iso ? "#B5641A" : "#24459A", size: SEEN });
+  for (const m of body.userData.solids) picks(m, { kind: "camera", name: c.name });
+  const dot = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), new THREE.MeshBasicMaterial({ color: "#F0A81E", depthTest: false, transparent: true }));
+  dot.renderOrder = 21;
+  dot.position.set(...c.look);
+  picks(dot, iso ? { kind: "camera", name: c.name } : { kind: "look", name: c.name });
+  const line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: "#F0A81E", depthTest: false, transparent: true }));
   line.renderOrder = 20;
-  world.root.add(line);
+  world.root.add(body, dot, line);
+  aims.set(c.name, { c, body, dot, line, iso });
+  if (iso) { dot.rotation.y = ((c.turn || 0) * Math.PI) / 180; markers.set(`camera:${c.name}`, dot); }
+  else { body.position.set(...c.at); markers.set(`camera:${c.name}`, body); markers.set(`look:${c.name}`, dot); }
+  aim(c.name);
+}
+// Where a view's camera stands and points, from where its handles are now (while dragging too).
+function aim(name) {
+  const m = aims.get(name);
+  if (!m) return;
+  if (m.iso) {
+    const turn = (m.dot.rotation.y * 180) / Math.PI, d = world.camera.directionOf({ turn, tilt: m.c.tilt ?? 55 });
+    m.body.position.copy(m.dot.position).add(new THREE.Vector3(...d).multiplyScalar(STANDS_OFF));
+  }
+  m.body.lookAt(world.root.localToWorld(m.dot.position.clone()));
+  m.line.geometry.setFromPoints([m.body.position, m.dot.position]);
 }
 // A click in the view picks what's under it: a marker first, then a scene.
 function listenForPicks() {
@@ -121,7 +136,8 @@ function listenForPicks() {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
     const r = el.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), world.three.camera);
-    const hit = ray.intersectObjects([...markers.values()].filter((m) => m.isMesh), false)[0];
+    // (the cameras' solid parts and dots, the slots' rings; never the lines, which a ray hits from far away)
+    const hit = ray.intersectObjects([...markers.values(), ...[...aims.values()].flatMap((m) => [m.body, m.dot])], true).find((h) => h.object.isMesh && h.object.userData.pick);
     if (hit) return pick(hit.object.userData.pick);
     const roots = (def.value.scenes || []).map((s) => world.scene(s.name)?.scene.root).filter(Boolean);
     const inScene = ray.intersectObjects(roots, true)[0];
@@ -144,6 +160,7 @@ function frameAll() {
   const across = ((x1 - x0) + (z1 - z0)) * Math.SQRT1_2;
   const zoom = Math.min((camera.right - camera.left) / across, (camera.top - camera.bottom) / (across * 0.75));
   world.camera.focus([(x0 + x1) / 2, (z0 + z1) / 2], { zoom, over: 0 });
+  world.camera.turn(-35, { over: 0 });   // (from the side: iso views look the usual way round, and from behind you can't see where they point)
 }
 // The paths on top of it all: green inside a scene, blue where a link joins two.
 function drawPaths() {
@@ -181,6 +198,7 @@ function makeGizmo() {
     controls.enabled = !e.value;
     if (!e.value) moved();
   });
+  gizmo.addEventListener("objectChange", () => { if (picked.value) aim(picked.value.name); });
 }
 const targetOf = (p) => (p?.kind === "scene" ? world?.scene(p.name)?.scene.root ?? null : p ? markers.get(`${p.kind}:${p.name}`) ?? null : null);
 // (a slot's ring and where a camera stands or looks only move; a scene and a turnable view turn too)

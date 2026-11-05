@@ -37,6 +37,12 @@ const AXES = ["x", "y", "z"];
     <div class="grid">
       <label>Name</label><input type="text" :value="cam.name" title="its track and the cuts find it by it" @change="rename">
     </div>
+    <div class="grid">
+      <label title="Perspective: a fixed view, through a lens. Iso: flat, nothing gets smaller with distance, and fingers can still turn it">Type</label>
+      <select :value="cam.projection || 'perspective'" @change="A.setCamera(ci, { projection: $event.target.value === 'perspective' ? '' : $event.target.value }, `${cam.name}: ${$event.target.value}`)"><option value="perspective">Perspective</option><option value="iso">Iso</option></select>
+      <label title="How close: 2 is twice as close">Zoom</label>
+      <input type="number" step="0.1" min="0.05" :value="cam.zoom ?? 1" @change="A.setCamera(ci, { zoom: num($event) === 1 ? '' : num($event) })">
+    </div>
     <div class="grid vec">
       <span /><b v-for="a in AXES" :key="a">{{ a }}</b>
       <label>Where</label><input v-for="(a, k) in AXES" :key="a" type="number" step="0.1" :value="cam.at[k]" @change="setCam('at', k, $event)">
@@ -44,7 +50,7 @@ const AXES = ["x", "y", "z"];
     </div>
     <div class="grid">
       <label title="how wide it sees (degrees, top to bottom): small = a long lens">Field</label>
-      <span class="range"><input type="range" min="10" max="90" step="1" :value="cam.fov ?? CAMERA_FOV" @change="A.setCamera(ci, { fov: Number($event.target.value) === CAMERA_FOV ? undefined : Number($event.target.value) }, 'how wide it sees')"><output>{{ cam.fov ?? CAMERA_FOV }}°</output></span>
+      <span class="range"><input type="range" min="10" max="90" step="1" :disabled="cam.projection === 'iso'" :value="cam.fov ?? CAMERA_FOV" @change="A.setCamera(ci, { fov: Number($event.target.value) === CAMERA_FOV ? undefined : Number($event.target.value) }, 'how wide it sees')"><output>{{ cam.fov ?? CAMERA_FOV }}°</output></span>
     </div>
     <div class="actions">
       <button class="btn" title="Ctrl Alt Numpad 0: this camera where the view is" @click="A.cameraFromView(view.vp?.cameraPose(), ci)">📷 From the view</button>
