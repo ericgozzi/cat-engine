@@ -68,6 +68,9 @@ async function build() {
     listenForPicks();
     drawPaths();
     if (!cam) frameAll();
+    // looking through a view: still through it, as it is now (an edit to its numbers shows at once, the camera stays)
+    if (looking.value && w.camera.spots.includes(looking.value)) w.camera.goTo(looking.value, { over: 0 });
+    else looking.value = null;
     listPoints();
     sceneViews.value = w.camera.spots.filter((n) => n.includes(":"));
     pick(picked.value);
@@ -255,6 +258,7 @@ function rename(kind, x, value) {
   if (!/^[\w-]+$/.test(name) || listOf(kind).some((o) => o !== x && o.name === name)) { error.value = `${value}: letters, numbers, _ and -, and not one that's there`; return; }
   const wasPicked = picked.value?.name === x.name;
   if (kind === "camera") for (const s of def.value.slots) if (s.camera === x.name) s.camera = name;
+  if (kind === "camera" && looking.value === x.name) looking.value = name;
   if (kind === "slot" && preview[x.name]) { preview[name] = preview[x.name]; delete preview[x.name]; }
   x.name = name;
   if (wasPicked) picked.value = { ...picked.value, name };
