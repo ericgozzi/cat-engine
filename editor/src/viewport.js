@@ -634,7 +634,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       overlay.add(l);
     };
     if (on("paths") && on("spots")) {   // each spot to its walking point: dotted
-      for (const s of Object.values(data.spots)) { const n = data.nodes[s.node]; if (n) dashed([[n[0], n[1]], [s.x, s.z]], GREEN, Y, 0.03); }
+      for (const s of Object.values(data.spots)) { const n = data.nodes[s.node]; if (n) dashed([[n[0], n[1], n[2] ?? 0], [s.x, s.z, s.y || 0]], GREEN, Y, 0.03); }
     }
     if (mode === "paths") {   // every route, as it's walked (the picked one also gets its steps' dots)
       const routes = [...["steps", "steps2", "solo"].map((k) => [k, current.json[k], ROUTE_COLORS[k]]), ...(current.json.locals || []).map((l) => ["local", l.steps, ROUTE_COLORS.local])];
@@ -652,15 +652,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       for (const [a, b] of data.edges) {
         const A = data.nodes[a], B = data.nodes[b];
         if (!A || !B) continue;
-        const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(A[0], Y, A[1]), new THREE.Vector3(B[0], Y, B[1])]);
+        const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(A[0], Y + (A[2] ?? 0), A[1]), new THREE.Vector3(B[0], Y + (B[2] ?? 0), B[1])]);   // (at their heights: 🏢 a floor, a stair)
         const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: NAVY, depthTest: false }));
         l.renderOrder = 5;
         overlay.add(l);
       }
-      for (const [name, [x, z]] of Object.entries(data.nodes)) {
+      for (const [name, [x, z, h = 0]] of Object.entries(data.nodes)) {
         if (off(data.placeNodes?.includes(name) ? "place" : "node", name)) continue;
         const m = new THREE.Mesh(new THREE.CircleGeometry(0.07, 16), flat(NAVY));
-        m.rotation.x = -Math.PI / 2; m.position.set(x, Y, z); m.renderOrder = 6;
+        m.rotation.x = -Math.PI / 2; m.position.set(x, Y + h, z); m.renderOrder = 6;
         m.userData.pick = data.placeNodes?.includes(name) ? { kind: "place", name } : { kind: "node", name };
         overlay.add(m);
       }
@@ -1184,7 +1184,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (!p) return;
       current.root.worldToLocal(p);
       const r2 = (v) => Math.round(v * 100) / 100;
-      onPlace({ x: r2(p.x), y: p.y > 0.05 ? r2(p.y) : 0, z: r2(p.z) });
+      onPlace({ x: r2(p.x), y: Math.abs(p.y - floor.y) > 0.05 ? r2(p.y) : floor.y, z: r2(p.z) });   // (🏢 on the floor worked on: at its height)
       return;
     }
     if (mode === "walls") {   // (through the furniture: the first wall or floor)

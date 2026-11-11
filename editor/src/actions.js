@@ -41,8 +41,8 @@ export function placeAsset(id, { x, y, z }) {
  */
 export function addAt(what, at, into = null) {
   if (what === "@local") addLocal(at);
-  else if (what === "@node") addNode([at.x, at.z], into);
-  else if (what === "@spot") addSpot([at.x, at.z], into);
+  else if (what === "@node") addNode([at.x, at.z, at.y], into);
+  else if (what === "@spot") addSpot([at.x, at.z, at.y], into);
   else if (what === "@place") addPlace(at);
   else if (what?.startsWith("@shape:")) addPart(what.slice(7), at, into);
   else if (what) placeAsset(what, at);
@@ -699,7 +699,7 @@ export function moveNode(name, { x, z }) {
   const o = nodeOwner(name);
   if (o === undefined) return;
   change(`moved walking point ${name}`, (s) => {
-    if (o === null) s.paths.nodes[name] = [r3(x), r3(z)];
+    if (o === null) { const h = s.paths.nodes[name]?.[2]; s.paths.nodes[name] = h != null ? [r3(x), r3(z), h] : [r3(x), r3(z)]; }   // (its height stays: 🏢 its floor, a stair)
     else { const it = s.layout[o], l = toItem(it, x, 0, z, 0); it.nodes[name] = [l.x, l.z]; }
   });
 }
@@ -711,11 +711,18 @@ export function freeNodeName() {
   return `p${n}`;
 }
 /** A new walking point at [x, z] (the scene's own), linked to another one (from), if given. */
+// 🏢 a walking point (or a spot) on the floor being worked on: at its height, unless it says its own ([x, z, y])
+const pointAt = (at) => { const y = r2(at[2] ?? floorView().y); return Math.abs(y) > 0.005 ? [r2(at[0]), r2(at[1]), y] : [r2(at[0]), r2(at[1])]; };
+/** The walking points on the floor being worked on (their height near its own): { name: [x, z, y?] }. */
+export function nodesHere(nodes) {
+  const y = floorView().y;
+  return Object.fromEntries(Object.entries(nodes).filter(([, n]) => Math.abs((n[2] ?? 0) - y) < 1.2));
+}
 export function addNode(at, from = null) {
   const name = freeNodeName();
   change(from ? `a walking point from ${from}` : `a walking point`, (s) => {
     const paths = (s.paths ??= {});
-    (paths.nodes ??= {})[name] = [r2(at[0]), r2(at[1])];
+    (paths.nodes ??= {})[name] = pointAt(at);
     if (from) (paths.edges ??= []).push([from, name]);
   });
   select({ kind: "node", name });
@@ -725,14 +732,14 @@ export function addNodeFrom(at, from = null) {
   const name = freeNodeName();
   change(from ? `a walking point from ${from}` : `a walking point`, (s) => {
     const paths = (s.paths ??= {});
-    (paths.nodes ??= {})[name] = [r2(at[0]), r2(at[1])];
+    (paths.nodes ??= {})[name] = pointAt(at);
     if (from) (paths.edges ??= []).push([from, name]);
   });
   return name;
 }
 /** The walking point (or a place on the network) within d of [x, z], or null. */
 export function nodeNear([x, z], d = 0.15) {
-  const nodes = resolveScene(state.scene).nodes;
+  const nodes = nodesHere(resolveScene(state.scene).nodes);   // (🏢 not one right above or below, on another floor)
   let best = null, bd = d;
   for (const [n, [nx, nz]] of Object.entries(nodes)) { const k = Math.hypot(nx - x, nz - z); if (k < bd) { best = n; bd = k; } }
   return best;
@@ -777,8 +784,9 @@ const unused = (taken, base) => { let k = base, n = 1; while (taken.has(k)) k = 
 /** A new spot of the scene's own at [x, z]; node: the walking point they come from (else the nearest one, if any). */
 export function addSpot(at, node = null) {
   const d = resolveScene(state.scene), name = unused(new Set(Object.keys(d.spots)), "spot");
-  const from = node ?? (Object.keys(d.nodes).length ? walkGraph(d.nodes, d.edges).nearest(at[0], at[1]) : null);
-  change(`a new spot ${name}`, (s) => { (s.spots ??= {})[name] = { at: [r3(at[0]), r3(at[1])], ...(from ? { node: from } : {}) }; });
+  const here = nodesHere(d.nodes), y = r3(at[2] ?? floorView().y);   // (🏢 on this floor, from a walking point on it)
+  const from = node ?? (Object.keys(here).length ? walkGraph(here, d.edges.filter(([a, b]) => here[a] && here[b])).nearest(at[0], at[1]) : null);
+  change(`a new spot ${name}`, (s) => { (s.spots ??= {})[name] = { at: [r3(at[0]), r3(at[1])], ...(Math.abs(y) > 0.005 ? { y } : {}), ...(from ? { node: from } : {}) }; });
   select({ kind: "spot", name });
 }
 // who uses a spot: the routes' steps that stay there, the timeline's clips that go there
