@@ -84,6 +84,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   grid.position.y = -0.005;
   grid.userData.overlay = true;
   scene.add(grid);
+  // 🏢 the floor being worked on (setFloor): its height, where what's above it is cut away, its id and the ground floor's
+  const floor = { y: 0, cut: null, level: null, ground: null }, cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
 
   const world = new THREE.Group();      // the scene being edited (loadScene's root) and the overlays
   scene.add(world);
@@ -518,15 +520,19 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     labels.push({ d, at });
   }
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+  // 🏢 on the floor being worked on? (no level: the ground floor), and the height of what's on a floor
+  const onThisFloor = (x) => (x?.level ?? floor.ground) === (floor.level ?? floor.ground);
+  const yOf = (x) => (x?.level == null ? 0 : (current?.json.levels || []).find((l) => l.id === x.level)?.y ?? 0);
   function drawLabels() {
     labelLayer.replaceChildren();
     labels = [];
     if (mode !== "walls" || !current) return;
     for (const r of Object.values(current.json.rooms || {})) {
+      if (!onThisFloor(r)) continue;
       const [x, z, w, d] = r.rect;
-      label(`${esc(r.label || "")}<br><small style="font-weight:500">${w} × ${d} m · ${(w * d).toFixed(1)} m²</small>`, new THREE.Vector3(x + w / 2, 0.05, z + d / 2), "room");
+      label(`${esc(r.label || "")}<br><small style="font-weight:500">${w} × ${d} m · ${(w * d).toFixed(1)} m²</small>`, new THREE.Vector3(x + w / 2, yOf(r) + 0.05, z + d / 2), "room");
     }
-    for (const w of current.json.walls || []) label(`${Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]).toFixed(2)} m`, new THREE.Vector3((w.a[0] + w.b[0]) / 2, 0.1, (w.a[1] + w.b[1]) / 2));
+    for (const w of current.json.walls || []) if (onThisFloor(w)) label(`${Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]).toFixed(2)} m`, new THREE.Vector3((w.a[0] + w.b[0]) / 2, yOf(w) + 0.1, (w.a[1] + w.b[1]) / 2));
     labelLayer.appendChild(draftLabel);
     Object.assign(draftLabel.style, { position: "absolute", transform: "translate(12px, -26px)", font: "700 12px system-ui, sans-serif", color: "#FFF", background: RED, padding: "2px 7px", borderRadius: "999px", display: "none" });
   }
@@ -544,7 +550,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     draftLabel.style.display = on ? "" : "none";
     if (!on) return;
     draftLabel.textContent = tool === "wall" ? `${Math.hypot(p[0] - draft[0], p[1] - draft[1]).toFixed(2)} m` : `${Math.abs(p[0] - draft[0]).toFixed(2)} × ${Math.abs(p[1] - draft[1]).toFixed(2)} m`;
-    v.set(p[0], 0.06, p[1]); current.root.localToWorld(v); v.project(camera);
+    v.set(p[0], floor.y + 0.06, p[1]); current.root.localToWorld(v); v.project(camera);
     draftLabel.style.left = `${((v.x + 1) / 2) * w}px`; draftLabel.style.top = `${((1 - v.y) / 2) * h}px`;
   }
 
@@ -754,7 +760,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!w) return;
     for (const end of ["a", "b"]) {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 16, 12), flat(end === "a" ? GREEN : RED));
-      m.position.set(w[end][0], 0.05, w[end][1]);
+      m.position.set(w[end][0], yOf(w) + 0.05, w[end][1]);
       m.renderOrder = 8;
       m.userData.pick = { kind: "wallEnd", i: sel.i, end };
       marks.add(m);
@@ -764,7 +770,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), ux = (w.b[0] - w.a[0]) / len, uz = (w.b[1] - w.a[1]) / len;
       const mid = (o.from + o.to) / 2, top = o.type === "door" ? 2.1 : o.top ?? 2.15, bottom = o.type === "door" ? 0 : o.sill ?? 0.9;
       const m = new THREE.Mesh(new THREE.BoxGeometry(o.to - o.from, top - bottom, 0.3), new THREE.MeshBasicMaterial({ color: YELLOW, transparent: true, opacity: 0.45, depthTest: false }));
-      m.position.set(w.a[0] + ux * mid, (top + bottom) / 2, w.a[1] + uz * mid);
+      m.position.set(w.a[0] + ux * mid, yOf(w) + (top + bottom) / 2, w.a[1] + uz * mid);
       m.rotation.y = -Math.atan2(uz, ux);
       m.renderOrder = 7;
       m.userData.opening = true;
@@ -784,7 +790,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   world.add(drawing);
   /** Where a point goes: on a wall's end within 15 cm, else on the 5 cm grid. */
   function snap(x, z) {
-    for (const w of current?.json.walls || []) for (const e of [w.a, w.b]) if (Math.hypot(e[0] - x, e[1] - z) < 0.15) return [e[0], e[1]];
+    for (const w of current?.json.walls || []) if (onThisFloor(w)) for (const e of [w.a, w.b]) if (Math.hypot(e[0] - x, e[1] - z) < 0.15) return [e[0], e[1]];
     return [Math.round(x * 20) / 20, Math.round(z * 20) / 20];
   }
   function drawPreview(p) {
@@ -797,7 +803,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       ? [[draft[0], draft[1]], [p[0], draft[1]], [p[0], p[1]], [draft[0], p[1]], [draft[0], draft[1]]]
       : [[draft[0], draft[1]], [p[0], p[1]]];
     draftLine.geometry.dispose();
-    draftLine.geometry = new THREE.BufferGeometry().setFromPoints(pts.map(([x, z]) => new THREE.Vector3(x, (poly ? groundY(x, z) : 0) + 0.06, z)));
+    draftLine.geometry = new THREE.BufferGeometry().setFromPoints(pts.map(([x, z]) => new THREE.Vector3(x, (poly ? groundY(x, z) : floor.y) + 0.06, z)));
   }
   // ── 🌍 ground mode: the brush (⛰ sculpt: drag on the ground), its ring; the ground's height under a point ──
   let brush = { kind: "raise", radius: 0.8, strength: 0.5 }, stroke = null;
@@ -806,7 +812,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   brushRing.renderOrder = 9;
   brushRing.visible = false;
   drawing.add(brushRing);
-  const groundY = (x, z) => (current?.json.ground ? groundHeight(stroke ? { relief: stroke.relief } : current.json.ground, x, z) : 0);
+  const groundY = (x, z) => (current?.json.ground ? groundHeight(stroke ? { relief: stroke.relief } : current.json.ground, x, z) : floor.y);
   // one dab of the brush at x, z: the heights near it (within its radius, softer to its edge) go up, down, even out, or level
   function dab(x, z) {
     const r = stroke.relief, step = r.step, R = brush.radius, h = r.h, key = (i, j) => `${i},${j}`;
@@ -845,7 +851,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!snapping) return [p.x, p.z];
     const q = snap(p.x, p.z);
     // a wall from where the last one ended: straight on, or round by 15° (Shift: any way), unless it meets a wall's end
-    if (tool !== "wall" || !draft || e.shiftKey || (current.json.walls || []).some((w) => [w.a, w.b].some((x) => x[0] === q[0] && x[1] === q[1]))) return q;
+    if (tool !== "wall" || !draft || e.shiftKey || (current.json.walls || []).some((w) => onThisFloor(w) && [w.a, w.b].some((x) => x[0] === q[0] && x[1] === q[1]))) return q;
     const dx = p.x - draft[0], dz = p.z - draft[1], len = Math.round(Math.hypot(dx, dz) * 20) / 20, ang = Math.round(Math.atan2(dz, dx) / (Math.PI / 12)) * (Math.PI / 12);
     return [Math.round((draft[0] + Math.cos(ang) * len) * 100) / 100, Math.round((draft[1] + Math.sin(ang) * len) * 100) / 100];
   };
@@ -1084,7 +1090,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     }
     if (sel.kind === "roof") {   // (its shape is in the scene's numbers: the gizmo on a handle in its middle)
       const r = current.json.roofs[sel.i].rect;
-      handle.position.set(r[0] + r[2] / 2, 0, r[1] + r[3] / 2);
+      handle.position.set(r[0] + r[2] / 2, yOf(current.json.roofs[sel.i]), r[1] + r[3] / 2);
       handle.rotation.set(0, 0, 0);
       mover.attach(handle, { move: true, lift: false, turn: false });
       box.setFromObject(o); box.visible = true;
@@ -1114,6 +1120,17 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const shown = (o) => { for (let x = o; x; x = x.parent) if (!x.visible || x.userData.overlay) return false; return true; };
+  // 🏢 the floor being worked on: drawing is on it (the ground plane at its height), and what's above it is cut away,
+  // like a plan: you see into it from above. A ray goes through what's cut away.
+  const worldY = (y) => (current ? current.root.localToWorld(new THREE.Vector3(0, y, 0)).y : y);
+  const notCut = (h) => floor.cut == null || h.point.y <= worldY(floor.cut) + 1e-3;
+  const hitsIn = (o) => ray.intersectObject(o, true).filter(notCut);
+  function applyFloor() {
+    ground.constant = -worldY(floor.y);
+    grid.position.y = worldY(floor.y) - 0.005;
+    cutPlane.constant = worldY(floor.cut ?? 0);
+    renderer.clippingPlanes = floor.cut == null ? [] : [cutPlane];
+  }
   let down = null;
   renderer.domElement.addEventListener("pointerdown", (e) => {
     down = { x: e.clientX, y: e.clientY };
@@ -1129,7 +1146,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       const r = rect();
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
-      const hit = ray.intersectObject(current.root, true).find((h) => h.object.isMesh && shown(h.object) && ownerOf(h.object)?.kind === "wall");
+      const hit = hitsIn(current.root).find((h) => h.object.isMesh && shown(h.object) && ownerOf(h.object)?.kind === "wall");
       if (!hit) return;
       const i = ownerOf(hit.object).i, w = current.json.walls[i], p = current.root.worldToLocal(hit.point.clone());
       const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
@@ -1158,7 +1175,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (mark) return onPick({ ...mark.object.userData.pick });
       if (mode === "paths") return onPick(null);   // (paths mode: only the network, the spots, the places)
     }
-    const hit = ray.intersectObject(current.root, true).find((h) => (h.object.isMesh || h.object.isSprite) && shown(h.object) && h.object !== current.catcher && (placing || !locked(ownerOf(h.object))));
+    const hit = hitsIn(current.root).find((h) => (h.object.isMesh || h.object.isSprite) && shown(h.object) && h.object !== current.catcher && (placing || !locked(ownerOf(h.object))));
     if (placing) {
       const p = hit && placing !== "floor" ? hit.point.clone() : ray.ray.intersectPlane(ground, new THREE.Vector3());   // (a walking point: on the floor)
       if (!p) return;
@@ -1168,7 +1185,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       return;
     }
     if (mode === "walls") {   // (through the furniture: the first wall or floor)
-      const hits = ray.intersectObject(current.root, true).filter((h) => h.object.isMesh && shown(h.object));
+      const hits = hitsIn(current.root).filter((h) => h.object.isMesh && shown(h.object));
       return onPick(hits.map((h) => ownerOf(h.object)).find((o) => o && !locked(o)) || null);
     }
     onPick(hit ? ownerOf(hit.object) : null);
@@ -1243,13 +1260,13 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       const r = rect();
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
-      const hit = mode === "things" && !meshView.active && ray.intersectObject(current.root, true).find((h) => (h.object.isMesh || h.object.isSprite) && shown(h.object) && h.object !== current.catcher);
+      const hit = mode === "things" && !meshView.active && hitsIn(current.root).find((h) => (h.object.isMesh || h.object.isSprite) && shown(h.object) && h.object !== current.catcher);
       return onMenu?.({ x: e.clientX, y: e.clientY }, hit ? ownerOf(hit.object) : null);
     }
     const r = rect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hit = ray.intersectObject(current.root, true).find((h) => (h.object.isMesh || h.object.isSprite) && shown(h.object) && h.object !== current.catcher);
+    const hit = hitsIn(current.root).find((h) => (h.object.isMesh || h.object.isSprite) && shown(h.object) && h.object !== current.catcher);
     const p = hit ? hit.point : ray.ray.intersectPlane(ground, new THREE.Vector3());
     if (p) cursor3d.position.set(...p.toArray().map((v) => Math.round(v * 100) / 100));
   });
@@ -1271,7 +1288,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     ndc.set(((m.x - r.left) / r.width) * 2 - 1, -((m.y - r.top) / r.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const inMoving = (o) => { for (let x = o; x; x = x.parent) if (moving.has(x)) return true; return false; };
-    const hit = ray.intersectObject(current.root, true).find((h) => h.object.isMesh && shown(h.object) && h.object !== current.catcher && !inMoving(h.object));
+    const hit = hitsIn(current.root).find((h) => h.object.isMesh && shown(h.object) && h.object !== current.catcher && !inMoving(h.object));
     if (hit) return { point: hit.point, up: !hit.face || hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y > 0.5, object: hit.object };
     const p = ray.ray.intersectPlane(ground, new THREE.Vector3());   // (nothing there: the floor)
     return p ? { point: p, up: true, object: null } : null;
@@ -1621,6 +1638,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
         planView = null;
       }
       mode = m; ghost(false); ghost(); drawOverlay(); drawLabels(); drawHelpers(); select(sel);
+    },
+    /** 🏢 The floor being worked on: { y: its height, cut: where what's above it is cut away (null: nothing is) }. */
+    setFloor({ y = 0, cut = null, level = null, ground = null } = {}) {
+      Object.assign(floor, { y, cut, level, ground });
+      applyFloor();
+      drawLabels();
     },
     /** ⛰ The ground brush: { kind: "raise" | "lower" | "smooth" | "flatten", radius (m), strength (0 … 1) }. */
     setBrush(b) { brush = { ...brush, ...b }; brushRing.scale.setScalar(brush.radius); },

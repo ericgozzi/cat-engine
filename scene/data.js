@@ -80,6 +80,24 @@ function addPlace(places, name, p) {
   else places[name] = p;
 }
 
+// ── Floors (levels) ──────────────────────────────────────────────────────────
+// A scene can have floors, one above the other: levels: [{ id, label, y, h }] (y: where its floor is, h: how high its
+// walls are, else wallStyle's). Walls, rooms, slabs, stairs and roofs say which one they're on (level: id); without
+// one they're on the ground floor (y 0). A scene without levels has just that one.
+export const GROUND_LEVEL = { id: "ground", label: "Ground floor", y: 0 };
+/** The scene's floors, lowest first: its own, or just the ground floor. */
+export function levelsOf(json) {
+  const list = Array.isArray(json?.levels) && json.levels.length ? json.levels : [GROUND_LEVEL];
+  return [...list].sort((a, b) => (a.y ?? 0) - (b.y ?? 0));
+}
+/** A floor by its id; no id (or one that isn't there): the ground floor (the one at y 0, else the lowest). */
+export function levelOf(json, id) {
+  const list = levelsOf(json);
+  return (id != null && list.find((l) => l.id === id)) || list.find((l) => (l.y ?? 0) === 0) || list[0];
+}
+/** Where a thing on that floor stands: its floor's y (a thing with no level: the ground floor's, 0). */
+export const levelY = (json, id) => (id == null ? 0 : levelOf(json, id).y ?? 0);
+
 /**
  * Everything a scene says is where, in the scene's numbers:
  * { rooms: { id: { id, label, x, z, w, d, floor, tiles, material } }, spots: { name: { x, z, y, rot, face, pose, node, … } },
@@ -92,7 +110,7 @@ export function resolveScene(json) {
   const rooms = {};
   for (const [id, r] of Object.entries(json.rooms || {})) {
     const [x, z, w, d] = r.rect;
-    rooms[id] = { id, label: r.label || id, x, z, w, d, floor: r.floor, tiles: !!r.tiles, material: r.material };
+    rooms[id] = { id, label: r.label || id, x, z, w, d, floor: r.floor, tiles: !!r.tiles, material: r.material, level: r.level ?? null, y: levelY(json, r.level) };
   }
   const spots = {}, nodes = { ...json.paths?.nodes }, places = {};
   for (const [k, v] of Object.entries(json.spots || {})) spots[k] = spot(v, NONE);
@@ -221,7 +239,7 @@ export function upgradeScene(json) {
 }
 
 // ── Checking a file ─────────────────────────────────────────────────────────
-const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
+const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "levels", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
   "groups", "parts", "meshes", "assets", "materials", "locals", "steps", "steps2", "solo", "props", "paths", "spots", "places", "motions", "timeline",
   "build", "routine"]);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -239,6 +257,21 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   if (json.format !== FORMAT) err("format", `should be ${FORMAT}`);
   if (typeof json.id !== "string" || !json.id) err("id", "missing");
   for (const k of Object.keys(json)) if (!KNOWN.has(k)) warn(k, "not a scene setting (left over?)");
+  // the floors: each with its own id and a height; what's on one names it
+  const levelIds = new Set();
+  if (json.levels !== undefined) {
+    if (!Array.isArray(json.levels)) err("levels", "should be a list of floors: [{ id, label, y }]");
+    else json.levels.forEach((l, i) => {
+      if (typeof l?.id !== "string" || !l.id) err(`levels[${i}].id`, "missing");
+      else if (levelIds.has(l.id)) err(`levels[${i}].id`, `"${l.id}" twice`);
+      else levelIds.add(l.id);
+      if (l?.y !== undefined && !isNum(l.y)) err(`levels[${i}].y`, "should be a number: where its floor is (m)");
+      if (l?.h !== undefined && !(isNum(l.h) && l.h > 0)) err(`levels[${i}].h`, "should be a number above 0: how high its walls are");
+    });
+  }
+  const onLevel = (path, x) => { if (x?.level != null && !levelIds.has(x.level)) err(`${path}.level`, `no floor called "${x.level}" (levels)`); };
+  for (const [id, r] of Object.entries(json.rooms || {})) onLevel(`rooms.${id}`, r);
+  for (const [k, list] of [["slabs", json.slabs], ["walls", json.walls], ["roofs", json.roofs], ["stairs", json.stairs]]) (list || []).forEach((x, i) => onLevel(`${k}[${i}]`, x));
   for (const [id, r] of Object.entries(json.rooms || {})) {
     if (!isPt(r.rect, [4]) || r.rect[2] <= 0 || r.rect[3] <= 0) err(`rooms.${id}.rect`, "should be [x, z, width, depth]");
   }

@@ -10,6 +10,9 @@ import { MATERIALS } from "@engine/index.js";
 import MaterialPick from "./MaterialPick.vue";
 
 const sel = computed(() => state.sel);
+// 🏢 which floor it's on (only when the scene has more than one): moved to another, it stays where it is on the plan
+const floors = computed(() => (state.version, A.floorsOf(state.scene)));
+const floorOf = (x) => x?.level ?? floors.value.find((f) => f.ground)?.id;
 const wall = computed(() => (sel.value?.kind === "wall" ? state.scene?.walls?.[sel.value.i] : null));
 const room = computed(() => (sel.value?.kind === "room" ? state.scene?.rooms?.[sel.value.id] : null));
 const roof = computed(() => (sel.value?.kind === "roof" ? state.scene?.roofs?.[sel.value.i] : null));
@@ -63,6 +66,7 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
   <template v-if="wall">
     <h2>🧱 Wall {{ sel.i + 1 }} <small class="kind">{{ wall.kind === "ext" ? "outside" : "inside" }} · {{ len.toFixed(2) }} m</small></h2>
     <div class="grid">
+      <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(wall)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
       <label>Kind</label>
       <select :value="wall.kind" @change="A.setWall(sel.i, { kind: $event.target.value }, 'changed a wall\'s kind')">
         <option value="ext">Outside: full height (folds down facing you)</option>
@@ -113,6 +117,7 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
   <template v-else-if="roof">
     <h2>🏠 Roof {{ sel.i + 1 }} <small class="kind">{{ roof.rect[2] }} × {{ roof.rect[3] }} m</small></h2>
     <div class="grid">
+      <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(roof)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
       <label>Style</label>
       <select :value="roof.style || 'gable'" @change="A.setRoof(sel.i, { style: $event.target.value }, 'the roof style')">
         <option value="gable">Gable: two slopes</option>
@@ -156,6 +161,7 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
       <label>up</label><input type="number" step="0.05" min="0.1" :value="stairs.rise ?? 2.6" title="how high they go" @change="A.setStairs(sel.i, { rise: num($event) })">
     </div>
     <div class="grid">
+      <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(stairs)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
       <label>Made of</label><MaterialPick :value="stairs.material || ''" none="— a colour" :tint="stairs.color || ''" @pick="setStairsMaterial" />
       <label>{{ stairs.material ? "Tint" : "Colour" }}</label><input type="color" :value="stairs.color || '#C9A27A'" @change="A.setStairs(sel.i, { color: $event.target.value.toUpperCase() })">
     </div>
@@ -168,6 +174,7 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
   <template v-else-if="room">
     <h2>🟫 {{ room.label || sel.id }} <small class="kind">a room</small></h2>
     <div class="grid">
+      <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(room)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
       <label>Id</label><input type="text" :value="sel.id" title="the app finds the room by it (to-dos, shopping lists…)" @change="A.renameRoom(sel.id, $event.target.value.trim())">
       <label>Name</label><input type="text" :value="room.label" @change="A.setRoom(sel.id, { label: $event.target.value })">
       <label>Floor</label><MaterialPick :value="room.material || ''" none="— a colour (planks)" :tint="room.floor || ''" @pick="setFloorMaterial" />

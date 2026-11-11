@@ -27,7 +27,12 @@ const setGizmo = (m) => { gizmo.value = m; vp?.setGizmo(m); };
 // 🧲 snapping: on / off (Shift Tab), and onto what
 const SNAP_TO = { increment: ["⋯", "By steps", "5 cm, 15°, ×0.1 from where it was"], grid: ["#", "Onto the grid", "every 5 cm"],
   surface: ["▁", "Onto a surface", "what's under the mouse: set down on a table, a shelf, the floor"], corner: ["◣", "Onto a corner", "the nearest corner of what's under the mouse"] };
-const snapMenu = ref(false), showMenu = ref(false), catMenu = ref(false);
+const snapMenu = ref(false), showMenu = ref(false), catMenu = ref(false), floorMenu = ref(false);
+// 🏢 the scene's floors (lowest first), and the one being worked on (state.level; null: the ground floor)
+const floors = computed(() => (state.version, state.doc === "scene" && state.scene ? A.floorsOf(state.scene) : []));
+const floorNow = computed(() => floors.value.find((f) => f.id === state.level) || floors.value.find((f) => f.ground) || floors.value[0]);
+const pickFloor = (f) => { state.level = f.ground ? null : f.id; };
+const floorNum = (id, key, v, min = -Infinity) => { const n = Number(v); if (v === "" && key === "h") return A.setFloor(id, { h: undefined }); if (Number.isFinite(n) && n > min) A.setFloor(id, { [key]: n }); };
 const view3 = view;
 watch(() => state.snap, (c) => { vp?.setSnap(c); try { localStorage.setItem("editor-snap", JSON.stringify(c)); } catch {} }, { deep: true });
 const keys = (e) => {
@@ -169,6 +174,8 @@ watch(() => state.version, () => {
   vp.select(state.sel, state.multi);
 });
 watch(() => [state.sel, state.multi], () => vp?.select(state.sel, state.multi), { deep: true });
+watch(() => state.file, () => { state.level = null; });   // (another scene: its ground floor)
+watch(() => [state.level, state.version, state.file], () => { if (vp && state.doc === "scene" && state.scene) vp.setFloor(A.floorView(state.level, state.scene)); });
 watch(() => state.mesh, (m) => vp?.setMeshEdit(m ? clone(m) : null), { deep: true });
 // a turned or cut-out mesh being edited: its outline, drawn in a panel over the view (engine/workshops/outline.js)
 const outlineEl = ref(null);
@@ -280,6 +287,24 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span v-else-if="state.doc === 'asset'" class="what">🧩 {{ state.scene?.label }} <small>· the 🐱 shows how big it is · blue: its front</small></span>
       <span v-else-if="state.doc === 'material'" class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· on a ball, a cube, a pot, a board and a wall · grid squares: 10 cm</small></span>
       <span v-else class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· {{ CHAR_POSES[state.charPose]?.label }}</small></span>
+      <!-- 🏢 the floor being worked on: what's drawn goes on it, what's above it is cut away -->
+      <span v-if="state.doc === 'scene' && floorNow" class="grp drop" title="The floor you're working on: walls, rooms, roofs and stairs you draw go on it, and what's above it is cut away so you see into it">
+        <button class="hb bd" @click="floorMenu = !floorMenu; snapMenu = false; showMenu = false">🏢 {{ floorNow.label }} <span class="dd">▾</span></button>
+        <span v-if="floorMenu" class="dropmenu left floors" @mouseleave="floorMenu = false">
+          <span class="mh">Floors · top to bottom</span>
+          <button v-for="f in [...floors].reverse()" :key="f.id" class="two" :class="{ on: f.id === floorNow.id }" @click="pickFloor(f)">
+            <span class="ic">{{ f.ground ? "🏠" : f.y > 0 ? "⬆" : "⬇" }}</span><span><b>{{ f.label }}</b><br><small>at {{ f.y }} m · {{ f.count }} {{ f.count === 1 ? "thing" : "things" }} of the plan</small></span>
+          </button>
+          <button @click="A.addFloor('above')">＋ A floor above</button>
+          <button @click="A.addFloor('below')">＋ A floor below</button>
+          <hr>
+          <span class="mh">{{ floorNow.label }}</span>
+          <label class="fl">Name<input :value="floorNow.label" @change="A.setFloor(floorNow.id, { label: $event.target.value.trim() || floorNow.label })"></label>
+          <label class="fl" :title="floorNow.ground ? 'The ground floor is at 0' : 'Where its floor is, from the ground floor (m)'">Height<input type="number" step="0.05" :value="floorNow.y" :disabled="floorNow.ground" @change="floorNum(floorNow.id, 'y', $event.target.value)"> m</label>
+          <label class="fl" title="How high its outside walls are (empty: as the scene's walls)">Walls<input type="number" step="0.05" min="0.5" :value="floorNow.h ?? ''" placeholder="usual" @change="floorNum(floorNow.id, 'h', $event.target.value, 0.4)"> m</label>
+          <button v-if="!floorNow.ground" :disabled="floorNow.count > 0" :title="floorNow.count ? 'Move or delete what\'s on it first' : ''" @click="A.removeFloor(floorNow.id)">🗑 Delete this floor</button>
+        </span>
+      </span>
       <span v-if="state.doc === 'asset'" class="grp drop" title="The cat: how they stand, sit or lie by it, and where">
         <button class="hb bd" @click="catMenu = !catMenu; snapMenu = false; showMenu = false">🐱 {{ REF_POSES[state.refCat.pose]?.label }} <span class="dd">▾</span></button>
         <span v-if="catMenu" class="dropmenu left"@mouseleave="catMenu = false">
@@ -440,6 +465,11 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 .sepv { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
 .dropmenu.right { right: 0; top: calc(100% + 4px); }
 .dropmenu.left { left: 0; top: calc(100% + 4px); }
+.dropmenu.floors { min-width: 260px; }
+.dropmenu .fl { cursor: default; }
+.dropmenu .fl input { width: 0; flex: 1; min-width: 60px; font: inherit; padding: 2px 6px; border: 1px solid var(--line-2); border-radius: 3px; background: var(--panel-2); color: var(--ink); }
+.dropmenu .fl input:disabled { opacity: 0.5; }
+.dropmenu button:disabled { opacity: 0.45; cursor: default; }
 .dropmenu .two { align-items: flex-start; }
 .dropmenu .two b { font-weight: 600; }
 .dropmenu .ic { width: 16px; text-align: center; }
