@@ -1,0 +1,11 @@
+{
+  "id": "goodEvening",
+  "emoji": "🤚",
+  "label": "Good Evening",
+  "nodes": [
+    { "id": "start1", "type": "start", "at": [250, 40] },
+    { "id": "walk1", "type": "walk", "at": [260, 130], "run": false, "who": "frog", "to": "stand" },
+    { "id": "say1", "type": "say", "at": [230, 340], "text": "Hello!" }
+  ],
+  "links": [{ "from": "start1", "to": "walk1" }, { "from": "walk1", "to": "say1" }]
+}

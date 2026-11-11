@@ -18,8 +18,9 @@ export const state = reactive({
   characters: [],      // the characters' files: [{ id, file, layer }]
   materials: [],       // the materials' files: [{ id, file, layer }]
   moves: [],           // the animations' files: [{ id, file, layer }]
+  scripts: [],         // the scripts (scripts/): [{ id, file, layer, emoji, label, code }] (code: a .js, else a graph)
   file: null,          // the file being edited ("scenes/house.json", "engine/content/assets/stool.json", "characters/cat.json")
-  doc: "scene",        // what it is: "scene" | "asset" | "material" | "character" | "move" (an animation)
+  doc: "scene",        // what it is: "scene" | "asset" | "material" | "character" | "move" (an animation) | "script" (🧩: a graph; a .js: { id, code })
   charPose: "stand",   // a character: how it's shown (a pose of CHAR_POSES)
   refCat: { pose: "stand", inside: false },   // an asset: the cat by it (a pose of REF_POSES; inside: in its middle, to sit on it, else beside it)
   bottom: "library",   // a scene: what's under the view: "library" (things to place) | "timeline" (its timeline)
@@ -122,10 +123,10 @@ export async function newItem(kind, id, emoji, label) {
 export const newAsset = (id, emoji, label) => newItem("asset", id, emoji, label);
 /** ＋ New: asks for its name and an emoji, then makes it (a file of its own) and opens it. */
 export async function askNew(kind) {
-  const label = prompt({ scene: "A new scene: its name (The beach, Grandma's kitchen…)", asset: "A new asset: its name (a stool, a lamp…)", material: "A new material: its name (Cherry wood, Blue velvet…)", character: "A new character: their name (Grandma, the baker…)", move: "A new animation: its name (Cheer, Jump…)" }[kind])?.trim();
+  const label = prompt({ scene: "A new scene: its name (The beach, Grandma's kitchen…)", asset: "A new asset: its name (a stool, a lamp…)", material: "A new material: its name (Cherry wood, Blue velvet…)", character: "A new character: their name (Grandma, the baker…)", move: "A new animation: its name (Cheer, Jump…)", script: "A new script: its name (Greet, The evening, Coming home…)" }[kind])?.trim();
   if (!label) return;
   const id = label.toLowerCase().replace(/[^a-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : "")).replace(/^[^a-z]+/, "");
-  const plain = { scene: "🎬", asset: "🧩", material: "🎨", character: "🙂", move: "🕺" }[kind] || "🧩";
+  const plain = { scene: "🎬", asset: "🧩", material: "🎨", character: "🙂", move: "🕺", script: "📜" }[kind] || "🧩";
   const emoji = (await pickEmoji(plain, `An emoji for ${label}`)) || plain;
   try { await newItem(kind, id, emoji, label); } catch (e) { say(`Couldn't make it: ${e.message}`, false); }
 }
@@ -158,7 +159,8 @@ export async function deleteScene(file) {
   say(`Deleted the scene ${file}`);
 }
 export async function refreshScenes() {
-  const [list, assets, characters, materials, moves] = await Promise.all([api.getScenes(), api.getAssets().catch(() => []), api.getCharacters().catch(() => []), api.getMaterials().catch(() => []), api.getMoves().catch(() => [])]);
+  const [list, assets, characters, materials, moves, scripts] = await Promise.all([api.getScenes(), api.getAssets().catch(() => []), api.getCharacters().catch(() => []), api.getMaterials().catch(() => []), api.getMoves().catch(() => []), api.getScripts().catch(() => [])]);
+  state.scripts = scripts.sort((a, b) => a.label.localeCompare(b.label) || a.code - b.code);
   state.characters = characters;
   state.moves = moves;
   state.materials = materials.sort((a, b) => (MATERIALS[a.id]?.label || a.id).localeCompare(MATERIALS[b.id]?.label || b.id));
@@ -169,9 +171,10 @@ export async function refreshScenes() {
 }
 
 export async function open(file) {
-  const json = await api.readFile(file);
+  const script = inFolder("scripts", file), code = script && file.endsWith(".js");
+  const json = code ? { id: file.split("/").pop().replace(/\.js$/, ""), code: await api.readText(file) } : await api.readFile(file);
   state.file = file;
-  state.doc = inFolder("assets", file) ? "asset" : inFolder("materials", file) ? "material" : inFolder("characters", file) ? "character" : inFolder("moves", file) ? "move" : "scene";
+  state.doc = script ? "script" : inFolder("assets", file) ? "asset" : inFolder("materials", file) ? "material" : inFolder("characters", file) ? "character" : inFolder("moves", file) ? "move" : "scene";
   state.scene = json;
   state.mode = "things";
   state.playing = state.doc === "character";   // (someone: shown alive)
@@ -274,7 +277,9 @@ async function write(a, b, what) {
 async function onFileChanged({ file, error }) {
   if (file === state.file) {
     if (error) { state.error = error; say("The file has a mistake", false); return; }
-    const json = await api.readFile(file).catch(() => null);
+    const json = state.doc === "script" && file.endsWith(".js")
+      ? await api.readText(file).then((code) => ({ id: state.scene.id, code }), () => null)
+      : await api.readFile(file).catch(() => null);
     if (!json) return;
     state.error = null;
     if (JSON.stringify(json) === lastSaved) return;   // our own save, coming back
@@ -285,7 +290,7 @@ async function onFileChanged({ file, error }) {
     toLibrary();
     state.version++;
     say(`Reloaded: ${file} changed`);
-  } else if (/\.json$/.test(file) && state.config?.scenes.some((d) => file.startsWith(`${d}/`))) {
+  } else if (inFolder("scripts", file) || (/\.json$/.test(file) && state.config?.scenes.some((d) => file.startsWith(`${d}/`)))) {
     refreshScenes();
   } else if (!error && /\.json$/.test(file) && inFolder("materials", file)) {
     // a material changed elsewhere (a text editor): what's made of it follows

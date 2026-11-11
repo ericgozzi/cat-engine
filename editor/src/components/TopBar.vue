@@ -4,7 +4,7 @@
 import { computed, ref } from "vue";
 import ExportDialog from "./ExportDialog.vue";
 const exporting = ref(false);
-import { state, open, undo, redo, isCast, isStarter, moveFile } from "../store.js";
+import { state, open, undo, redo, isCast, isStarter, moveFile, askNew } from "../store.js";
 import { LIBRARY_BY_ID, CHARACTERS, MOVE_LIST, MATERIALS } from "@engine/index.js";
 
 const lastUndo = computed(() => state.undo.at(-1));
@@ -20,16 +20,17 @@ const where = computed(() => (state.config?.solo
   ? { icon: "🧰", text: "Engine · starter pack", tip: "The engine on its own: what you make and change goes into its starter pack (content/)" }
   : { icon: "📁", text: `Project · ${state.config?.name || ""}`, tip: "Your project: what you make and change is saved here. The starter pack's things are read-only: change one and it's copied into your project" }));
 // the other kind: the last one of it opened, else the first
-const last = { scene: null, asset: null, material: null, character: null, move: null };
+const last = { scene: null, asset: null, material: null, character: null, move: null, script: null };
 // 📂 the browser, on what's open now
-function browse() { state.browse.kind = state.doc; state.browse.group = null; state.page = state.page === "browse" ? null : "browse"; }
+function browse() { state.browse.kind = state.doc === "script" ? "scene" : state.doc; state.browse.group = null; state.page = state.page === "browse" ? null : "browse"; }
 function switchTo(doc) {
   state.page = null;
   if (doc === state.doc) return;
   last[state.doc] = state.file;
-  const first = { asset: state.assets.find((a) => a.data)?.file, material: state.materials[0]?.file, character: characters.value[0]?.file, move: moves.value[0]?.file, scene: (state.scenes.find((s) => s.id === "house") || state.scenes[0])?.file };
+  const first = { asset: state.assets.find((a) => a.data)?.file, material: state.materials[0]?.file, character: characters.value[0]?.file, move: moves.value[0]?.file, script: state.scripts[0]?.file, scene: (state.scenes.find((s) => s.id === "house") || state.scenes[0])?.file };
   const file = last[doc] || first[doc];
   if (file) open(file);
+  else if (doc === "script") askNew("script");   // (none yet: the first one)
 }
 </script>
 
@@ -43,6 +44,7 @@ function switchTo(doc) {
       <button :class="{ on: !state.page && state.doc === 'material' }" title="The materials: what things are made of (oak, linen, brass…), for any asset or scene" @click="switchTo('material')">🎨 Materials</button>
       <button v-if="state.config?.content?.characters" :class="{ on: !state.page && state.doc === 'character' }" title="The characters: the cast, and anyone a scene has as a local" @click="switchTo('character')">🙂 Characters</button>
       <button :class="{ on: !state.page && state.doc === 'move' }" title="The animations: how they move when they do something (cheer, dance…)" @click="switchTo('move')">🕺 Moves</button>
+      <button :class="{ on: !state.page && state.doc === 'script' }" title="Scripts: pieces of story, as boxes and arrows (or code). A world plays them, one after the other" @click="switchTo('script')">🧩 Scripts</button>
       <button :class="{ on: state.page === 'world' }" title="The world: where the scenes go, how their paths join" @click="state.page = state.page === 'world' ? null : 'world'">🌍 World</button>
     </span>
     <span class="sep" />

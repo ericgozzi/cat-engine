@@ -19,7 +19,9 @@ import { notFound } from "./names.js";
 
 export { createWorld };
 export { applyWorld, validateWorld, worldFiles, isWorld } from "../scene/worldfile.js";
+import { playStory as playWorldStory } from "../scene/worldfile.js";
 export { Interrupted } from "./clock.js";
+export { runScript, scriptToJs, seededRandom, SCRIPT_NODES } from "../scene/script.js";
 
 /**
  * open(el, scene, { latitude, time, around, lighting }) → the world, on the page.
@@ -62,6 +64,21 @@ export async function open(el, scene, { latitude = 47.4, time, around = Infinity
 
   if (time) world.time(time, { over: 0 });
   return world;
+}
+
+/**
+ * Play a world file's story in a world (its ▶ boxes play the scripts, one after the other) → { done, stop }.
+ * scripts: (file) → the script (default: fetched from the page's site; a .js is imported, its default export).
+ *   const { done } = playStory(world, worldFile);   await done   // → how it ended
+ */
+export function playStory(world, def, { scripts = loadScript, onStep, onInner, random } = {}) {
+  return playWorldStory(world, def, { scripts, onStep, onInner, random });
+}
+/** A script file, by its path: a graph (.json) as JSON, a .js as its default export (a function). */
+export async function loadScript(file) {
+  const url = new URL(file, document.baseURI);
+  if (file.endsWith(".js")) return (await import(/* @vite-ignore */ url.href)).default;
+  return load(url.href);
 }
 
 // a scene of the starter pack, by its name: open("#stage", "park")

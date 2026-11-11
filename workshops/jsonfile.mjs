@@ -66,13 +66,21 @@ export async function readJson(file) {
   return JSON.parse(await readFile(file, "utf8"));
 }
 /** Change these settings of a data file (null: take it out); a new one goes last. */
-export async function setJson(file, props) {
-  const data = await readJson(file);
-  for (const [k, v] of Object.entries(props)) {
-    if (!/^\w+$/.test(k)) throw new Error(`bad name ${k}`);
-    if (v === null) delete data[k]; else data[k] = v;
-  }
-  await writeFile(file, format(data));
-  return data;
+// (one file's saves take turns: two at once would each read it as it was, and the second would write over the first's, or
+// into the middle of it)
+const turns = new Map();
+export function setJson(file, props) {
+  const mine = (turns.get(file) || Promise.resolve()).catch(() => {}).then(async () => {
+    const data = await readJson(file);
+    for (const [k, v] of Object.entries(props)) {
+      if (!/^\w+$/.test(k)) throw new Error(`bad name ${k}`);
+      if (v === null) delete data[k]; else data[k] = v;
+    }
+    await writeFile(file, format(data));
+    return data;
+  });
+  turns.set(file, mine);
+  mine.finally(() => { if (turns.get(file) === mine) turns.delete(file); }).catch(() => {});
+  return mine;
 }
 export const writeJson = (file, data) => writeFile(file, format(data));

@@ -9,6 +9,7 @@ import { basename, join, normalize, relative, sep } from "node:path";
 import { setJson, writeJson } from "./jsonfile.mjs";
 import { validateScene } from "../scene/data.js";
 import { isWorld, validateWorld } from "../scene/worldfile.js";
+import { validateScript } from "../scene/script.js";
 import { engineDir, NAME } from "./three.mjs";
 
 // the project (the folder you run this in, or ENGINE_PROJECT) and where the engine is in it
@@ -19,17 +20,18 @@ const SOLO = ENGINE === ".";
 const inEngine = (p) => (SOLO ? p : `${ENGINE}/${p}`);
 /** The starter pack's folders, in the engine: read-only in a project (a thing of it you change is copied into yours). */
 const STARTER = { wardrobe: inEngine("content/wardrobe"), moves: inEngine("content/moves"), assets: inEngine("content/assets"),
-  meshes: inEngine("content/assets/meshes"), materials: inEngine("content/materials"), islands: inEngine("content/islands") };
+  meshes: inEngine("content/assets/meshes"), materials: inEngine("content/materials"), islands: inEngine("content/islands"),
+  scripts: inEngine("content/scripts") };
 /** A project's own folders, unless engine.config.json says otherwise (no wardrobe: it's code, the starter pack's only). */
 const OWN = { moves: "content/moves", assets: "content/assets", meshes: "content/assets/meshes", materials: "content/materials",
-  characters: "content/characters", islands: "scenes/islands" };
+  characters: "content/characters", islands: "scenes/islands", scripts: "scripts" };
 /** Where the project's own content is registered (written by the server, below). */
 const PROJECT_INDEX = "content/index.js";
 // nothing of a project's is saved in the engine or in node_modules (npm install would put it back as it was)
 const inPackage = (d) => !SOLO && (d === ENGINE || d.startsWith(`${ENGINE}/`) || d.startsWith("node_modules/") || d.includes("/node_modules/"));
 /**
  * engine.config.json (every setting optional): { setup: a module that registers more of the project's own (loaded with the engine),
- *   content: { moves, assets, meshes, materials, characters, islands }: the project's folders, if not the usual ones (OWN),
+ *   content: { moves, assets, meshes, materials, characters, islands, scripts }: the project's folders, if not the usual ones (OWN),
  *   workshops: [{ emoji, label, page, edits: [folders] }]: the project's own workshops (in the menu; they can edit those),
  *   watch: [folders]: saving there rebuilds the workshops (default: the engine; the content folders always),
  *   cast: [{ id, emoji, label, look? }]: the two people the island workshop puts on an island,
@@ -150,6 +152,8 @@ export async function handle(req, res) {
   if (path === "/__moves") { answer(res, 200, filesOf("moves")); return true; }
   if (path === "/__characters") { answer(res, 200, characterFiles()); return true; }
   if (path === "/__materials") { answer(res, 200, materialFiles()); return true; }
+  if (path === "/__scripts") { answer(res, 200, await scriptFiles()); return true; }
+  if (path === "/__script-code" && req.method === "POST") { await saveScriptCode(req, res); return true; }
   if (path === "/__file") { await readProjectFile(req, res); return true; }
   if (path === "/__set" && req.method === "POST") { await setProps(req, res); return true; }
   if (path === "/__new" && req.method === "POST") { await newItem(req, res); return true; }
@@ -377,6 +381,8 @@ const KINDS = {
   mesh: { key: "meshes", a: "a shared mesh", emoji: "🔷", json: { kind: "poly", verts: [], faces: [] } },
   material: { key: "materials", a: "a material", emoji: "🎨", json: { color: "#C8B8A0" } },
   move: { key: "moves", a: "an animation", emoji: "🕺", suffix: "Move", json: { pose: "stand", loop: 2, keys: [] } },   // (throw, …: not names JS allows)
+  // (a script: boxes and arrows, engine/scene/script.js; no list, a world plays it by its file)
+  script: { dir: CONFIG.content.scripts, a: "a script", emoji: "🧩", json: { nodes: [], links: [] } },
   // (characters: a project's, in its own folder)
   ...(CONFIG.content.characters ? { character: { key: "characters", a: "a character", emoji: "🙂", json: { look: { animal: "dog" } } } } : {}),
 };
@@ -408,7 +414,7 @@ async function newItem(req, res) {
   const theirs = !SOLO && K.key && STARTER[K.key];
   if (theirs && (await exists(join(ROOT, theirs, `${id}.js`)) || await exists(join(ROOT, theirs, `${id}.json`)))) return answer(res, 409, { error: `the starter pack has ${K.a} called ${id}: pick another name (or open theirs and change it: it becomes yours)` });
   if (K.list) await ensureFolder(K.key);
-  else await mkdir(join(ROOT, K.dir), { recursive: true });
+  else { await mkdir(join(ROOT, K.dir), { recursive: true }); watchDir(K.dir); }
   const one = (s) => String(s).replace(/[\r\n]/g, " ").slice(0, 60);
   await writeJson(file, { ...(K.json.format ? { format: K.json.format } : {}), id, emoji: one(emoji), label: one(label), ...K.json });
   if (K.list) await addToIndex(K, id, "json");
@@ -572,6 +578,44 @@ function filesOf(kind, test = (f) => f.endsWith(".json")) {
   if (CONFIG.content[kind]) read(CONFIG.content[kind], SOLO ? "starter" : "yours");
   return [...out.values()];
 }
+// GET /__scripts: [{ id, file, layer, emoji, label, code }] the scripts (scripts/): a graph (.json: the editor's 🧩) or
+// code (.js: one written by hand, or a graph's ⤓ As code). Both can have the same name: greet.json and greet.js.
+async function scriptFiles() {
+  const out = [];
+  const read = async (dir, layer) => {
+    let names = [];
+    try { names = readdirSync(join(ROOT, dir)).filter((f) => /\.(json|js)$/.test(f) && f !== "index.js").sort(); } catch { return; }
+    for (const f of names) {
+      const code = f.endsWith(".js"), file = `${dir}/${f}`, id = f.replace(/\.\w+$/, "");
+      let emoji = code ? "📜" : "🧩", label = id;
+      try {
+        const text = await readFile(join(ROOT, file), "utf8");
+        if (code) label = text.match(/^\/\/ \S+ (.+?)(?: ·|$)/m)?.[1] || id;
+        else { const j = JSON.parse(text); emoji = j.emoji || emoji; label = j.label || id; }
+      } catch { /* not readable: the watcher says so */ }
+      out.push({ id, file, layer, emoji, label, code });
+    }
+  };
+  if (!SOLO && STARTER.scripts) await read(STARTER.scripts, "starter");
+  if (CONFIG.content.scripts) await read(CONFIG.content.scripts, SOLO ? "starter" : "yours");
+  return out;
+}
+// POST /__script-code { id, code } → { file }: a script as code (scripts/<id>.js), next to its graph's .json
+async function saveScriptCode(req, res) {
+  let b;
+  try { b = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "not JSON" }); }
+  if (typeof b?.id !== "string" || !/^[a-z][A-Za-z0-9]{0,40}$/.test(b.id)) return answer(res, 400, { error: "the name: letters and numbers, starting with a small letter" });
+  if (typeof b.code !== "string" || b.code.length > 200_000) return answer(res, 400, { error: "no code, or too much" });
+  const dir = CONFIG.content.scripts, file = `${dir}/${b.id}.js`;
+  if (inPackage(file)) return answer(res, 403, { error: STARTER_ONLY });
+  try {
+    await mkdir(join(ROOT, dir), { recursive: true });
+    watchDir(dir);
+    await writeFile(join(ROOT, file), b.code.replace(/\r\n/g, "\n").trimEnd() + "\n");
+    console.log(`📜 ${file}`);
+    answer(res, 200, { ok: true, file });
+  } catch (e) { answer(res, 500, { error: e.message }); }
+}
 // GET /__assets: [{ id, file, layer, data }] the asset library's files (data: a .json, editable; else a .js, code)
 const assetFiles = () => filesOf("assets", (f) => /\.(json|js)$/.test(f)).map((a) => ({ ...a, data: a.file.endsWith(".json") }));
 // GET /__characters: [{ id, file, layer }] the project's characters' files, else []
@@ -606,6 +650,10 @@ function changed(dir, name) {
         let error = null, json = null;
         try { json = JSON.parse(t); } catch (e) { error = `${rel}: ${e.message}`; }
         if (json && isScene(rel)) error = checkScene(rel, json);
+        else if (json && [CONFIG.content.scripts, STARTER.scripts].some((d) => d && rel.startsWith(`${d}/`))) {
+          const bad = validateScript(json);
+          if (bad.length) error = `${rel}: ${bad.map((p) => `${p.path}: ${p.message}`).join("; ")}`;
+        }
         console.log(error ? `✗ ${error}` : `↻ ${rel}`);
         send("change", { file: rel, error });
       }, () => send("change", { file: rel, error: null }));   // (deleted)

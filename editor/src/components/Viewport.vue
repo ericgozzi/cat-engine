@@ -32,7 +32,7 @@ const view3 = view;
 watch(() => state.snap, (c) => { vp?.setSnap(c); try { localStorage.setItem("editor-snap", JSON.stringify(c)); } catch {} }, { deep: true });
 const keys = (e) => {
   // (a row just clicked keeps the focus: its keys are the view's still, but Space is the button's)
-  if (e.target.matches?.("input, select, textarea") || (e.key === " " && e.target.matches?.("button")) || state.doc === "move") return;
+  if (e.target.matches?.("input, select, textarea") || (e.key === " " && e.target.matches?.("button")) || state.doc === "move" || state.doc === "script") return;
   if (NUMPAD[e.code]) { e.preventDefault(); vp?.view(NUMPAD[e.code][e.ctrlKey || e.metaKey ? 1 : 0]); return; }
   if (e.code === "Numpad5") { vp?.toggleOrtho(); return; }
   // Numpad 0: through the live camera (and back); Ctrl Numpad 0: the picked camera, the main one, through it;
@@ -157,7 +157,7 @@ onMounted(() => {
 onBeforeUnmount(() => { removeEventListener("keydown", keys); vp?.dispose(); });
 
 watch(() => state.version, () => {
-  if (!vp || !state.scene) return;
+  if (!vp || !state.scene || state.doc === "script") return;   // (a script: nothing to show in 3D)
   if (shownFile === state.file && seeking()) return seekNow();   // (paused in the timeline: that moment, as it is now)
   try {
     vp.show(clone(state.scene), showing(shownFile === state.file));   // (a plain copy: the engine keeps parts of it)

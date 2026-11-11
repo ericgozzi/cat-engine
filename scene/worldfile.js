@@ -16,8 +16,12 @@
 // cameraSpots: camera views, by name (world.camera.goTo). projection "iso": the flat view, that people can still turn and
 // zoom: where it looks, zoom, turn (degrees round from the usual corner), tilt (degrees from straight down: 0 is a plan).
 // "perspective": a fixed view: at (where it stands), where it looks, fov (the lens, in degrees), zoom.
+// story: what happens in it, when: a graph like a script's (engine/scene/script.js), whose ▶ boxes play the scripts
+// (scripts/greet.json, or .js), one after the other: playStory(world, def, { scripts }).
 // x, y, z (up), in metres: a scene's and a slot's at are x, z, y. A scene's
 // own cameras (made in 🎬 Scenes) go with it when it's loaded: world.camera.goTo("gym:front").
+
+import { runScript, validateScript } from "./script.js";
 
 /** Is this file a world, not a scene? */
 export const isWorld = (json) => json?.kind === "world";
@@ -71,7 +75,18 @@ export function validateWorld(def) {
     if (c?.tilt != null && !(c.tilt >= 0 && c.tilt <= 90)) err(`${where}.tilt`, "0 (a plan) to 90 degrees (from the side)");
     if (c?.fov != null && !(c.fov > 0 && c.fov < 180)) err(`${where}.fov`, "the lens, in degrees");
   });
+  if (def.story != null) for (const p of validateScript(def.story)) err(`story${p.path ? `.${p.path}` : ""}`, p.message);
   return out;
+}
+
+/**
+ * Play a world's story (its "story": boxes and arrows; its ▶ boxes play scripts) → { done, stop } (runScript's).
+ * scripts(file) → the script's JSON, or a function (a script written as code: (world) → how it ended).
+ * onStep: the story's own boxes; onInner: the boxes of the scripts it plays ({ ...step, script: file }).
+ * random: () → 0…1, for 🎲 by chance (seededRandom(seed): the same every time it's played, a video).
+ */
+export function playStory(world, def, { scripts, onStep, onInner, random } = {}) {
+  return runScript(world, def?.story || { nodes: [], links: [] }, { scripts, onStep, onInner, random });
 }
 
 /** Every scene file a world needs. */

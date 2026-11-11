@@ -26,5 +26,14 @@
   "timeline": { "length": 20, "loop": true, "tracks": [] },
   "locals": [
     { "look": 73, "at": [-1.52, -1.95], "turn": 0.785, "steps": [{ "stay": 5, "spot": "stand2" }, { "stay": 5, "spot": "stand", "act": "dance" }, { "stay": 5, "spot": "spot", "act": "wave" }] }
-  ]
+  ],
+  "script": {
+    "nodes": [
+      { "id": "start1", "type": "start", "at": [-10, 0] },
+      { "id": "walk1", "type": "walk", "at": [230, -10], "run": false, "who": "one", "to": "spot" },
+      { "id": "do1", "type": "do", "at": [480, -10], "move": "wave", "for": 2, "who": "one" },
+      { "id": "say1", "type": "say", "at": [690, 0], "text": "Hello!", "who": "one" }
+    ],
+    "links": [{ "from": "start1", "to": "walk1" }, { "from": "walk1", "to": "do1" }, { "from": "do1", "to": "say1" }]
+  }
 }

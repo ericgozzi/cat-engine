@@ -218,6 +218,46 @@ editor (a scene's **🎬 Timeline**, under the view); played by the engine (`eng
 `loadScene` plays the things' tracks (its `timeline`, from when it was built); people's tracks become their routines
 (`timelineRoutine`, `personSteps`).
 
+## Scripts
+
+Not part of a scene: a script is a file of its own (`scripts/greet.json`, the editor's **🧩 Scripts**), a piece of
+story a world plays: `runScript(world, script)` → `{ done, stop }` (`engine/scene/script.js`). Boxes joined by
+arrows, read top to bottom:
+
+```json
+{
+  "id": "greet", "emoji": "👋", "label": "Greet",
+  "nodes": [
+    { "id": "start1", "type": "start", "at": [0, 0] },
+    { "id": "walk1", "type": "walk", "who": "fox", "to": "bench", "at": [0, 90] },
+    { "id": "night1", "type": "night", "at": [0, 300] },
+    { "id": "say1", "type": "say", "who": "fox", "text": "Good night!", "at": [0, 420] },
+    { "id": "end1", "type": "end", "as": "greeted", "at": [0, 560] }
+  ],
+  "links": [{ "from": "start1", "to": "walk1" }, { "from": "walk1", "to": "night1" }, { "from": "night1", "out": "yes", "to": "say1" }, { "from": "say1", "to": "end1" }]
+}
+```
+
+- **When** boxes start a chain: `start` (when it's played), `tap` (`on`: a thing's or someone's name; none: any
+  tap), `every` (`seconds`).
+- **Someone**: `appear`, `walk` (ways out: `next` once they're there, `off` as they set off), `do`, `say`, `face`.
+  **The world**: `show`, `play`, `lamp`, `time`. **The camera**: `camera`.
+- **Wait / choose**: `wait`; `chance` (`percent`) and `night`, ways out `yes` / `no`; `all` (wait for all: `count`
+  ways in, `in1`, `in2`…: on once something's come in by each); `end` (`as`: how it ended).
+- A link: `out` (which way out; else the box's first), `in` (which way in; else its first). A box starts once the
+  one before it is done; several arrows out start them all. A box that fails stops its chain and says why
+  (`onStep({ node, state, error })`); one that's interrupted stops quietly.
+- `done`: how it ended (an end box's `as`, else `"done"` once everything it started has stopped; its taps and
+  every… stop then too). `endingsOf(script)`: the ways it can end.
+- `scriptToJs(script)`: the same as plain JavaScript (`scripts/greet.js`: `export default async function (world)`,
+  → how it ended), the editor's ⤓ As code. A script can be written as code from the start too: the world plays either.
+- A **world's story** (a world file's `story`, the editor's 🌍 World → 🎬 Story) is the same, with `script` boxes:
+  `{ "type": "script", "script": "scripts/greet.json", "ends": ["greeted", "done"] }` plays that script (a .js too)
+  and goes on once it's ended, by the way out named as it ended (`ends`: the editor writes them in from its end
+  boxes; none: one way, `next`). Someone's boxes are a script's; `script` boxes a story's (`boxesFor("script" |
+  "world")`). `playStory(world, worldFile, { scripts })`: `scripts(file)` gives the script.
+- `validateScript(script)`; `SCRIPT_NODES`: what each box is and its settings (the editor builds its boxes from it).
+
 ## Playing one: `createPlayer()`
 
 `createPlayer(el, json, { cast: [{ id, look }], size, view, follow })` (`engine/scene/player.js`): a scene on a stage

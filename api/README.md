@@ -104,6 +104,20 @@ island in a slot, and send someone on a walk to check the paths really join. In 
 const problems = applyWorld(world, WORLD, { "scenes/stops.json": STOPS });   // { only: ["stops"] }: just those, for now
 ```
 
+### Scripts and a world's story
+
+A **script** is a piece of story, a file of its own: `scripts/greet.json` (boxes and arrows, made in the editor's
+**🧩 Scripts**) or `scripts/greet.js` (code: `export default async function (world) { … }`, written by hand or by the
+editor's ⤓ As code). A world file's **story** says which scripts play, one after the other (the editor's
+**🌍 World → 🎬 Story**); a script that can end more than one way (its 🏁 end boxes) goes on by each.
+
+```js
+import { open, applyWorld, playStory, runScript, loadScript } from "cat-engine";
+const story = playStory(world, WORLD);          // its 📜 boxes load the scripts from the site (loadScript)
+const how = await story.done;                   // how it ended; story.stop() stops it (and the script playing)
+await runScript(world, await loadScript("scripts/greet.json")).done;   // one script on its own
+```
+
 Stairs are paths: give the points a height, `[x, z, y]`, and draw the edges (see `paths` in docs/scene-format.md).
 Which way someone goes only ever comes from the edges. A character remembers the point they're on, so floors over each
 other don't get mixed up.

@@ -13,7 +13,7 @@ export const getScenes = () => fetch("/__scenes").then(json);
 export const getWorlds = () => fetch("/__worlds", { cache: "no-store" }).then(json);
 /** [{ id, file, data }] the asset library's files (data: a .json the editor can change; else code). */
 export const getAssets = () => fetch("/__assets", { cache: "no-store" }).then(json);
-/** A new content file (and its line in its folder's index.js) → { file }. kind: "asset" | "mesh" (a shared mesh) | "material" | "move" | "character". */
+/** A new content file (and its line in its folder's index.js) → { file }. kind: "asset" | "mesh" (a shared mesh) | "material" | "move" | "character" | "script". */
 export const newItem = (kind, id, emoji, label) => fetch("/__new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, id, emoji, label }) }).then(json);
 export const newAsset = (id, emoji, label) => newItem("asset", id, emoji, label);
 /** An animation's file deleted (and its lines in index.js): deleteItem("move", "cheer"). */
@@ -28,6 +28,12 @@ export const getMoves = () => fetch("/__moves", { cache: "no-store" }).then(json
 export const getMaterials = () => fetch("/__materials", { cache: "no-store" }).then(json);
 /** [{ id, file }] the characters' files (the project's: engine.config.json content.characters). */
 export const getCharacters = () => fetch("/__characters", { cache: "no-store" }).then(json);
+/** [{ id, file, layer, emoji, label, code }] the scripts (scripts/): a graph (.json), or code (.js: code true). */
+export const getScripts = () => fetch("/__scripts", { cache: "no-store" }).then(json);
+/** A script as code: scripts/<id>.js → { file }. */
+export const saveScriptCode = (id, code) => fetch("/__script-code", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, code }) }).then(json);
+/** A file's text, as it is on disk now (a script written as code). */
+export const readText = (file) => fetch(`/__file?path=${encodeURIComponent(file)}`, { cache: "no-store" }).then(async (r) => { if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText); return r.text(); });
 /** A scene file, as it is on disk now. */
 export const readFile = (file) => fetch(`/__file?path=${encodeURIComponent(file)}`, { cache: "no-store" }).then(json);
 /** Change top-level settings of a data file: { key: value | null (taken out) } → { file }: where it was saved (the starter

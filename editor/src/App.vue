@@ -24,6 +24,7 @@ import Settings from "./components/Settings.vue";
 import Browser from "./components/Browser.vue";
 import PlayPage from "./components/PlayPage.vue";
 import WorldPage from "./components/WorldPage.vue";
+import ScriptView from "./components/ScriptView.vue";
 import EmojiPicker from "./components/EmojiPicker.vue";
 
 // ⚙ the theme (light, dark, as the computer), kept in the browser with the other settings
@@ -88,7 +89,7 @@ function meshKeys(e) {
 function keys(e) {
   if (state.emojiPick) return;   // (😀 the emoji picker has the keys)
   // Ctrl O: 📂 the browser (on what's open), again: back
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") { e.preventDefault(); if (state.page === "browse") state.page = null; else { state.browse.kind = state.doc; state.browse.group = null; state.page = "browse"; } return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") { e.preventDefault(); if (state.page === "browse") state.page = null; else { state.browse.kind = state.doc === "script" ? "scene" : state.doc; state.browse.group = null; state.page = "browse"; } return; }
   if (state.page && e.key === "Escape") { state.page = null; return; }
   if (e.target.matches?.("input, select, textarea")) return;
   if (state.page) { if (e.key === "Escape") state.page = null; return; }   // (⚙ Settings: the work's keys wait)
@@ -96,6 +97,7 @@ function keys(e) {
   if (e.key === "Tab" && !e.shiftKey && state.sel?.kind === "part" && state.scene?.parts?.[state.sel.i]?.shape === "mesh") { e.preventDefault(); editMesh(true); return; }
   const mod = e.ctrlKey || e.metaKey;
   if (e.key === "F3") { e.preventDefault(); openSearch(); return; }
+  if (state.doc === "script" && !mod) return;   // (a script: its page has the keys; Ctrl Z / Ctrl Y still undo and redo)
   if (!mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "a" && state.doc !== "move") { e.preventDefault(); openAdd(); return; }
   if (!mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "c" && state.doc !== "move") { e.preventDefault(); view.vp?.cursorHome(); return; }
   if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
@@ -132,16 +134,18 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
 <template>
   <div class="app" :style="grid">
     <TopBar class="top" />
-    <Outliner class="left" />
-    <Viewport v-show="state.doc !== 'move'" class="view" />
+    <Outliner v-if="state.doc !== 'script'" class="left" />
+    <Viewport v-show="state.doc !== 'move' && state.doc !== 'script'" class="view" />
     <!-- (an animation: its view takes the space under it too, for its keys and curves) -->
-    <MovesView v-if="state.doc === 'move'" class="view tall" />
+    <!-- (a script: its page takes all of the work's space: its list and boxes, the graph, its code) -->
+    <ScriptView v-if="state.doc === 'script'" :key="state.file" class="work" />
+    <MovesView v-else-if="state.doc === 'move'" class="view tall" />
     <TimelinePanel v-else-if="timeline" class="bottom" />
     <AssetBrowser v-else class="bottom" />
-    <Properties class="right" />
-    <div class="gutter cols" :style="{ left: `${sizes.left - 3}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('left', $event)" @dblclick="unsize('left')" />
-    <div class="gutter cols" :style="{ right: `${sizes.right - 3}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('right', $event)" @dblclick="unsize('right')" />
-    <div v-if="state.doc !== 'move'" class="gutter rows" :style="{ left: `${sizes.left}px`, right: `${sizes.right}px`, bottom: `${sizes[below] + 22}px` }" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resize('bottom', $event)" @dblclick="unsize('bottom')" />
+    <Properties v-if="state.doc !== 'script'" class="right" />
+    <div v-if="state.doc !== 'script'" class="gutter cols" :style="{ left: `${sizes.left - 3}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('left', $event)" @dblclick="unsize('left')" />
+    <div v-if="state.doc !== 'script'" class="gutter cols" :style="{ right: `${sizes.right - 3}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('right', $event)" @dblclick="unsize('right')" />
+    <div v-if="state.doc !== 'move' && state.doc !== 'script'" class="gutter rows" :style="{ left: `${sizes.left}px`, right: `${sizes.right}px`, bottom: `${sizes[below] + 22}px` }" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resize('bottom', $event)" @dblclick="unsize('bottom')" />
     <Settings v-if="state.page === 'settings'" class="page" @reset-panels="resetSizes" />
     <Browser v-else-if="state.page === 'browse'" class="page" />
     <PlayPage v-else-if="state.page === 'play' && state.doc === 'scene' && state.scene" :key="state.file" class="page" />
@@ -180,6 +184,7 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
 .left { grid-area: left; }
 .view { grid-area: view; }
 .view.tall { grid-area: 2 / 2 / 4 / 3; }
+.work { grid-area: 2 / 1 / 4 / 4; }
 .bottom { grid-area: bottom; }
 .right { grid-area: right; }
 </style>

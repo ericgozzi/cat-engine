@@ -17,6 +17,7 @@ export { animator, animationsOf, defaultAnimation, animationLength, playAnimatio
 export { buildRooms, WALL_STYLE } from "./scene/rooms.js";
 export { LIGHTING, CAMERA_FOV, lightingOf, createLighting, buildLights, camerasOf, mainCamera, cutAt, cameraPose, cameraAt } from "./scene/lighting.js";
 export { TIMELINE_PROPS, restOf, thingTracks, timelineTime, timelineCamera, timelineRoutine, timelinePlayer, personSteps, clipTarget, valueAt, trackFor, localTrack, castStart } from "./scene/timeline.js";
+export { SCRIPT_NODES, SCRIPT_GROUPS, boxesFor, nodeSettings, fill, refsOf, inputsOf, inputValues, outsOf, insOf, endingsOf, missingFields, validateScript, runScript, scriptToJs, seededRandom } from "./scene/script.js";
 export { FORMAT as SCENE_FORMAT, resolveScene, validateScene, upgradeScene, walkGraph, roomAt, placer, reframe, splitStays, walkRoute, stayGaps } from "./scene/data.js";
 export { outlineOf, heightsOf, groundHeight, buildTerrain, PRESET_SIZE as GROUND_SIZES } from "./scene/ground.js";
 export { buildAsset, buildLayout, buildGround, buildScene, paramsOf, paramsDef, routineOf, tickLocals, motions, npc, toData as stepToData, SPEED } from "./scene/kit.js";

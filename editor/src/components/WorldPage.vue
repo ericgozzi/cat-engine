@@ -4,13 +4,19 @@
 // list, drag the arrows, R turns it, W moves it again; or type its numbers. Link spots, try an island in a slot, look
 // through a camera view, and send someone on a walk to see the paths really join. Saved into the file as you go.
 // Editing what's inside a scene is still 🎬 Scenes: this page says where the scenes go and how they join. Esc closes it.
-import { ref, reactive, computed, onMounted, onBeforeUnmount } from "vue";
+// 🎬 Story: what happens in the world, when: boxes and arrows (ScriptGraph.vue) whose 📜 boxes play the scripts (🧩
+// Scripts), one after the other; a script that can end more than one way has a way out for each. Saved into the
+// world file ("story") as you go (Ctrl Z / Ctrl Y undo and redo it). ▶ Play: the story, in the world above it.
+import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
 import * as THREE from "three";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { state, clone, status } from "../store.js";
 import * as api from "../api.js";
 import { cameraShape } from "../cameramark.js";
-import { open, applyWorld, validateWorld, worldFiles } from "@engine/api/index.js";
+import { open, applyWorld, validateWorld, worldFiles, playStory, seededRandom } from "@engine/api/index.js";
+import { SCRIPT_NODES, endingsOf } from "@engine/index.js";
+import * as S from "../script.js";
+import ScriptGraph from "./ScriptGraph.vue";
 
 const WALKER = "walker", ROUND = (n) => Math.round(n * 1000) / 1000;
 const box = ref(null);
@@ -31,6 +37,8 @@ const aims = new Map();          // a camera view's name → its camera, its dot
 const mode = ref("translate");   // the arrows, or (R) the ring that turns it
 const looking = ref(null);       // the camera view we're looking through
 const sceneViews = ref([]);      // the scenes' own cameras ("gym:front"), edited in 🎬 Scenes
+const tab = ref("layout");       // "layout" (where the scenes go, how they join) | "story" (what happens, when)
+const storyNames = ref({});      // what the story's boxes suggest: the world's lamps, things, camera views
 
 const spare = computed(() => {
   const taken = new Set([def.value?.base, ...(def.value?.scenes || []).map((s) => s.file)]);
@@ -76,6 +84,8 @@ async function build() {
     showLooking();
     listPoints();
     sceneViews.value = w.camera.spots.filter((n) => n.includes(":"));
+    const n = w.names();
+    storyNames.value = { lamp: n.lamps, thing: n.things, camera: w.camera.spots, where: points.value, who: (state.config?.cast || []).map((c) => c.id) };
     pick(picked.value);
   } catch (e) { error.value = e.message; }
 }
@@ -157,17 +167,17 @@ function listenForPicks() {
 }
 
 // The whole world in the view: all the walking points, and the slots.
-function frameAll() {
-  const { camera } = world.three;
-  const all = [...Object.values(world.paths().nodes), ...(def.value.slots || []).map((s) => s.at)];
+function frameAll(w = world) {
+  const { camera } = w.three;
+  const all = [...Object.values(w.paths().nodes), ...(def.value.slots || []).map((s) => s.at)];
   if (!all.length) return;
   const xs = all.map((p) => p[0]), zs = all.map((p) => p[1]);
   const x0 = Math.min(...xs) - 4, x1 = Math.max(...xs) + 4, z0 = Math.min(...zs) - 4, z1 = Math.max(...zs) + 4;
   // (seen from the corner, a world this wide and this deep is about this big across)
   const across = ((x1 - x0) + (z1 - z0)) * Math.SQRT1_2;
   const zoom = Math.min((camera.right - camera.left) / across, (camera.top - camera.bottom) / (across * 0.75));
-  world.camera.focus([(x0 + x1) / 2, (z0 + z1) / 2], { zoom, over: 0 });
-  world.camera.turn(-35, { over: 0 });   // (from the side: iso views look the usual way round, and from behind you can't see where they point)
+  w.camera.focus([(x0 + x1) / 2, (z0 + z1) / 2], { zoom, over: 0 });
+  w.camera.turn(-35, { over: 0 });   // (from the side: iso views look the usual way round, and from behind you can't see where they point)
 }
 // The paths on top of it all: green inside a scene, blue where a link joins two.
 function drawPaths() {
@@ -237,6 +247,12 @@ function moved() {
 }
 function keys(e) {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  if (tab.value === "story") {   // (the story's undo and redo)
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (mod && k === "z" && !e.shiftKey) { e.preventDefault(); stepStory(storyUndo, storyRedo); }
+    else if (mod && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); stepStory(storyRedo, storyUndo); }
+    return;
+  }
   if (e.key === "r" || e.key === "R") { if (turns(picked.value)) setMode("rotate"); }
   else if (e.key === "w" || e.key === "W") setMode("translate");
 }
@@ -259,6 +275,7 @@ async function saveCameras() {
   for (const k of [...markers.keys()]) if (/^(camera|look):/.test(k)) markers.delete(k);
   for (const c of def.value.cameraSpots) cameraMarker(c);
   world.camera.setSpots(def.value.cameraSpots);
+  storyNames.value = { ...storyNames.value, camera: world.camera.spots };
   if (looking.value && !world.camera.spots.includes(looking.value)) looking.value = null;
   pick(picked.value);
   showLooking();
@@ -390,6 +407,174 @@ function addLink() {
 function removeLink(i) { def.value.links.splice(i, 1); save(); }
 const tryIn = (slot, scene) => { preview[slot] = scene; build(); };
 
+// ── 🎬 The story: boxes and arrows, saved into the world file as they change (not built again: it's the same world) ──
+const storyUndo = [], storyRedo = [];
+const story = computed(() => def.value?.story || null);
+// (one save at a time, and the newest: a quick run of changes is one save after the one going now)
+let saving = null, again = null;
+function saveStory(what) {
+  again = what;
+  if (saving) return saving;
+  saving = (async () => {
+    while (again) {
+      const now = again;
+      again = null;
+      try { await api.save(file.value, { story: def.value.story?.nodes?.length ? clone(def.value.story) : null }); status(`Saved · ${now}`); }
+      catch (e) { error.value = e.message; }
+    }
+  })().finally(() => { saving = null; });
+  return saving;
+}
+const storyEditor = S.makeEditor({
+  get: () => (def.value.story ??= { nodes: [], links: [] }),
+  change(what, fn) {
+    const s = (def.value.story ??= { nodes: [], links: [] }), before = JSON.stringify(s);
+    fn(s);
+    if (JSON.stringify(s) === before) return;
+    storyUndo.push(before); storyRedo.length = 0;
+    if (storyUndo.length > 100) storyUndo.shift();
+    saveStory(what);
+  },
+});
+function stepStory(from, to) {
+  const prev = from.pop();
+  if (prev === undefined) return;
+  to.push(JSON.stringify(def.value.story || { nodes: [], links: [] }));
+  def.value.story = JSON.parse(prev);
+  saveStory("undone");
+}
+// how each 📜 script can end, as the scripts are now (a script changed since: its box's ways out follow)
+async function freshEnds() {
+  const s = def.value?.story;
+  if (!s?.nodes) return;
+  let changed = false;
+  for (const n of s.nodes) {
+    if (n.type !== "script" || !n.script?.endsWith(".json")) continue;
+    const ends = endingsOf(await api.readFile(n.script).catch(() => null)), want = ends.length > 1 ? ends : undefined;
+    if (JSON.stringify(want) !== JSON.stringify(n.ends)) { if (want) n.ends = want; else delete n.ends; changed = true; }
+  }
+  if (changed) saveStory("the scripts' endings, as they are now");
+}
+watch(tab, (t) => {
+  if (t === "story") freshEnds(); else stopStory();
+  setTimeout(() => { if (world && !looking.value) frameAll(); }, 60);   // (the view is another size now: all of it in it again)
+});
+// an empty story: the first script, then the end
+function storyExample({ next, ed }) {
+  let id = next("start");
+  const first = state.scripts[0];
+  id = next("script", id);
+  if (first) ed.setField(id, "script", first.file);
+  next("end", id);
+}
+// ▶ the story, in the world above it (its boxes light up as they go; the scripts' boxes say what they do, on the right)
+const playing = ref(false), live = ref(new Set()), storyLog = ref([]);
+let run = null, plays = 0;
+const tell = (text, kind = "") => { storyLog.value = [...storyLog.value, { text, kind }].slice(-120); };
+async function playIt() {
+  if (playing.value) await stopStory();
+  if (!world) return;
+  const mine = ++plays;
+  playing.value = true;
+  storyLog.value = [];
+  tell(`▶ ${def.value.label || def.value.id}`, "run");
+  run = playStory(world, clone(def.value), {
+    scripts: S.editorScript,
+    onStep: ({ node, state: st, error }) => {
+      if (mine !== plays) return;
+      const on = new Set(live.value);
+      if (st === "start") on.add(node.id); else on.delete(node.id);
+      live.value = on;
+      if (st === "error") tell(`✗ ${node.id}: ${error.message}`, "bad");
+      else if (st === "start" && node.type === "script") tell(`📜 ${state.scripts.find((x) => x.file === node.script)?.label || node.script}`, "head");
+      else if (st === "start" && SCRIPT_NODES[node.type]?.group !== "when") tell(`${SCRIPT_NODES[node.type]?.emoji || ""} ${node.id}`);
+    },
+    onInner: ({ node, state: st, error }) => {
+      if (mine !== plays) return;
+      if (st === "error") tell(`✗ ${node.id}: ${error.message}`, "bad inner");
+      else if (st === "start" && SCRIPT_NODES[node.type]?.group !== "when") tell(`${SCRIPT_NODES[node.type]?.emoji || ""} ${node.id}${node.type === "say" ? `: ${node.who}: “${node.text ?? ""}”` : ""}`, "inner");
+    },
+  });
+  const how = await run.done;
+  if (mine === plays && how !== "stopped") { tell(`🏁 The story ended: ${how}`, "good"); playing.value = false; live.value = new Set(); run = null; }
+}
+// ⏹ stopped: the world as it was (everyone who came in, out again)
+async function stopStory() {
+  if (!playing.value && !run) return;
+  plays++;
+  run?.stop(); run = null;
+  playing.value = false;
+  live.value = new Set();
+  await build();
+}
+
+// ── ⏺ The story as a video: a world of its own (no handles, no paths drawn), the size asked for, from a camera view
+// or all of it; the story plays from the start, recorded until it ends (or for as long as it may: a story with taps
+// would wait for them). 🎲 by chance rolls from the seed, so the same seed is the same video. → <world>.webm ──
+const SIZES = { "1280×720": [1280, 720], "1920×1080": [1920, 1080], "1080×1080 (square)": [1080, 1080], "1080×1920 (portrait)": [1080, 1920] };
+const rec = reactive({ open: false, size: "1280×720", view: "", seed: 1, most: 120, busy: false, t: 0, done: "" });
+const recBox = ref(null), recScale = ref(1);
+let recording = null;
+async function recordVideo() {
+  const kind = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m));
+  if (!kind) { tell("✗ This browser can't record a video", "bad"); return; }
+  await stopStory();
+  const [W, H] = SIZES[rec.size];
+  Object.assign(rec, { busy: true, t: 0, done: "" });
+  await nextTick();
+  // (shown over the world, made smaller to fit: what's recorded is the size asked for)
+  const room = recBox.value.parentElement.getBoundingClientRect();
+  recScale.value = Math.min(1, (room.width - 24) / W, (room.height - 24) / H);
+  const el = recBox.value;
+  el.style.width = `${W}px`; el.style.height = `${H}px`;
+  let w = null, mr = null, run = null;
+  recording = { stop: () => { run?.stop(); } };
+  try {
+    const files = Object.fromEntries(await Promise.all(worldFiles(def.value).map(async (f) => [f, await api.readFile(f)])));
+    w = await open(el, clone(files[def.value.base]), { time: "12:00" });
+    w.three.renderer.setPixelRatio(1);
+    w.three.renderer.setSize(W, H, false);
+    applyWorld(w, def.value, files);
+    if (rec.view) w.camera.goTo(rec.view, { over: 0 }); else frameAll(w);
+    await new Promise((r) => setTimeout(r, 300));   // (a few frames: everything in place before it starts)
+    const chunks = [];
+    mr = new MediaRecorder(w.three.renderer.domElement.captureStream(30), { mimeType: kind, videoBitsPerSecond: 8e6 });
+    mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const stopped = new Promise((r) => { mr.onstop = r; });
+    mr.start(250);
+    storyLog.value = [];
+    tell(`⏺ Recording ${def.value.label || def.value.id} · ${rec.size} · 🎲 ${rec.seed}`, "run");
+    run = playStory(w, clone(def.value), {
+      scripts: S.editorScript, random: seededRandom(rec.seed),
+      onStep: ({ node, state: st, error }) => { if (st === "error") tell(`✗ ${node.id}: ${error.message}`, "bad"); else if (st === "start" && node.type === "script") tell(`📜 ${state.scripts.find((x) => x.file === node.script)?.label || node.script}`, "head"); },
+      onInner: ({ node, state: st, error }) => { if (st === "error") tell(`✗ ${node.id}: ${error.message}`, "bad inner"); },
+    });
+    const t0 = performance.now(), most = Math.max(1, Number(rec.most) || 120) * 1000;
+    const clock = setInterval(() => { rec.t = (performance.now() - t0) / 1000; }, 200);
+    const how = await Promise.race([run.done, new Promise((r) => setTimeout(() => r("its longest"), most))]);
+    run.stop();
+    await new Promise((r) => setTimeout(r, 600));   // (a moment more, after the end)
+    clearInterval(clock);
+    mr.stop();
+    await stopped;
+    const name = `${def.value.id || "world"}.webm`, a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob(chunks, { type: "video/webm" }));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    rec.done = `${name} · ${rec.t.toFixed(1)} s · ended: ${how}`;
+    tell(`🎬 ${rec.done}`, "good");
+  } catch (e) { tell(`✗ ${e.message}`, "bad"); }
+  finally {
+    if (mr?.state === "recording") mr.stop();
+    w?.dispose();
+    el.replaceChildren();
+    recording = null;
+    rec.busy = false;
+  }
+}
+const cancelVideo = () => recording?.stop();
+
 // ── 🚶 A walk ──
 async function goWalk() {
   let way;
@@ -422,7 +607,7 @@ onMounted(async () => {
     else error.value = `No world file yet. Make one in a scene folder, like scenes/world.json:\n{ "format": 1, "kind": "world", "id": "home", "base": "scenes/house.json", "scenes": [], "links": [] }`;
   } catch (e) { error.value = e.message; }
 });
-onBeforeUnmount(() => { removeEventListener("keydown", keys); epoch++; takeDown(); });
+onBeforeUnmount(() => { removeEventListener("keydown", keys); plays++; run?.stop(); recording?.stop(); epoch++; takeDown(); });
 const close = () => { state.page = null; };
 </script>
 
@@ -430,17 +615,50 @@ const close = () => { state.page = null; };
   <section class="worldpage">
     <div class="ptabs">
       <span class="ptab on">🌍 World {{ def?.emoji && def.emoji !== "🌍" ? def.emoji : "" }} {{ def?.label || def?.id }}</span>
+      <button :class="{ on: tab === 'layout' }" title="Where the scenes go, how they join, the island slots, the camera views" @click="tab = 'layout'">🗺 Layout</button>
+      <button :class="{ on: tab === 'story' }" title="What happens, when: the scripts, one after the other" @click="tab = 'story'">🎬 Story</button>
       <span style="flex: 1" />
-      <span class="note">click something, drag the arrows · R turns it, W moves it · blue lines: links · green: paths</span>
+      <span v-if="tab === 'layout'" class="note">click something, drag the arrows · R turns it, W moves it · blue lines: links · green: paths</span>
+      <template v-else>
+        <span class="note">📜 boxes play the scripts (🧩 Scripts), one after the other · saved into {{ file }}</span>
+        <button class="go" :disabled="!story?.nodes?.length" title="The story, in the world above (from the start)" @click="playIt">▶ {{ playing ? "Again" : "Play" }}</button>
+        <button :disabled="!playing" title="Stop it: the world as it was" @click="stopStory">⏹ Stop</button>
+        <button :class="{ on: rec.open }" :disabled="!story?.nodes?.length" title="The story as a video (.webm)" @click="rec.open = !rec.open">⏺ Video</button>
+      </template>
       <button class="close" title="Back to the work (Esc)" @click="close">✕ Close</button>
     </div>
-    <div class="body">
+    <div class="body" :class="tab">
       <div class="stagebox">
         <div ref="box" class="stage" />
         <div v-if="def" class="shown"><button v-for="x in SHOWN" :key="x.id" :class="{ on: shown[x.id] }" :title="`${shown[x.id] ? 'Hide' : 'Show'} the ${x.label.toLowerCase()}`" @click="toggleShown(x.id)">{{ x.emoji }} {{ x.label }}</button></div>
         <pre v-if="error" class="err">{{ error }}</pre>
+        <!-- ⏺ the video being recorded: a world of its own, the size asked for (shown smaller to fit) -->
+        <div v-show="rec.busy" class="recwrap"><div ref="recBox" class="recbox" :style="{ transform: `scale(${recScale})` }" /></div>
       </div>
-      <aside v-if="def">
+      <template v-if="def && tab === 'story'">
+        <ScriptGraph id="world-story" class="story" :doc="story" :editor="storyEditor" kind="world" :names="storyNames" :live="live" :follow="playing" @example="storyExample" />
+        <div class="slog">
+          <div v-if="rec.open" class="recform">
+            <b>⏺ A video of the story</b>
+            <label>Size <select v-model="rec.size" :disabled="rec.busy"><option v-for="(_, k) in SIZES" :key="k">{{ k }}</option></select></label>
+            <label>From <select v-model="rec.view" :disabled="rec.busy" title="Where the camera is at the start (the story's 🎥 boxes move it)">
+              <option value="">the whole world</option>
+              <option v-for="c in def.cameraSpots" :key="c.name" :value="c.name">📷 {{ c.name }}</option>
+              <option v-for="n in sceneViews" :key="n" :value="n">📷 {{ n }}</option>
+            </select></label>
+            <label title="🎲 By chance rolls from it: the same seed, the same video">🎲 Seed <input v-model.number="rec.seed" type="number" min="1" step="1" :disabled="rec.busy"></label>
+            <label title="It stops at the story's end, or after this long (a story with taps would wait for them)">At most <input v-model.number="rec.most" type="number" min="1" max="1800" step="5" :disabled="rec.busy"> s</label>
+            <button v-if="!rec.busy" class="btn go" @click="recordVideo">⏺ Record it</button>
+            <button v-else class="btn" @click="cancelVideo">⏹ Stop here ({{ rec.t.toFixed(0) }} s)</button>
+            <p v-if="rec.done" class="hint">🎬 {{ rec.done }}</p>
+            <p class="hint">It plays from the start, as it'll be seen (no handles), in real time, and downloads as .webm.</p>
+          </div>
+          <b>The story</b>
+          <p v-if="!storyLog.length" class="hint">▶ Play: it plays from the start in the world above. The scripts' own boxes say what they do here.</p>
+          <div v-for="(l, i) in storyLog" :key="i" :class="l.kind">{{ l.text }}</div>
+        </div>
+      </template>
+      <aside v-if="def && tab === 'layout'">
         <div class="block">
           <h2>World</h2>
           <select v-if="worlds.length > 1" :value="file" @change="openWorld($event.target.value)">
@@ -548,6 +766,25 @@ const close = () => { state.page = null; };
 .close { border: 0; background: none; color: var(--ink-2); cursor: pointer; padding: 0 12px; font-weight: 600; }
 .note { align-self: center; color: var(--ink-3); font-size: 11px; padding: 0 8px; }
 .body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; }
+/* 🎬 Story: the world on top, the story under it (with what it does on the right) */
+.body.story { grid-template-columns: minmax(0, 1fr) 280px; grid-template-rows: 42% minmax(0, 1fr); }
+.body.story .stagebox { grid-column: 1 / 3; }
+.body.story .story { border-top: 2px solid var(--line); }
+.slog { min-height: 0; overflow: auto; padding: 8px 10px; border-left: 1px solid var(--line); border-top: 2px solid var(--line); background: var(--panel-2); font: 11.5px/1.5 var(--mono); }
+.slog b { font: 600 12px system-ui, sans-serif; display: block; margin-bottom: 4px; }
+.slog .run { color: var(--ink-3); }
+.slog .inner { color: var(--ink-3); padding-left: 14px; border-left: 2px solid rgba(210, 69, 122, 0.4); margin-left: 4px; }
+.slog .bad { color: var(--red); }
+.slog .good { color: var(--accent); }
+.slog .head { font-weight: 700; margin-top: 4px; }
+.ptabs .go { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.recwrap { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgba(20, 22, 30, 0.72); overflow: hidden; }
+.recbox { flex: none; position: relative; overflow: hidden; background: var(--stage); box-shadow: 0 0 0 3px #E24B4B; }
+.recbox :deep(canvas) { display: block; }
+.recform { display: grid; gap: 5px; padding: 6px 8px 8px; margin-bottom: 8px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel); font: 12px system-ui, sans-serif; }
+.recform label { display: flex; gap: 6px; align-items: center; color: var(--ink-2); }
+.recform select, .recform input { flex: 1; min-width: 0; }
+.ptabs button:disabled { opacity: 0.45; cursor: default; }
 .stagebox { position: relative; min-height: 0; background: var(--stage); display: flex; flex-direction: column; }
 .stage { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .stage :deep(canvas) { display: block; width: 100% !important; height: 100% !important; }
