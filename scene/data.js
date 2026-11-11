@@ -307,6 +307,8 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   (json.walls || []).forEach((w, i) => {
     if (!isPt(w.a) || !isPt(w.b)) return err(`walls[${i}]`, "a and b should be [x, z]");
     if (w.kind !== "ext" && w.kind !== "int") err(`walls[${i}].kind`, "ext or int");
+    if (w.show !== undefined && !["auto", "full", "cutaway", "cut"].includes(w.show)) err(`walls[${i}].show`, "auto, full, cutaway or cut");
+    if (w.cutH !== undefined && !(isNum(w.cutH) && w.cutH >= 0)) err(`walls[${i}].cutH`, "should be a number: where it's cut (m)");
     const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
     (w.openings || []).forEach((o, j) => {
       const p = `walls[${i}].openings[${j}]`;

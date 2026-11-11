@@ -174,7 +174,10 @@ watch(() => state.version, () => {
   vp.select(state.sel, state.multi);
 });
 watch(() => [state.sel, state.multi], () => vp?.select(state.sel, state.multi), { deep: true });
-watch(() => state.file, () => { state.level = null; });   // (another scene: its ground floor)
+watch(() => state.file, () => { state.level = null; });
+watch(() => [state.walls, state.version], () => vp?.setWalls(state.walls));   // (🧱 a new scene: shown the same way)
+const WALLS = [["up", "⬆", "Walls up: every wall full height"], ["cutaway", "⤵", "Cutaway: each wall as it says (the ones in the way lower)"], ["down", "✂", "Walls down: every wall cut, like a plan"]];
+const interior = computed(() => (state.version, state.doc === "scene" && !!(state.scene?.walls?.length)));   // (another scene: its ground floor)
 watch(() => [state.level, state.version, state.file], () => { if (vp && state.doc === "scene" && state.scene) vp.setFloor(A.floorView(state.level, state.scene)); });
 watch(() => state.mesh, (m) => vp?.setMeshEdit(m ? clone(m) : null), { deep: true });
 // a turned or cut-out mesh being edited: its outline, drawn in a panel over the view (engine/workshops/outline.js)
@@ -287,6 +290,10 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span v-else-if="state.doc === 'asset'" class="what">🧩 {{ state.scene?.label }} <small>· the 🐱 shows how big it is · blue: its front</small></span>
       <span v-else-if="state.doc === 'material'" class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· on a ball, a cube, a pot, a board and a wall · grid squares: 10 cm</small></span>
       <span v-else class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· {{ CHAR_POSES[state.charPose]?.label }}</small></span>
+      <!-- 🧱 the walls in the view: all up, each as it says, all cut (only here: the file keeps each wall's own) -->
+      <span v-if="interior" class="grp walls" title="The walls in the view (only here: each wall says how the app shows it)">
+        <button v-for="[id, ic, tip] in WALLS" :key="id" class="hb" :class="{ on: state.walls === id }" :title="tip" @click="state.walls = id">{{ ic }}</button>
+      </span>
       <!-- 🏢 the floor being worked on: what's drawn goes on it, what's above it is cut away -->
       <span v-if="state.doc === 'scene' && floorNow" class="grp drop" title="The floor you're working on: walls, rooms, roofs and stairs you draw go on it, and what's above it is cut away so you see into it">
         <button class="hb bd" @click="floorMenu = !floorMenu; snapMenu = false; showMenu = false">🏢 {{ floorNow.label }} <span class="dd">▾</span></button>

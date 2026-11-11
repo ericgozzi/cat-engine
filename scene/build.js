@@ -12,7 +12,7 @@ import { resolveScene, walkGraph, roomAt, upgradeScene } from "./data.js";
 
 /**
  * loadScene(json, { lights, assets }) → { root, data, find, rooms, spots, places, roomAt, route, lights, glows,
- *   light(night), tick(t, dt, { dark, who }), faceCamera(dir, dt), showRoofs(on), floors, catcher, glass, dispose }
+ *   light(night), tick(t, dt, { dark, who }), faceCamera(dir, dt, looking), showRoofs(on), showWalls("up" | "cutaway" | "down"), floors, catcher, glass, dispose }
  * lights: "night" (default: the scene's lamps are off by day, on at night: light(night) sets them) or "on" (the
  *   layout's lamps are plain lights, left on; the app switches them by name, as the apartment does).
  * assets: { id: asset } found before the scene's own and the library.
@@ -113,6 +113,7 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
     },
     faceCamera: interior ? interior.faceCamera : () => {},
     showRoofs: interior ? interior.showRoofs : () => {},
+    showWalls: interior ? interior.showWalls : () => {},
     floors: interior?.floors || {}, catcher: interior?.catcher || null, glass: interior?.glass || null,
     dispose() { root.parent?.remove(root); disposeTree(root); },
   };

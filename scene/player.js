@@ -48,6 +48,7 @@ export function withCast(json, cast = []) {
  */
 export function createPlayer(container, json, { cast = [], size = null, view = null, follow = true, background = "#FBF6EA", lights = null } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.localClippingEnabled = true;   // (the walls' cuts)
   renderer.setPixelRatio(size ? 1 : Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.outputColorSpace = THREE.SRGBColorSpace;

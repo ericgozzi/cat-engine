@@ -1013,6 +1013,20 @@ export function moveWall(i, dx, dz) {
 export function setWall(i, patch, what = "changed a wall") {
   change(what, (s) => Object.assign(s.walls[i], patch));
 }
+/**
+ * 🧱 How a wall is shown (show: "auto" | "full" | "cutaway" | "cut", cutH: where it's cut), for one wall (i) or for
+ * many: "int" (the inside walls), "ext" (the outside ones) or "all", on the floor being worked on. "auto" and an empty
+ * cut are taken out of the file (the usual).
+ */
+export function setWallShow(which, patch) {
+  const here = (w) => (w.level ?? null) === currentLevel();
+  change(typeof which === "number" ? "how a wall is shown" : `how ${which === "all" ? "every wall" : which === "ext" ? "the outside walls" : "the inside walls"} are shown`, (s) => {
+    const list = typeof which === "number" ? [s.walls[which]] : s.walls.filter((w) => here(w) && (which === "all" || w.kind === which));
+    for (const w of list) for (const [k, v] of Object.entries(patch)) {
+      if (v === undefined || v === "" || (k === "show" && v === "auto")) delete w[k]; else w[k] = v;
+    }
+  });
+}
 /** b → a instead of a → b (an outside wall: which side is out); its doors and windows stay where they are. */
 export function flipWall(i) {
   change(`flipped a wall`, (s) => {

@@ -8,6 +8,7 @@ const W = 320, H = 240, VERSION = 4;
 let gl = null;
 function setup() {
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+  renderer.localClippingEnabled = true;   // (the walls' cuts)
   renderer.setPixelRatio(1);
   renderer.setSize(W, H, false);
   renderer.shadowMap.enabled = true;

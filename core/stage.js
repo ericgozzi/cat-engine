@@ -10,6 +10,7 @@ const POLAR = 0.96; // same view angle as the apartment
 
 export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], azRange = 0.75 } = {}) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.localClippingEnabled = true;   // (an interior's walls are cut by planes of their own)
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;

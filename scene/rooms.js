@@ -6,10 +6,12 @@
 // colour tints it; wallStyle.material: the walls'), from the scene's own materials or the library's. Roofs (gable, hip,
 // flat: on the outside walls' tops; showRoofs(false) to look in) and straight stairs, solid steps from the floor up.
 import * as THREE from "three";
-import { box, floorTexture } from "../core/kit.js";
+import { box, mat, floorTexture } from "../core/kit.js";
 import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
 import { levelOf, levelsOf } from "./data.js";
 
+/** How a wall is shown (w.show, wallStyle.show): see buildRooms. */
+export const WALL_SHOWS = ["auto", "full", "cutaway", "cut"];
 export const WALL_STYLE = { color: "#F3EEE6", cap: "#4A4440", extH: 2.6, intH: 1.15, rimH: 0.28, doorH: 2.1, slab: "#D2C6B6" };
 
 /** Build the interior in root (scene metres). rooms: resolveScene's. → { floors: { id: { mat, glow } }, catcher, glass, faceCamera(dir, dt) } */
@@ -54,61 +56,84 @@ export function buildRooms(root, json, rooms, center) {
   }
 
   const glass = new THREE.MeshStandardMaterial({ color: "#BFE3F2", transparent: true, opacity: 0.32, roughness: 0.05, emissive: "#FFC877", emissiveIntensity: 0 });
-  const extWalls = [];
+  // ── The walls: each one whole, full height, and cut by a plane of its own that slides down it (what's above isn't
+  // drawn: a section, like a plan), with a dark cap riding on the cut. How each one is shown (w.show, else
+  // wallStyle.show): "full" (always up), "cutaway" (lowers to its cut when it stands between the camera and what you
+  // look at), "cut" (always cut), "auto" (an outside wall: cutaway, down to the rim; an inside one: cut at intH).
+  // showWalls("up" | "cutaway" | "down") is the viewer's: every wall up, each as it says, or every wall cut.
+  const capMat = mat(S.cap), capGeo = new THREE.BoxGeometry(1, 1, 1);
+  const walls = [];
   (json.walls || []).forEach((w, index) => {
     const a = new THREE.Vector2(...w.a), b = new THREE.Vector2(...w.b);
     const len = a.distanceTo(b), dir = b.clone().sub(a).normalize();
-    const ext = w.kind === "ext", t = ext ? 0.2 : 0.12, L = lv(w.level), H = { extH: L.extH, intH: L.intH };
+    const ext = w.kind === "ext", t = ext ? 0.2 : 0.12, L = lv(w.level), H = L.extH;
+    const show = WALL_SHOWS.includes(w.show) ? w.show : WALL_SHOWS.includes(S.show) ? S.show : "auto";
+    const mode = show === "auto" ? (ext ? "cutaway" : "cut") : show;
+    const cutH = Math.min(H, w.cutH ?? S.cutH ?? (show === "auto" && ext ? S.rimH : L.intH));
     const g = tag(new THREE.Group(), w.level);
     g.position.set(a.x, L.y, a.y);
     g.rotation.y = -Math.atan2(dir.y, dir.x);
     g.userData.wall = index;   // (which wall: the editor picks walls by it)
     root.add(g);
-    const piece = (parent, s, e, y0, y1, color = S.color, thick = t) => {
-      if (!(e - s > 0.001 && y1 - y0 > 0.001)) return false;
-      const own = wallM && color === S.color;
-      const mesh = box(parent, e - s, y1 - y0, thick, color, (s + e) / 2, y0, 0, { r: 0, m: own ? wallM : undefined });
-      if (own && hasPattern(wallMat)) mesh.geometry = metreUVs(mesh.geometry, [1, 1, 1], mesh.position.toArray());   // (along the wall: bricks line up)
+    // its own materials (its own cut): the wall's, the window frames', the glass (kept like the scene's glass)
+    const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
+    const own = (m) => { const c = m.clone(); c.clippingPlanes = [plane]; c.clipShadows = true; return c; };
+    const wallMine = own(wallM || mat(S.color)), frameMine = own(mat("#FFFFFF")), glassMine = own(glass);
+    const piece = (s0, e0, y0, y1) => {
+      if (!(e0 - s0 > 0.001 && y1 - y0 > 0.001)) return null;
+      const mesh = box(g, e0 - s0, y1 - y0, t, S.color, (s0 + e0) / 2, y0, 0, { r: 0, m: wallMine });
+      if (wallM && hasPattern(wallMat)) mesh.geometry = metreUVs(mesh.geometry, [1, 1, 1], mesh.position.toArray());   // (along the wall: bricks line up)
       return mesh;
     };
-
     const start = ext ? -t / 2 : 0, end = ext ? len + t / 2 : len;
-    const ops = [...(w.openings || [])].sort((p, q) => p.from - q.from);
-
-    if (!ext) {
-      let cur = start;
-      for (const o of ops) { piece(g, cur, o.from, 0, H.intH); piece(g, cur, o.from, H.intH, H.intH + 0.02, S.cap); cur = o.to; }
-      piece(g, cur, end, 0, H.intH); piece(g, cur, end, H.intH, H.intH + 0.02, S.cap);
-      return;
-    }
-    // a low rim: always there (with the door gaps), capped like a section
+    const ops = [...(w.openings || [])].sort((p, q) => p.from - q.from).map((o) => ({
+      ...o, door: o.type === "door", bottom: o.type === "door" ? 0 : o.sill ?? 0.9, top: o.type === "door" ? Math.min(S.doorH, H - 0.1) : Math.min(o.top ?? 2.15, H - 0.05),
+    }));
     let cur = start;
-    for (const o of ops.filter((o) => o.type === "door").concat([{ from: end, to: end }])) {
-      piece(g, cur, o.from, 0, S.rimH, S.color, t + 0.012);
-      piece(g, cur, o.from, S.rimH, S.rimH + 0.02, S.cap, t + 0.012);
-      cur = o.to;
-    }
-    // the full-height wall with its windows: folds down when it would block the view
-    const full = new THREE.Group();
-    g.add(full);
-    cur = start;
     for (const o of ops) {
-      piece(full, cur, o.from, 0, H.extH);
-      if (o.type === "door") piece(full, o.from, o.to, Math.min(S.doorH, H.extH - 0.1), H.extH);
-      else {
-        const sill = o.sill ?? 0.9, top = o.top ?? 2.15;
-        piece(full, o.from, o.to, 0, sill);
-        piece(full, o.from, o.to, top, H.extH);
-        box(full, o.to - o.from, 0.04, t + 0.08, "#FFFFFF", (o.from + o.to) / 2, sill, 0, { r: 0.01 });
-        const gl = new THREE.Mesh(new THREE.BoxGeometry(o.to - o.from, top - sill, 0.02), glass);
-        gl.position.set((o.from + o.to) / 2, (sill + top) / 2, 0);
-        full.add(gl);
+      piece(cur, o.from, 0, H);
+      piece(o.from, o.to, o.top, H);   // (over a door or a window)
+      if (!o.door) {
+        piece(o.from, o.to, 0, o.bottom);
+        box(g, o.to - o.from, 0.04, t + 0.08, "#FFFFFF", (o.from + o.to) / 2, o.bottom, 0, { r: 0.01, m: frameMine });
+        const gl = new THREE.Mesh(new THREE.BoxGeometry(o.to - o.from, o.top - o.bottom, 0.02), glassMine);
+        gl.position.set((o.from + o.to) / 2, (o.bottom + o.top) / 2, 0);
+        g.add(gl);
       }
       cur = o.to;
     }
-    piece(full, cur, end, 0, H.extH);
-    extWalls.push({ full, normal: new THREE.Vector2(dir.y, -dir.x), s: 1 }); // outward
+    piece(cur, end, 0, H);
+    // the caps: over what's solid at height h (not a door's gap, not a window's glass)
+    const caps = [];
+    const solidAt = (h) => {
+      let out = [[start, end]];
+      for (const o of ops) if (h > o.bottom && h < o.top) out = out.flatMap(([p, q]) => (o.to <= p || o.from >= q ? [[p, q]] : [[p, o.from], [o.to, q]].filter(([x, y]) => y - x > 0.005)));
+      return out;
+    };
+    const capAt = (h) => {
+      const segs = h < H - 0.001 ? solidAt(h) : [];
+      while (caps.length < segs.length) { const c = new THREE.Mesh(capGeo, capMat); g.add(c); caps.push(c); }
+      caps.forEach((c, k) => {
+        c.visible = k < segs.length;
+        if (!c.visible) return;
+        const [p, q] = segs[k];
+        c.position.set((p + q) / 2, h + 0.01, 0);
+        c.scale.set(q - p, 0.02, t + 0.012);
+      });
+    };
+    walls.push({ g, mode, H, cutH, h: mode === "cut" ? cutH : H, plane, glassMine, normal: new THREE.Vector2(dir.y, -dir.x), mid: a.clone().add(b).multiplyScalar(0.5), capAt, shownH: -1 });
   });
+  // where the walls are cut now: each one's plane (in the world's numbers) and its cap
+  const v = new THREE.Vector3();
+  function cutWalls() {
+    for (const w of walls) {
+      const up = w.h >= w.H - 0.001;
+      w.plane.constant = up ? 1e6 : w.g.localToWorld(v.set(0, w.h, 0)).y;
+      if (Math.abs(w.h - w.shownH) > 1e-4) { w.capAt(w.h); w.shownH = w.h; }
+    }
+  }
+  root.updateMatrixWorld(true);
+  cutWalls();
 
   // the roofs (a gable, a hip or a flat one over a rectangle, on top of the outside walls) and the stairs
   const roofs = new THREE.Group();
@@ -134,18 +159,40 @@ export function buildRooms(root, json, rooms, center) {
     for (let k = 0; k < n; k++) box(g, W, (H * (k + 1)) / n, L / n, st.color || STAIRS_COLOR, 0, 0, (L * (k + 0.5)) / n, { r: 0.008, m: sm || undefined });
   });
 
-  /** The exterior walls that face the camera (dir: its world direction) fold down; call every frame. */
-  function faceCamera(dir, dt) {
-    for (const w of extWalls) {
-      const facing = -(w.normal.x * dir.x + w.normal.y * dir.z);
-      w.s += ((facing > 0.2 ? 0 : 1) - w.s) * Math.min(1, dt * 8);
-      w.full.scale.y = Math.max(0.001, w.s);
-      w.full.visible = w.s > 0.01;
+  // what's looked at, when no one says: the middle of the rooms
+  const rs = Object.values(rooms), middle = rs.length
+    ? new THREE.Vector2(rs.reduce((n, r) => n + r.x + r.w / 2, 0) / rs.length, rs.reduce((n, r) => n + r.z + r.d / 2, 0) / rs.length)
+    : new THREE.Vector2(center.x, center.z);
+  let wallsMode = "cutaway";
+  const q = new THREE.Quaternion(), d = new THREE.Vector3(), at = new THREE.Vector3();
+  /**
+   * Every frame: the walls that stand between the camera and what it looks at lower to their cut (dir: the camera's
+   * world direction; looking: what it looks at, in the world's numbers, else the middle of the rooms).
+   */
+  function faceCamera(dir, dt, looking) {
+    root.getWorldQuaternion(q).invert();
+    d.copy(dir).applyQuaternion(q);   // (in the scene's numbers: it may be turned)
+    const T = looking ? (() => { root.worldToLocal(at.copy(looking)); return new THREE.Vector2(at.x, at.z); })() : middle;
+    for (const w of walls) {
+      const camSide = -(w.normal.x * d.x + w.normal.y * d.z), lookSide = w.normal.dot(T.clone().sub(w.mid));
+      // (in the way: the camera on one side of it, what's looked at on the other)
+      const between = (camSide > 0.2 && lookSide < -0.05) || (camSide < -0.2 && lookSide > 0.05);
+      const want = wallsMode === "up" ? w.H : wallsMode === "down" ? w.cutH
+        : w.mode === "full" ? w.H : w.mode === "cut" ? w.cutH : between ? w.cutH : w.H;
+      w.h += (want - w.h) * Math.min(1, dt * 8);
+      if (Math.abs(want - w.h) < 0.002) w.h = want;
+      w.glassMine.emissiveIntensity = glass.emissiveIntensity;   // (the windows glow with the scene's glass)
+      w.glassMine.opacity = glass.opacity;
     }
+    cutWalls();
   }
+  /** The viewer's walls: "up" (every wall full height), "cutaway" (each as it says: the default) or "down" (every wall cut). */
+  function showWalls(m) { wallsMode = ["up", "down"].includes(m) ? m : "cutaway"; }
+  // (a wall's cut is a clipping plane: the renderer has to do them)
+  for (const w of walls) for (const c of w.g.children) if (c.isMesh) { c.onBeforeRender = (r) => { r.localClippingEnabled = true; }; break; }
   /** The roofs shown or not (looking in from above: not). */
   const showRoofs = (on) => { roofs.visible = !!on; };
-  return { floors, catcher, glass, faceCamera, showRoofs };
+  return { floors, catcher, glass, faceCamera, showRoofs, showWalls };
 }
 
 const ROOF_COLOR = "#A9483B", STAIRS_COLOR = "#C9A27A";

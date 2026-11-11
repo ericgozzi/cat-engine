@@ -13,6 +13,15 @@ const sel = computed(() => state.sel);
 // 🏢 which floor it's on (only when the scene has more than one): moved to another, it stays where it is on the plan
 const floors = computed(() => (state.version, A.floorsOf(state.scene)));
 const floorOf = (x) => x?.level ?? floors.value.find((f) => f.ground)?.id;
+// 🧱 how the wall is shown, and where it's cut (empty: the usual: an outside wall down to its rim, an inside one at 1.15 m)
+const SHOWS = [
+  { id: "auto", label: "Auto: outside walls lower, inside ones are cut" },
+  { id: "full", label: "⬆ Full: always full height" },
+  { id: "cutaway", label: "⤵ Cutaway: lowers when it's in the way" },
+  { id: "cut", label: "✂ Cut: always cut, like a plan" },
+];
+const usualCut = (w) => { const S = state.scene.wallStyle || {}; return S.cutH ?? ((!w.show || w.show === "auto") && w.kind === "ext" ? S.rimH ?? 0.28 : S.intH ?? 1.15); };
+const setCut = (which, e) => { const v = e.target.value === "" ? undefined : num(e); if (v === undefined && e.target.value !== "") return; A.setWallShow(which, { cutH: v === undefined ? undefined : Math.max(0, v) }); };
 const wall = computed(() => (sel.value?.kind === "wall" ? state.scene?.walls?.[sel.value.i] : null));
 const room = computed(() => (sel.value?.kind === "room" ? state.scene?.rooms?.[sel.value.id] : null));
 const roof = computed(() => (sel.value?.kind === "roof" ? state.scene?.roofs?.[sel.value.i] : null));
@@ -69,10 +78,14 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
       <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(wall)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
       <label>Kind</label>
       <select :value="wall.kind" @change="A.setWall(sel.i, { kind: $event.target.value }, 'changed a wall\'s kind')">
-        <option value="ext">Outside: full height (folds down facing you)</option>
-        <option value="int">Inside: cut low</option>
+        <option value="ext">Outside: thick (auto: lowers when it's in the way)</option>
+        <option value="int">Inside: thinner (auto: cut low)</option>
       </select>
       <label>Length</label><input type="number" step="0.05" min="0.1" :value="len.toFixed(2)" @change="setLength">
+      <label title="How it's shown: full height, lowered when it's between the camera and what you look at, or always cut">Show</label>
+      <select :value="wall.show || 'auto'" @change="A.setWallShow(sel.i, { show: $event.target.value })"><option v-for="x in SHOWS" :key="x.id" :value="x.id">{{ x.label }}</option></select>
+      <label title="Where it's cut when it's lowered (m from its floor): empty is the usual">Cut at</label>
+      <input type="number" step="0.05" min="0" :value="wall.cutH ?? ''" :placeholder="`usual: ${usualCut(wall)} m`" @change="setCut(sel.i, $event)">
       <label title="all the walls (their tops stay dark, like a cut)">All walls</label>
       <MaterialPick :value="state.scene.wallStyle?.material || ''" none="— plain" @pick="setWallMaterial" />
     </div>
@@ -86,6 +99,10 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
       <input type="number" step="0.05" :value="wall.b[0]" @change="setEnd('b', 0, $event)">
       <input type="number" step="0.05" :value="wall.b[1]" @change="setEnd('b', 1, $event)">
     </div>
+    <p class="hint pad">The same for:
+      <button class="link" @click="A.setWallShow('int', { show: wall.show || 'auto', cutH: wall.cutH })">the inside walls</button> ·
+      <button class="link" @click="A.setWallShow('ext', { show: wall.show || 'auto', cutH: wall.cutH })">the outside walls</button> ·
+      <button class="link" @click="A.setWallShow('all', { show: wall.show || 'auto', cutH: wall.cutH })">every wall</button> (on this floor)</p>
     <p class="hint pad">Drag an end (a green, b red) to move it: the walls that meet it there move too. Outside walls go round
       clockwise (the outside on the left of a → b): <button class="link" @click="A.flipWall(sel.i)">⇄ flip it</button> if it folds the wrong way.</p>
     <h2>Doors and windows</h2>

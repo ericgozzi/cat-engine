@@ -53,7 +53,7 @@ export async function open(el, scene, { latitude = 47.4, time, around = Infinity
   stage.setView(() => world.camera.view);   // (the flat view, or a shot's camera)
   stage.onFrame((t, dt) => {
     world.tick(dt);
-    loaded.faceCamera(world.camera.view.getWorldDirection(look), dt);   // (an interior's walls fold down when they face us)
+    loaded.faceCamera(world.camera.view.getWorldDirection(look), dt, controls.target);   // (an interior's walls in the way lower to their cut)
   });
 
   Object.assign(world.three, { stage, camera, controls, renderer: stage.renderer });

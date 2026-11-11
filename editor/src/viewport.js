@@ -57,6 +57,7 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
  */
 export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPick, onMeshMoved, onBox, onBatch, onModal, onMenu, onOpening, onSculpt }) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.localClippingEnabled = true;   // (the walls' cuts)
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -85,6 +86,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   grid.userData.overlay = true;
   scene.add(grid);
   // 🏢 the floor being worked on (setFloor): its height, where what's above it is cut away, its id and the ground floor's
+  let wallsShown = "cutaway";   // (🧱 the walls: setWalls)
   const floor = { y: 0, cut: null, level: null, ground: null }, cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
 
   const world = new THREE.Group();      // the scene being edited (loadScene's root) and the overlays
@@ -167,6 +169,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     try {
       const interior = !!(json.rooms || json.walls);
       current = loadScene(json, { lights: interior ? "on" : "night" });
+      current.showWalls?.(wallsShown);
       current.json = json;
       current.interior = interior;
       world.add(current.root);
@@ -1511,7 +1514,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (current) {
       if (mode === "walls") dir.set(0, -1, 0);   // (the plan: every wall standing)
       else camera.getWorldDirection(dir);
-      current.faceCamera(dir, dt);
+      current.faceCamera(dir, dt, controls.target);
       if (playing && !mover.busy()) { t += dt; current.tick(t, dt, {}); if (followCam) lookThrough(t); }
     }
     if (box.visible) box.update();
@@ -1639,6 +1642,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       }
       mode = m; ghost(false); ghost(); drawOverlay(); drawLabels(); drawHelpers(); select(sel);
     },
+    /** 🧱 The walls: "up" (all full height), "cutaway" (each as it says) or "down" (all cut). */
+    setWalls(m) { wallsShown = m; current?.showWalls?.(m); },
     /** 🏢 The floor being worked on: { y: its height, cut: where what's above it is cut away (null: nothing is) }. */
     setFloor({ y = 0, cut = null, level = null, ground = null } = {}) {
       Object.assign(floor, { y, cut, level, ground });
