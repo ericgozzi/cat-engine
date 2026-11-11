@@ -6,6 +6,7 @@ import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normal
 import { M } from "./moves.js";
 import { MESH_LIST, MATERIALS, register } from "@engine/registry.js";
 import * as api from "./api.js";
+import { levelsOf, levelOf, GROUND_LEVEL } from "@engine/scene/data.js";
 import { rawGeometry, fitOf } from "@engine/core/mesh.js";
 import * as ME from "@engine/workshops/meshedit.js";
 
@@ -911,17 +912,99 @@ export function setSpot(name, patch) {
 const r2 = (v) => Math.round(v * 100) / 100;
 export const wallLength = (w) => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
 const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.01;
+
+// ── 🏢 Floors (levels: engine/scene/data.js) ──
+// What's drawn goes on the floor being worked on (state.level); the ground floor's things have no level.
+const sameFloor = (x, id) => (x.level ?? null) === (id ?? null);
+/** x, on the floor being worked on (it says so, unless that's the ground floor). */
+function onFloor(x) {
+  const id = currentLevel();
+  if (id != null) x.level = id;
+  return x;
+}
+/** The floor being worked on: its id, or null for the ground floor (and for one that isn't there any more). */
+export function currentLevel() {
+  const id = state.level;
+  if (id == null || !(state.scene?.levels || []).some((l) => l.id === id)) return null;
+  return id === levelOf(state.scene, null).id ? null : id;   // (the ground floor's things say no floor)
+}
+/** The scene's floors, lowest first, each with what's on it: [{ id, label, y, h, count, ground }]. */
+export function floorsOf(s = state.scene) {
+  const ground = levelOf(s, null).id;
+  return levelsOf(s).map((l) => {
+    const mine = (x) => (x.level ?? ground) === l.id;
+    const count = Object.values(s?.rooms || {}).filter(mine).length + ["walls", "slabs", "roofs", "stairs"].reduce((n, k) => n + (s?.[k] || []).filter(mine).length, 0);
+    return { ...l, y: l.y ?? 0, count, ground: l.id === ground };
+  });
+}
+/** Where this floor is seen from: its own height, and what's above cut away (just under the next floor's slab). */
+export function floorView(id = state.level, s = state.scene) {
+  const list = levelsOf(s), here = levelOf(s, id), y = here.y ?? 0;
+  const next = list.find((l) => (l.y ?? 0) > y + 0.01);
+  return { y, cut: next ? (next.y ?? 0) - 0.5 : null, level: here.id, ground: levelOf(s, null).id };
+}
+const levelId = (label) => {
+  const base = label.toLowerCase().replace(/[^a-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : "")).replace(/^[^a-z]+/, "") || "floor";
+  const ids = new Set((state.scene.levels || []).map((l) => l.id));
+  let id = base;
+  for (let n = 2; ids.has(id); n++) id = `${base}${n}`;
+  return id;
+};
+/** A new floor, above or below the others (h: its height: wallStyle's outside walls, 2.6 m): it's the one worked on. */
+export function addFloor(where = "above", label) {
+  const list = floorsOf(), h = state.scene.wallStyle?.extH ?? 2.6;
+  const y = where === "above" ? Math.round((list.at(-1).y + (list.at(-1).h ?? h) + 0.3) * 100) / 100 : Math.round((list[0].y - h - 0.3) * 100) / 100;
+  const name = label || (where === "above" ? "Upstairs" : "Downstairs"), id = levelId(name);
+  change(`a floor: ${name}`, (s) => {
+    s.levels ??= [{ ...GROUND_LEVEL }];   // (the ground floor: where everything was)
+    s.levels.push({ id, label: name, y });
+    s.levels.sort((a, b) => (a.y ?? 0) - (b.y ?? 0));
+  });
+  state.level = id;
+}
+/** A floor's name, height or wall height changed. */
+export function setFloor(id, patch) {
+  change(`changed a floor`, (s) => {
+    s.levels ??= [{ ...GROUND_LEVEL }];
+    const l = s.levels.find((x) => x.id === id);
+    if (!l) return;
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete l[k]; else l[k] = v; }
+    s.levels.sort((a, b) => (a.y ?? 0) - (b.y ?? 0));
+  });
+}
+/** A floor gone: only an empty one (what's on it: delete it, or move it to another floor, first). */
+export function removeFloor(id) {
+  const f = floorsOf().find((x) => x.id === id);
+  if (!f) return;
+  if (f.ground) return status("The ground floor stays (it's where everything without a floor is)", false);
+  if (f.count) return status(`${f.label} has ${f.count} things on it: move them to another floor or delete them first`, false);
+  change(`deleted a floor: ${f.label}`, (s) => {
+    s.levels = s.levels.filter((x) => x.id !== id);
+    if (s.levels.length <= 1 && (s.levels[0]?.y ?? 0) === 0) delete s.levels;   // (back to just the ground floor)
+  });
+  if (state.level === id) state.level = null;
+}
+/** Something of the plan, onto another floor (where it is on the plan stays): { kind: "wall" | "room" | …, i | id }. */
+export function moveToFloor(sel, id) {
+  const ground = levelOf(state.scene, null).id, to = id === ground ? null : id;
+  change(`moved to another floor`, (s) => {
+    const x = sel.kind === "room" ? s.rooms[sel.id] : s[{ wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs" }[sel.kind]]?.[sel.i];
+    if (!x) return;
+    if (to == null) delete x.level; else x.level = to;
+  });
+}
+
 export function addWall(a, b, kind = "int") {
   if (near(a, b)) return;
   let i;
-  change(`a new wall`, (s) => { i = (s.walls ??= []).push({ a: [r2(a[0]), r2(a[1])], b: [r2(b[0]), r2(b[1])], kind, openings: [] }) - 1; });
+  change(`a new wall`, (s) => { i = (s.walls ??= []).push(onFloor({ a: [r2(a[0]), r2(a[1])], b: [r2(b[0]), r2(b[1])], kind, openings: [] })) - 1; });
   select({ kind: "wall", i });
 }
-/** One end moved: the ends of other walls that met it there (a corner) move with it. */
+/** One end moved: the ends of other walls that met it there (a corner, on the same floor) move with it. */
 export function moveWallEnd(i, end, to) {
-  const old = state.scene.walls[i][end], at = [r2(to[0]), r2(to[1])];
+  const w0 = state.scene.walls[i], old = w0[end], at = [r2(to[0]), r2(to[1])];
   change(`moved a wall's end`, (s) => {
-    for (const w of s.walls) for (const e of ["a", "b"]) if (near(w[e], old)) w[e] = [...at];
+    for (const w of s.walls) if (sameFloor(w, w0.level)) for (const e of ["a", "b"]) if (near(w[e], old)) w[e] = [...at];
   });
 }
 export function moveWall(i, dx, dz) {
@@ -974,8 +1057,9 @@ export function addRoom(p, q, withWalls = false) {
   const id = freeRoomId();
   const sides = [[[x, z], [x + w, z]], [[x + w, z], [x + w, z + d]], [[x + w, z + d], [x, z + d]], [[x, z + d], [x, z]]].map((e) => e.map((pt) => pt.map(r2)));
   change(withWalls ? `a new room and its walls` : `a new room`, (s) => {
-    (s.rooms ??= {})[id] = { label: "Room", rect: [x, z, w, d], floor: "#D8B48A" };
-    if (withWalls) for (const [a, b] of sides) if (!covered(s.walls || [], a, b)) (s.walls ??= []).push({ a, b, kind: "int", openings: [] });
+    (s.rooms ??= {})[id] = onFloor({ label: "Room", rect: [x, z, w, d], floor: "#D8B48A" });
+    const here = (s.walls || []).filter((w) => sameFloor(w, currentLevel()));   // (a wall on another floor isn't in the way)
+    if (withWalls) for (const [a, b] of sides) if (!covered(here, a, b)) (s.walls ??= []).push(onFloor({ a, b, kind: "int", openings: [] }));
   });
   select({ kind: "room", id });
 }
@@ -1027,7 +1111,7 @@ export function addRoof(p, q) {
   const x = r2(Math.min(p[0], q[0])), z = r2(Math.min(p[1], q[1])), w = r2(Math.abs(q[0] - p[0])), d = r2(Math.abs(q[1] - p[1]));
   if (w < 0.3 || d < 0.3) return;
   let i;
-  change(`a roof`, (s) => { i = (s.roofs ??= []).push({ rect: [x, z, w, d], style: "gable" }) - 1; });
+  change(`a roof`, (s) => { i = (s.roofs ??= []).push(onFloor({ rect: [x, z, w, d], style: "gable" })) - 1; });
   select({ kind: "roof", i });
 }
 export function setRoof(i, patch, what = "changed a roof") {
@@ -1044,7 +1128,9 @@ export function removeRoof(i) {
 /** Stairs whose foot is at [x, z], going up one storey (13 steps, 3 m long). */
 export function addStairs(at) {
   let i;
-  change(`stairs`, (s) => { i = (s.stairs ??= []).push({ at: [r2(at[0]), r2(at[1])], width: 0.9, length: 3, rise: 2.6, steps: 13 }) - 1; });
+  // (up to the next floor, if there's one above: its height; else as high as a floor)
+  const v = floorView(), rise = v.cut != null ? Math.round((v.cut + 0.5 - v.y) * 100) / 100 : 2.6;
+  change(`stairs`, (s) => { i = (s.stairs ??= []).push(onFloor({ at: [r2(at[0]), r2(at[1])], width: 0.9, length: 3, rise, steps: Math.max(3, Math.round(rise / 0.2)) })) - 1; });
   select({ kind: "stairs", i });
 }
 export function setStairs(i, patch, what = "changed the stairs") {

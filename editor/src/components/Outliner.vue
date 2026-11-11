@@ -114,6 +114,7 @@ function wallName(w, i) {
   const names = [];
   const overlap = (p, q, lo, hi) => Math.min(Math.max(p, q), hi) - Math.max(Math.min(p, q), lo);
   for (const [id, r] of Object.entries(s.value.rooms || {})) {
+    if ((r.level ?? null) !== (w.level ?? null)) continue;   // (🏢 a room on another floor isn't along it)
     const [x, z, W, D] = r.rect, near = (v, edge) => Math.abs(v - edge) < 0.25;
     const along = Math.abs(w.a[1] - w.b[1]) < 0.05 ? (near(w.a[1], z) || near(w.a[1], z + D)) && overlap(w.a[0], w.b[0], x, x + W) > 0.2
       : Math.abs(w.a[0] - w.b[0]) < 0.05 ? (near(w.a[0], x) || near(w.a[0], x + W)) && overlap(w.a[1], w.b[1], z, z + D) > 0.2 : false;
