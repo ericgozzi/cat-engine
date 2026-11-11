@@ -76,3 +76,10 @@ test("the file is checked: how a wall is shown, where it's cut", () => {
   assert.ok(bad.some((p) => p.path === "walls[0].show"));
   assert.ok(bad.some((p) => p.path === "walls[0].cutH"));
 });
+
+test("an outside wall on auto lowers when it faces you, wherever the camera looks (the street, an island)", () => {
+  const s = E.loadScene(house);
+  s.faceCamera(FROM_SOUTH, 1, new THREE.Vector3(2, 0, 9));   // (looking at something south of the house)
+  assert.equal(cutOf(s, 0), 0.28);
+  s.dispose();
+});

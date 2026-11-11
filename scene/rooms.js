@@ -121,7 +121,7 @@ export function buildRooms(root, json, rooms, center) {
         c.scale.set(q - p, 0.02, t + 0.012);
       });
     };
-    walls.push({ g, mode, H, cutH, h: mode === "cut" ? cutH : H, plane, glassMine, normal: new THREE.Vector2(dir.y, -dir.x), mid: a.clone().add(b).multiplyScalar(0.5), capAt, shownH: -1 });
+    walls.push({ g, mode, autoExt: show === "auto" && ext, H, cutH, h: mode === "cut" ? cutH : H, plane, glassMine, normal: new THREE.Vector2(dir.y, -dir.x), mid: a.clone().add(b).multiplyScalar(0.5), capAt, shownH: -1 });
   });
   // where the walls are cut now: each one's plane (in the world's numbers) and its cap
   const v = new THREE.Vector3();
@@ -174,7 +174,8 @@ export function buildRooms(root, json, rooms, center) {
     d.copy(dir).applyQuaternion(q);   // (in the scene's numbers: it may be turned)
     const T = looking ? (() => { root.worldToLocal(at.copy(looking)); return new THREE.Vector2(at.x, at.z); })() : middle;
     for (const w of walls) {
-      const camSide = -(w.normal.x * d.x + w.normal.y * d.z), lookSide = w.normal.dot(T.clone().sub(w.mid));
+      // (an outside wall left on auto: in the way of the middle of the rooms, as always, wherever the camera looks)
+      const camSide = -(w.normal.x * d.x + w.normal.y * d.z), lookSide = w.normal.dot((w.autoExt ? middle : T).clone().sub(w.mid));
       // (in the way: the camera on one side of it, what's looked at on the other)
       const between = (camSide > 0.2 && lookSide < -0.05) || (camSide < -0.2 && lookSide > 0.05);
       const want = wallsMode === "up" ? w.H : wallsMode === "down" ? w.cutH
