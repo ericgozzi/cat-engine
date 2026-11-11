@@ -695,11 +695,12 @@ export function nodeOwner(name) {
 }
 export const nodeNames = () => Object.keys(resolveScene(state.scene).nodes);
 /** Moved with the gizmo: { x, z } in the scene's numbers. */
-export function moveNode(name, { x, z }) {
+/** A walking point moved to x, z (and y, its height: not given, it stays). Saved as [x, z, y]. */
+export function moveNode(name, { x, y, z }) {
   const o = nodeOwner(name);
   if (o === undefined) return;
   change(`moved walking point ${name}`, (s) => {
-    if (o === null) { const h = s.paths.nodes[name]?.[2]; s.paths.nodes[name] = h != null ? [r3(x), r3(z), h] : [r3(x), r3(z)]; }   // (its height stays: 🏢 its floor, a stair)
+    if (o === null) s.paths.nodes[name] = [r3(x), r3(z), r3(y ?? s.paths.nodes[name]?.[2] ?? 0) || 0];
     else { const it = s.layout[o], l = toItem(it, x, 0, z, 0); it.nodes[name] = [l.x, l.z]; }
   });
 }
@@ -712,7 +713,7 @@ export function freeNodeName() {
 }
 /** A new walking point at [x, z] (the scene's own), linked to another one (from), if given. */
 // 🏢 a walking point (or a spot) on the floor being worked on: at its height, unless it says its own ([x, z, y])
-const pointAt = (at) => { const y = r2(at[2] ?? floorView().y); return Math.abs(y) > 0.005 ? [r2(at[0]), r2(at[1]), y] : [r2(at[0]), r2(at[1])]; };
+const pointAt = (at) => [r2(at[0]), r2(at[1]), r2(at[2] ?? floorView().y) || 0];   // (always [x, z, y]: where it is, how high)
 /** The walking points on the floor being worked on (their height near its own): { name: [x, z, y?] }. */
 export function nodesHere(nodes) {
   const y = floorView().y;

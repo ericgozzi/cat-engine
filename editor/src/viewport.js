@@ -48,7 +48,7 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
  * In walls mode sel can also be { kind: "wall", i, end?, opening? } | { kind: "room", id }.
  * A route's step: { kind: "route", key: "steps" | "steps2" | "solo" | "local:3", j } → change { x, y, z, turn }.
  * A place's point: { kind: "place", name, owner (a layout index | null), k } → { x, y, z } · a walking point:
- * { kind: "node", name } → { x, z }.
+ * { kind: "node", name } → { x, y, z }.
  * Several picked (sel the active one, more the others: things): they move, turn and size with it, as one step
  * (onBatch(what, fn): fn calls onMoved for each). onPick(sel, event) (Shift / Ctrl: add it); onBox(sels, "set" | "add" |
  * "remove"): a box dragged. onModal({ op, axis, text } | null): G / R / S going on (or done). onMenu({ x, y }, sel | null):
@@ -987,7 +987,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!p && !n) return null;
     const o = new THREE.Object3D();
     o.userData.overlay = true;
-    if (n) o.position.set(n[0], 0.03, n[1]);
+    if (n) o.position.set(n[0], n[2] ?? 0, n[1]);   // (at its height)
     else { o.position.set(p.x, p.y || 0, p.z); o.rotation.y = p.turn ?? p.rot ?? 0; }
     world.add(o);
     o.updateMatrixWorld(true);
@@ -1049,10 +1049,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (sel.kind === "node") {
       const n = current.data.nodes[sel.name];
       if (!n) return;
-      handle.position.set(n[0], 0.03, n[1]);
+      handle.position.set(n[0], n[2] ?? 0, n[1]);   // (where it is: 🏢 on its floor, up a stair)
       handle.rotation.set(0, 0, 0);
       handle.visible = true;
-      mover.attach(handle, { move: true, lift: false, turn: false });
+      mover.attach(handle, { move: true, lift: true, turn: false });
       return;
     }
     if (sel.kind === "place" && sel.k !== undefined) {

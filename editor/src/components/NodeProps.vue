@@ -8,7 +8,7 @@ import { resolveScene } from "@engine/index.js";
 
 const name = computed(() => state.sel.name);
 const data = computed(() => resolveScene(state.scene));
-const at = computed(() => data.value.nodes[name.value] || [0, 0]);
+const at = computed(() => data.value.nodes[name.value] || [0, 0, 0]);   // [x, z, y]
 const owner = computed(() => A.nodeOwner(name.value));
 const links = computed(() => (state.scene.paths?.edges || []).filter((e) => e.includes(name.value)).map(([a, b]) => (a === name.value ? b : a)));
 // (a place can be a point of the network too)
@@ -21,10 +21,13 @@ const num = (e) => { const v = Number(e.target.value); return Number.isFinite(v)
 const setAt = (k, e) => {
   const v = num(e);
   if (v === undefined) return;
-  const p = [...at.value];
+  const p = [at.value[0], at.value[1], at.value[2] ?? 0];
   p[k] = v;
-  A.moveNode(name.value, { x: p[0], z: p[1] });
+  A.moveNode(name.value, { x: p[0], y: p[2], z: p[1] });
 };
+// 🏢 onto the floor being worked on (its height)
+const floorY = computed(() => (state.version, A.floorView().y));
+const ontoFloor = () => A.moveNode(name.value, { x: at.value[0], y: floorY.value, z: at.value[1] });
 const setOn = (e) => { const v = e.target.value; A.setMarkOwner("node", name.value, v === "" ? null : Number(v)); e.target.value = owner.value ?? ""; };
 const linkTo = (e) => { const to = e.target.value; e.target.value = ""; if (to) A.linkNodes(name.value, to); };
 const startLink = () => { state.linking = name.value; };
@@ -45,8 +48,10 @@ const spotFromHere = () => { const from = name.value; select(null); state.placin
   <div class="grid xz">
     <label>x</label><input type="number" step="0.05" :value="at[0]" @change="setAt(0, $event)">
     <label>z</label><input type="number" step="0.05" :value="at[1]" @change="setAt(1, $event)">
+    <label title="How high it is: its floor, or up a stair">y</label><input type="number" step="0.05" :value="at[2] ?? 0" :disabled="owner !== null" @change="setAt(2, $event)">
   </div>
-  <p class="hint pad">{{ owner === null ? "Drag the red dot to move it." : "On a thing: it moves with it (drag it here, its numbers stay the thing's own)." }}</p>
+  <p v-if="owner === null && Math.abs((at[2] ?? 0) - floorY) > 0.005" class="hint pad"><button class="link" @click="ontoFloor">⤓ Onto this floor ({{ floorY }} m)</button></p>
+  <p class="hint pad">{{ owner === null ? "Drag the red dot to move it, up and down too." : "On a thing: it moves with it (drag it here, its numbers stay the thing's own)." }}</p>
   <h2>Linked to · {{ links.length }}</h2>
   <div v-for="n in links" :key="n" class="link-row">
     <button class="name" @click="select({ kind: isPlace(n) ? 'place' : 'node', name: n })">{{ isPlace(n) ? "📍" : "•" }} {{ n }}</button>
