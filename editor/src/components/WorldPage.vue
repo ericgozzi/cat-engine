@@ -19,7 +19,10 @@ const picked = ref(null);        // { kind: "scene" | "slot" | "camera" | "look"
 const preview = reactive({});    // slot → the scene file tried in it (not saved)
 const problems = ref([]);        // the links that didn't work
 const points = ref([]);          // every spot and point of the paths, to link and walk between
-const showPaths = ref(true), follow = ref(false);
+// What's drawn over the world, each on or off (the bar over the view; remembered on this computer)
+const SHOWN = [{ id: "paths", emoji: "🛤", label: "Paths" }, { id: "cameras", emoji: "📷", label: "Cameras" }, { id: "slots", emoji: "⭕", label: "Island slots" }];
+const shown = reactive({ paths: true, cameras: true, slots: true, ...(() => { try { return JSON.parse(localStorage.getItem("world-shown")) || {}; } catch { return {}; } })() });
+const showPaths = computed(() => shown.paths), follow = ref(false);
 const addFile = ref(""), linkA = ref(""), linkB = ref(""), walkFrom = ref(""), walkTo = ref("");
 const walk = ref(null);          // { good, text }
 let world = null, gizmo = null, lines = null, epoch = 0;
@@ -68,9 +71,9 @@ async function build() {
     listenForPicks();
     drawPaths();
     if (!cam) frameAll();
-    // looking through a view: still through it, as it is now (an edit to its numbers shows at once, the camera stays)
-    if (looking.value && w.camera.spots.includes(looking.value)) w.camera.goTo(looking.value, { over: 0 });
-    else looking.value = null;
+    // looking through a view: still through it (the camera stays where it is)
+    if (looking.value && !w.camera.spots.includes(looking.value)) looking.value = null;
+    showLooking();
     listPoints();
     sceneViews.value = w.camera.spots.filter((n) => n.includes(":"));
     pick(picked.value);
@@ -93,6 +96,7 @@ async function fillSlot(slot) {
   ring.userData.pick = { kind: "slot", name: slot.name };
   world.root.add(ring);
   markers.set(`slot:${slot.name}`, ring);
+  ring.visible = shown.slots;
   try { world.link(slot.from, slot.dock, { road: true }); }
   catch (e) { problems.value.push({ link: { a: slot.from, b: slot.dock }, message: e.message }); }
   if (!preview[slot.name]) return;
@@ -140,7 +144,7 @@ function listenForPicks() {
     const r = el.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), world.three.camera);
     // (the cameras' solid parts and dots, the slots' rings; never the lines, which a ray hits from far away)
-    const hit = ray.intersectObjects([...markers.values(), ...[...aims.values()].flatMap((m) => [m.body, m.dot])], true).find((h) => h.object.isMesh && h.object.userData.pick);
+    const hit = ray.intersectObjects([...markers.values(), ...[...aims.values()].flatMap((m) => [m.body, m.dot])], true).find((h) => h.object.isMesh && h.object.userData.pick && h.object.visible && h.object.parent?.visible !== false);
     if (hit) return pick(hit.object.userData.pick);
     const roots = (def.value.scenes || []).map((s) => world.scene(s.name)?.scene.root).filter(Boolean);
     const inScene = ray.intersectObjects(roots, true)[0];
@@ -213,6 +217,7 @@ function pick(p) {
   setMode(turns(picked.value) ? mode.value : "translate");
   const o = targetOf(picked.value);
   if (o) gizmo?.attach(o); else gizmo?.detach();
+  arrowsShown();
 }
 function setMode(m) {
   mode.value = m;
@@ -228,7 +233,7 @@ function moved() {
   else if (p.kind === "slot") e.at = [ROUND(x), ROUND(z), ROUND(y - 0.03)];
   else if (p.kind === "look" || !e.at) e.look = [ROUND(x), ROUND(y), ROUND(z)];
   else e.at = [ROUND(x), ROUND(y), ROUND(z)];
-  save();
+  if (p.kind === "camera" || p.kind === "look") saveCameras(); else save();
 }
 function keys(e) {
   if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
@@ -237,13 +242,27 @@ function keys(e) {
 }
 
 // ── Saving: into the file, then built again ──
-async function save() {
+async function saveFile() {
   const { scenes, links, slots, cameraSpots } = def.value;
   try {
     await api.save(file.value, clone({ scenes, links, slots, cameraSpots }));
     status("Saved");
-  } catch (e) { error.value = e.message; return; }
-  build();
+    return true;
+  } catch (e) { error.value = e.message; return false; }
+}
+async function save() { if (await saveFile()) build(); }
+// A camera view changed: into the file, and only the cameras drawn again (nothing else moves, the view stays)
+async function saveCameras() {
+  if (!world) return;
+  for (const m of aims.values()) world.root.remove(m.body, m.dot, m.line);
+  aims.clear();
+  for (const k of [...markers.keys()]) if (/^(camera|look):/.test(k)) markers.delete(k);
+  for (const c of def.value.cameraSpots) cameraMarker(c);
+  world.camera.setSpots(def.value.cameraSpots);
+  if (looking.value && !world.camera.spots.includes(looking.value)) looking.value = null;
+  pick(picked.value);
+  showLooking();
+  await saveFile();
 }
 function setNumber(x, i, value) {
   const v = Number(value);
@@ -262,7 +281,7 @@ function rename(kind, x, value) {
   if (kind === "slot" && preview[x.name]) { preview[name] = preview[x.name]; delete preview[x.name]; }
   x.name = name;
   if (wasPicked) picked.value = { ...picked.value, name };
-  save();
+  if (kind === "camera") saveCameras(); else save();
 }
 // ── Island slots ──
 function addSlot() {
@@ -286,35 +305,66 @@ function addCamera() {
   const name = uniqueIn(def.value.cameraSpots, "view");
   def.value.cameraSpots.push({ name, ...asView(world.camera.here()) });
   picked.value = { kind: "camera", name };
-  save();
+  saveCameras();
 }
 function removeCamera(name) {
   def.value.cameraSpots = def.value.cameraSpots.filter((c) => c.name !== name);
   for (const s of def.value.slots) if (s.camera === name) delete s.camera;
   if (picked.value?.name === name) picked.value = null;
   if (looking.value === name) looking.value = null;
-  save();
+  saveCameras();
 }
 function useThisView(c) {
   delete c.at; delete c.fov;
   Object.assign(c, asView(world.camera.here()));
-  save();
+  saveCameras();
 }
 // iso: the flat view, people can still turn it. perspective: a fixed view, from a place, through a lens.
 function setProjection(c, projection) {
   c.projection = projection;
   if (projection === "perspective") { c.at = [c.look[0], c.look[1] + 1, c.look[2] + 12]; c.fov = 40; delete c.turn; delete c.tilt; }
   else { delete c.at; delete c.fov; c.turn = 0; c.tilt = 55; }
-  save();
+  saveCameras();
 }
 function setCam(c, key, i, value) {
   const v = Number(value);
   if (!Number.isFinite(v)) return;
   if (i == null) c[key] = v; else c[key][i] = v;
-  save();
+  saveCameras();
 }
-function lookThrough(name) { world.camera.goTo(name); looking.value = name; }
-function stopLooking() { looking.value = null; world.camera.home({ over: 0 }); frameAll(); }
+// 👁 Through a camera view, like a camera in Blender: on and off, and back to where you were. Its own camera and dot
+// are hidden meanwhile (you're in it); its numbers can change and the view goes with them.
+let before = null;   // the view you had before looking through one
+function lookThrough(name) {
+  if (looking.value === name) return stopLooking();
+  if (!looking.value) before = world.camera.here();
+  looking.value = name;
+  showLooking();
+}
+function stopLooking() {
+  looking.value = null;
+  showLooking();
+  if (before) world.camera.goTo(undefined, { view: before, over: 0 });
+  before = null;
+}
+function toggleShown(id) {
+  shown[id] = !shown[id];
+  try { localStorage.setItem("world-shown", JSON.stringify(shown)); } catch {}
+  drawPaths();
+  for (const [k, o] of markers) if (k.startsWith("slot:")) o.visible = shown.slots;
+  showLooking();
+}
+// the arrows: on what's picked, if it's shown (not the camera you're looking through, nor a hidden one)
+function arrowsShown() {
+  if (!gizmo) return;
+  gizmo.getHelper().visible = !!gizmo.object?.visible;   // (a hidden one: no arrows either)
+}
+function showLooking() {
+  if (!world) return;
+  for (const [name, m] of aims) for (const o of [m.body, m.dot, m.line]) o.visible = shown.cameras && name !== looking.value;
+  arrowsShown();
+  if (looking.value) world.camera.goTo(looking.value, { over: 0 });
+}
 function addScene() {
   if (!addFile.value) return;
   const base = addFile.value.split("/").pop().replace(".json", "").replace(/[^\w-]/g, "");
@@ -387,6 +437,7 @@ const close = () => { state.page = null; };
     <div class="body">
       <div class="stagebox">
         <div ref="box" class="stage" />
+        <div v-if="def" class="shown"><button v-for="x in SHOWN" :key="x.id" :class="{ on: shown[x.id] }" :title="`${shown[x.id] ? 'Hide' : 'Show'} the ${x.label.toLowerCase()}`" @click="toggleShown(x.id)">{{ x.emoji }} {{ x.label }}</button></div>
         <pre v-if="error" class="err">{{ error }}</pre>
       </div>
       <aside v-if="def">
@@ -396,7 +447,6 @@ const close = () => { state.page = null; };
             <option v-for="w in worlds" :key="w.file" :value="w.file">{{ w.emoji }} {{ w.label || w.id }}</option>
           </select>
           <p class="hint">From {{ def.base }}: its metres are the world's.</p>
-          <label class="check"><input v-model="showPaths" type="checkbox" @change="drawPaths"> Show the paths</label>
         </div>
 
         <div class="block">
@@ -501,6 +551,10 @@ const close = () => { state.page = null; };
 .stagebox { position: relative; min-height: 0; background: var(--stage); display: flex; flex-direction: column; }
 .stage { flex: 1; min-height: 0; position: relative; overflow: hidden; }
 .stage :deep(canvas) { display: block; width: 100% !important; height: 100% !important; }
+/* what's drawn over the world: on or off */
+.shown { position: absolute; top: 8px; left: 8px; display: flex; gap: 4px; z-index: 2; }
+.shown button { font: inherit; font-size: 12px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line, #ccc); background: color-mix(in srgb, var(--panel) 85%, transparent); color: inherit; opacity: 0.55; cursor: pointer; }
+.shown button.on { opacity: 1; box-shadow: inset 0 -2px 0 var(--accent); }
 .err { position: absolute; left: 12px; right: 12px; bottom: 12px; margin: 0; padding: 10px; background: var(--panel); border: 1px solid var(--red); border-radius: 6px; font: 12px/1.5 var(--mono); white-space: pre-wrap; }
 aside { border-left: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; overflow: auto; }
 .block { padding: 8px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 5px; }
