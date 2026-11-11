@@ -1130,6 +1130,25 @@ export function splitWall(i, at) {
 
 // ── Roofs (a rectangle: gable, hip or flat, on the outside walls' tops) and stairs (a straight flight from its foot) ──
 /** A roof over the rectangle from two opposite corners. */
+// ── Slabs: a floor with no room (a landing, a terrace): rect [x, z, w, d], its colour, its floor ──
+export function addSlab(p, q) {
+  const x = r2(Math.min(p[0], q[0])), z = r2(Math.min(p[1], q[1])), w = r2(Math.abs(q[0] - p[0])), d = r2(Math.abs(q[1] - p[1]));
+  if (w < 0.2 || d < 0.2) return;
+  let i;
+  change(`a floor (no room)`, (s) => { i = (s.slabs ??= []).push(onFloor({ rect: [x, z, w, d] })) - 1; });
+  select({ kind: "slab", i });
+}
+export function setSlab(i, patch, what = "changed a floor (no room)") {
+  change(what, (s) => { const r = s.slabs[i]; for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete r[k]; else r[k] = v; } });
+}
+/** Moved with the gizmo: its middle is now at x, z. */
+export function moveSlab(i, x, z) {
+  change(`moved a floor (no room)`, (s) => { const r = s.slabs[i].rect; s.slabs[i].rect = [r2(x - r[2] / 2), r2(z - r[3] / 2), r[2], r[3]]; });
+}
+export function removeSlab(i) {
+  select(null);
+  change(`deleted a floor (no room)`, (s) => { s.slabs.splice(i, 1); if (!s.slabs.length) delete s.slabs; });
+}
 export function addRoof(p, q) {
   const x = r2(Math.min(p[0], q[0])), z = r2(Math.min(p[1], q[1])), w = r2(Math.abs(q[0] - p[0])), d = r2(Math.abs(q[1] - p[1]));
   if (w < 0.3 || d < 0.3) return;

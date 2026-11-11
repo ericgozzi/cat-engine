@@ -30,8 +30,11 @@ export function buildRooms(root, json, rooms, center) {
   catcher.position.set(center.x, Math.min(0, levelsOf(json)[0].y ?? 0) - 0.31, center.z);
   catcher.receiveShadow = true;
   root.add(catcher);
-  const slabs = [...Object.values(rooms), ...(json.slabs || []).map((s) => ({ x: s.rect[0], z: s.rect[1], w: s.rect[2], d: s.rect[3], color: s.color, level: s.level }))];
-  for (const r of slabs) tag(box(root, r.w + 0.3, 0.3, r.d + 0.3, r.color || S.slab, r.x + r.w / 2, lv(r.level).y - 0.32, r.z + r.d / 2, { r: 0.02 }), r.level);
+  const slabs = [...Object.values(rooms), ...(json.slabs || []).map((s, i) => ({ x: s.rect[0], z: s.rect[1], w: s.rect[2], d: s.rect[3], color: s.color, level: s.level, slab: i }))];
+  for (const r of slabs) {
+    const m = tag(box(root, r.w + 0.3, 0.3, r.d + 0.3, r.color || S.slab, r.x + r.w / 2, lv(r.level).y - 0.32, r.z + r.d / 2, { r: 0.02 }), r.level);
+    if (r.slab !== undefined) m.userData.slab = r.slab;   // (a floor with no room: the landing… the editor picks it by it)
+  }
 
   const floors = {};
   for (const [id, r] of Object.entries(rooms)) {

@@ -377,14 +377,17 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
                 <small>{{ (w.openings || []).map((o) => (o.type === "door" ? "🚪" : "🪟")).join("") }} {{ wallLength(w).toFixed(1) }} m</small>
               </button>
             </template>
-            <template v-if="(s.roofs || []).length || (s.stairs || []).length">
-              <div class="sub" @click="toggle('extras')"><span class="chev">{{ chev("extras") }}</span> Roofs & stairs <small>{{ (s.roofs || []).length + (s.stairs || []).length }}</small></div>
+            <template v-if="(s.roofs || []).length || (s.stairs || []).length || (s.slabs || []).length">
+              <div class="sub" @click="toggle('extras')"><span class="chev">{{ chev("extras") }}</span> Roofs, stairs & landings <small>{{ (s.roofs || []).length + (s.stairs || []).length + (s.slabs || []).length }}</small></div>
               <template v-if="isOpen('extras')">
                 <button v-for="(r, i) in s.roofs || []" :key="`r${i}`" class="row in" :class="{ on: state.sel?.kind === 'roof' && state.sel.i === i }" @click="pickPlan({ kind: 'roof', i })">
                   <span class="ic">🏠</span> roof {{ i + 1 }} <small>{{ r.style || "gable" }} · {{ r.rect[2] }} × {{ r.rect[3] }} m</small>
                 </button>
                 <button v-for="(st, i) in s.stairs || []" :key="`s${i}`" class="row in" :class="{ on: state.sel?.kind === 'stairs' && state.sel.i === i }" @click="pickPlan({ kind: 'stairs', i })">
                   <span class="ic">🪜</span> stairs {{ i + 1 }} <small>{{ st.steps || 12 }} steps · {{ st.rise ?? 2.6 }} m up</small>
+                </button>
+                <button v-for="(sl, i) in s.slabs || []" :key="`f${i}`" class="row in" :class="{ on: state.sel?.kind === 'slab' && state.sel.i === i }" @click="pickPlan({ kind: 'slab', i })">
+                  <span class="ic">⬛</span> floor {{ i + 1 }} <small>no room · {{ sl.rect[2] }} × {{ sl.rect[3] }} m</small>
                 </button>
               </template>
             </template>

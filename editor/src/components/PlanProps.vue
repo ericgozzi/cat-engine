@@ -26,6 +26,15 @@ const wall = computed(() => (sel.value?.kind === "wall" ? state.scene?.walls?.[s
 const room = computed(() => (sel.value?.kind === "room" ? state.scene?.rooms?.[sel.value.id] : null));
 const roof = computed(() => (sel.value?.kind === "roof" ? state.scene?.roofs?.[sel.value.i] : null));
 const stairs = computed(() => (sel.value?.kind === "stairs" ? state.scene?.stairs?.[sel.value.i] : null));
+// ⬛ a floor with no room (a landing, a terrace): where, how big, its colour
+const slab = computed(() => (sel.value?.kind === "slab" ? state.scene?.slabs?.[sel.value.i] : null));
+const setSlabRect = (k, e) => {
+  const v = num(e);
+  if (v === undefined || (k >= 2 && v < 0.2)) return;
+  const r = [...slab.value.rect];
+  r[k] = v;
+  A.setSlab(sel.value.i, { rect: r });
+};
 const setRoofRect = (k, e) => {
   const v = num(e);
   if (v === undefined || (k >= 2 && v < 0.3)) return;
@@ -188,6 +197,22 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
   </template>
 
   <!-- a room -->
+  <template v-else-if="slab">
+    <h2>⬛ Floor {{ sel.i + 1 }} <small class="kind">no room: a landing, a terrace</small></h2>
+    <div class="grid">
+      <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(slab)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
+      <label>Colour</label><input type="color" :value="slab.color || state.scene.wallStyle?.slab || '#D2C6B6'" @change="A.setSlab(sel.i, { color: $event.target.value.toUpperCase() })">
+    </div>
+    <h2>Where · how big</h2>
+    <div class="grid xyz">
+      <label>x</label><input type="number" step="0.05" :value="slab.rect[0]" @change="setSlabRect(0, $event)">
+      <label>z</label><input type="number" step="0.05" :value="slab.rect[1]" @change="setSlabRect(1, $event)">
+      <label>wide</label><input type="number" step="0.05" min="0.2" :value="slab.rect[2]" @change="setSlabRect(2, $event)">
+      <label>deep</label><input type="number" step="0.05" min="0.2" :value="slab.rect[3]" @change="setSlabRect(3, $event)">
+    </div>
+    <p class="hint pad">x, z: its corner nearest the plan's 0, 0 (wide along x, deep along z). Drag the arrows to move it.</p>
+    <div class="actions"><button class="btn danger" title="Del" @click="A.removeSlab(sel.i)">🗑 Delete this floor</button></div>
+  </template>
   <template v-else-if="room">
     <h2>🟫 {{ room.label || sel.id }} <small class="kind">a room</small></h2>
     <div class="grid">

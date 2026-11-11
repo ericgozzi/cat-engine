@@ -134,7 +134,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (s.end || s.opening !== undefined) return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
       return onMoved(s, { dx: r3(o.position.x - w.a[0]), dz: r3(o.position.z - w.a[1]) });
     }
-    if (s.kind === "room") return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
+    if (s.kind === "room" || s.kind === "slab") return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
     if (s.kind === "group") return onMoved(s, { at: o.position.toArray().map(r3), rot: degrees(o), scale: o.scale.toArray().map(r3) });
     if (s.kind === "part") {
       const b = bases.get(o);
@@ -222,7 +222,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   // the ground stay as they are, to see where one walks
   const ghosts = new Map();   // a material → its see-through copy
   // (paths mode: all but the floors faded; walls mode: the furniture, not the plan: walls, floors, roofs, stairs)
-  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "stairs"].some((k) => x.userData[k] !== undefined)) return true; return false; };
+  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "stairs", "slab"].some((k) => x.userData[k] !== undefined)) return true; return false; };
   function ghost(on = mode === "paths" || mode === "walls") {
     if (!current) return;
     const b = new THREE.Box3();
@@ -549,7 +549,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (!off) { d.style.left = `${((v.x + 1) / 2) * w}px`; d.style.top = `${((1 - v.y) / 2) * h}px`; }
     }
     // what's being drawn: a wall's length, a room's or a roof's size
-    const p = drawAt, on = tool && draft && p && (tool === "wall" || tool === "room" || tool === "roof");
+    const p = drawAt, on = tool && draft && p && (tool === "wall" || tool === "room" || tool === "roof" || tool === "slab");
     draftLabel.style.display = on ? "" : "none";
     if (!on) return;
     draftLabel.textContent = tool === "wall" ? `${Math.hypot(p[0] - draft[0], p[1] - draft[1]).toFixed(2)} m` : `${Math.abs(p[0] - draft[0]).toFixed(2)} × ${Math.abs(p[1] - draft[1]).toFixed(2)} m`;
@@ -802,7 +802,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     brushRing.position.set(p[0], groundY(p[0], p[1]) + 0.03, p[1]);
     // (the ground's outline or a painted area: its points so far, on to where the mouse is, and back to the first)
     const poly = (tool === "outline" || tool === "paint") && Array.isArray(draft?.[0]);
-    const pts = !draft ? [] : poly ? [...draft, p, ...(draft.length >= 2 ? [draft[0]] : [])] : tool === "room" || tool === "roof"
+    const pts = !draft ? [] : poly ? [...draft, p, ...(draft.length >= 2 ? [draft[0]] : [])] : tool === "room" || tool === "roof" || tool === "slab"
       ? [[draft[0], draft[1]], [p[0], draft[1]], [p[0], p[1]], [draft[0], p[1]], [draft[0], draft[1]]]
       : [[draft[0], draft[1]], [p[0], p[1]]];
     draftLine.geometry.dispose();
@@ -899,6 +899,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (s.kind === "wall") return current.root.children.find((c) => c.userData.wall === s.i) || null;
     if (s.kind === "room") return current.root.children.find((c) => c.userData.room === s.id) || null;
     if (s.kind === "stairs") return current.root.children.find((c) => c.userData.stairs === s.i) || null;
+    if (s.kind === "slab") return current.root.children.find((c) => c.userData.slab === s.i) || null;
     if (s.kind === "camera") return (s.look ? marks3.cams[s.i ?? 0]?.look : marks3.cams[s.i ?? 0]?.g) || null;
     if (s.kind === "sun") return marks3.sun || null;
     if (s.kind === "light") return marks3.lights[s.i]?.g || null;
@@ -923,6 +924,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (stairs) return { kind: "stairs", i: stairs.userData.stairs };
       const wall = chain.find((o) => o.userData.wall !== undefined);
       if (wall) return { kind: "wall", i: wall.userData.wall };
+      const slab = chain.find((o) => o.userData.slab !== undefined);
+      if (slab) return { kind: "slab", i: slab.userData.slab };
       const floor = chain.find((o) => o.userData.room !== undefined);
       return floor ? { kind: "room", id: floor.userData.room } : null;
     }
@@ -1086,7 +1089,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       box.setFromObject(o); box.visible = true;
       return;
     }
-    if (sel.kind === "room") {
+    if (sel.kind === "room" || sel.kind === "slab") {
       mover.attach(o, { move: true, lift: false, turn: false });
       box.setFromObject(o); box.visible = true;
       return;

@@ -115,6 +115,7 @@ onMounted(() => {
       else if (sel.kind === "wall" && sel.end) moveWallEnd(sel.i, sel.end, [c.x, c.z]);
       else if (sel.kind === "wall" && sel.opening !== undefined) moveOpening(sel.i, sel.opening, [c.x, c.z]);
       else if (sel.kind === "roof") moveRoof(sel.i, c.x, c.z);
+      else if (sel.kind === "slab") A.moveSlab(sel.i, c.x, c.z);
       else if (sel.kind === "stairs") moveStairs(sel.i, c);
       else if (sel.kind === "wall") moveWall(sel.i, c.dx, c.dz);
       else if (sel.kind === "room") moveRoom(sel.id, c.x, c.z);
@@ -141,6 +142,7 @@ onMounted(() => {
       if (state.tool === "wall") { addWall(state.draft, p); state.draft = p; }
       else if (state.tool === "room") { addRoom(state.draft, p, state.roomWalls); state.draft = null; }
       else if (state.tool === "roof") { addRoof(state.draft, p); state.draft = null; state.tool = null; }
+      else if (state.tool === "slab") { A.addSlab(state.draft, p); state.draft = null; state.tool = null; }
     },
     // the door or window tool, clicked on a wall (it goes on: Esc stops)
     onOpening: (i, type, along) => addOpeningAt(i, type, along),
@@ -216,7 +218,7 @@ const newLight = (type) => {
 };
 watch(() => state.mode, (m) => {
   state.tool = null; state.draft = null; state.draftNode = null; state.placing = null;
-  if (m !== "walls" && ["wall", "room", "roof", "stairs"].includes(state.sel?.kind)) select(null);
+  if (m !== "walls" && ["wall", "room", "roof", "stairs", "slab"].includes(state.sel?.kind)) select(null);
   if (m === "paths" && ["item", "part", "local", "group"].includes(state.sel?.kind)) select(null);
   if (m === "lights" && !["light", "sun", "camera", "item", "part"].includes(state.sel?.kind)) select(null);
   if (m === "ground") select(null);   // (the panel shows the ground)
@@ -381,6 +383,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
           <button :class="{ on: state.tool === 'door' }" title="Doors: click on a wall where one goes (Esc stops)" @click="tool('door')">🚪</button>
           <button :class="{ on: state.tool === 'window' }" title="Windows: click on a wall where one goes (Esc stops)" @click="tool('window')">🪟</button>
           <button :class="{ on: state.tool === 'roof' }" title="A roof: click two opposite corners (over the outside walls)" @click="tool('roof')">🏠</button>
+          <button :class="{ on: state.tool === 'slab' }" title="A floor with no room (a landing, a terrace): click two opposite corners" @click="tool('slab')">⬛</button>
           <button :class="{ on: state.tool === 'stairs' }" title="Stairs: click where their foot is (then turn them: R)" @click="tool('stairs')">🪜</button>
         </template>
         <template v-else-if="state.doc === 'scene' && state.mode === 'ground'">
@@ -431,6 +434,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span v-else-if="state.tool === 'node'" class="hint-line">{{ state.draftNode ? `Click where the next walking point goes (linked to ${state.draftNode}), or an existing one to link to it` : "Click where the first walking point goes (or an existing one, to go on from it)" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends the line" : "stops" }}</span>
       <span v-else-if="state.tool === 'link'" class="hint-line">{{ state.draftNode ? `Click the point to link ${state.draftNode} to` : "Click a walking point (or a place) to link from" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends" : "stops" }}</span>
       <span v-else-if="state.tool === 'room'" class="hint-line">{{ state.draft ? "Click the opposite corner" : "Click one corner of the room" }}{{ state.roomWalls ? " (its walls too)" : "" }} · <kbd>Esc</kbd> stops</span>
+      <span v-else-if="state.tool === 'slab'" class="hint-line">{{ state.draft ? "Click the opposite corner" : "Click one corner of the floor (a landing, a terrace)" }} · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'roof'" class="hint-line">{{ state.draft ? "Click the opposite corner" : "Click one corner of the roof (over the outside walls)" }} · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'stairs'" class="hint-line">Click where the foot of the stairs is (they go up away from it: turn them with <kbd>R</kbd>) · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'door' || state.tool === 'window'" class="hint-line">Click on a wall where the {{ state.tool }} goes · drag it along the wall afterwards · <kbd>Esc</kbd> stops</span>

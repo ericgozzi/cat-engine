@@ -6,13 +6,13 @@ import { state, undo, redo, select, picked, pickMany, batch, open, hidePicked, h
 import { view } from "./viewapi.js";
 import { LIBRARY } from "@engine/index.js";
 import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep, removeNode, removePlacePoint, removeSpot, removePlace,
-  removeClip, removeTlKey, removeTrack, removeRoof, removeStairs, removeLight, copyLight, addCamera, copyCamera, removeCamera, cameraFromView, addLight, keyCamera, mirrorPart, editMesh, addAt, NEW_SHAPES, NEW_MESHES, sharedMeshes, targetName, keyThing,
+  removeClip, removeTlKey, removeTrack, removeRoof, removeStairs, removeSlab, removeLight, copyLight, addCamera, copyCamera, removeCamera, cameraFromView, addLight, keyCamera, mirrorPart, editMesh, addAt, NEW_SHAPES, NEW_MESHES, sharedMeshes, targetName, keyThing,
   parentPicked, unparentPicked, isMark } from "./actions.js";
 
 export const COPY = { item: copyItem, part: copyPart, local: copyLocal, group: copyGroup, light: copyLight, camera: (_, s) => copyCamera(s.i ?? 0) };
 export const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom, group: removeGroup, route: (_, s) => removeStep(s.key, s.j), node: removeNode,
   place: (_, s) => (s.k !== undefined ? removePlacePoint(s.name, s.owner, s.k) : removePlace(s.name)), spot: removeSpot,
-  clip: (_, s) => removeClip(s.t, s.i), tkey: (_, s) => removeTlKey(s.t, s.i), track: (_, s) => removeTrack(s.t), roof: removeRoof, stairs: removeStairs, light: removeLight, camera: (_, s) => removeCamera(s.i ?? 0) };
+  clip: (_, s) => removeClip(s.t, s.i), tkey: (_, s) => removeTlKey(s.t, s.i), track: (_, s) => removeTrack(s.t), roof: removeRoof, stairs: removeStairs, slab: removeSlab, light: removeLight, camera: (_, s) => removeCamera(s.i ?? 0) };
 const key = (sel) => sel.i ?? sel.id ?? sel.name;
 
 /** All that's picked, copied (several: one step); the copies are picked. */
@@ -78,6 +78,7 @@ export function addItems() {
     { group: "🧱 The plan", emoji: "🪟", label: "A window", hint: "click on a wall", run: tool("window") },
     { group: "🧱 The plan", emoji: "🏠", label: "A roof", hint: "two corners", run: tool("roof") },
     { group: "🧱 The plan", emoji: "🪜", label: "Stairs", hint: "click their foot", run: tool("stairs") },
+    { group: "🧱 The plan", emoji: "⬛", label: "A floor (no room)", hint: "a landing, a terrace: two corners", run: tool("slab") },
   ];
   if (doc === "scene" && state.mode === "paths") return [
     { group: "🚶 Paths", emoji: "•", label: "A walking point", run: add("@node") },

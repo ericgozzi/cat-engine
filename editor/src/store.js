@@ -311,6 +311,7 @@ function stillThere(sel, s) {
   if (sel.kind === "wall") return !!s.walls?.[sel.i];
   if (sel.kind === "room") return !!s.rooms?.[sel.id];
   if (sel.kind === "roof") return !!s.roofs?.[sel.i];
+  if (sel.kind === "slab") return !!s.slabs?.[sel.i];
   if (sel.kind === "camera") return !!camerasOf(s)[sel.i ?? 0];
   if (sel.kind === "light") return !!s.lights?.[sel.i];
   if (sel.kind === "stairs") return !!s.stairs?.[sel.i];
