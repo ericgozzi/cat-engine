@@ -327,6 +327,75 @@ export function stairsRise(json, st) {
   if (to) return Math.max(0.3, (to.y ?? 0) - levelY(json, st.level));
   return floorHeight(json, st.level);
 }
+/**
+ * 🪜 Stairs, as they're built, in their own numbers (their foot at 0, 0 going up along z; turned and placed by turn and
+ * at): { treads: [{ x0, x1, z0, z1, top }] (each a block up from the floor: a step, a landing), wedges: [{ a0, a1, r0,
+ * r1, top }] (a spiral's, round 0, 0: angles round from +z), path: [[x, z, y]] (up the middle, a little before the foot
+ * to a little past the top: where people walk), edges: [[[x, z, y]…]] (along their sides, at the steps' tops: railings),
+ * pole: { r, h } (a spiral's) }. shape: "straight" (length long), "L" (a run, a landing, a run turning to its side:
+ * "left" or "right", length2 long), "U" (a run, a landing, a run coming back beside it, gap apart), "spiral" (round a
+ * pole, angle degrees, width wide).
+ */
+export function stairsLayout(json, st) {
+  const H = stairsRise(json, st), n = Math.max(2, stairsSteps(json, st)), h = H / n, W = st.width || 0.9;
+  const L1 = st.length || 3, L2 = st.length2 || st.length || 2, side = st.side === "left" ? 1 : -1;   // (right, going up: −x)
+  const out = { treads: [], wedges: [], path: [], edges: [], pole: null };
+  const shape = ["L", "U", "spiral"].includes(st.shape) ? st.shape : "straight";
+  if (shape === "spiral") {
+    const R = W + 0.12, r0 = 0.12, A = ((st.angle ?? 300) * Math.PI) / 180, s2 = side > 0 ? 1 : -1, rm = (R + r0) / 2;
+    const at = (a, r) => [Math.sin(s2 * a) * r, Math.cos(s2 * a) * r];
+    for (let k = 0; k < n; k++) out.wedges.push({ a0: (A * k) / n, a1: (A * (k + 1)) / n, r0, r1: R, top: h * (k + 1) });
+    out.path.push([...at(-0.35 / rm, rm), 0]);
+    for (let k = 0; k < n; k++) out.path.push([...at((A * (k + 0.5)) / n, rm), h * (k + 1)]);
+    out.path.push([...at(A + 0.4 / rm, rm), H]);
+    out.edges.push(Array.from({ length: n + 1 }, (_, k) => [...at((A * k) / n, R), h * Math.max(1, k)]));
+    out.pole = { r: r0 * 0.8, h: H + 1 };
+    out.foot = out.path[0]; out.top = out.path.at(-1);
+    return out;
+  }
+  if (shape === "straight") {
+    for (let k = 0; k < n; k++) out.treads.push({ x0: -W / 2, x1: W / 2, z0: (L1 * k) / n, z1: (L1 * (k + 1)) / n, top: h * (k + 1) });
+    out.path = [[0, -0.3, 0], [0, 0, h], [0, L1, H], [0, L1 + 0.4, H]];
+    out.edges = [[[W / 2, 0, h], [W / 2, L1, H]], [[-W / 2, 0, h], [-W / 2, L1, H]]];
+  } else {
+    // a run, a landing (a step of its own), a run: the steps shared as the runs' lengths are
+    const n1 = Math.max(1, Math.min(n - 2, Math.round(((n - 1) * L1) / (L1 + L2)))), n2 = n - 1 - n1, yL = h * (n1 + 1);
+    for (let k = 0; k < n1; k++) out.treads.push({ x0: -W / 2, x1: W / 2, z0: (L1 * k) / n1, z1: (L1 * (k + 1)) / n1, top: h * (k + 1) });
+    if (shape === "L") {
+      out.treads.push({ x0: -W / 2, x1: W / 2, z0: L1, z1: L1 + W, top: yL });
+      const xs = (side * W) / 2;   // (the second run, from the landing's side, along x)
+      for (let j = 0; j < n2; j++) {
+        const a = xs + (side * L2 * j) / n2, b = xs + (side * L2 * (j + 1)) / n2;
+        out.treads.push({ x0: Math.min(a, b), x1: Math.max(a, b), z0: L1, z1: L1 + W, top: h * (n1 + 2 + j) });
+      }
+      const zc = L1 + W / 2, xe = xs + side * L2;
+      out.path = [[0, -0.3, 0], [0, 0, h], [0, L1, h * n1], [0, zc, yL], [xs, zc, yL], [xe, zc, H], [xe + side * 0.4, zc, H]];
+      out.edges = [
+        [[-side * W / 2, 0, h], [-side * W / 2, L1, h * n1], [-side * W / 2, L1 + W, yL], [xe, L1 + W, H]],   // (outside the turn)
+        [[side * W / 2, 0, h], [side * W / 2, L1, yL], [xe, L1, H]],                                         // (inside it)
+      ];
+    } else {
+      const gap = st.gap ?? 0.1, x2 = side * (W + gap), xa = Math.min(-W / 2, x2 - W / 2), xb = Math.max(W / 2, x2 + W / 2);
+      out.treads.push({ x0: xa, x1: xb, z0: L1, z1: L1 + W, top: yL });
+      for (let j = 0; j < n2; j++) out.treads.push({ x0: x2 - W / 2, x1: x2 + W / 2, z0: L1 - (L2 * (j + 1)) / n2, z1: L1 - (L2 * j) / n2, top: h * (n1 + 2 + j) });
+      const zc = L1 + W / 2;
+      out.path = [[0, -0.3, 0], [0, 0, h], [0, L1, h * n1], [0, zc, yL], [x2, zc, yL], [x2, L1, h * (n1 + 1)], [x2, L1 - L2, H], [x2, L1 - L2 - 0.4, H]];
+      out.edges = [
+        [[-side * W / 2, 0, h], [-side * W / 2, L1, h * n1], [-side * W / 2, L1 + W, yL], [x2 + side * W / 2, L1 + W, yL], [x2 + side * W / 2, L1 - L2, H]],
+        [[side * W / 2, 0, h], [side * W / 2, L1, yL]],
+        [[x2 - side * W / 2, L1, yL], [x2 - side * W / 2, L1 - L2, H]],
+      ];
+    }
+  }
+  out.foot = out.path[0]; out.top = out.path.at(-1);
+  return out;
+}
+/** A point of the stairs (in their own numbers) where it is in the scene: [x, z, y]. */
+export function stairsToScene(json, st, [x, z, y]) {
+  const t = st.turn || 0, c = Math.cos(t), sn = Math.sin(t);
+  return [st.at[0] + x * c + z * sn, st.at[1] - x * sn + z * c, levelY(json, st.level) + y];
+}
+
 /** How many steps: their own, else about 18 cm each. */
 export const stairsSteps = (json, st) => (st.steps > 0 ? Math.round(st.steps) : Math.max(3, Math.round(stairsRise(json, st) / 0.18)));
 
@@ -390,6 +459,23 @@ export function resolveScene(json) {
         const k = along.reduce((b, v, q) => (Math.abs(v - d) < Math.abs(along[b] - d) ? q : b), 0);
         edges.push([name(walk[0], k), name(walk.at(-1), k), { use: FEET, crossing: true }]);
       }
+    }
+  });
+  // 🪜 stairs: a walking line up their middle ("stairs0_3"), its foot and its top joined to the nearest walking point on
+  // the floor there (within 1.2 m, about that height); walk: false: none (the paths you drew are enough)
+  (json.stairs || []).forEach((st, i) => {
+    if (st.walk === false || !Array.isArray(st.at)) return;
+    const pts = stairsLayout(json, st).path.map((p) => stairsToScene(json, st, p));
+    const mine = pts.map((p, k) => { const n = `stairs${i}_${k}`; nodes[n] = [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000, Math.round(p[2] * 1000) / 1000]; if (k) edges.push([`stairs${i}_${k - 1}`, n]); return n; });
+    for (const me of [mine[0], mine.at(-1)]) {
+      const [x, z, y] = nodes[me];
+      let best = null, bd = 1.2;
+      for (const [name, q] of Object.entries(nodes)) {
+        if (name.startsWith(`stairs${i}_`) || Math.abs((q[2] ?? 0) - y) > 0.45) continue;
+        const d = Math.hypot(q[0] - x, q[1] - z);
+        if (d < bd) { bd = d; best = name; }
+      }
+      if (best) edges.push([me, best]);
     }
   });
   const ofRoad = (n, i) => n.startsWith(`road${i}_`) || n.startsWith(`road${i}l`);
@@ -649,7 +735,10 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   });
   (json.stairs || []).forEach((st, i) => {
     if (!isPt(st.at)) err(`stairs[${i}].at`, "should be [x, z]: the foot of the stairs");
-    for (const k of ["width", "length", "rise", "steps"]) if (st[k] !== undefined && !(isNum(st[k]) && st[k] > 0)) err(`stairs[${i}].${k}`, "should be a number above 0");
+    for (const k of ["width", "length", "length2", "rise", "steps", "angle"]) if (st[k] !== undefined && !(isNum(st[k]) && st[k] > 0)) err(`stairs[${i}].${k}`, "should be a number above 0");
+    if (st.shape !== undefined && !["straight", "L", "U", "spiral"].includes(st.shape)) err(`stairs[${i}].shape`, "straight, L, U or spiral");
+    if (st.side !== undefined && !["left", "right"].includes(st.side)) err(`stairs[${i}].side`, "left or right: the way they turn");
+    if (st.railing !== undefined && !["both", "outside", "none"].includes(st.railing)) err(`stairs[${i}].railing`, "both, outside or none");
   });
   (json.walls || []).forEach((w, i) => {
     if (!isPt(w.a) || !isPt(w.b)) return err(`walls[${i}]`, "a and b should be [x, z]");

@@ -331,6 +331,8 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
           </button>
           <button @click="A.addFloor('above')">＋ A floor above</button>
           <button @click="A.addFloor('below')">＋ A floor below</button>
+          <button title="A new floor on top, with this floor's walls, rooms, landings and fences" @click="A.copyFloor(floorNow.id, 'above')">⧉ Copy this floor above</button>
+          <button title="A new floor under the others, with this floor's walls, rooms, landings and fences" @click="A.copyFloor(floorNow.id, 'below')">⧉ Copy this floor below</button>
           <hr>
           <span class="mh">{{ floorNow.label }}</span>
           <label class="fl">Name<input :value="floorNow.label" @change="A.setFloor(floorNow.id, { label: $event.target.value.trim() || floorNow.label })"></label>

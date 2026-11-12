@@ -18,7 +18,7 @@ test("roofs and stairs: no problems, built, roofs can be hidden", () => {
   s.root.traverse((o) => { if (o.userData.roof !== undefined) roofs.push(o); if (o.userData.stairs !== undefined) steps.push(o); });
   assert.equal(roofs.length, 3);
   assert.equal(steps.length, 1);
-  assert.equal(steps[0].children.length, 10);
+  assert.equal(steps[0].children.filter((c) => c.geometry?.type !== "CylinderGeometry").length, 10);   // (the steps; not the railing's bars)
   s.showRoofs(false);
   assert.equal(roofs[0].parent.visible, false);
   s.dispose();

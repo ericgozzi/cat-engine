@@ -15,9 +15,10 @@ export const FENCE_KINDS = {
 };
 export const fenceKind = (f) => FENCE_KINDS[f?.kind] || FENCE_KINDS.railing;
 
-/** A railing along a line of points (Vector3s, at its feet): posts, a handrail on top, thin bars between. */
+/** A railing along a line of points (Vector3s, at its feet): posts, a handrail on top, thin bars between. The bars and the
+ *  posts are drawn as one each (instanced: a long railing is still cheap to draw). */
 export function railingAlong(group, pts, { height = 1, color = "#5C5F66" } = {}) {
-  const m = mat(color);
+  const m = mat(color), bars = [], posts = [];
   for (let k = 1; k < pts.length; k++) {
     const a = pts[k - 1], b = pts[k], len = a.distanceTo(b);
     if (len < 0.01) continue;
@@ -28,16 +29,19 @@ export function railingAlong(group, pts, { height = 1, color = "#5C5F66" } = {})
     rail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
     rail.castShadow = true;
     group.add(rail);
-    // bars: one every 12 cm, upright
+    // bars: one every 12 cm, upright; a post at each end
     const n = Math.max(1, Math.round(len / 0.12));
-    for (let q = 0; q <= n; q++) {
-      const p = a.clone().lerp(b, q / n), post = q === 0 || q === n;
-      const bar = new THREE.Mesh(new THREE.CylinderGeometry(post ? 0.03 : 0.01, post ? 0.03 : 0.01, height, 6), m);
-      bar.position.set(p.x, p.y + height / 2, p.z);
-      bar.castShadow = post;
-      group.add(bar);
-    }
+    for (let q = 0; q <= n; q++) (q === 0 || q === n ? posts : bars).push(a.clone().lerp(b, q / n));
   }
+  const many = (list, r) => {
+    if (!list.length) return;
+    const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(r, r, height, 6), m, list.length), o = new THREE.Object3D();
+    list.forEach((p, k) => { o.position.set(p.x, p.y + height / 2, p.z); o.updateMatrix(); im.setMatrixAt(k, o.matrix); });
+    im.castShadow = r > 0.02;
+    group.add(im);
+  };
+  many(bars, 0.01);
+  many(posts, 0.03);
 }
 
 /** One stretch of fence (not a railing) from a to b (Vector3s at its feet), of that kind, height and colour. */

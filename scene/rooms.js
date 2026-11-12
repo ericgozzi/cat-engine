@@ -8,7 +8,8 @@
 import * as THREE from "three";
 import { box, mat, floorTexture, FLOOR_PATTERNS } from "../core/kit.js";
 import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
-import { levelOf, levelsOf, floorHeight, wallHeight, stairsRise, stairsSteps, wallJoins, wallThickness, roomPoints, insidePolygon } from "./data.js";
+import { levelOf, levelsOf, floorHeight, wallHeight, stairsRise, stairsSteps, wallJoins, wallThickness, roomPoints, insidePolygon, stairsLayout } from "./data.js";
+import { railingAlong } from "./fences.js";
 
 /** A wall's piece, its faces sorted by which way they look (in the wall's own numbers): group 0 its top, bottom, ends;
  *  1 its left side (+z); 2 its right side (−z). Then each side can be its own room's wall. */
@@ -365,10 +366,27 @@ export function buildRooms(root, json, rooms, center) {
     g.rotation.y = st.turn || 0;
     g.userData.stairs = index;
     root.add(g);
-    const n = stairsSteps(json, st), W = st.width || 0.9, L = st.length || 3, H = stairsRise(json, st);   // (up to a floor, or their own rise)
     const sm = materialOf(st.material) && standardMaterial(materialOf(st.material), { tint: st.color });
-    // (each step a block from the floor up: a solid flight, going up along its own z from its foot)
-    for (let k = 0; k < n; k++) box(g, W, (H * (k + 1)) / n, L / n, st.color || STAIRS_COLOR, 0, 0, (L * (k + 0.5)) / n, { r: 0.008, m: sm || undefined });
+    const S2 = stairsLayout(json, st), color = st.color || STAIRS_COLOR;
+    // each step (and landing) a block from the floor up: a solid flight; a spiral's, wedges round a pole
+    for (const tr of S2.treads) box(g, tr.x1 - tr.x0, tr.top, tr.z1 - tr.z0, color, (tr.x0 + tr.x1) / 2, 0, (tr.z0 + tr.z1) / 2, { r: 0.008, m: sm || undefined });
+    for (const wd of S2.wedges) {
+      const shape = new THREE.Shape(), sg = st.side === "left" ? 1 : -1;
+      const pt = (a, r) => new THREE.Vector2(Math.sin(sg * a) * r, -Math.cos(sg * a) * r);   // (in the shape's plane: x, −z)
+      const steps = 6, p0 = pt(wd.a0, wd.r0);
+      shape.moveTo(p0.x, p0.y);
+      for (let q = 0; q <= steps; q++) { const p = pt(wd.a0 + ((wd.a1 - wd.a0) * q) / steps, wd.r1); shape.lineTo(p.x, p.y); }
+      const p1 = pt(wd.a1, wd.r0);
+      shape.lineTo(p1.x, p1.y);
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, wd.top - 0.07, 0);
+      const m = new THREE.Mesh(geo, sm || mat(color));
+      m.castShadow = m.receiveShadow = true;
+      g.add(m);
+    }
+    if (S2.pole) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(S2.pole.r, S2.pole.r, S2.pole.h, 16), mat("#8A8F98")); pole.position.y = S2.pole.h / 2; g.add(pole); }
+    // its railings: along both sides, the outside only (the first edge: outside the turn), or none
+    const which = st.railing ?? "both";
+    if (which !== "none") (which === "outside" ? S2.edges.slice(0, 1) : S2.edges).forEach((e) => railingAlong(g, e.map(([x, z, y]) => new THREE.Vector3(x, y, z)), { height: 0.9, color: st.railingColor || "#5C5F66" }));
   });
 
   // what's looked at, when no one says: the middle of the rooms

@@ -989,6 +989,31 @@ export function addFloor(where = "above", label) {
   });
   state.level = id;
 }
+/** ⧉ A floor copied onto a new one above (or below) the others: its walls, rooms (their ids new), landings, fences. */
+export function copyFloor(id, where = "above") {
+  const list = floorsOf(), from = list.find((f) => f.id === id);
+  if (!from) return;
+  const h = state.scene.wallStyle?.extH ?? 2.6;
+  const y = where === "above" ? Math.round((list.at(-1).y + (list.at(-1).h ?? h) + 0.3) * 100) / 100 : Math.round((list[0].y - h - 0.3) * 100) / 100;
+  const name = `${from.label} (copy)`, to = levelId(where === "above" ? "Upstairs" : "Downstairs");
+  const mine = (x) => (from.ground ? x.level == null : x.level === id);   // (the ground floor's things say no floor)
+  const copy = (x) => { const c = JSON.parse(JSON.stringify(x)); c.level = to; return c; };
+  change(`copied ${from.label} ${where === "above" ? "above" : "below"}`, (s) => {
+    s.levels ??= [{ ...GROUND_LEVEL }];
+    s.levels.push({ id: to, label: name, y, ...(from.h ? { h: from.h } : {}) });
+    s.levels.sort((a, b) => (a.y ?? 0) - (b.y ?? 0));
+    for (const k of ["walls", "slabs", "fences"]) if (s[k]) s[k].push(...s[k].filter(mine).map(copy));
+    const ids = new Set(Object.keys(s.rooms || {}));
+    for (const [rid, r] of Object.entries(s.rooms || {})) {
+      if (!mine(r)) continue;
+      let nid = `${rid}2`;
+      for (let k = 3; ids.has(nid); k++) nid = `${rid}${k}`;
+      ids.add(nid);
+      s.rooms[nid] = copy(r);
+    }
+  });
+  state.level = to;
+}
 /** A floor's name, height or wall height changed. */
 export function setFloor(id, patch) {
   change(`changed a floor`, (s) => {

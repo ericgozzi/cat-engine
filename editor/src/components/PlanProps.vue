@@ -275,6 +275,27 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
       <label>up</label><input type="number" step="0.05" min="0.1" :value="r2(stairsRise(state.scene, stairs))" :disabled="stairsHow(stairs) !== 'own'" title="how high they go (m)" @change="A.setStairs(sel.i, { rise: num($event) })">
     </div>
     <div class="grid">
+      <label title="Straight; L: a landing and a turn; U: a landing and back beside it; spiral: round a pole (x, z: its middle)">Shape</label>
+      <select :value="stairs.shape || 'straight'" @change="A.setStairs(sel.i, { shape: $event.target.value === 'straight' ? undefined : $event.target.value }, 'the stairs: their shape')">
+        <option value="straight">▮ Straight</option><option value="L">⌐ L, with a landing</option><option value="U">∩ U, with a landing</option><option value="spiral">🌀 Spiral</option>
+      </select>
+      <template v-if="stairs.shape && stairs.shape !== 'straight'">
+        <label>Turning</label><select :value="stairs.side || 'right'" @change="A.setStairs(sel.i, { side: $event.target.value === 'right' ? undefined : 'left' })"><option value="right">to the right</option><option value="left">to the left</option></select>
+      </template>
+      <template v-if="stairs.shape === 'L' || stairs.shape === 'U'">
+        <label title="The run after the landing">Then</label><input type="number" step="0.05" min="0.3" :value="stairs.length2 ?? stairs.length ?? 2" @change="A.setStairs(sel.i, { length2: num($event) })">
+      </template>
+      <template v-if="stairs.shape === 'U'">
+        <label title="Between the two runs">Gap</label><input type="number" step="0.05" min="0" :value="stairs.gap ?? 0.1" @change="A.setStairs(sel.i, { gap: num($event) })">
+      </template>
+      <template v-if="stairs.shape === 'spiral'">
+        <label title="How far round it goes (degrees)">Round</label><input type="number" step="15" min="90" :value="stairs.angle ?? 300" @change="A.setStairs(sel.i, { angle: num($event) })">
+      </template>
+      <label>Railings</label><select :value="stairs.railing || 'both'" @change="A.setStairs(sel.i, { railing: $event.target.value === 'both' ? undefined : $event.target.value })"><option value="both">both sides</option><option value="outside">the outside</option><option value="none">none</option></select>
+      <label title="Walking points up their middle, joined to the floors at the foot and the top (off: the paths you drew)">Walking</label>
+      <input type="checkbox" class="check" :checked="stairs.walk !== false" @change="A.setStairs(sel.i, { walk: $event.target.checked ? undefined : false })">
+    </div>
+    <div class="grid">
       <label title="Up to a floor: they follow it if it moves">Up to</label>
       <select :value="stairsHow(stairs)" @change="A.setStairs(sel.i, $event.target.value === 'own' ? { rise: r2(stairsRise(state.scene, stairs)), to: undefined } : $event.target.value === 'auto' ? { rise: undefined, to: undefined } : { to: $event.target.value, rise: undefined })">
         <option value="auto">Auto: {{ floorAboveLabel(stairs) }}</option>
