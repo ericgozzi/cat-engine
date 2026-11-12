@@ -10,6 +10,7 @@ import { MATERIALS } from "@engine/index.js";
 import { wallHeight, stairsRise, stairsSteps, levelY, ROAD_KINDS, roadKind, roadLanes, roadCrossings, roadLength as lengthOf, LANE_USES, polygonArea, wallThickness } from "@engine/scene/data.js";
 import MaterialPick from "./MaterialPick.vue";
 import { FENCE_KINDS } from "@engine/scene/fences.js";
+import { roofOutline } from "@engine/scene/roofs.js";
 
 const sel = computed(() => state.sel);
 // 🏢 which floor it's on (only when the scene has more than one): moved to another, it stays where it is on the plan
@@ -59,6 +60,9 @@ const toggleUse = (j, u) => { const now = lanesNow.value[j].use || ["walk", "run
 const addLane = () => A.setRoadLanes(sel.value.i, [...lanesNow.value.map((l) => ({ ...l })), { at: 0, use: ["walk", "run", "cycle"] }]);
 const dropLane = (j) => { const lanes = lanesNow.value.filter((_, q) => q !== j).map((l) => ({ ...l })); if (lanes.length) A.setRoadLanes(sel.value.i, lanes); };
 const addCrossing = (e) => { const v = num(e); e.target.value = ""; if (v === undefined) return; A.setRoadCrossings(sel.value.i, [...crossingsNow.value, Math.min(Math.max(0, v), lengthOf(road.value))]); };
+// 🏠 what's on a roof, and where its middle is (a new one goes there)
+const ON_ROOF = [["windows", "🪟", "Roof window"], ["dormers", "🏘", "Dormer"], ["chimneys", "🧱", "Chimney"]];
+const roofMiddle = computed(() => { const pts = (roof.value && roofOutline(state.scene, roof.value)) || [[0, 0]], xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2]; });
 // 🚧 a fence: its kind, height, colour, points; its gates
 const fence = computed(() => (sel.value?.kind === "fence" ? state.scene?.fences?.[sel.value.i] : null));
 const fenceLength = computed(() => { const P = fence.value?.points || []; let n = 0; for (let k = 1; k < P.length; k++) n += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); return n; });
@@ -229,16 +233,17 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
 
   <!-- a roof -->
   <template v-else-if="roof">
-    <h2>🏠 Roof {{ sel.i + 1 }} <small class="kind">{{ roof.rect[2] }} × {{ roof.rect[3] }} m</small></h2>
+    <h2>🏠 Roof {{ sel.i + 1 }} <small class="kind">{{ roof.auto ? "over the top floor" : roof.points ? `${roof.points.length} corners` : `${roof.rect[2]} × ${roof.rect[3]} m` }}</small></h2>
     <div class="grid">
-      <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(roof)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
+      <template v-if="floors.length > 1 && !roof.auto"><label>Floor</label><select :value="floorOf(roof)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
       <label>Style</label>
-      <select :value="roof.style || 'gable'" @change="A.setRoof(sel.i, { style: $event.target.value }, 'the roof style')">
+      <select :value="roof.style || (roof.auto ? 'hip' : 'gable')" @change="A.setRoof(sel.i, { style: $event.target.value }, 'the roof style')">
         <option value="gable">Gable: two slopes</option>
-        <option value="hip">Hip: four slopes</option>
+        <option value="hip">Hip: slopes all round</option>
+        <option value="shed">Shed: one slope</option>
         <option value="flat">Flat</option>
       </select>
-      <template v-if="roof.style !== 'flat'">
+      <template v-if="roof.rect && !roof.points && !roof.auto && roof.style !== 'flat' && roof.style !== 'shed'">
         <label>Ridge</label>
         <select :value="roof.ridge || ''" @change="A.setRoof(sel.i, { ridge: $event.target.value || undefined }, 'the roof ridge')">
           <option value="">along the longer side</option>
@@ -247,18 +252,40 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
         </select>
         <label>Height</label><input type="number" step="0.05" min="0.1" :value="roof.h ?? Math.round(Math.min(roof.rect[2], roof.rect[3]) * 33) / 100" title="how high its ridge is above the walls" @change="A.setRoof(sel.i, { h: num($event) })">
       </template>
+      <template v-else-if="roof.style !== 'flat'">
+        <label title="How steep its slopes are">Pitch °</label><input type="number" step="1" min="1" max="79" :value="roof.pitch ?? 30" @change="A.setRoof(sel.i, { pitch: num($event) })">
+      </template>
+      <template v-if="roof.style === 'shed'">
+        <label title="The way it goes up: 0 towards +z, 90 towards +x">Up to °</label><input type="number" step="15" :value="roof.dir ?? 0" @change="A.setRoof(sel.i, { dir: num($event) })">
+      </template>
       <label>Overhang</label><input type="number" step="0.05" min="0" :value="roof.over ?? 0.3" title="how far past the walls" @change="A.setRoof(sel.i, { over: num($event) })">
       <label>Made of</label><MaterialPick :value="roof.material || ''" none="— a colour" :tint="roof.color || ''" @pick="setRoofMaterial" />
       <label>{{ roof.material ? "Tint" : "Colour" }}</label><input type="color" :value="roof.color || '#A9483B'" @change="A.setRoof(sel.i, { color: $event.target.value.toUpperCase() })">
     </div>
-    <h2>Where · how big</h2>
-    <div class="grid xyz">
-      <label>x</label><input type="number" step="0.05" :value="roof.rect[0]" @change="setRoofRect(0, $event)">
-      <label>z</label><input type="number" step="0.05" :value="roof.rect[1]" @change="setRoofRect(1, $event)">
-      <label>wide</label><input type="number" step="0.05" min="0.3" :value="roof.rect[2]" @change="setRoofRect(2, $event)">
-      <label>deep</label><input type="number" step="0.05" min="0.3" :value="roof.rect[3]" @change="setRoofRect(3, $event)">
+    <template v-if="roof.rect && !roof.points && !roof.auto">
+      <h2>Where · how big</h2>
+      <div class="grid xyz">
+        <label>x</label><input type="number" step="0.05" :value="roof.rect[0]" @change="setRoofRect(0, $event)">
+        <label>z</label><input type="number" step="0.05" :value="roof.rect[1]" @change="setRoofRect(1, $event)">
+        <label>wide</label><input type="number" step="0.05" min="0.3" :value="roof.rect[2]" @change="setRoofRect(2, $event)">
+        <label>deep</label><input type="number" step="0.05" min="0.3" :value="roof.rect[3]" @change="setRoofRect(3, $event)">
+      </div>
+    </template>
+    <h2>On it</h2>
+    <div v-for="[kind, icon, label] in ON_ROOF" :key="kind">
+      <div v-for="(o, j) in roof[kind] || []" :key="kind + j" class="opening">
+        <div class="line nums">
+          <span>{{ icon }}</span>
+          <label>x</label><input type="number" step="0.1" :value="o.at[0]" @change="A.setOnRoof(sel.i, kind, j, { at: [num($event), o.at[1]] })">
+          <label>z</label><input type="number" step="0.1" :value="o.at[1]" @change="A.setOnRoof(sel.i, kind, j, { at: [o.at[0], num($event)] })">
+          <button class="x" title="Take it away" @click="A.removeOnRoof(sel.i, kind, j)">✕</button>
+        </div>
+      </div>
     </div>
-    <p class="hint pad">It sits on the outside walls' tops. Untick <b>Roofs</b> at the top to look in from above.</p>
+    <div class="actions">
+      <button v-for="[kind, icon, label] in ON_ROOF" :key="kind" class="btn" :title="`In the middle of the roof: move it with its numbers`" @click="A.addOnRoof(sel.i, kind, roofMiddle)">＋ {{ icon }} {{ label }}</button>
+    </div>
+    <p class="hint pad">{{ roof.auto ? "It follows the top floor's outside walls (hip and gable: where they meet at right angles; else flat)." : "It sits on the outside walls' tops." }} Untick <b>Roofs</b> at the top to look in from above.</p>
     <div class="actions"><button class="btn danger" title="Del" @click="A.removeRoof(sel.i)">🗑 Delete the roof</button></div>
   </template>
 

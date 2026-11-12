@@ -23,6 +23,7 @@
 // with three.js's helper (its shape, its cone, where the sun shines; a switched-off one grey; a picked point light: how
 // far it reaches). In any mode, a preview that isn't saved (setLit): night (the sun a moon, the sky dark, the lamps on)
 // and which lights are off.
+import { roofOutline } from "@engine/scene/roofs.js";
 import { roomPoints, polygonArea, polygonMiddle } from "@engine/scene/data.js";
 import * as THREE from "three";
 import { cameraShape } from "./cameramark.js";
@@ -899,7 +900,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     cursor.position.set(p[0], y, p[1]);
     brushRing.position.set(p[0], groundY(p[0], p[1]) + 0.03, p[1]);
     // (the ground's outline or a painted area: its points so far, on to where the mouse is, and back to the first)
-    const poly = (tool === "outline" || tool === "paint" || tool === "road" || tool === "fence" || tool === "roomPoly") && Array.isArray(draft?.[0]);
+    const poly = (tool === "outline" || tool === "paint" || tool === "road" || tool === "fence" || tool === "roomPoly" || tool === "roofPoly") && Array.isArray(draft?.[0]);
     const pts = !draft ? [] : poly ? [...draft, p, ...(draft.length >= 2 && tool !== "road" && tool !== "fence" ? [draft[0]] : [])] : tool === "room" || tool === "roof" || tool === "slab"
       ? [[draft[0], draft[1]], [p[0], draft[1]], [p[0], p[1]], [draft[0], p[1]], [draft[0], draft[1]]]
       : [[draft[0], draft[1]], [p[0], p[1]]];
@@ -1220,8 +1221,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       return;
     }
     if (sel.kind === "roof") {   // (its shape is in the scene's numbers: the gizmo on a handle in its middle)
-      const r = current.json.roofs[sel.i].rect;
-      handle.position.set(r[0] + r[2] / 2, yOf(current.json.roofs[sel.i]), r[1] + r[3] / 2);
+      const pts = roofOutline(current.json, current.json.roofs[sel.i]) || [[0, 0]], xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]);
+      handle.position.set((Math.min(...xs) + Math.max(...xs)) / 2, yOf(current.json.roofs[sel.i]), (Math.min(...zs) + Math.max(...zs)) / 2);
       handle.rotation.set(0, 0, 0);
       mover.attach(handle, { move: true, lift: false, turn: false });
       box.setFromObject(o); box.visible = true;

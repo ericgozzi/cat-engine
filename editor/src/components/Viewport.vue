@@ -136,7 +136,7 @@ onMounted(() => {
       // 🪣 a room from the walls round where it's clicked; ⬠ a room point by point, done on the first point again (or Enter)
       if (state.tool === "roomFill") { A.roomFromWalls(p); return; }
       if (state.tool === "measure") { if (!state.draft) state.draft = p; else { A.addDim(state.draft, p); state.draft = null; } return; }   // (📏 two clicks: kept)
-      if (state.tool === "roomPoly") {
+      if (state.tool === "roomPoly" || state.tool === "roofPoly") {
         const pts = Array.isArray(state.draft?.[0]) ? state.draft : [];
         if (pts.length >= 3 && Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) < 0.2) { A.finishShape(); return; }
         state.draft = [...pts, p];
@@ -415,6 +415,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
           <button :class="{ on: state.tool === 'door' }" title="Doors: click on a wall where one goes (Esc stops)" @click="tool('door')">🚪</button>
           <button :class="{ on: state.tool === 'window' }" title="Windows: click on a wall where one goes (Esc stops)" @click="tool('window')">🪟</button>
           <button :class="{ on: state.tool === 'arch' }" title="Arches (an opening with a round top, no door): click on a wall where one goes (Esc stops)" @click="tool('arch')">🌉</button>
+          <button :class="{ on: state.tool === 'roofPoly' }" title="A roof of any shape: click its corners (round the walls), the first one again (or Enter) to close it" @click="tool('roofPoly')">⛺</button>
           <button :class="{ on: state.tool === 'roof' }" title="A roof: click two opposite corners (over the outside walls)" @click="tool('roof')">🏠</button>
           <button :class="{ on: state.tool === 'measure' }" title="📏 The tape measure: click where it starts and where it ends: the measurement stays on the plan (the outline lists them)" @click="tool('measure')">📏</button>
           <button :class="{ on: state.tool === 'roomPoly' }" title="A room of any shape: click its corners one by one, the first one again (or Enter) to close it" @click="tool('roomPoly')">⬠</button>
@@ -472,6 +473,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span v-else-if="state.tool === 'node'" class="hint-line">{{ state.draftNode ? `Click where the next walking point goes (linked to ${state.draftNode}), or an existing one to link to it` : "Click where the first walking point goes (or an existing one, to go on from it)" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends the line" : "stops" }}</span>
       <span v-else-if="state.tool === 'link'" class="hint-line">{{ state.draftNode ? `Click the point to link ${state.draftNode} to` : "Click a walking point (or a place) to link from" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends" : "stops" }}</span>
       <span v-else-if="state.tool === 'room'" class="hint-line">{{ state.draft ? "Click the opposite corner" : "Click one corner of the room" }}{{ state.roomWalls ? " (its walls too)" : "" }} · <kbd>Esc</kbd> stops</span>
+      <span v-else-if="state.tool === 'roofPoly'" class="hint-line">{{ state.draft?.length ? `${state.draft.length} corner${state.draft.length === 1 ? "" : "s"}: click the next one · the first one again or ` : "Click a corner of the roof (round the outside walls) · then the next ones · " }}<kbd>Enter</kbd> closes it · <kbd>Esc</kbd> {{ state.draft ? "drops it" : "stops" }}</span>
       <span v-else-if="state.tool === 'roomPoly'" class="hint-line">{{ state.draft?.length ? `${state.draft.length} corner${state.draft.length === 1 ? "" : "s"}: click the next one · the first one again or ` : "Click a corner of the room · then the next ones · " }}<kbd>Enter</kbd> closes it · <kbd>Esc</kbd> {{ state.draft ? "drops it" : "stops" }}</span>
       <span v-else-if="state.tool === 'measure'" class="hint-line">{{ state.draft ? "Click where it ends" : "Click where it starts" }} · it stays on the plan (the outline lists them) · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'roomFill'" class="hint-line">Click inside walls that close it off all round: the room is made from them · <kbd>Esc</kbd> stops</span>

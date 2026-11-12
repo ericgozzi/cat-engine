@@ -28,8 +28,9 @@ test("a roof sits on the walls and covers its rectangle with the overhang", () =
   const s = E.loadScene({ ...house, roofs: [{ rect: [0, 0, 4, 3], over: 0.3, h: 1 }] });
   let roof;
   s.root.traverse((o) => { if (o.userData.roof === 0) roof = o; });
-  roof.geometry.computeBoundingBox();
-  const b = roof.geometry.boundingBox;
+  const geo = roof.geometry || roof.children[0].geometry;   // (a roof: a group, what's on it too)
+  geo.computeBoundingBox();
+  const b = geo.boundingBox;
   assert.ok(Math.abs(b.min.x + 0.3) < 1e-6 && Math.abs(b.max.x - 4.3) < 1e-6);
   assert.ok(Math.abs(b.max.y - b.min.y - 1) < 1e-6);
   s.dispose();

@@ -10,6 +10,7 @@ import { box, mat, floorTexture, FLOOR_PATTERNS } from "../core/kit.js";
 import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
 import { levelOf, levelsOf, floorHeight, wallHeight, stairsRise, stairsSteps, wallJoins, wallThickness, roomPoints, insidePolygon, stairsLayout } from "./data.js";
 import { railingAlong } from "./fences.js";
+import { buildRoof, roofGeometry, roofLevel } from "./roofs.js";
 
 /** A wall's piece, its faces sorted by which way they look (in the wall's own numbers): group 0 its top, bottom, ends;
  *  1 its left side (+z); 2 its right side (−z). Then each side can be its own room's wall. */
@@ -352,13 +353,10 @@ export function buildRooms(root, json, rooms, center) {
   const roofs = new THREE.Group();
   roofs.name = "roofs";
   root.add(roofs);
-  (json.roofs || []).forEach((r, index) => {
-    const m = materialOf(r.material) ? standardMaterial(materialOf(r.material), { tint: r.color }) : new THREE.MeshStandardMaterial({ color: r.color || ROOF_COLOR, roughness: 0.85 });
-    m.side = THREE.DoubleSide;
-    const L = lv(r.level), mesh = tag(new THREE.Mesh(roofGeometry(r, L.y + L.extH), m), r.level);
-    mesh.castShadow = mesh.receiveShadow = true;
-    mesh.userData.roof = index;   // (the editor picks it by it)
-    roofs.add(mesh);
+  (json.roofs || []).forEach((r, index) => {   // (🏠 scene/roofs.js: any outline, auto, what's on it)
+    const g = tag(buildRoof(json, r, materialOf, standardMaterial), roofLevel(json, r));
+    g.userData.roof = index;   // (the editor picks it by it)
+    roofs.add(g);
   });
   (json.stairs || []).forEach((st, index) => {
     const g = tag(new THREE.Group(), st.level);
@@ -452,24 +450,5 @@ export function doorControl(d) {
   }
 }
 
-const ROOF_COLOR = "#A9483B", STAIRS_COLOR = "#C9A27A";
-/**
- * A roof over rect [x, z, w, d] from height base: style "gable" (two slopes, a gable at each end), "hip" (four
- * slopes) or "flat"; h: how high its ridge is (default: a third of its width), over: how far it overhangs the walls,
- * ridge: "x" | "z" (default: along the longer side).
- */
-export function roofGeometry(r, base) {
-  const [x, z, w, d] = r.rect, o = r.over ?? 0.3, alongX = (r.ridge || (w >= d ? "x" : "z")) === "x";
-  const g = new THREE.BufferGeometry();
-  if (r.style === "flat") return new THREE.BoxGeometry(w + 2 * o, 0.16, d + 2 * o).translate(x + w / 2, base + 0.08, z + d / 2);
-  // worked out with the ridge along x (L long, D deep), then turned if it goes along z
-  const L = (alongX ? w : d) + 2 * o, D = (alongX ? d : w) + 2 * o, h = r.h ?? (alongX ? d : w) * 0.33;
-  const hx = r.style === "hip" ? Math.min(D / 2, L / 2) : 0;   // (a hip: the ridge stops short, a slope at each end)
-  const p = (u, y, v) => [u - L / 2, y, v - D / 2];
-  const e0 = p(0, 0, 0), e1 = p(L, 0, 0), e2 = p(L, 0, D), e3 = p(0, 0, D), r0 = p(hx, h, D / 2), r1 = p(L - hx, h, D / 2);
-  const tris = [e0, r0, r1, e0, r1, e1, e2, r1, r0, e2, r0, e3, e1, r1, e2, e3, r0, e0];   // (front, back, the two ends)
-  g.setAttribute("position", new THREE.Float32BufferAttribute(tris.flat(), 3));
-  g.computeVertexNormals();
-  if (!alongX) g.rotateY(Math.PI / 2);
-  return g.translate(x + w / 2, base, z + d / 2);
-}
+const STAIRS_COLOR = "#C9A27A";
+export { roofGeometry };

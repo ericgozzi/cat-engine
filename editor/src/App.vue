@@ -118,7 +118,7 @@ function keys(e) {
   else if (!mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "i" && state.sel && (state.doc === "scene" || state.doc === "asset")) { e.preventDefault(); keyPicked(); }
   else if ((e.key === "Delete" || e.key === "Backspace") && REMOVE[state.sel?.kind]) { e.preventDefault(); removePicked(); }
   else if (!mod && e.key.toLowerCase() === "m" && state.doc === "asset" && state.sel?.kind === "part") mirrorPart(state.sel.i);
-  else if (e.key === "Enter" && (state.tool === "outline" || state.tool === "paint" || state.tool === "road" || state.tool === "fence" || state.tool === "roomPoly")) { e.preventDefault(); finishShape(); }
+  else if (e.key === "Enter" && (state.tool === "outline" || state.tool === "paint" || state.tool === "road" || state.tool === "fence" || state.tool === "roomPoly" || state.tool === "roofPoly")) { e.preventDefault(); finishShape(); }
   else if (e.key === "Escape") {
     if (state.linking) state.linking = null;
     else if (state.tool && state.draft) state.draft = null;   // a wall being drawn: ends there

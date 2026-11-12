@@ -1315,9 +1315,41 @@ export function addRoof(p, q) {
 export function setRoof(i, patch, what = "changed a roof") {
   change(what, (s) => { const r = s.roofs[i]; for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete r[k]; else r[k] = v; } });
 }
-/** Moved with the gizmo: its middle is now at x, z. */
+/** Moved with the gizmo: its middle is now at x, z (an auto roof stays on its walls). What's on it moves with it. */
 export function moveRoof(i, x, z) {
-  change(`moved a roof`, (s) => { const r = s.roofs[i].rect; s.roofs[i].rect = [r2(x - r[2] / 2), r2(z - r[3] / 2), r[2], r[3]]; });
+  const r0 = state.scene.roofs[i];
+  if (r0.auto) return status("An automatic roof sits on its floor's outside walls: move the walls", false);
+  change(`moved a roof`, (s) => {
+    const r = s.roofs[i], pts = r.points || [[r.rect[0], r.rect[1]], [r.rect[0] + r.rect[2], r.rect[1] + r.rect[3]]];
+    const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]), dx = x - (Math.min(...xs) + Math.max(...xs)) / 2, dz = z - (Math.min(...zs) + Math.max(...zs)) / 2;
+    if (r.points) r.points = r.points.map(([px, pz]) => [r2(px + dx), r2(pz + dz)]);
+    else r.rect = [r2(r.rect[0] + dx), r2(r.rect[1] + dz), r.rect[2], r.rect[3]];
+    for (const k of ["windows", "dormers", "chimneys"]) for (const o of r[k] || []) o.at = [r2(o.at[0] + dx), r2(o.at[1] + dz)];
+  });
+}
+/** 🏠 A roof over an outline (corner by corner), hip if it's right-angled, else flat. */
+export function addRoofShape(points) {
+  const pts = points.map((p) => [r2(p[0]), r2(p[1])]);
+  if (pts.length < 3 || polygonArea(pts) < 0.2) return;
+  let i;
+  change(`a roof`, (s) => { i = (s.roofs ??= []).push(onFloor({ points: pts, style: "hip" })) - 1; });
+  select({ kind: "roof", i });
+}
+/** 🏠 A roof over the top floor's outside walls: it follows them. */
+export function addAutoRoof() {
+  let i;
+  change(`a roof over the top floor`, (s) => { i = (s.roofs ??= []).push({ auto: true, style: "hip" }) - 1; });
+  select({ kind: "roof", i });
+}
+/** On a roof: a roof window, a dormer or a chimney (kind: "windows" | "dormers" | "chimneys"), at [x, z]. */
+export function addOnRoof(i, kind, at) {
+  change(`a ${kind === "windows" ? "roof window" : kind === "dormers" ? "dormer" : "chimney"}`, (s) => { (s.roofs[i][kind] ??= []).push({ at: [r2(at[0]), r2(at[1])] }); });
+}
+export function setOnRoof(i, kind, j, patch) {
+  change(`changed a roof's ${kind}`, (s) => { const o = s.roofs[i][kind][j]; for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete o[k]; else o[k] = v; } });
+}
+export function removeOnRoof(i, kind, j) {
+  change(`took a roof's ${kind} away`, (s) => { s.roofs[i][kind].splice(j, 1); if (!s.roofs[i][kind].length) delete s.roofs[i][kind]; });
 }
 export function removeRoof(i) {
   select(null);
@@ -1410,7 +1442,12 @@ export function mirrorScene(axis) {
       if (r.points) r.points = r.points.map(pt).reverse();
       else { const [x, z, w, d] = r.rect; r.rect = [axis === "x" ? r3(2 * c - x - w) : x, axis === "z" ? r3(2 * c - z - d) : z, w, d]; }
     }
-    for (const k of ["slabs", "roofs"]) for (const r of s[k] || []) { const [x, z, w, d] = r.rect; r.rect = [axis === "x" ? r3(2 * c - x - w) : x, axis === "z" ? r3(2 * c - z - d) : z, w, d]; }
+    for (const k of ["slabs", "roofs"]) for (const r of s[k] || []) {
+      if (r.points) r.points = r.points.map(pt).reverse();
+      else if (r.rect) { const [x, z, w, d] = r.rect; r.rect = [axis === "x" ? r3(2 * c - x - w) : x, axis === "z" ? r3(2 * c - z - d) : z, w, d]; }
+      for (const q of ["windows", "dormers", "chimneys"]) for (const o of r[q] || []) o.at = pt(o.at);
+      if (r.dir != null) r.dir = deg(r.dir);
+    }
     for (const st of s.stairs || []) { st.at = pt(st.at); st.turn = turn(st.turn); }
     for (const rd of s.roads || []) { rd.points = rd.points.map(pt); for (const l of rd.lanes || []) l.at = -(l.at ?? 0); }
     for (const f of s.fences || []) f.points = f.points.map(pt);
@@ -2370,6 +2407,12 @@ export function finishShape() {
   if (state.tool === "roomPoly") {   // (⬠ a room, point by point: three at least)
     if (!Array.isArray(pts?.[0]) || pts.length < 3) return false;
     addRoomShape(pts, state.roomWalls);
+    state.draft = null;
+    return true;
+  }
+  if (state.tool === "roofPoly") {   // (🏠 a roof, corner by corner: three at least)
+    if (!Array.isArray(pts?.[0]) || pts.length < 3) return false;
+    addRoofShape(pts);
     state.draft = null;
     return true;
   }

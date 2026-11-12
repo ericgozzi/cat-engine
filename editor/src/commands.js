@@ -81,6 +81,8 @@ export function addItems() {
     { group: "🏛 Architecture", emoji: "🪟", label: "A window", hint: "click on a wall", run: tool("window") },
     { group: "🏛 Architecture", emoji: "🌉", label: "An arch", hint: "click on a wall", run: tool("arch") },
     { group: "🏛 Architecture", emoji: "🏠", label: "A roof", hint: "two corners", run: tool("roof") },
+    { group: "🏛 Architecture", emoji: "⛺", label: "A roof of any shape", hint: "corner by corner", run: tool("roofPoly") },
+    { group: "🏛 Architecture", emoji: "🏡", label: "A roof over the top floor", hint: "it follows the outside walls", run: () => A.addAutoRoof() },
     { group: "🏛 Architecture", emoji: "🪜", label: "Stairs", hint: "click their foot", run: tool("stairs") },
     { group: "🏛 Architecture", emoji: "⬛", label: "A floor (no room)", hint: "a landing, a terrace: two corners", run: tool("slab") },
     { group: "🏛 Architecture", emoji: "🚧", label: "A railing, a fence, a hedge, a garden wall", hint: "point by point", run: tool("fence") },

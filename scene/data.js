@@ -284,8 +284,16 @@ export function roomAround(json, x, z, level = null) {
     return pts.filter((p, k) => !sameAt(p, pts[(k + 1) % pts.length]));
   };
   const inner = faces.map(clean).filter((f) => f.length >= 3 && signedArea(f) > 1e-6);
+  if (x === OUTSIDE) return inner;
   const around = inner.filter((f) => insidePolygon(f, x, z)).sort((p, q) => polygonArea(p) - polygonArea(q));
   return around[0] || null;
+}
+const OUTSIDE = Symbol("all of them");
+/** 🏠 The line round a floor's outside walls (where a roof goes on): the biggest area they close off, or null. */
+export function outsideOutline(json, level = null) {
+  const ext = { walls: (json?.walls || []).filter((w) => w.kind === "ext") };
+  const faces = roomAround(ext, OUTSIDE, 0, level) || [];
+  return faces.sort((p, q) => polygonArea(q) - polygonArea(p))[0] || null;
 }
 
 // ── Floors (levels) ──────────────────────────────────────────────────────────
@@ -730,8 +738,11 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
     if (l.look !== undefined && !is3(l.look)) err(`lights[${i}].look`, "should be [x, y, z]");
   });
   (json.roofs || []).forEach((r, i) => {
-    if (!isPt(r.rect, [4]) || r.rect[2] <= 0 || r.rect[3] <= 0) err(`roofs[${i}].rect`, "should be [x, z, width, depth]");
-    if (r.style !== undefined && !["gable", "hip", "flat"].includes(r.style)) err(`roofs[${i}].style`, "gable, hip or flat");
+    if (r.points !== undefined) { if (!Array.isArray(r.points) || r.points.length < 3 || !r.points.every((p) => isPt(p))) err(`roofs[${i}].points`, "its outline: three points or more, [x, z]"); }
+    else if (!r.auto && (!isPt(r.rect, [4]) || r.rect[2] <= 0 || r.rect[3] <= 0)) err(`roofs[${i}].rect`, "should be [x, z, width, depth] (or its outline: points, or auto: true)");
+    if (r.style !== undefined && !["gable", "hip", "flat", "shed"].includes(r.style)) err(`roofs[${i}].style`, "gable, hip, flat or shed");
+    if (r.pitch !== undefined && !(isNum(r.pitch) && r.pitch > 0 && r.pitch < 80)) err(`roofs[${i}].pitch`, "how steep, in degrees (1 … 79)");
+    for (const k of ["windows", "dormers", "chimneys"]) (r[k] || []).forEach((x, j) => { if (!isPt(x?.at)) err(`roofs[${i}].${k}[${j}].at`, "where it is: [x, z]"); });
   });
   (json.stairs || []).forEach((st, i) => {
     if (!isPt(st.at)) err(`stairs[${i}].at`, "should be [x, z]: the foot of the stairs");

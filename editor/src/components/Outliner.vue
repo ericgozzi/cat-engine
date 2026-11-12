@@ -415,7 +415,7 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
               <div class="sub" @click="toggle('extras')"><span class="chev">{{ chev("extras") }}</span> Roofs, stairs & landings <small>{{ (s.roofs || []).length + (s.stairs || []).length + (s.slabs || []).length }}</small></div>
               <template v-if="isOpen('extras')">
                 <button v-for="(r, i) in s.roofs || []" :key="`r${i}`" class="row in" :class="{ on: state.sel?.kind === 'roof' && state.sel.i === i }" @click="pickPlan({ kind: 'roof', i })">
-                  <span class="ic">🏠</span> roof {{ i + 1 }} <small>{{ r.style || "gable" }} · {{ r.rect[2] }} × {{ r.rect[3] }} m</small>
+                  <span class="ic">🏠</span> roof {{ i + 1 }} <small>{{ r.style || (r.auto ? "hip" : "gable") }} · {{ r.auto ? "over the top floor" : r.points ? `${r.points.length} corners` : `${r.rect[2]} × ${r.rect[3]} m` }}</small>
                 </button>
                 <button v-for="(st, i) in s.stairs || []" :key="`s${i}`" class="row in" :class="{ on: state.sel?.kind === 'stairs' && state.sel.i === i }" @click="pickPlan({ kind: 'stairs', i })">
                   <span class="ic">🪜</span> stairs {{ i + 1 }} <small>{{ stairsSteps(s, st) }} steps · {{ Math.round(stairsRise(s, st) * 100) / 100 }} m up</small>
