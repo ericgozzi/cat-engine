@@ -6,9 +6,36 @@
 // colour tints it; wallStyle.material: the walls'), from the scene's own materials or the library's. Roofs (gable, hip,
 // flat: on the outside walls' tops; showRoofs(false) to look in) and straight stairs, solid steps from the floor up.
 import * as THREE from "three";
-import { box, mat, floorTexture } from "../core/kit.js";
+import { box, mat, floorTexture, FLOOR_PATTERNS } from "../core/kit.js";
 import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
-import { levelOf, levelsOf, floorHeight, wallHeight, stairsRise, stairsSteps, wallJoins, wallThickness, roomPoints } from "./data.js";
+import { levelOf, levelsOf, floorHeight, wallHeight, stairsRise, stairsSteps, wallJoins, wallThickness, roomPoints, insidePolygon } from "./data.js";
+
+/** A wall's piece, its faces sorted by which way they look (in the wall's own numbers): group 0 its top, bottom, ends;
+ *  1 its left side (+z); 2 its right side (−z). Then each side can be its own room's wall. */
+function sideGroups(geo) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv, n = pos.count / 3;
+  const buckets = [[], [], []];
+  for (let k = 0; k < n; k++) {
+    const nz = (nor.getZ(k * 3) + nor.getZ(k * 3 + 1) + nor.getZ(k * 3 + 2)) / 3;
+    buckets[nz > 0.5 ? 1 : nz < -0.5 ? 2 : 0].push(k);
+  }
+  const P = [], N = [], U = [], out = new THREE.BufferGeometry();
+  let at = 0;
+  buckets.forEach((list, b) => {
+    for (const k of list) for (let v = k * 3; v < k * 3 + 3; v++) {
+      P.push(pos.getX(v), pos.getY(v), pos.getZ(v)); N.push(nor.getX(v), nor.getY(v), nor.getZ(v));
+      if (uv) U.push(uv.getX(v), uv.getY(v));
+    }
+    out.addGroup(at, list.length * 3, b);
+    at += list.length * 3;
+  });
+  out.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+  out.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+  if (uv) out.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2));
+  return out;
+}
 
 /** A solid from a four-cornered outline ([[u, v]…], round one way) from y0 up to y1: flat faces, in its own numbers. */
 function prism(quad, y0, y1) {
@@ -69,8 +96,10 @@ export function buildRooms(root, json, rooms, center) {
     let m;
     if (fm) m = standardMaterial(fm, { tint: r.floor, emissive: "#FFD9A0", emissiveIntensity: 0 });
     else {
-      const tex = floorTexture(r.floor, r.tiles);
-      tex.repeat.set(r.tiles ? r.w * 1.6 : r.w, r.tiles ? r.d * 1.6 : r.d);
+      const pat = json.rooms?.[id]?.pattern || (r.tiles ? "tiles" : "planks"), k = FLOOR_PATTERNS[pat]?.repeat ?? 1;   // (its pattern)
+      const tex = floorTexture(r.floor, pat);
+      tex.repeat.set(r.w * k, r.d * k);
+      tex.userData = { perMetre: k };
       m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, emissive: "#FFD9A0", emissiveIntensity: 0 });
     }
     const fy = lv(r.level).y - 0.02;
@@ -78,7 +107,7 @@ export function buildRooms(root, json, rooms, center) {
     if (r.points) {   // (any shape: its outline, its middle where its box's middle is, so it moves like a rect one)
       const cx = r.x + r.w / 2, cz = r.z + r.d / 2;
       f = new THREE.Mesh(slabOf(r.points.map(([x, z]) => [x - cx, z - cz]), 0.02, 0.04), m);
-      if (!fm) { m.map.repeat.set(r.tiles ? 1.6 : 1, r.tiles ? 1.6 : 1); }   // (its uvs are metres)
+      if (!fm) { const k = m.map.userData?.perMetre ?? 1; m.map.repeat.set(k, k); }   // (its uvs are metres)
       else if (hasPattern(fm)) metreUVs(f.geometry, [1, 1, 1], [cx, fy, cz]);
       f.position.set(cx, fy, cz);
     } else {
@@ -102,6 +131,19 @@ export function buildRooms(root, json, rooms, center) {
   // showWalls("up" | "cutaway" | "down") is the viewer's: every wall up, each as it says, or every wall cut.
   const capMat = mat(S.cap);
   const walls = [], joins = wallJoins(json);
+  // (the rooms each side of a wall: its side is that room's wall, its skirting that room's)
+  const roomList = Object.entries(json.rooms || {}).map(([id, r]) => ({ id, r, pts: roomPoints(r), level: r.level ?? null }));
+  const roomBeside = (w, at) => roomList.find((x) => x.level === (w.level ?? null) && insidePolygon(x.pts, at[0], at[1]))?.r || null;
+  const sideMaterial = (room) => {
+    const own = room?.wall, m = materialOf(own?.material);
+    if (m) return standardMaterial(m, { tint: own.color || m.color });
+    if (own?.color) return mat(own.color);
+    return wallM || mat(S.color);
+  };
+  const ceilings = new THREE.Group();
+  ceilings.name = "ceilings";
+  ceilings.visible = false;   // (only with the walls up: showWalls("up"))
+  root.add(ceilings);
   (json.walls || []).forEach((w, index) => {
     const a = new THREE.Vector2(...w.a), b = new THREE.Vector2(...w.b);
     const len = a.distanceTo(b), dir = b.clone().sub(a).normalize();
@@ -119,7 +161,12 @@ export function buildRooms(root, json, rooms, center) {
     // its own materials (its own cut): the wall's, the window frames', the glass (kept like the scene's glass)
     const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
     const own = (m) => { const c = m.clone(); c.clippingPlanes = [plane]; c.clipShadows = true; return c; };
-    const wallMine = own(wallM || mat(S.color)), frameMine = own(mat("#FFFFFF")), glassMine = own(glass);
+    // each side: the room it looks into (just past its middle that side), its wall's colour or material
+    const mid = [(a.x + b.x) / 2, (a.y + b.y) / 2], nl = [-dir.y, dir.x], hw0 = t / 2 + 0.25;
+    const leftRoom = roomBeside(w, [mid[0] + nl[0] * hw0, mid[1] + nl[1] * hw0]), rightRoom = roomBeside(w, [mid[0] - nl[0] * hw0, mid[1] - nl[1] * hw0]);
+    const sides = [own(wallM || mat(S.color)), own(sideMaterial(leftRoom)), own(sideMaterial(rightRoom))];
+    const patterned = sides.some((m) => m.map);
+    const wallMine = sides[0], frameMine = own(mat("#FFFFFF")), glassMine = own(glass);
     const START = -Infinity, END = Infinity, hw = t / 2;
     // the outline of a stretch of it, from s to e along it (START, END: its ends, each side where it meets the others)
     const quad = (s0, e0) => [
@@ -128,20 +175,35 @@ export function buildRooms(root, json, rooms, center) {
     const piece = (s0, e0, y0, y1) => {
       const q = quad(s0, e0);
       if (!(Math.max(q[1][0], q[2][0]) - Math.min(q[0][0], q[3][0]) > 0.001 && y1 - y0 > 0.001)) return null;
-      const mesh = new THREE.Mesh(prism(q, y0, y1), wallMine);
+      let geo = prism(q, y0, y1);
+      if (patterned) geo = metreUVs(geo, [1, 1, 1], [0, 0, 0]);   // (along the wall: bricks, wallpaper line up)
+      const mesh = new THREE.Mesh(sideGroups(geo), sides);
       mesh.castShadow = mesh.receiveShadow = true;
       g.add(mesh);
-      if (wallM && hasPattern(wallMat)) mesh.geometry = metreUVs(mesh.geometry, [1, 1, 1], [0, 0, 0]);   // (along the wall: bricks line up)
       return mesh;
     };
     const start = START, end = END;
-    const ops = [...(w.openings || [])].sort((p, q) => p.from - q.from).map((o) => ({
-      ...o, door: o.type === "door", bottom: o.type === "door" ? 0 : o.sill ?? 0.9, top: o.type === "door" ? Math.min(S.doorH, H - 0.1) : Math.min(o.top ?? 2.15, H - 0.05),
-    }));
+    // (an arch: an opening down to the floor, its top round: up to top, at its middle)
+    const ops = [...(w.openings || [])].sort((p, q) => p.from - q.from).map((o) => {
+      const arch = o.type === "arch", door = o.type === "door" || arch;
+      const top = arch ? Math.min(o.top ?? 2.25, H - 0.05) : o.type === "door" ? Math.min(S.doorH, H - 0.1) : Math.min(o.top ?? 2.15, H - 0.05);
+      return { ...o, arch, door, bottom: door ? 0 : o.sill ?? 0.9, top, spring: arch ? Math.max(0.3, top - (o.to - o.from) / 2) : top };
+    });
+    // over an arch: the wall down to its round top
+    const archTop = (o) => {
+      const r = (o.to - o.from) / 2, rise = o.top - o.spring, shape = new THREE.Shape();
+      shape.moveTo(o.from, o.spring); shape.lineTo(o.from, H); shape.lineTo(o.to, H); shape.lineTo(o.to, o.spring);
+      shape.absellipse(o.from + r, o.spring, r, rise, 0, Math.PI, false);
+      let geo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 20 }).translate(0, 0, -t / 2);
+      if (patterned) geo = metreUVs(geo, [1, 1, 1], [0, 0, 0]);
+      const mesh = new THREE.Mesh(sideGroups(geo), sides);
+      mesh.castShadow = mesh.receiveShadow = true;
+      g.add(mesh);
+    };
     let cur = start;
     for (const o of ops) {
       piece(cur, o.from, 0, H);
-      piece(o.from, o.to, o.top, H);   // (over a door or a window)
+      if (o.arch) archTop(o); else piece(o.from, o.to, o.top, H);   // (over a door, a window, an arch)
       if (!o.door) {
         piece(o.from, o.to, 0, o.bottom);
         box(g, o.to - o.from, 0.04, t + 0.08, "#FFFFFF", (o.from + o.to) / 2, o.bottom, 0, { r: 0.01, m: frameMine });
@@ -152,6 +214,19 @@ export function buildRooms(root, json, rooms, center) {
       cur = o.to;
     }
     piece(cur, end, 0, H);
+    // skirting: along each side whose room wants it (true, or its colour), not across a door or an arch
+    for (const [sg, room] of [[1, leftRoom], [-1, rightRoom]]) {
+      if (!room?.skirting) continue;
+      const sm = mat(typeof room.skirting === "string" ? room.skirting : "#F4F1EA"), s0 = sg > 0 ? ends.l0 : ends.r0, s1 = sg > 0 ? ends.l1 : ends.r1;
+      let runs = [[s0, s1]];
+      for (const o of ops) if (o.door) runs = runs.flatMap(([p, q]) => (o.to <= p || o.from >= q ? [[p, q]] : [[p, o.from], [o.to, q]].filter(([x, y]) => y - x > 0.02)));
+      for (const [p, q] of runs) {
+        const v0 = sg > 0 ? hw + 0.012 : -hw, v1 = sg > 0 ? hw : -hw - 0.012;
+        const sk = new THREE.Mesh(prism([[p, v0], [q, v0], [q, v1], [p, v1]], 0, 0.08), sm);
+        sk.receiveShadow = true;
+        g.add(sk);
+      }
+    }
     // the caps: over what's solid at height h (not a door's gap, not a window's glass)
     let caps = [], capKey = "";
     const solidAt = (h) => {
@@ -170,6 +245,14 @@ export function buildRooms(root, json, rooms, center) {
     };
     walls.push({ g, mode, autoExt: show === "auto" && ext, H, cutH, h: mode === "cut" ? cutH : H, plane, glassMine, normal: new THREE.Vector2(dir.y, -dir.x), mid: a.clone().add(b).multiplyScalar(0.5), capAt, shownH: -1 });
   });
+  // ceilings: a room's (true, or its colour), at its walls' top; seen with the walls up
+  for (const { r, pts, level } of roomList) {
+    if (!r.ceiling) continue;
+    const L = lv(level), c = new THREE.Mesh(slabOf(pts, L.y + L.extH, 0.03), mat(typeof r.ceiling === "string" ? r.ceiling : "#F7F5F0"));
+    c.material.side = THREE.DoubleSide;
+    c.receiveShadow = true;
+    ceilings.add(tag(c, level));
+  }
   // where the walls are cut now: each one's plane (in the world's numbers) and its cap
   const v = new THREE.Vector3();
   function cutWalls() {
@@ -235,7 +318,7 @@ export function buildRooms(root, json, rooms, center) {
     cutWalls();
   }
   /** The viewer's walls: "up" (every wall full height), "cutaway" (each as it says: the default) or "down" (every wall cut). */
-  function showWalls(m) { wallsMode = ["up", "down"].includes(m) ? m : "cutaway"; }
+  function showWalls(m) { wallsMode = ["up", "down"].includes(m) ? m : "cutaway"; ceilings.visible = wallsMode === "up"; }
   // (a wall's cut is a clipping plane: the renderer has to do them)
   for (const w of walls) for (const c of w.g.children) if (c.isMesh) { c.onBeforeRender = (r) => { r.localClippingEnabled = true; }; break; }
   /** The roofs shown or not (looking in from above: not). */

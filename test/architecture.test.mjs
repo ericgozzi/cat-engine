@@ -2,6 +2,7 @@
 // wall's own thickness; rooms of any shape (an outline); the room inside the walls round a point.   npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import * as THREE from "three";
 import { E } from "./project.mjs";
 import { wallJoins, wallThickness, roomAround, roomAt, resolveScene, polygonArea, insidePolygon } from "../scene/data.js";
 
@@ -60,4 +61,40 @@ test("the room inside the walls round a point: the smallest closed off all round
   const open = roomAround({ walls: [{ a: [0, 0], b: [4, 0] }, { a: [4, 0], b: [4, 3] }, { a: [4, 3], b: [0, 3] }, { a: [0, 3], b: [0, 0] }, { a: [2, 0], b: [2, 1.5] }] }, 1, 2);
   assert.equal(open.length, 4);
   assert.equal(polygonArea(open), 12);
+});
+
+test("each side of a wall is its room's: its colour, its skirting (not across a door); a ceiling with the walls up", () => {
+  const two = {
+    format: 1, id: "two",
+    rooms: {
+      blue: { label: "Blue", rect: [0, 0, 4, 3], floor: "#D8B48A", wall: { color: "#3355AA" }, skirting: true, ceiling: "#EEEEEE", pattern: "herringbone" },
+      green: { label: "Green", rect: [0, 3, 4, 3], floor: "#D8B48A", wall: { color: "#33AA55" }, pattern: "bigTiles" },
+    },
+    walls: [{ a: [0, 3], b: [4, 3], kind: "int", openings: [{ from: 1, to: 1.9, type: "door" }] }, { a: [4, 0], b: [4, 6], kind: "ext", openings: [{ from: 1, to: 2.1, type: "arch", top: 2.3 }] }],
+  };
+  assert.deepEqual(E.validateScene(two).filter((p) => !p.warn), []);
+  const s = E.loadScene(two);
+  const g = s.root.children.find((o) => o.userData.wall === 0);
+  const piece = g.children.find((c) => c.isMesh && Array.isArray(c.material));
+  const hex = (m) => "#" + m.color.getHexString().toUpperCase();
+  // (going east along z 3: its left, +z, looks into the green room; its right into the blue one)
+  assert.equal(hex(piece.material[1]), "#33AA55");
+  assert.equal(hex(piece.material[2]), "#3355AA");
+  // the blue side's skirting: two runs (either side of the door), the green side none
+  const skirts = g.children.filter((c) => c.isMesh && !Array.isArray(c.material) && new THREE.Box3().setFromObject(c).max.y < 0.09 && new THREE.Box3().setFromObject(c).max.y > 0.07);
+  assert.equal(skirts.length, 2);
+  // the outside wall: its outside side as the walls are, its inside the rooms'
+  const outer = s.root.children.find((o) => o.userData.wall === 1).children.find((c) => c.isMesh && Array.isArray(c.material));
+  assert.equal(hex(outer.material[2]), "#F3EEE6");   // (going north, its right is the outside)
+  // an arch: an opening with a round top (a piece over it, its geometry curved)
+  assert.ok(s.root.children.find((o) => o.userData.wall === 1).children.some((c) => c.isMesh && Array.isArray(c.material) && c.geometry.attributes.position.count > 100));
+  // the ceiling: only with the walls up
+  const ceilings = s.root.getObjectByName("ceilings");
+  assert.equal(ceilings.children.length, 1);
+  assert.equal(ceilings.visible, false);
+  s.showWalls("up"); assert.equal(ceilings.visible, true);
+  s.showWalls("cutaway"); assert.equal(ceilings.visible, false);
+  s.dispose();
+  const bad = E.validateScene({ ...two, rooms: { x: { rect: [0, 0, 1, 1], pattern: "zigzag", skirting: 3 } }, walls: [{ a: [0, 0], b: [1, 0], kind: "int", openings: [{ from: 0.1, to: 0.5, type: "hole" }] }], dims: [{ a: [0, 0] }] });
+  for (const p of ["rooms.x.pattern", "rooms.x.skirting", "walls[0].openings[0].type", "dims"]) assert.ok(bad.some((x) => x.path === p), p);
 });

@@ -67,6 +67,8 @@ export const state = reactive({
     const d = { theme: "light", hints: true };
     try { return { ...d, ...JSON.parse(localStorage.getItem("editor-settings")) }; } catch { return d; }
   })(),
+  // 🧲 drawing the plan: onto a grid this fine (m), round by this many degrees (remembered on this computer)
+  planSnap: (() => { try { const c = JSON.parse(localStorage.getItem("editor-plan-snap")) || {}; return { grid: c.grid > 0 ? c.grid : 0.05, angle: c.angle > 0 ? c.angle : 15 }; } catch { return { grid: 0.05, angle: 15 }; } })(),
   snap: (() => {
     try { const c = JSON.parse(localStorage.getItem("editor-snap")) || {}; return { on: c.on !== false, to: ["increment", "grid", "surface", "corner"].includes(c.to) ? c.to : "increment" }; } catch { return { on: true, to: "increment" }; }
   })(),

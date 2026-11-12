@@ -85,13 +85,45 @@ export function group(parent, x = 0, y = 0, z = 0) {
 }
 
 // Procedural floor textures (wood planks / tiles) drawn on a canvas.
+/** The floor patterns (a room's pattern): what each looks like, and how many of the 256 px picture fit in a metre. */
+export const FLOOR_PATTERNS = {
+  planks: { label: "Planks", repeat: 1 }, herringbone: { label: "Herringbone", repeat: 1.2 },
+  tiles: { label: "Small tiles", repeat: 1.6 }, bigTiles: { label: "Big tiles", repeat: 1 }, carpet: { label: "Carpet", repeat: 2 },
+};
+/** A floor's picture: its colour, in a pattern (planks, herringbone, tiles, bigTiles, carpet; true: tiles, false: planks). */
 export function floorTexture(color, tiles) {
+  const pattern = typeof tiles === "string" ? tiles : tiles ? "tiles" : "planks";
   const c = document.createElement("canvas");
   c.width = c.height = 256;
   const g = c.getContext("2d");
   g.fillStyle = color;
   g.fillRect(0, 0, 256, 256);
-  if (tiles) {
+  if (pattern === "bigTiles") {   // (two by two, with grout)
+    g.strokeStyle = "rgba(0,0,0,0.12)";
+    g.lineWidth = 3;
+    for (const i of [0, 128, 256]) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 256); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(256, i); g.stroke(); }
+  } else if (pattern === "herringbone") {   // (short boards at right angles, in a zigzag)
+    const L = 64, W = 16;
+    g.strokeStyle = "rgba(0,0,0,0.13)";
+    g.lineWidth = 2;
+    for (let row = -2; row < 12; row++) for (let k = -2; k < 12; k++) {
+      const x = k * W * 2 + (row % 2) * 0, y = row * L / 2 + k * W;
+      const shade = ((row * 7 + k * 3) % 5) * 0.012;
+      g.save();
+      g.translate(x, y);
+      g.rotate(Math.PI / 4);
+      g.fillStyle = `rgba(0,0,0,${shade})`; g.fillRect(0, 0, L, W); g.strokeRect(0, 0, L, W);
+      g.rotate(Math.PI / 2);
+      g.fillStyle = `rgba(255,255,255,${shade})`; g.fillRect(W, -W, L, W); g.strokeRect(W, -W, L, W);
+      g.restore();
+    }
+  } else if (pattern === "carpet") {   // (a soft speckle)
+    for (let k = 0; k < 2600; k++) {
+      const x = (k * 97) % 256, y = (k * 57 + ((k * k) % 31)) % 256;
+      g.fillStyle = k % 2 ? "rgba(255,255,255,0.06)" : "rgba(0,0,0,0.07)";
+      g.fillRect(x, y, 2, 2);
+    }
+  } else if (pattern === "tiles") {
     g.strokeStyle = "rgba(0,0,0,0.10)";
     g.lineWidth = 3;
     for (let i = 0; i <= 256; i += 64) {

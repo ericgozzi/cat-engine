@@ -102,6 +102,15 @@ const setRect = (k, e) => {
   A.setRoom(sel.value.id, { rect: r });
 };
 // a floor's material: it starts in the material's colour (then a tint); the walls': in theirs
+// a room's walls (the sides looking into it): a material, a colour; its floor's pattern
+const PATTERNS = [["planks", "Planks"], ["herringbone", "Herringbone"], ["tiles", "Small tiles"], ["bigTiles", "Big tiles"], ["carpet", "Carpet"]];
+const patternOf = (r) => r.pattern || (r.tiles ? "tiles" : "planks");
+const setRoomWall = (patch) => {
+  const w = { ...(room.value.wall || {}), ...patch };
+  for (const k of Object.keys(w)) if (w[k] === undefined || w[k] === "") delete w[k];
+  A.setRoom(sel.value.id, { wall: Object.keys(w).length ? w : undefined }, `${sel.value.id}: its walls`);
+};
+const setRoomWallMaterial = (v) => setRoomWall({ material: v || undefined, ...(v ? { color: MATERIALS[v.slice(1)]?.color } : {}) });
 const setFloorMaterial = (v) => A.setRoom(sel.value.id, { material: v || undefined, ...(v ? { floor: MATERIALS[v.slice(1)]?.color, tiles: undefined } : {}) }, `${sel.value.id}: its floor`);
 const setWallMaterial = (v) => {
   const ws = { ...state.scene.wallStyle, material: v || undefined };
@@ -162,6 +171,7 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
         <select :value="o.type" @change="A.setOpening(sel.i, j, { type: $event.target.value, sill: $event.target.value === 'window' ? 0.9 : undefined })">
           <option value="door">🚪 Door</option>
           <option value="window">🪟 Window</option>
+          <option value="arch">🌉 Arch</option>
         </select>
         <small>{{ (o.to - o.from).toFixed(2) }} m wide</small>
         <button class="x" title="Take it out" @click.stop="A.removeOpening(sel.i, j)">✕</button>
@@ -170,12 +180,14 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
         <label>from</label><input type="number" step="0.05" :value="o.from" @change="A.setOpening(sel.i, j, { from: num($event) })">
         <label>to</label><input type="number" step="0.05" :value="o.to" @change="A.setOpening(sel.i, j, { to: num($event) })">
         <template v-if="o.type === 'window'"><label>sill</label><input type="number" step="0.05" :value="o.sill ?? 0.9" @change="A.setOpening(sel.i, j, { sill: num($event) })"></template>
+        <template v-if="o.type === 'arch'"><label title="How high its round top is, at its middle">top</label><input type="number" step="0.05" :value="o.top ?? 2.25" @change="A.setOpening(sel.i, j, { top: num($event) })"></template>
       </div>
     </div>
     <p class="hint pad">Metres along the wall from a. {{ (wall.openings || []).some(bad) ? "⚠ One goes past the wall's ends." : "" }}</p>
     <div class="actions">
       <button class="btn" title="In the middle of the wall (or: ＋ 🚪 at the top, then click on a wall)" @click="A.addOpening(sel.i, 'door')">＋ 🚪 Door</button>
       <button class="btn" title="In the middle of the wall (or: ＋ 🪟 at the top, then click on a wall)" @click="A.addOpening(sel.i, 'window')">＋ 🪟 Window</button>
+      <button class="btn" title="An opening with a round top, no door (or: 🌉 at the top, then click on a wall)" @click="A.addOpening(sel.i, 'arch')">＋ 🌉 Arch</button>
       <button class="btn" title="Two walls, meeting in its middle (to move that corner)" @click="A.splitWall(sel.i)">✂ Split</button>
       <button class="btn danger" title="Del" @click="A.removeWall(sel.i)">🗑</button>
     </div>
@@ -318,7 +330,17 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
       <label>Name</label><input type="text" :value="room.label" @change="A.setRoom(sel.id, { label: $event.target.value })">
       <label>Floor</label><MaterialPick :value="room.material || ''" none="— a colour (planks)" :tint="room.floor || ''" @pick="setFloorMaterial" />
       <label>{{ room.material ? "Tint" : "Colour" }}</label><input type="color" :value="room.floor || '#D8B48A'" @change="A.setRoom(sel.id, { floor: $event.target.value.toUpperCase() })">
-      <template v-if="!room.material"><label>Tiles</label><input type="checkbox" class="check" :checked="!!room.tiles" @change="A.setRoom(sel.id, { tiles: $event.target.checked })"></template>
+      <template v-if="!room.material"><label>Pattern</label><select :value="patternOf(room)" @change="A.setRoom(sel.id, { pattern: $event.target.value === 'planks' ? undefined : $event.target.value, tiles: undefined }, `${sel.id}: its floor's pattern`)"><option v-for="[id, label] in PATTERNS" :key="id" :value="id">{{ label }}</option></select></template>
+    </div>
+    <h2>Its walls <small class="kind">the sides that look into it</small></h2>
+    <div class="grid">
+      <label>Made of</label><MaterialPick :value="room.wall?.material || ''" none="— paint" :tint="room.wall?.color || ''" @pick="setRoomWallMaterial" />
+      <label>{{ room.wall?.material ? "Tint" : "Colour" }}</label>
+      <span class="row2"><input type="color" :value="room.wall?.color || state.scene.wallStyle?.color || '#F3EEE6'" @change="setRoomWall({ color: $event.target.value.toUpperCase() })"><button v-if="room.wall" class="link" @click="A.setRoom(sel.id, { wall: undefined })">↺ as the others</button></span>
+      <label title="A strip along the bottom of its walls (not across a door)">Skirting</label>
+      <span class="row2"><input type="checkbox" class="check" :checked="!!room.skirting" @change="A.setRoom(sel.id, { skirting: $event.target.checked })"><input v-if="room.skirting" type="color" :value="typeof room.skirting === 'string' ? room.skirting : '#F4F1EA'" @change="A.setRoom(sel.id, { skirting: $event.target.value.toUpperCase() })"></span>
+      <label title="Over it, at the top of its walls: seen with the walls up (⬆ in the view's header)">Ceiling</label>
+      <span class="row2"><input type="checkbox" class="check" :checked="!!room.ceiling" @change="A.setRoom(sel.id, { ceiling: $event.target.checked })"><input v-if="room.ceiling" type="color" :value="typeof room.ceiling === 'string' ? room.ceiling : '#F7F5F0'" @change="A.setRoom(sel.id, { ceiling: $event.target.value.toUpperCase() })"></span>
     </div>
     <template v-if="room.points">
       <h2>Its outline <small class="kind">{{ room.points.length }} corners · {{ polygonArea(room.points).toFixed(1) }} m²</small></h2>
@@ -364,6 +386,7 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
 .opening label { font-size: 11px; color: var(--ink-2); }
 .opening .x { border: 0; background: none; color: var(--ink-2); cursor: pointer; }
 .actions { display: flex; gap: 8px; padding: 14px 12px 0; flex-wrap: wrap; }
+.row2 { display: flex; align-items: center; gap: 6px; }
 /* 🛣 a road's lanes: where across, on the kerb, who uses it, which way */
 .lane { display: flex; align-items: center; gap: 2px; padding: 2px 4px 2px 8px; font-size: 12px; }
 .lane input[type=number] { flex: none; width: 46px; padding: 2px 3px; }

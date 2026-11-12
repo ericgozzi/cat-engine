@@ -78,7 +78,7 @@ test("walls and stairs go up to a floor: the one above, the one they say, or the
   // built that high
   const s = E.loadScene(two);
   const g = s.root.children.find((o) => o.userData.wall === 0);
-  const top = Math.max(...g.children.filter((c) => c.isMesh && c.material.clippingPlanes).map((c) => new THREE.Box3().setFromObject(c).max.y));
+  const top = Math.max(...g.children.filter((c) => c.isMesh && [].concat(c.material)[0].clippingPlanes).map((c) => new THREE.Box3().setFromObject(c).max.y));
   assert.ok(Math.abs(top - 0) < 0.01, `cellar wall top ${top}`);   // (-2.9 + 2.9: it meets the ground floor)
   s.dispose();
 });

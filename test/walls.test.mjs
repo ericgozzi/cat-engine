@@ -21,8 +21,8 @@ const house = {
 // where wall i is cut now (the top of what's drawn), or null: not cut
 function cutOf(s, i) {
   const g = s.root.children.find((o) => o.userData.wall === i);
-  const m = g.children.find((c) => c.isMesh && c.material.clippingPlanes);
-  const k = m.material.clippingPlanes[0].constant;
+  const m = g.children.find((c) => c.isMesh && [].concat(c.material)[0].clippingPlanes);
+  const k = [].concat(m.material)[0].clippingPlanes[0].constant;
   return k > 1e5 ? null : Math.round(k * 100) / 100;
 }
 const FROM_SOUTH = new THREE.Vector3(0, -0.7, -0.7).normalize();   // (the camera south of it, looking north and down)
@@ -61,13 +61,13 @@ test("one wall, not two: the cap rides on the cut, with the door's gap", () => {
   const s = E.loadScene(house);
   s.faceCamera(FROM_SOUTH, 1);
   const g = s.root.children.find((o) => o.userData.wall === 0);
-  const caps = g.children.filter((c) => c.isMesh && !c.material.clippingPlanes && c.visible);
+  const caps = g.children.filter((c) => c.isMesh && ![].concat(c.material)[0].clippingPlanes && c.visible);
   assert.equal(caps.length, 2);   // (either side of the door)
   for (const c of caps) assert.ok(Math.abs(c.position.y - 0.28) < 1e-6);   // (its bottom on the cut)
   // the wall itself is full height (2.6): what's above the cut isn't drawn, nothing is squashed
-  const top = Math.max(...g.children.filter((c) => c.isMesh && c.material.clippingPlanes).map((c) => new THREE.Box3().setFromObject(c).max.y));
+  const top = Math.max(...g.children.filter((c) => c.isMesh && [].concat(c.material)[0].clippingPlanes).map((c) => new THREE.Box3().setFromObject(c).max.y));
   assert.ok(Math.abs(top - 2.6) < 0.01);
-  assert.ok(g.children.every((c) => c.scale.y === 1 || !c.material?.clippingPlanes));
+  assert.ok(g.children.every((c) => c.scale.y === 1 || ![].concat(c.material)[0]?.clippingPlanes));
   s.dispose();
 });
 

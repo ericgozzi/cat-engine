@@ -537,7 +537,7 @@ export function upgradeScene(json) {
 }
 
 // ── Checking a file ─────────────────────────────────────────────────────────
-const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "levels", "roads", "driveOn", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
+const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "levels", "roads", "driveOn", "dims", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
   "groups", "parts", "meshes", "assets", "materials", "locals", "steps", "steps2", "solo", "props", "paths", "spots", "places", "motions", "timeline",
   "build", "routine"]);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -594,8 +594,14 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
     if (r?.crossings !== undefined && (!Array.isArray(r.crossings) || !r.crossings.every((d) => isNum(d) && d >= 0))) err(`roads[${i}].crossings`, "where people cross it: metres along it");
   });
   if (json.driveOn !== undefined && !["right", "left"].includes(json.driveOn)) err("driveOn", "right or left: which side cars keep to");
+  // 📏 measurements kept on the plan: from a to b ([x, z]), on a floor
+  if (json.dims !== undefined && (!Array.isArray(json.dims) || !json.dims.every((d) => isPt(d?.a) && isPt(d?.b)))) err("dims", "measurements: [{ a: [x, z], b: [x, z] }]");
   for (const [k, list] of [["slabs", json.slabs], ["walls", json.walls], ["roofs", json.roofs], ["stairs", json.stairs]]) (list || []).forEach((x, i) => onLevel(`${k}[${i}]`, x));
   for (const [id, r] of Object.entries(json.rooms || {})) {
+    // its walls' colour or material (the sides of the walls that look into it), skirting, a ceiling, its floor's pattern
+    if (r.wall !== undefined && (typeof r.wall !== "object" || r.wall === null)) err(`rooms.${id}.wall`, "its walls: { color, material }");
+    for (const k of ["skirting", "ceiling"]) if (r[k] !== undefined && typeof r[k] !== "boolean" && typeof r[k] !== "string") err(`rooms.${id}.${k}`, "true, or its colour");
+    if (r.pattern !== undefined && !["planks", "herringbone", "tiles", "bigTiles", "carpet"].includes(r.pattern)) err(`rooms.${id}.pattern`, "planks, herringbone, tiles, bigTiles or carpet");
     if (r.points !== undefined) {   // (a room of any shape: its outline)
       if (!Array.isArray(r.points) || r.points.length < 3 || !r.points.every((p) => isPt(p))) err(`rooms.${id}.points`, "its outline: three points or more, [x, z]");
     } else if (!isPt(r.rect, [4]) || r.rect[2] <= 0 || r.rect[3] <= 0) err(`rooms.${id}.rect`, "should be [x, z, width, depth] (or its outline: points)");
@@ -639,7 +645,7 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
       const p = `walls[${i}].openings[${j}]`;
       if (!isNum(o.from) || !isNum(o.to) || o.to <= o.from) err(p, "to should be after from");
       else if (o.from < -0.01 || o.to > len + 0.01) err(p, `goes past the wall's ends (it's ${len.toFixed(2)} m long)`);
-      if (o.type !== "door" && o.type !== "window") err(`${p}.type`, "door or window");
+      if (!["door", "window", "arch"].includes(o.type)) err(`${p}.type`, "door, window or arch");
     });
   });
   const data = (() => { try { return resolveScene(json); } catch (e) { err("", `can't read it: ${e.message}`); return null; } })();

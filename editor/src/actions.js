@@ -1074,7 +1074,7 @@ export function removeWall(i) {
 }
 /** A door (90 cm) or a window (1.2 m, sill at 90 cm) in the middle of the wall. */
 export function addOpening(i, type) {
-  const w = state.scene.walls[i], len = wallLength(w), width = Math.min(type === "door" ? 0.9 : 1.2, len - 0.1);
+  const w = state.scene.walls[i], len = wallLength(w), width = Math.min(type === "door" ? 0.9 : type === "arch" ? 1.1 : 1.2, len - 0.1);
   const o = { from: r2(len / 2 - width / 2), to: r2(len / 2 + width / 2), type };
   if (type === "window") o.sill = 0.9;
   change(`a ${type}`, (s) => { const ws = s.walls[i]; (ws.openings ??= []).push(o); ws.openings.sort((p, q) => p.from - q.from); });
@@ -1083,7 +1083,8 @@ export function setOpening(i, j, patch) {
   change(`changed a ${state.scene.walls[i].openings[j].type}`, (s) => {
     const o = s.walls[i].openings[j];
     for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete o[k]; else o[k] = v; }
-    if (o.type === "door") delete o.sill;
+    if (o.type !== "window") delete o.sill;
+    if (o.type === "door") delete o.top;
   });
 }
 export function removeOpening(i, j) {
@@ -1122,7 +1123,7 @@ function covered(walls, a, b) {
 }
 /** A door or a window where the wall was clicked (along: metres from a), as wide as usual, kept inside the wall. */
 export function addOpeningAt(i, type, along) {
-  const w = state.scene.walls[i], len = wallLength(w), width = Math.min(type === "door" ? 0.9 : 1.2, len - 0.1);
+  const w = state.scene.walls[i], len = wallLength(w), width = Math.min(type === "door" ? 0.9 : type === "arch" ? 1.1 : 1.2, len - 0.1);
   const from = r2(Math.max(0.05, Math.min(len - width - 0.05, along - width / 2)));
   const o = { from, to: r2(from + width), type };
   if (type === "window") o.sill = 0.9;
@@ -1309,6 +1310,55 @@ export function moveRoom(id, x, z) {
     s.rooms[id].rect = [r2(x0), r2(z0), r[2], r[3]];
   });
 }
+// ── 📏 Measurements on the plan: from a to b, on the floor worked on ──
+export function addDim(a, b) {
+  if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.02) return;
+  change(`a measurement`, (s) => { (s.dims ??= []).push(onFloor({ a: [r2(a[0]), r2(a[1])], b: [r2(b[0]), r2(b[1])] })); });
+}
+export function removeDim(i) {
+  change(`took a measurement away`, (s) => { s.dims.splice(i, 1); if (!s.dims.length) delete s.dims; });
+}
+
+// ── ⇋ Mirroring the scene: everything in it, left–right ("x") or front–back ("z"), round the middle of its plan ──
+export function mirrorScene(axis) {
+  const s0 = state.scene, xs = [], zs = [];
+  for (const w of s0.walls || []) xs.push(w.a[0], w.b[0]), zs.push(w.a[1], w.b[1]);
+  for (const r of Object.values(s0.rooms || {})) for (const [x, z] of roomPoints(r)) xs.push(x), zs.push(z);
+  for (const it of s0.layout || []) xs.push(it.x || 0), zs.push(it.z || 0);
+  if (!xs.length) return status("Nothing to mirror yet", false);
+  const c = axis === "x" ? (Math.min(...xs) + Math.max(...xs)) / 2 : (Math.min(...zs) + Math.max(...zs)) / 2;
+  const fx = (x) => (axis === "x" ? r3(2 * c - x) : x), fz = (z) => (axis === "z" ? r3(2 * c - z) : z);
+  const pt = ([x, z, ...rest]) => [fx(x), fz(z), ...rest];          // ([x, z] or [x, z, y])
+  const pt3 = ([x, y, z, ...rest]) => [fx(x), y, fz(z), ...rest];   // ([x, y, z])
+  const turn = (t = 0) => r3(axis === "x" ? -t : Math.PI - t);      // (which way something faces: radians)
+  const deg = (d = 0) => r3(axis === "x" ? -d : 180 - d);           // (the same, degrees)
+  const place = (v) => (Array.isArray(v) ? (v.length === 3 ? pt3(v) : pt(v)) : v && typeof v === "object"
+    ? { ...v, ...(v.at ? { at: v.at.length === 3 ? pt3(v.at) : pt(v.at) } : {}), ...(v.points ? { points: v.points.map(place) } : {}) } : v);
+  change(axis === "x" ? "mirrored it left–right" : "mirrored it front–back", (s) => {
+    for (const w of s.walls || []) {   // (b → a: an outside wall still goes round the right way, its openings along it follow)
+      const a = pt(w.b), b = pt(w.a), len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      w.a = a; w.b = b;
+      for (const o of w.openings || []) [o.from, o.to] = [r3(len - o.to), r3(len - o.from)];
+    }
+    for (const r of Object.values(s.rooms || {})) {
+      if (r.points) r.points = r.points.map(pt).reverse();
+      else { const [x, z, w, d] = r.rect; r.rect = [axis === "x" ? r3(2 * c - x - w) : x, axis === "z" ? r3(2 * c - z - d) : z, w, d]; }
+    }
+    for (const k of ["slabs", "roofs"]) for (const r of s[k] || []) { const [x, z, w, d] = r.rect; r.rect = [axis === "x" ? r3(2 * c - x - w) : x, axis === "z" ? r3(2 * c - z - d) : z, w, d]; }
+    for (const st of s.stairs || []) { st.at = pt(st.at); st.turn = turn(st.turn); }
+    for (const rd of s.roads || []) { rd.points = rd.points.map(pt); for (const l of rd.lanes || []) l.at = -(l.at ?? 0); }
+    for (const d of s.dims || []) { d.a = pt(d.a); d.b = pt(d.b); }
+    for (const it of s.layout || []) { if (axis === "x") it.x = fx(it.x || 0); else it.z = fz(it.z || 0); it.turn = turn(it.turn); }
+    for (const p of s.parts || []) if (p.at) { p.at = pt3(p.at); if (p.rot) p.rot = [p.rot[0], deg(p.rot[1]), p.rot[2]]; }
+    for (const sp of Object.values(s.spots || {})) { if (sp.at) sp.at = pt(sp.at); if (sp.face != null) sp.face = turn(sp.face); }
+    for (const [k, n] of Object.entries(s.paths?.nodes || {})) s.paths.nodes[k] = pt(n);
+    for (const [k, v] of Object.entries(s.places || {})) s.places[k] = place(v);
+    for (const l of s.lights || []) { if (l.at) l.at = pt3(l.at); if (l.look) l.look = pt3(l.look); }
+    for (const cam of s.cameras || []) { if (cam.at) cam.at = pt3(cam.at); if (cam.look) cam.look = pt3(cam.look); }
+    if (s.view?.center) s.view.center = pt(s.view.center);
+  });
+}
+
 // ── 🧱 Rooms of any shape: an outline (points), drawn point by point, found inside walls, moved whole or a corner at a time ──
 const boxOfPts = (pts) => { const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]); return [Math.min(...xs), Math.min(...zs), Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)]; };
 /** A room from its outline (and walls round it: the sides that have none). A plain rectangle is kept as one. */

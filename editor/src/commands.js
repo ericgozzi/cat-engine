@@ -1,6 +1,7 @@
 // What the editor can do, as lists: Shift A's (what can be added here, at the 3D cursor) and F3's (everything, found
 // by typing: the views, editing, the modes, adding, opening a file). Also copying and deleting all that's picked
 // (several: one step).
+import * as A from "./actions.js";
 import { nextTick } from "vue";
 import { state, undo, redo, select, picked, pickMany, batch, open, hidePicked, hideOthers, showAll, status, tlOf } from "./store.js";
 import { view } from "./viewapi.js";
@@ -78,9 +79,13 @@ export function addItems() {
     { group: "🏛 Architecture", emoji: "🪣", label: "A room from the walls", hint: "click inside them", run: tool("roomFill") },
     { group: "🏛 Architecture", emoji: "🚪", label: "A door", hint: "click on a wall", run: tool("door") },
     { group: "🏛 Architecture", emoji: "🪟", label: "A window", hint: "click on a wall", run: tool("window") },
+    { group: "🏛 Architecture", emoji: "🌉", label: "An arch", hint: "click on a wall", run: tool("arch") },
     { group: "🏛 Architecture", emoji: "🏠", label: "A roof", hint: "two corners", run: tool("roof") },
     { group: "🏛 Architecture", emoji: "🪜", label: "Stairs", hint: "click their foot", run: tool("stairs") },
     { group: "🏛 Architecture", emoji: "⬛", label: "A floor (no room)", hint: "a landing, a terrace: two corners", run: tool("slab") },
+    { group: "🏛 Architecture", emoji: "📏", label: "The tape measure", hint: "two clicks: it stays on the plan", run: tool("measure") },
+    { group: "🏛 Architecture", emoji: "⇋", label: "Mirror it all, left–right", hint: "walls, rooms, things, paths", run: () => A.mirrorScene("x") },
+    { group: "🏛 Architecture", emoji: "⇅", label: "Mirror it all, front–back", hint: "walls, rooms, things, paths", run: () => A.mirrorScene("z") },
     { group: "🏛 Architecture", emoji: "🛣", label: "A road", hint: "point by point: a walkway, a path, a road, a street", run: tool("road") },
   ];
   if (doc === "scene" && state.mode === "paths") return [

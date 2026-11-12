@@ -9,6 +9,7 @@
 // take it off. Each row: 👁 hide / show in the view, 🔒 lock (not picked in the view by mistake).
 // 💡 Lights (lights mode first): the sun, the sky, its own lights, the lamps of placed things and its own light parts,
 // each with a 💡 to switch it off in the view (Ctrl-click: only it on; not saved).
+import { removeDim } from "../actions.js";
 import { stairsRise, stairsSteps, roadKind, roomPoints, polygonArea } from "@engine/scene/data.js";
 import { computed, ref } from "vue";
 import { state, select, pickFrom, picked, isHidden, isLocked, isPicked, isLitOff, toggleLit } from "../store.js";
@@ -384,6 +385,15 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
                 <small>{{ (w.openings || []).map((o) => (o.type === "door" ? "🚪" : "🪟")).join("") }} {{ wallLength(w).toFixed(1) }} m</small>
               </button>
             </template>
+            <template v-if="(s.dims || []).length">
+              <div class="sub" @click="toggle('dims')"><span class="chev">{{ chev("dims") }}</span> Measurements <small>{{ s.dims.length }}</small></div>
+              <template v-if="isOpen('dims')">
+                <div v-for="(d, i) in s.dims" :key="`dm${i}`" class="row in">
+                  <span class="ic">📏</span> {{ Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]).toFixed(2) }} m
+                  <button class="dimx" title="Take it away" @click.stop="removeDim(i)">✖</button>
+                </div>
+              </template>
+            </template>
             <template v-if="(s.roads || []).length">
               <div class="sub" @click="toggle('roads')"><span class="chev">{{ chev("roads") }}</span> Roads <small>{{ s.roads.length }}</small></div>
               <template v-if="isOpen('roads')">
@@ -493,4 +503,5 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
 .row.dim .swatch { opacity: .35; }
 .btn.small { padding: 2px 9px; font-size: 12px; margin-top: 4px; }
 .pad { padding: 4px 10px; margin: 0; }
+.dimx { margin-left: auto; border: 0; background: none; color: var(--ink-2); cursor: pointer; }
 </style>

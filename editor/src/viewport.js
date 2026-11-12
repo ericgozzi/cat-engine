@@ -87,6 +87,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   grid.userData.overlay = true;
   scene.add(grid);
   // 🏢 the floor being worked on (setFloor): its height, where what's above it is cut away, its id and the ground floor's
+  const planSnap = { grid: 0.05, angle: 15 };   // (🧲 drawing the plan: setPlanSnap)
   let wallsShown = "cutaway";   // (🧱 the walls: setWalls)
   const floor = { y: 0, cut: null, level: null, ground: null, levels: [] }, cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
 
@@ -529,9 +530,27 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   // 🏢 on the floor being worked on? (no level: the ground floor), and the height of what's on a floor
   const onThisFloor = (x) => (x?.level ?? floor.ground) === (floor.level ?? floor.ground);
   const yOf = (x) => (x?.level == null ? 0 : (current?.json.levels || []).find((l) => l.id === x.level)?.y ?? 0);
+  // 📏 the measurements kept on the plan: a line with a tick at each end, its length in its middle (this floor's)
+  const dimLines = new THREE.Group();
+  dimLines.userData.overlay = true;
+  world.add(dimLines);
+  function drawDims() {
+    for (const o of [...dimLines.children]) { dimLines.remove(o); o.geometry.dispose(); }
+    if (mode !== "walls" || !current) return;
+    for (const d of current.json.dims || []) {
+      if (!onThisFloor(d)) continue;
+      const y = yOf(d) + 0.1, [ax, az] = d.a, [bx, bz] = d.b, l = Math.hypot(bx - ax, bz - az) || 1, nx = (-(bz - az) / l) * 0.12, nz = ((bx - ax) / l) * 0.12;
+      const pts = [[ax, az], [bx, bz], [ax - nx, az - nz], [ax + nx, az + nz], [bx - nx, bz - nz], [bx + nx, bz + nz]].map(([x, z]) => new THREE.Vector3(x, y, z));
+      const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: "#3A3F4A", depthTest: false }));
+      line.renderOrder = 7;
+      dimLines.add(line);
+      label(`📏 ${l.toFixed(2)} m`, new THREE.Vector3((ax + bx) / 2, y, (az + bz) / 2));
+    }
+  }
   function drawLabels() {
     labelLayer.replaceChildren();
     labels = [];
+    drawDims();
     if (mode !== "walls" || !current) return;
     for (const r of Object.values(current.json.rooms || {})) {
       if (!onThisFloor(r)) continue;
@@ -557,10 +576,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (!off) { d.style.left = `${((v.x + 1) / 2) * w}px`; d.style.top = `${((1 - v.y) / 2) * h}px`; }
     }
     // what's being drawn: a wall's length, a room's or a roof's size
-    const p = drawAt, on = tool && draft && p && (tool === "wall" || tool === "room" || tool === "roof" || tool === "slab");
+    const p = drawAt, on = tool && draft && p && (tool === "wall" || tool === "room" || tool === "roof" || tool === "slab" || tool === "measure");
     draftLabel.style.display = on ? "" : "none";
     if (!on) return;
-    draftLabel.textContent = tool === "wall" ? `${Math.hypot(p[0] - draft[0], p[1] - draft[1]).toFixed(2)} m` : `${Math.abs(p[0] - draft[0]).toFixed(2)} × ${Math.abs(p[1] - draft[1]).toFixed(2)} m`;
+    draftLabel.textContent = tool === "wall" || tool === "measure" ? `${Math.hypot(p[0] - draft[0], p[1] - draft[1]).toFixed(2)} m` : `${Math.abs(p[0] - draft[0]).toFixed(2)} × ${Math.abs(p[1] - draft[1]).toFixed(2)} m`;
     v.set(p[0], floor.y + 0.06, p[1]); current.root.localToWorld(v); v.project(camera);
     draftLabel.style.left = `${((v.x + 1) / 2) * w}px`; draftLabel.style.top = `${((1 - v.y) / 2) * h}px`;
   }
@@ -857,7 +876,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     for (const r of [...Object.values(current?.json.rooms || {}), ...(current?.json.slabs || [])]) if (onThisFloor(r)) for (const [px, pz] of roomPoints(r)) { xs.push(px); zs.push(pz); }
     const near = (v, list) => list.reduce((b, l) => (Math.abs(l - v) <= 0.15 && (b === null || Math.abs(l - v) < Math.abs(b - v)) ? l : b), null);
     const sx = near(x, xs), sz = near(z, zs);
-    return [sx ?? Math.round(x * 20) / 20, sz ?? Math.round(z * 20) / 20];
+    const G = planSnap.grid, on = (v) => Math.round(Math.round(v / G) * G * 1000) / 1000;
+    return [sx ?? on(x), sz ?? on(z)];
   }
   function drawPreview(p) {
     const y = groundY(p[0], p[1]) + 0.06;
@@ -917,13 +937,14 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!snapping) return [p.x, p.z];
     const q = snap(p.x, p.z);
     // a wall from where the last one ended: straight on, or round by 15° (Shift: any way), unless it meets a wall's end
-    if (tool !== "wall" || !draft || e.shiftKey || (current.json.walls || []).some((w) => onThisFloor(w) && [w.a, w.b].some((x) => x[0] === q[0] && x[1] === q[1]))) return q;
-    const dx = p.x - draft[0], dz = p.z - draft[1], len = Math.round(Math.hypot(dx, dz) * 20) / 20, ang = Math.round(Math.atan2(dz, dx) / (Math.PI / 12)) * (Math.PI / 12);
+    if ((tool !== "wall" && tool !== "measure") || !draft || e.shiftKey || (current.json.walls || []).some((w) => onThisFloor(w) && [w.a, w.b].some((x) => x[0] === q[0] && x[1] === q[1]))) return q;
+    const step = (planSnap.angle * Math.PI) / 180, G = planSnap.grid;
+    const dx = p.x - draft[0], dz = p.z - draft[1], len = Math.round(Math.hypot(dx, dz) / G) * G, ang = Math.round(Math.atan2(dz, dx) / step) * step;
     return [Math.round((draft[0] + Math.cos(ang) * len) * 100) / 100, Math.round((draft[1] + Math.sin(ang) * len) * 100) / 100];
   };
   let drawAt = null;   // (where the drawing tool is: its length is written there)
   renderer.domElement.addEventListener("pointermove", (e) => {
-    if (!tool || tool === "door" || tool === "window" || tool === "link") return;
+    if (!tool || tool === "door" || tool === "window" || tool === "arch" || tool === "link") return;
     const p = tool === "sculpt" ? floorPoint(e, false) : floorPoint(e);
     if (p) { drawPreview(p); drawAt = p; }
     if (stroke && p) dab(p[0], p[1]);
@@ -1264,7 +1285,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5 || e.button !== 0 || !current) return;
     const onPick = (s) => pick(s, e);
     // a door or a window: on the wall clicked, where along it
-    if (tool === "door" || tool === "window") {
+    if (tool === "door" || tool === "window" || tool === "arch") {
       const r = rect();
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ndc, camera);
@@ -1764,6 +1785,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       }
       mode = m; showFloors(); drawOverlay(); drawLabels(); drawHelpers(); select(sel);
     },
+    /** 🧲 Drawing the plan: { grid (m), angle (degrees) }. */
+    setPlanSnap(s) { Object.assign(planSnap, s); },
     /** 🧱 The walls: "up" (all full height), "cutaway" (each as it says) or "down" (all cut). */
     setWalls(m) { wallsShown = m; current?.showWalls?.(m); },
     /** 🏢 The floor being worked on: { y: its height, cut: where what's above it is cut away (null: nothing is) }. */
