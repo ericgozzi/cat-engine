@@ -646,6 +646,15 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
       if (!isNum(o.from) || !isNum(o.to) || o.to <= o.from) err(p, "to should be after from");
       else if (o.from < -0.01 || o.to > len + 0.01) err(p, `goes past the wall's ends (it's ${len.toFixed(2)} m long)`);
       if (!["door", "window", "arch"].includes(o.type)) err(`${p}.type`, "door, window or arch");
+      // a door's style (none: just a gap), its hinge end, the side it swings to, how far open, opening by itself; a window's
+      if (o.type === "door" && o.style !== undefined && !["single", "double", "sliding", "garage"].includes(o.style)) err(`${p}.style`, "single, double, sliding or garage (none: just a gap)");
+      if (o.type === "window" && o.style !== undefined && !["plain", "french", "round"].includes(o.style)) err(`${p}.style`, "plain, french or round");
+      if (o.hinge !== undefined && !["a", "b"].includes(o.hinge)) err(`${p}.hinge`, "a or b: the end of the wall it's hinged on");
+      if (o.swing !== undefined && !["left", "right"].includes(o.swing)) err(`${p}.swing`, "left or right: the side of the wall it opens to");
+      if (o.open !== undefined && !(isNum(o.open) && o.open >= 0 && o.open <= 1)) err(`${p}.open`, "0 (shut) … 1 (open)");
+      if (o.auto !== undefined && typeof o.auto !== "boolean") err(`${p}.auto`, "true: it opens when someone comes by");
+      if (o.name !== undefined && (typeof o.name !== "string" || !/^[\w-]+$/.test(o.name))) err(`${p}.name`, "letters, numbers, _ and -");
+      if (o.shutters !== undefined && typeof o.shutters !== "boolean" && typeof o.shutters !== "string") err(`${p}.shutters`, "true, or their colour");
     });
   });
   const data = (() => { try { return resolveScene(json); } catch (e) { err("", `can't read it: ${e.message}`); return null; } })();

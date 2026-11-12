@@ -116,6 +116,10 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
     faceCamera: interior ? interior.faceCamera : () => {},
     showRoofs: interior ? interior.showRoofs : () => {},
     showWalls: interior ? interior.showWalls : () => {},
+    /** 🚪 its doors (and windows' shutters) that open: [{ name, kind, at, auto, … }]; door(name) → open(), close()…; tickDoors(dt) */
+    doors: interior?.doors || [],
+    door: (name) => interior?.door(name) || null,
+    tickDoors: interior ? interior.tickDoors : () => {},
     floors: interior?.floors || {}, catcher: interior?.catcher || null, glass: interior?.glass || null,
     dispose() { root.parent?.remove(root); disposeTree(root); },
   };

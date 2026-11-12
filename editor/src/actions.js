@@ -1077,6 +1077,7 @@ export function addOpening(i, type) {
   const w = state.scene.walls[i], len = wallLength(w), width = Math.min(type === "door" ? 0.9 : type === "arch" ? 1.1 : 1.2, len - 0.1);
   const o = { from: r2(len / 2 - width / 2), to: r2(len / 2 + width / 2), type };
   if (type === "window") o.sill = 0.9;
+  if (type === "door") o.style = "single";   // (a new door: a door in it)
   change(`a ${type}`, (s) => { const ws = s.walls[i]; (ws.openings ??= []).push(o); ws.openings.sort((p, q) => p.from - q.from); });
 }
 export function setOpening(i, j, patch) {
@@ -1127,6 +1128,7 @@ export function addOpeningAt(i, type, along) {
   const from = r2(Math.max(0.05, Math.min(len - width - 0.05, along - width / 2)));
   const o = { from, to: r2(from + width), type };
   if (type === "window") o.sill = 0.9;
+  if (type === "door") o.style = "single";
   let j;
   change(`a ${type}`, (s) => { const ws = s.walls[i]; (ws.openings ??= []).push(o); ws.openings.sort((p, q) => p.from - q.from); j = ws.openings.indexOf(o); });
   select({ kind: "wall", i, opening: j });

@@ -182,6 +182,35 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
         <template v-if="o.type === 'window'"><label>sill</label><input type="number" step="0.05" :value="o.sill ?? 0.9" @change="A.setOpening(sel.i, j, { sill: num($event) })"></template>
         <template v-if="o.type === 'arch'"><label title="How high its round top is, at its middle">top</label><input type="number" step="0.05" :value="o.top ?? 2.25" @change="A.setOpening(sel.i, j, { top: num($event) })"></template>
       </div>
+      <!-- 🚪 a door: its style, hinge, swing, how far open, by itself; 🪟 a window: its style, frame, shutters -->
+      <div v-if="o.type === 'door' && sel.opening === j" class="line more" @click.stop>
+        <select :value="o.style || ''" title="What it is (none: just a gap, a door of your own goes in it)" @change="A.setOpening(sel.i, j, { style: $event.target.value || undefined })">
+          <option value="">— just a gap</option><option value="single">🚪 Single</option><option value="double">🚪🚪 Double</option><option value="sliding">↔ Sliding</option><option value="garage">🏠 Garage</option>
+        </select>
+        <template v-if="o.style">
+          <button class="mini" title="Hinged at the other end (sliding: slides the other way)" @click="A.setOpening(sel.i, j, { hinge: o.hinge === 'b' ? undefined : 'b' })">⇄ hinge</button>
+          <button class="mini" title="Opens to the other side of the wall" @click="A.setOpening(sel.i, j, { swing: o.swing === 'right' ? undefined : 'right' })">⇅ side</button>
+        </template>
+      </div>
+      <div v-if="o.type === 'door' && o.style && sel.opening === j" class="line more" @click.stop>
+        <label title="How far open it is when the scene starts">open</label><input type="range" min="0" max="1" step="0.05" :value="o.open ?? 0" @change="A.setOpening(sel.i, j, { open: Number($event.target.value) || undefined })">
+        <label class="chk" title="It opens by itself while someone's by it (world.door(name) opens it too)"><input type="checkbox" :checked="!!o.auto" @change="A.setOpening(sel.i, j, { auto: $event.target.checked || undefined })">by itself</label>
+        <input type="color" :value="o.color || '#B98A5E'" title="Its colour" @change="A.setOpening(sel.i, j, { color: $event.target.value.toUpperCase() })">
+      </div>
+      <div v-if="o.type === 'window' && sel.opening === j" class="line more" @click.stop>
+        <select :value="o.style || 'plain'" @change="A.setOpening(sel.i, j, { style: $event.target.value === 'plain' ? undefined : $event.target.value, sill: $event.target.value === 'french' ? undefined : o.sill })">
+          <option value="plain">🪟 Plain</option><option value="french">🚪 French (to the floor)</option><option value="round">⭕ Round</option>
+        </select>
+        <input type="color" :value="o.frame || '#FFFFFF'" title="Its frame" @change="A.setOpening(sel.i, j, { frame: $event.target.value.toUpperCase() })">
+        <label class="chk" title="Shutters outside, that open and close"><input type="checkbox" :checked="!!o.shutters" @change="A.setOpening(sel.i, j, { shutters: $event.target.checked || undefined })">shutters</label>
+        <input v-if="o.shutters" type="color" :value="typeof o.shutters === 'string' ? o.shutters : '#4F7A5A'" title="Their colour" @change="A.setOpening(sel.i, j, { shutters: $event.target.value.toUpperCase() })">
+      </div>
+      <div v-if="o.type === 'window' && o.shutters && sel.opening === j" class="line more" @click.stop>
+        <label title="The shutters: 0 shut … 1 open">open</label><input type="range" min="0" max="1" step="0.05" :value="o.open ?? 1" @change="A.setOpening(sel.i, j, { open: Number($event.target.value) === 1 ? undefined : Number($event.target.value) })">
+      </div>
+      <div v-if="(o.style || o.shutters) && sel.opening === j" class="line more" @click.stop>
+        <label title="To open it from a script or the app: world.door(name)">name</label><input type="text" :value="o.name || ''" :placeholder="`wall${sel.i}.${j}`" @change="A.setOpening(sel.i, j, { name: $event.target.value.trim().replace(/[^\w-]/g, '') || undefined })">
+      </div>
     </div>
     <p class="hint pad">Metres along the wall from a. {{ (wall.openings || []).some(bad) ? "⚠ One goes past the wall's ends." : "" }}</p>
     <div class="actions">
@@ -387,6 +416,11 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
 .opening .x { border: 0; background: none; color: var(--ink-2); cursor: pointer; }
 .actions { display: flex; gap: 8px; padding: 14px 12px 0; flex-wrap: wrap; }
 .row2 { display: flex; align-items: center; gap: 6px; }
+.opening .more { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 2px; }
+.opening .more .mini { font-size: 11px; padding: 1px 6px; }
+.opening .more .chk { display: flex; align-items: center; gap: 3px; font-size: 12px; }
+.opening .more input[type=range] { flex: 1; min-width: 60px; }
+.opening .more input[type=text] { flex: 1; }
 /* 🛣 a road's lanes: where across, on the kerb, who uses it, which way */
 .lane { display: flex; align-items: center; gap: 2px; padding: 2px 4px 2px 8px; font-size: 12px; }
 .lane input[type=number] { flex: none; width: 46px; padding: 2px 3px; }

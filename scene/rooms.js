@@ -131,6 +131,9 @@ export function buildRooms(root, json, rooms, center) {
   // showWalls("up" | "cutaway" | "down") is the viewer's: every wall up, each as it says, or every wall cut.
   const capMat = mat(S.cap);
   const walls = [], joins = wallJoins(json);
+  // 🚪 the doors that move (and the windows' shutters): { name, kind, at (where, in the scene's numbers), auto, rest,
+  // want, cur, apply(v) }: v 0 shut … 1 open
+  const doors = [];
   // (the rooms each side of a wall: its side is that room's wall, its skirting that room's)
   const roomList = Object.entries(json.rooms || {}).map(([id, r]) => ({ id, r, pts: roomPoints(r), level: r.level ?? null }));
   const roomBeside = (w, at) => roomList.find((x) => x.level === (w.level ?? null) && insidePolygon(x.pts, at[0], at[1]))?.r || null;
@@ -184,10 +187,10 @@ export function buildRooms(root, json, rooms, center) {
     };
     const start = START, end = END;
     // (an arch: an opening down to the floor, its top round: up to top, at its middle)
-    const ops = [...(w.openings || [])].sort((p, q) => p.from - q.from).map((o) => {
-      const arch = o.type === "arch", door = o.type === "door" || arch;
+    const ops = (w.openings || []).map((o, j) => ({ ...o, j })).sort((p, q) => p.from - q.from).map((o) => {
+      const arch = o.type === "arch", door = o.type === "door" || arch || (o.type === "window" && o.style === "french");   // (to the floor)
       const top = arch ? Math.min(o.top ?? 2.25, H - 0.05) : o.type === "door" ? Math.min(S.doorH, H - 0.1) : Math.min(o.top ?? 2.15, H - 0.05);
-      return { ...o, arch, door, bottom: door ? 0 : o.sill ?? 0.9, top, spring: arch ? Math.max(0.3, top - (o.to - o.from) / 2) : top };
+      return { ...o, arch, door, window: o.type === "window", bottom: door ? 0 : o.sill ?? 0.9, top, spring: arch ? Math.max(0.3, top - (o.to - o.from) / 2) : top };
     });
     // over an arch: the wall down to its round top
     const archTop = (o) => {
@@ -200,17 +203,96 @@ export function buildRooms(root, json, rooms, center) {
       mesh.castShadow = mesh.receiveShadow = true;
       g.add(mesh);
     };
+    // where it is in the scene (its middle, at a height), for a door that opens when someone comes by
+    g.updateMatrix();
+    const inScene = (u, y) => new THREE.Vector3(u, y, 0).applyMatrix4(g.matrix);
+    // which side is outside (no room there): a window's shutters go that side
+    const outside = !rightRoom ? -1 : !leftRoom ? 1 : -1;
+    const moving = (o, kind, rest, apply) => {
+      doors.push({ name: o.name || `wall${index}.${o.j}`, kind, at: inScene((o.from + o.to) / 2, 1), auto: !!o.auto, rest, want: rest, cur: rest, apply });
+      apply(rest);
+    };
+    // 🚪 a door: its frame, its leaf (or leaves, or a panel that slides or rolls up) and handle; style says which (none: a gap)
+    const buildDoor = (o) => {
+      const fm = own(mat(o.frame || "#FFFFFF")), lm = own(mat(o.color || "#B98A5E")), hm = own(mat("#C9CDD3"));
+      const F = 0.05, u0 = o.from + F, u1 = o.to - F, W = u1 - u0, LH = o.top - F - 0.01;
+      box(g, F, o.top, t + 0.03, "#FFFFFF", o.from + F / 2, 0, 0, { r: 0, m: fm });
+      box(g, F, o.top, t + 0.03, "#FFFFFF", o.to - F / 2, 0, 0, { r: 0, m: fm });
+      box(g, o.to - o.from, F, t + 0.03, "#FFFFFF", (o.from + o.to) / 2, o.top - F, 0, { r: 0, m: fm });
+      const swing = o.swing === "right" ? -1 : 1, atB = o.hinge === "b";
+      if (o.style === "sliding" || o.style === "garage") {
+        const panel = new THREE.Group(), v = o.style === "sliding" ? swing * (hw + 0.03) : 0;
+        panel.position.set(u0, 0, v);
+        g.add(panel);
+        box(panel, W, LH, 0.04, "#B98A5E", W / 2, 0.005, 0, { r: 0.004, m: lm });
+        if (o.style === "sliding") box(panel, 0.03, 0.25, 0.06, "#C9CDD3", atB ? W - 0.08 : 0.08, 0.9, 0, { m: hm });
+        else for (let k = 1; k < 6; k++) box(panel, W, 0.012, 0.05, "#000000", W / 2, (LH * k) / 6, 0, { r: 0, m: own(mat("#8C6A4A")) });   // (a garage door's ribs)
+        moving(o, "door", o.open ?? 0, (x) => {
+          if (o.style === "sliding") panel.position.x = u0 + (atB ? 1 : -1) * x * W;   // (it slides along the wall, its hinge side's way)
+          else panel.position.y = x * (LH - 0.15);   // (it rolls up into the wall)
+        });
+        return;
+      }
+      const leaves = [];
+      const leaf = (from, width, hingeAtStart) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(hingeAtStart ? from : from + width, 0, 0);
+        g.add(pivot);
+        const k = hingeAtStart ? 1 : -1;
+        box(pivot, width - 0.004, LH, 0.04, "#B98A5E", (k * width) / 2, 0.005, 0, { r: 0.004, m: lm });
+        box(pivot, 0.03, 0.03, 0.12, "#C9CDD3", k * (width - 0.08), 1.0, 0, { m: hm });   // (its handle, both sides)
+        leaves.push({ pivot, k });
+      };
+      if (o.style === "double") { leaf(u0, W / 2, true); leaf(u0 + W / 2, W / 2, false); }
+      else leaf(u0, W, !atB);
+      // (open: the leaf turns round its hinge, a quarter turn, into the side it swings to)
+      moving(o, "door", o.open ?? 0, (x) => { for (const l of leaves) l.pivot.rotation.y = -l.k * swing * x * (Math.PI / 2); });
+    };
+    // 🪟 a window: its frame, its glass (round, or to the floor with a bar down the middle), its shutters outside
+    const buildWindow = (o) => {
+      const fm = own(mat(o.frame || "#FFFFFF")), W = o.to - o.from, Hh = o.top - o.bottom, mid = (o.from + o.to) / 2;
+      if (o.style === "round") {
+        const r = Math.min(W, Hh) / 2 - 0.04, cy = (o.bottom + o.top) / 2, shape = new THREE.Shape();
+        shape.moveTo(o.from, o.bottom); shape.lineTo(o.to, o.bottom); shape.lineTo(o.to, o.top); shape.lineTo(o.from, o.top); shape.lineTo(o.from, o.bottom);
+        const hole = new THREE.Path(); hole.absarc(mid, cy, r, 0, Math.PI * 2, true); shape.holes.push(hole);
+        let geo = new THREE.ExtrudeGeometry(shape, { depth: t, bevelEnabled: false, curveSegments: 28 }).translate(0, 0, -hw);
+        if (patterned) geo = metreUVs(geo, [1, 1, 1], [0, 0, 0]);
+        g.add(new THREE.Mesh(sideGroups(geo), sides));
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.025, 8, 36), fm);
+        ring.position.set(mid, cy, 0);
+        const gl = new THREE.Mesh(new THREE.CircleGeometry(r, 36), glassMine);
+        gl.position.set(mid, cy, 0);
+        gl.material.side = THREE.DoubleSide;
+        g.add(ring, gl);
+      } else {
+        box(g, W, 0.04, t + 0.08, "#FFFFFF", mid, o.bottom, 0, { r: 0.01, m: fm });
+        const gl = new THREE.Mesh(new THREE.BoxGeometry(W, Hh, 0.02), glassMine);
+        gl.position.set(mid, (o.bottom + o.top) / 2, 0);
+        g.add(gl);
+        if (o.style === "french") box(g, 0.05, Hh, 0.06, "#FFFFFF", mid, o.bottom, 0, { r: 0, m: fm });   // (two panes)
+      }
+      if (!o.shutters) return;
+      const sm = own(mat(typeof o.shutters === "string" ? o.shutters : "#4F7A5A")), v = outside * (hw + 0.03), leaves = [];
+      for (const [from, hingeAtStart] of [[o.from, true], [o.to, false]]) {
+        const pivot = new THREE.Group();
+        pivot.position.set(from, 0, v);
+        g.add(pivot);
+        const k = hingeAtStart ? 1 : -1;
+        box(pivot, W / 2 - 0.01, Hh, 0.03, "#4F7A5A", (k * W) / 4, o.bottom, 0, { r: 0.004, m: sm });
+        for (let q = 1; q < 6; q++) box(pivot, W / 2 - 0.05, 0.012, 0.04, "#000000", (k * W) / 4, o.bottom + (Hh * q) / 6, 0, { r: 0, m: own(mat("#3E6249")) });
+        leaves.push({ pivot, k });
+      }
+      // (open: folded back flat against the wall, outside)
+      moving(o, "shutters", o.open ?? 1, (x) => { for (const l of leaves) l.pivot.rotation.y = l.k * (outside < 0 ? 1 : -1) * x * Math.PI * 0.97; });
+    };
     let cur = start;
     for (const o of ops) {
       piece(cur, o.from, 0, H);
       if (o.arch) archTop(o); else piece(o.from, o.to, o.top, H);   // (over a door, a window, an arch)
-      if (!o.door) {
+      if (o.window) {
         piece(o.from, o.to, 0, o.bottom);
-        box(g, o.to - o.from, 0.04, t + 0.08, "#FFFFFF", (o.from + o.to) / 2, o.bottom, 0, { r: 0.01, m: frameMine });
-        const gl = new THREE.Mesh(new THREE.BoxGeometry(o.to - o.from, o.top - o.bottom, 0.02), glassMine);
-        gl.position.set((o.from + o.to) / 2, (o.bottom + o.top) / 2, 0);
-        g.add(gl);
-      }
+        buildWindow(o);
+      } else if (o.type === "door" && o.style) buildDoor(o);
       cur = o.to;
     }
     piece(cur, end, 0, H);
@@ -323,7 +405,28 @@ export function buildRooms(root, json, rooms, center) {
   for (const w of walls) for (const c of w.g.children) if (c.isMesh) { c.onBeforeRender = (r) => { r.localClippingEnabled = true; }; break; }
   /** The roofs shown or not (looking in from above: not). */
   const showRoofs = (on) => { roofs.visible = !!on; };
-  return { floors, catcher, glass, faceCamera, showRoofs, showWalls };
+  /** Every frame: each door (and shutter) on its way to where it's going (dt: seconds). */
+  function tickDoors(dt) {
+    for (const d of doors) {
+      if (Math.abs(d.want - d.cur) < 1e-4) continue;
+      d.cur += (d.want - d.cur) * Math.min(1, dt * 5);
+      if (Math.abs(d.want - d.cur) < 0.002) d.cur = d.want;
+      d.apply(d.cur);
+    }
+  }
+  /** A door (or a window's shutters) by its name (an opening's name, else "wall3.0"): { name, open(v = 1), close(),
+   *  toggle(), opened (0 … 1, where it's going) }, or null. */
+  function door(name) {
+    const d = doors.find((x) => x.name === name);
+    if (!d) return null;
+    return {
+      name: d.name, kind: d.kind, get opened() { return d.want; }, get auto() { return d.auto; },
+      open(v = 1) { d.want = Math.max(0, Math.min(1, v)); return this; },
+      close() { d.want = 0; return this; },
+      toggle() { d.want = d.want > 0.5 ? 0 : 1; return this; },
+    };
+  }
+  return { floors, catcher, glass, faceCamera, showRoofs, showWalls, doors, tickDoors, door };
 }
 
 const ROOF_COLOR = "#A9483B", STAIRS_COLOR = "#C9A27A";

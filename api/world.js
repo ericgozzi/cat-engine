@@ -48,6 +48,7 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
   sky.color.set(L.sky.color); sky.groundColor.set(L.sky.ground); sky.intensity = L.sky.power;
 
   const people = new Map(), things = new Map(), lamps = new Map(), listeners = new Set();
+  const doorAt = new THREE.Vector3();   // (where a door is, in the world: 🚪 tick)
   // The walking network of everything that's here: the base scene's paths, plus what load() and link() add.
   const net = { nodes: { ...s.data.nodes }, edges: [...(s.data.edges || [])], graph: null };
   const remap = () => { net.graph = walkGraph(net.nodes, net.edges); };
@@ -128,6 +129,17 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
     /** The scene's windows: world.windows.set({ glow: 1, over: 2 }) */
     windows,
 
+    /** 🚪 A door (or a window's shutters) by its name: "frontDoor" (its opening's name, else "wall3.0"), or "gym:door"
+     *  for a loaded scene's → { open(v = 1), close(), toggle(), opened }. One that's auto opens by itself while someone's
+     *  near it (and goes back as it was when nobody is). */
+    door(name) {
+      const cut = String(name).indexOf(":");
+      const d = cut > 0 ? scenes.get(name.slice(0, cut))?.scene.door(name.slice(cut + 1)) : s.door?.(name);
+      if (!d) throw notFound("door", name, world.doors());
+      return d;
+    },
+    /** Every door's name (and every window's with shutters), the loaded scenes' with theirs in front ("gym:door"). */
+    doors() { return [...(s.doors || []).map((d) => d.name), ...[...scenes].flatMap(([n, l]) => (l.scene.doors || []).map((d) => `${n}:${d.name}`))]; },
     /** A thing by its name ("sofa"), or a part of one ("tv/screen"). */
     thing(path) {
       const o = s.find(path);
@@ -380,6 +392,20 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
         for (const fn of m.ticks) fn(clock.now + m.phase, night > 0.5);
       }
       for (const p of people.values()) p.update(clock.now, dt);
+      // 🚪 the doors: an auto one open while someone's within 1.3 m of it (about their height), as it was when nobody is;
+      // each on its way to where it's going
+      for (const [sc, owner] of [[s, null], ...[...scenes.values()].map((l) => [l.scene, l.scene.root])]) {
+        const ds = sc.doors || [];
+        if (!ds.length) continue;
+        owner?.updateMatrix();
+        for (const d of ds) {
+          if (!d.auto) continue;
+          const at = owner ? doorAt.copy(d.at).applyMatrix4(owner.matrix) : doorAt.copy(d.at);
+          const near = [...people.values()].some((p) => { const q = p.position; return Math.hypot(q.x - at.x, q.z - at.z) < 1.3 && Math.abs((q.y ?? 0) + 1 - at.y) < 1.6; });
+          d.want = near ? 1 : d.rest;
+        }
+        sc.tickDoors?.(dt);
+      }
     },
     forget(x) {
       for (const [k, v] of people) if (v === x) people.delete(k);
