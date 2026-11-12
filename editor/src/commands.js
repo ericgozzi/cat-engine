@@ -74,6 +74,8 @@ export function addItems() {
   if (doc === "scene" && state.mode === "walls") return [
     { group: "🏛 Architecture", emoji: "🧱", label: "Walls", hint: "click by click", run: tool("wall") },
     { group: "🏛 Architecture", emoji: "⬜", label: "A room", hint: "two corners", run: tool("room") },
+    { group: "🏛 Architecture", emoji: "⬠", label: "A room of any shape", hint: "corner by corner", run: tool("roomPoly") },
+    { group: "🏛 Architecture", emoji: "🪣", label: "A room from the walls", hint: "click inside them", run: tool("roomFill") },
     { group: "🏛 Architecture", emoji: "🚪", label: "A door", hint: "click on a wall", run: tool("door") },
     { group: "🏛 Architecture", emoji: "🪟", label: "A window", hint: "click on a wall", run: tool("window") },
     { group: "🏛 Architecture", emoji: "🏠", label: "A roof", hint: "two corners", run: tool("roof") },

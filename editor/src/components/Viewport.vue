@@ -121,6 +121,7 @@ onMounted(() => {
       else if (sel.kind === "road") A.moveRoad(sel.i, c.dx, c.dz);
       else if (sel.kind === "stairs") moveStairs(sel.i, c);
       else if (sel.kind === "wall") moveWall(sel.i, c.dx, c.dz);
+      else if (sel.kind === "room" && sel.k !== undefined) A.moveRoomPoint(sel.id, sel.k, c);
       else if (sel.kind === "room" && sel.edge) A.moveRoomEdge(sel.id, sel.edge, c);
       else if (sel.kind === "room") moveRoom(sel.id, c.x, c.z);
       else if (sel.kind === "clip") setClip(sel.t, sel.i, { go: [c.x, c.z], face: Math.abs(c.turn) > 0.01 ? c.turn : undefined }, "moved where they go");
@@ -129,6 +130,14 @@ onMounted(() => {
     onDraw: (p) => {
       if (state.tool === "stairs") { addStairs(p); state.tool = null; return; }   // (one click: their foot)
       // the ground's outline, a painted area: point by point; on the first point again (or Enter): done
+      // 🪣 a room from the walls round where it's clicked; ⬠ a room point by point, done on the first point again (or Enter)
+      if (state.tool === "roomFill") { A.roomFromWalls(p); return; }
+      if (state.tool === "roomPoly") {
+        const pts = Array.isArray(state.draft?.[0]) ? state.draft : [];
+        if (pts.length >= 3 && Math.hypot(p[0] - pts[0][0], p[1] - pts[0][1]) < 0.2) { A.finishShape(); return; }
+        state.draft = [...pts, p];
+        return;
+      }
       // 🛣 a road: point by point; on the last one again (or Enter): done
       if (state.tool === "road") {
         const pts = Array.isArray(state.draft?.[0]) ? state.draft : [];
@@ -340,7 +349,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
         <button v-if="state.lit.night > 0" class="hb" title="Back to day" @click="state.lit.night = 0">✕</button>
         <button v-if="state.lit.off.length" class="hb bd" title="Every light on again (only here)" @click="state.lit.off = []">💡 All on</button>
       </span>
-      <label v-if="state.tool === 'room'" class="opt" title="Inside walls round it too (not where there's one already)"><input v-model="state.roomWalls" type="checkbox"> with walls</label>
+      <label v-if="state.tool === 'room' || state.tool === 'roomPoly'" class="opt" title="Inside walls round it too (not where there's one already)"><input v-model="state.roomWalls" type="checkbox"> with walls</label>
       <span class="sp" />
       <span v-if="state.doc !== 'character' && state.doc !== 'material'" class="grp drop" title="Snapping (Shift Tab: on / off · while moving: Ctrl the other way, Shift free)">
         <button class="hb" :class="{ on: state.snap.on }" aria-label="Snapping on or off" @click="state.snap.on = !state.snap.on">🧲</button>
@@ -394,6 +403,8 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
           <button :class="{ on: state.tool === 'door' }" title="Doors: click on a wall where one goes (Esc stops)" @click="tool('door')">🚪</button>
           <button :class="{ on: state.tool === 'window' }" title="Windows: click on a wall where one goes (Esc stops)" @click="tool('window')">🪟</button>
           <button :class="{ on: state.tool === 'roof' }" title="A roof: click two opposite corners (over the outside walls)" @click="tool('roof')">🏠</button>
+          <button :class="{ on: state.tool === 'roomPoly' }" title="A room of any shape: click its corners one by one, the first one again (or Enter) to close it" @click="tool('roomPoly')">⬠</button>
+          <button :class="{ on: state.tool === 'roomFill' }" title="A room from the walls: click inside walls that close it off all round" @click="tool('roomFill')">🪣</button>
           <button :class="{ on: state.tool === 'slab' }" title="A floor with no room (a landing, a terrace): click two opposite corners" @click="tool('slab')">⬛</button>
           <button :class="{ on: state.tool === 'road' }" title="A road (a walkway, a path, a small road, a street): click point by point, Enter (or the last point again) to finish" @click="tool('road')">🛣</button>
           <button :class="{ on: state.tool === 'stairs' }" title="Stairs: click where their foot is (then turn them: R)" @click="tool('stairs')">🪜</button>
@@ -446,6 +457,8 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span v-else-if="state.tool === 'node'" class="hint-line">{{ state.draftNode ? `Click where the next walking point goes (linked to ${state.draftNode}), or an existing one to link to it` : "Click where the first walking point goes (or an existing one, to go on from it)" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends the line" : "stops" }}</span>
       <span v-else-if="state.tool === 'link'" class="hint-line">{{ state.draftNode ? `Click the point to link ${state.draftNode} to` : "Click a walking point (or a place) to link from" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends" : "stops" }}</span>
       <span v-else-if="state.tool === 'room'" class="hint-line">{{ state.draft ? "Click the opposite corner" : "Click one corner of the room" }}{{ state.roomWalls ? " (its walls too)" : "" }} · <kbd>Esc</kbd> stops</span>
+      <span v-else-if="state.tool === 'roomPoly'" class="hint-line">{{ state.draft?.length ? `${state.draft.length} corner${state.draft.length === 1 ? "" : "s"}: click the next one · the first one again or ` : "Click a corner of the room · then the next ones · " }}<kbd>Enter</kbd> closes it · <kbd>Esc</kbd> {{ state.draft ? "drops it" : "stops" }}</span>
+      <span v-else-if="state.tool === 'roomFill'" class="hint-line">Click inside walls that close it off all round: the room is made from them · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'road'" class="hint-line">
         <select v-model="state.roadKind" class="kindpick" title="What it is"><option v-for="(k, id) in ROAD_KINDS" :key="id" :value="id">{{ k.emoji }} {{ k.label }}</option></select>
         {{ state.draft?.length ? `${state.draft.length} point${state.draft.length === 1 ? "" : "s"}: click the next one · the last one again or ` : "Click where it starts · then the next points · " }}<kbd>Enter</kbd> finishes it · <kbd>Esc</kbd> {{ state.draft ? "drops it" : "stops" }}</span>

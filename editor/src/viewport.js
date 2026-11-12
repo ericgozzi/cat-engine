@@ -23,6 +23,7 @@
 // with three.js's helper (its shape, its cone, where the sun shines; a switched-off one grey; a picked point light: how
 // far it reaches). In any mode, a preview that isn't saved (setLit): night (the sun a moon, the sky dark, the lamps on)
 // and which lights are off.
+import { roomPoints, polygonArea, polygonMiddle } from "@engine/scene/data.js";
 import * as THREE from "three";
 import { cameraShape } from "./cameramark.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -534,6 +535,11 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (mode !== "walls" || !current) return;
     for (const r of Object.values(current.json.rooms || {})) {
       if (!onThisFloor(r)) continue;
+      if (r.points) {   // (any shape: at its middle, its area)
+        const [mx, mz] = polygonMiddle(r.points);
+        label(`${esc(r.label || "")}<br><small style="font-weight:500">${polygonArea(r.points).toFixed(1)} m²</small>`, new THREE.Vector3(mx, yOf(r) + 0.05, mz), "room");
+        continue;
+      }
       const [x, z, w, d] = r.rect;
       label(`${esc(r.label || "")}<br><small style="font-weight:500">${w} × ${d} m · ${(w * d).toFixed(1)} m²</small>`, new THREE.Vector3(x + w / 2, yOf(r) + 0.05, z + d / 2), "room");
     }
@@ -575,6 +581,16 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   function drawRoomEdges() {
     const r = current.json.rooms?.[sel.id];
     if (!r) return;
+    if (r.points) {   // (any shape: a handle on each corner)
+      r.points.forEach(([px, pz], k) => {
+        const m = new THREE.Mesh(new THREE.SphereGeometry(0.11, 14, 10), flat(sel.k === k ? YELLOW : NAVY));
+        m.position.set(px, yOf(r) + 0.06, pz);
+        m.renderOrder = 8;
+        m.userData.pick = { kind: "roomPoint", id: sel.id, k };
+        marks.add(m);
+      });
+      return;
+    }
     const [x, z, w, d] = r.rect, y = yOf(r) + 0.05;
     for (const [edge, px, pz] of [["x0", x, z + d / 2], ["x1", x + w, z + d / 2], ["z0", x + w / 2, z], ["z1", x + w / 2, z + d]]) {
       const m = new THREE.Mesh(new THREE.BoxGeometry(edge[0] === "x" ? 0.12 : 0.5, 0.08, edge[0] === "x" ? 0.5 : 0.12), flat(sel.edge === edge ? YELLOW : NAVY));
@@ -838,7 +854,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     for (const w of current?.json.walls || []) if (onThisFloor(w)) for (const e of [w.a, w.b]) if (Math.hypot(e[0] - x, e[1] - z) < 0.15) return [e[0], e[1]];
     // 🧲 onto the rooms' edges on this floor, each way on its own (a room, a landing, a roof drawn next to one)
     const xs = [], zs = [];
-    for (const r of [...Object.values(current?.json.rooms || {}), ...(current?.json.slabs || [])]) if (onThisFloor(r)) { xs.push(r.rect[0], r.rect[0] + r.rect[2]); zs.push(r.rect[1], r.rect[1] + r.rect[3]); }
+    for (const r of [...Object.values(current?.json.rooms || {}), ...(current?.json.slabs || [])]) if (onThisFloor(r)) for (const [px, pz] of roomPoints(r)) { xs.push(px); zs.push(pz); }
     const near = (v, list) => list.reduce((b, l) => (Math.abs(l - v) <= 0.15 && (b === null || Math.abs(l - v) < Math.abs(b - v)) ? l : b), null);
     const sx = near(x, xs), sz = near(z, zs);
     return [sx ?? Math.round(x * 20) / 20, sz ?? Math.round(z * 20) / 20];
@@ -848,7 +864,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     cursor.position.set(p[0], y, p[1]);
     brushRing.position.set(p[0], groundY(p[0], p[1]) + 0.03, p[1]);
     // (the ground's outline or a painted area: its points so far, on to where the mouse is, and back to the first)
-    const poly = (tool === "outline" || tool === "paint" || tool === "road") && Array.isArray(draft?.[0]);
+    const poly = (tool === "outline" || tool === "paint" || tool === "road" || tool === "roomPoly") && Array.isArray(draft?.[0]);
     const pts = !draft ? [] : poly ? [...draft, p, ...(draft.length >= 2 && tool !== "road" ? [draft[0]] : [])] : tool === "room" || tool === "roof" || tool === "slab"
       ? [[draft[0], draft[1]], [p[0], draft[1]], [p[0], p[1]], [draft[0], p[1]], [draft[0], draft[1]]]
       : [[draft[0], draft[1]], [p[0], p[1]]];
@@ -1145,6 +1161,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       box.setFromObject(o); box.visible = true;
       return;
     }
+    if (sel.kind === "room" && sel.k !== undefined) {   // (a corner's handle, a room of any shape)
+      const h = marks.children.find((m) => m.userData.pick?.k === sel.k);
+      if (h) { mover.attach(h, { move: true, lift: false, turn: false }); box.setFromObject(o); box.visible = true; return; }
+    }
     if (sel.kind === "room" && sel.edge) {   // (an edge's handle: it moves, the room stretches when it's let go)
       const h = marks.children.find((m) => m.userData.pick?.edge === sel.edge);
       if (h) { mover.attach(h, { move: true, lift: false, turn: false }); box.setFromObject(o); box.visible = true; return; }
@@ -1263,6 +1283,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!placing && meshView.active && meshView.pick(e)) return;   // (editing a mesh: its points or faces)
     if (!placing) {   // a spot or a place first (they're drawn on top)
       const end = ray.intersectObject(marks, true).find((h) => h.object.userData.pick);
+      if (end?.object.userData.pick.kind === "roomPoint") { const { id, k } = end.object.userData.pick; return onPick({ kind: "room", id, k }); }
       if (end?.object.userData.pick.kind === "roadPoint") { const { i, k } = end.object.userData.pick; return onPick({ kind: "road", i, k }); }
       if (end?.object.userData.pick.kind === "roomEdge") { const { id, edge } = end.object.userData.pick; return onPick({ kind: "room", id, edge }); }
       if (end) { const { i, end: e, opening } = end.object.userData.pick; return onPick(e ? { kind: "wall", i, end: e } : { kind: "wall", i, opening }); }

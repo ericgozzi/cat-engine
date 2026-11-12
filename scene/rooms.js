@@ -8,7 +8,28 @@
 import * as THREE from "three";
 import { box, mat, floorTexture } from "../core/kit.js";
 import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
-import { levelOf, levelsOf, floorHeight, wallHeight, stairsRise, stairsSteps } from "./data.js";
+import { levelOf, levelsOf, floorHeight, wallHeight, stairsRise, stairsSteps, wallJoins, wallThickness, roomPoints } from "./data.js";
+
+/** A solid from a four-cornered outline ([[u, v]…], round one way) from y0 up to y1: flat faces, in its own numbers. */
+function prism(quad, y0, y1) {
+  const pos = [], tri = (a, b, c) => pos.push(...a, ...b, ...c);
+  const B = quad.map(([u, v]) => [u, y0, v]), T = quad.map(([u, v]) => [u, y1, v]);
+  tri(T[0], T[2], T[1]); tri(T[0], T[3], T[2]);   // (the top, the bottom: facing up, facing down)
+  tri(B[0], B[1], B[2]); tri(B[0], B[2], B[3]);
+  for (let k = 0; k < 4; k++) { const j = (k + 1) % 4; tri(B[k], T[k], T[j]); tri(B[k], T[j], B[j]); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+}
+/** An outline ([[x, z]…]) made into a flat solid, thick, its top at y: a room's floor, a slab. Its uvs in metres. */
+function slabOf(pts, y, thick) {
+  const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
+  const g = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false });
+  g.rotateX(-Math.PI / 2);   // (its outline lies flat, its depth goes up)
+  g.translate(0, y - thick, 0);
+  return g;
+}
 
 /** How a wall is shown (w.show, wallStyle.show): see buildRooms. */
 export const WALL_SHOWS = ["auto", "full", "cutaway", "cut"];
@@ -33,7 +54,11 @@ export function buildRooms(root, json, rooms, center) {
   root.add(catcher);
   const slabs = [...Object.values(rooms), ...(json.slabs || []).map((s, i) => ({ x: s.rect[0], z: s.rect[1], w: s.rect[2], d: s.rect[3], color: s.color, level: s.level, slab: i }))];
   for (const r of slabs) {
-    const m = tag(box(root, r.w + 0.3, 0.3, r.d + 0.3, r.color || S.slab, r.x + r.w / 2, lv(r.level).y - 0.32, r.z + r.d / 2, { r: 0.02 }), r.level);
+    // (a room of any shape: its slab is its outline; else a box a little bigger than it)
+    const m = r.points
+      ? tag(new THREE.Mesh(slabOf(r.points, lv(r.level).y - 0.02, 0.3), mat(r.color || S.slab)), r.level)
+      : tag(box(root, r.w + 0.3, 0.3, r.d + 0.3, r.color || S.slab, r.x + r.w / 2, lv(r.level).y - 0.32, r.z + r.d / 2, { r: 0.02 }), r.level);
+    if (r.points) { m.castShadow = m.receiveShadow = true; root.add(m); }
     if (r.slab !== undefined) m.userData.slab = r.slab;   // (a floor with no room: the landing… the editor picks it by it)
   }
 
@@ -48,9 +73,19 @@ export function buildRooms(root, json, rooms, center) {
       tex.repeat.set(r.tiles ? r.w * 1.6 : r.w, r.tiles ? r.d * 1.6 : r.d);
       m = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, emissive: "#FFD9A0", emissiveIntensity: 0 });
     }
-    const f = new THREE.Mesh(new THREE.BoxGeometry(r.w, 0.04, r.d), m), fy = lv(r.level).y - 0.02;
-    if (fm && hasPattern(fm)) metreUVs(f.geometry, [1, 1, 1], [r.x + r.w / 2, fy, r.z + r.d / 2]);
-    f.position.set(r.x + r.w / 2, fy, r.z + r.d / 2);
+    const fy = lv(r.level).y - 0.02;
+    let f;
+    if (r.points) {   // (any shape: its outline, its middle where its box's middle is, so it moves like a rect one)
+      const cx = r.x + r.w / 2, cz = r.z + r.d / 2;
+      f = new THREE.Mesh(slabOf(r.points.map(([x, z]) => [x - cx, z - cz]), 0.02, 0.04), m);
+      if (!fm) { m.map.repeat.set(r.tiles ? 1.6 : 1, r.tiles ? 1.6 : 1); }   // (its uvs are metres)
+      else if (hasPattern(fm)) metreUVs(f.geometry, [1, 1, 1], [cx, fy, cz]);
+      f.position.set(cx, fy, cz);
+    } else {
+      f = new THREE.Mesh(new THREE.BoxGeometry(r.w, 0.04, r.d), m);
+      if (fm && hasPattern(fm)) metreUVs(f.geometry, [1, 1, 1], [r.x + r.w / 2, fy, r.z + r.d / 2]);
+      f.position.set(r.x + r.w / 2, fy, r.z + r.d / 2);
+    }
     tag(f, r.level);
     f.receiveShadow = true;
     f.name = `floor:${id}`;
@@ -65,12 +100,14 @@ export function buildRooms(root, json, rooms, center) {
   // wallStyle.show): "full" (always up), "cutaway" (lowers to its cut when it stands between the camera and what you
   // look at), "cut" (always cut), "auto" (an outside wall: cutaway, down to the rim; an inside one: cut at intH).
   // showWalls("up" | "cutaway" | "down") is the viewer's: every wall up, each as it says, or every wall cut.
-  const capMat = mat(S.cap), capGeo = new THREE.BoxGeometry(1, 1, 1);
-  const walls = [];
+  const capMat = mat(S.cap);
+  const walls = [], joins = wallJoins(json);
   (json.walls || []).forEach((w, index) => {
     const a = new THREE.Vector2(...w.a), b = new THREE.Vector2(...w.b);
     const len = a.distanceTo(b), dir = b.clone().sub(a).normalize();
-    const ext = w.kind === "ext", t = ext ? 0.2 : 0.12, L = lv(w.level), H = wallHeight(json, w);   // (its own, up to a floor, or its floor's)
+    const ext = w.kind === "ext", t = wallThickness(w), L = lv(w.level), H = wallHeight(json, w);   // (its own, up to a floor, or its floor's)
+    // (where each side of it starts and ends, along it: past its ends, or short of them, where it meets the others)
+    const J = joins[index], ends = { l0: -J.a.l, r0: -J.a.r, l1: len + J.b.l, r1: len + J.b.r };
     const show = WALL_SHOWS.includes(w.show) ? w.show : WALL_SHOWS.includes(S.show) ? S.show : "auto";
     const mode = show === "auto" ? (ext ? "cutaway" : "cut") : show;
     const cutH = Math.min(H, w.cutH ?? S.cutH ?? (show === "auto" && ext ? S.rimH : L.intH));
@@ -83,13 +120,21 @@ export function buildRooms(root, json, rooms, center) {
     const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
     const own = (m) => { const c = m.clone(); c.clippingPlanes = [plane]; c.clipShadows = true; return c; };
     const wallMine = own(wallM || mat(S.color)), frameMine = own(mat("#FFFFFF")), glassMine = own(glass);
+    const START = -Infinity, END = Infinity, hw = t / 2;
+    // the outline of a stretch of it, from s to e along it (START, END: its ends, each side where it meets the others)
+    const quad = (s0, e0) => [
+      [s0 === START ? ends.l0 : s0, hw], [e0 === END ? ends.l1 : e0, hw], [e0 === END ? ends.r1 : e0, -hw], [s0 === START ? ends.r0 : s0, -hw],
+    ];
     const piece = (s0, e0, y0, y1) => {
-      if (!(e0 - s0 > 0.001 && y1 - y0 > 0.001)) return null;
-      const mesh = box(g, e0 - s0, y1 - y0, t, S.color, (s0 + e0) / 2, y0, 0, { r: 0, m: wallMine });
-      if (wallM && hasPattern(wallMat)) mesh.geometry = metreUVs(mesh.geometry, [1, 1, 1], mesh.position.toArray());   // (along the wall: bricks line up)
+      const q = quad(s0, e0);
+      if (!(Math.max(q[1][0], q[2][0]) - Math.min(q[0][0], q[3][0]) > 0.001 && y1 - y0 > 0.001)) return null;
+      const mesh = new THREE.Mesh(prism(q, y0, y1), wallMine);
+      mesh.castShadow = mesh.receiveShadow = true;
+      g.add(mesh);
+      if (wallM && hasPattern(wallMat)) mesh.geometry = metreUVs(mesh.geometry, [1, 1, 1], [0, 0, 0]);   // (along the wall: bricks line up)
       return mesh;
     };
-    const start = ext ? -t / 2 : 0, end = ext ? len + t / 2 : len;
+    const start = START, end = END;
     const ops = [...(w.openings || [])].sort((p, q) => p.from - q.from).map((o) => ({
       ...o, door: o.type === "door", bottom: o.type === "door" ? 0 : o.sill ?? 0.9, top: o.type === "door" ? Math.min(S.doorH, H - 0.1) : Math.min(o.top ?? 2.15, H - 0.05),
     }));
@@ -108,22 +153,20 @@ export function buildRooms(root, json, rooms, center) {
     }
     piece(cur, end, 0, H);
     // the caps: over what's solid at height h (not a door's gap, not a window's glass)
-    const caps = [];
+    let caps = [], capKey = "";
     const solidAt = (h) => {
       let out = [[start, end]];
       for (const o of ops) if (h > o.bottom && h < o.top) out = out.flatMap(([p, q]) => (o.to <= p || o.from >= q ? [[p, q]] : [[p, o.from], [o.to, q]].filter(([x, y]) => y - x > 0.005)));
       return out;
     };
     const capAt = (h) => {
-      const segs = h < H - 0.001 ? solidAt(h) : [];
-      while (caps.length < segs.length) { const c = new THREE.Mesh(capGeo, capMat); g.add(c); caps.push(c); }
-      caps.forEach((c, k) => {
-        c.visible = k < segs.length;
-        if (!c.visible) return;
-        const [p, q] = segs[k];
-        c.position.set((p + q) / 2, h + 0.01, 0);
-        c.scale.set(q - p, 0.02, t + 0.012);
-      });
+      const segs = h < H - 0.001 ? solidAt(h) : [], key = JSON.stringify(segs);
+      if (key !== capKey) {   // (where it's solid changed: its caps made again, each the outline of that stretch)
+        for (const c of caps) { g.remove(c); c.geometry.dispose(); }
+        caps = segs.map(([p, q]) => { const c = new THREE.Mesh(prism(quad(p, q).map(([u, v]) => [u, v * ((t + 0.012) / t)]), 0, 0.02), capMat); g.add(c); return c; });
+        capKey = key;
+      }
+      for (const c of caps) c.position.y = h;
     };
     walls.push({ g, mode, autoExt: show === "auto" && ext, H, cutH, h: mode === "cut" ? cutH : H, plane, glassMine, normal: new THREE.Vector2(dir.y, -dir.x), mid: a.clone().add(b).multiplyScalar(0.5), capAt, shownH: -1 });
   });

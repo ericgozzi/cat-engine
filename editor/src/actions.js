@@ -6,7 +6,7 @@ import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normal
 import { M } from "./moves.js";
 import { MESH_LIST, MATERIALS, register } from "@engine/registry.js";
 import * as api from "./api.js";
-import { levelsOf, levelOf, GROUND_LEVEL } from "@engine/scene/data.js";
+import { levelsOf, levelOf, GROUND_LEVEL, roomPoints, roomAround, insidePolygon, polygonArea } from "@engine/scene/data.js";
 import { rawGeometry, fitOf } from "@engine/core/mesh.js";
 import * as ME from "@engine/workshops/meshedit.js";
 
@@ -49,6 +49,7 @@ export function addAt(what, at, into = null) {
 }
 export function roomAt(x, z) {
   for (const [id, r] of Object.entries(state.scene.rooms || {})) {
+    if (r.points) { if (insidePolygon(r.points, x, z)) return id; continue; }   // (a room of any shape)
     const [rx, rz, w, d] = r.rect;
     if (x >= rx && x <= rx + w && z >= rz && z <= rz + d) return id;
   }
@@ -1284,7 +1285,7 @@ export function setRoom(id, patch, what = `changed ${id}`) {
 const SNAP_EDGE = 0.15;
 function edgeLines(s, level, except) {
   const xs = [], zs = [], here = (o) => (o.level ?? null) === (level ?? null);
-  for (const [id, r] of Object.entries(s.rooms || {})) if (id !== except && here(r)) { xs.push(r.rect[0], r.rect[0] + r.rect[2]); zs.push(r.rect[1], r.rect[1] + r.rect[3]); }
+  for (const [id, r] of Object.entries(s.rooms || {})) if (id !== except && here(r)) for (const [x, z] of roomPoints(r)) { xs.push(x); zs.push(z); }   // (its corners: any shape)
   for (const sl of s.slabs || []) if (here(sl)) { xs.push(sl.rect[0], sl.rect[0] + sl.rect[2]); zs.push(sl.rect[1], sl.rect[1] + sl.rect[3]); }
   for (const w of s.walls || []) if (here(w)) for (const e of [w.a, w.b]) { xs.push(e[0]); zs.push(e[1]); }
   return { xs, zs };
@@ -1297,6 +1298,7 @@ export function snapToRooms([x, z], level = currentLevel()) {
   return [r2(x + (dx ?? 0)), r2(z + (dz ?? 0))];
 }
 export function moveRoom(id, x, z) {
+  if (state.scene.rooms[id]?.points) return moveRoomShape(id, x, z);
   change(`moved ${id}`, (s) => {
     const r = s.rooms[id].rect, { xs, zs } = edgeLines(s, s.rooms[id].level, id);
     let x0 = x - r[2] / 2, z0 = z - r[3] / 2;
@@ -1307,9 +1309,57 @@ export function moveRoom(id, x, z) {
     s.rooms[id].rect = [r2(x0), r2(z0), r[2], r[3]];
   });
 }
+// ── 🧱 Rooms of any shape: an outline (points), drawn point by point, found inside walls, moved whole or a corner at a time ──
+const boxOfPts = (pts) => { const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]); return [Math.min(...xs), Math.min(...zs), Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)]; };
+/** A room from its outline (and walls round it: the sides that have none). A plain rectangle is kept as one. */
+export function addRoomShape(points, withWalls = false) {
+  const pts = points.map((p) => [r2(p[0]), r2(p[1])]);
+  if (pts.length < 3 || polygonArea(pts) < 0.05) return;
+  const id = freeRoomId(), [x, z, w, d] = boxOfPts(pts);
+  const square = pts.length === 4 && pts.every(([px, pz]) => (Math.abs(px - x) < 0.01 || Math.abs(px - x - w) < 0.01) && (Math.abs(pz - z) < 0.01 || Math.abs(pz - z - d) < 0.01));
+  change(withWalls ? `a new room and its walls` : `a new room`, (s) => {
+    (s.rooms ??= {})[id] = onFloor(square ? { label: "Room", rect: [x, z, w, d], floor: "#D8B48A" } : { label: "Room", points: pts, floor: "#D8B48A" });
+    if (withWalls) wallsRound(s, pts, currentLevel());
+  });
+  select({ kind: "room", id });
+}
+// walls along an outline, where there's none (on that floor)
+function wallsRound(s, pts, level) {
+  const here = (s.walls || []).filter((w) => (w.level ?? null) === (level ?? null));
+  pts.forEach((p, k) => {
+    const q = pts[(k + 1) % pts.length], a = [r2(p[0]), r2(p[1])], b = [r2(q[0]), r2(q[1])];
+    if (!covered(here, a, b)) { const w = { a, b, kind: "int", openings: [] }; if (level != null) w.level = level; (s.walls ??= []).push(w); here.push(w); }
+  });
+}
+/** Walls round a room that's there (where it has none). */
+export function wallsRoundRoom(id) {
+  const r = state.scene.rooms[id];
+  if (!r) return;
+  change(`walls round ${id}`, (s) => wallsRound(s, roomPoints(r), r.level ?? null));
+}
+/** 🪣 The room inside the walls round x, z (on the floor worked on): made from them; none there: a word why. */
+export function roomFromWalls([x, z]) {
+  const pts = roomAround(state.scene, x, z, currentLevel());
+  if (!pts) return status("No walls all round there: draw them, or a room point by point", false);
+  addRoomShape(pts, false);
+}
+function moveRoomShape(id, x, z) {
+  change(`moved ${id}`, (s) => {
+    const r = s.rooms[id], [bx, bz, w, d] = boxOfPts(r.points), dx = x - (bx + w / 2), dz = z - (bz + d / 2);
+    r.points = r.points.map(([px, pz]) => [r2(px + dx), r2(pz + dz)]);
+  });
+}
+/** One corner of a room of any shape moved (onto the other rooms' edges, if it's near one). */
+export function moveRoomPoint(id, k, { x, z }) {
+  change(`moved a corner of ${id}`, (s) => {
+    const r = s.rooms[id], { xs, zs } = edgeLines(s, r.level, id);
+    r.points[k] = [r2(x + (pull(x, xs) ?? 0)), r2(z + (pull(z, zs) ?? 0))];
+  });
+}
 /** One edge of a room dragged ("x0" | "x1" | "z0" | "z1": its left, right, near, far one) to { x, z }: the room grows or
  *  shrinks that way (at least 20 cm), the edge onto another room's if it's near. */
 export function moveRoomEdge(id, edge, { x, z }) {
+  if (state.scene.rooms[id]?.points) return;   // (a room of any shape: its corners instead)
   change(`stretched ${id}`, (s) => {
     const room = s.rooms[id], [x0, z0, w, d] = room.rect, { xs, zs } = edgeLines(s, room.level, id);
     const along = edge[0] === "x", v0 = along ? x : z, v = v0 + (pull(v0, along ? xs : zs) ?? 0);
@@ -2200,6 +2250,12 @@ export const flattenGround = () => setRelief(null, "flattened the ground");
 /** Enter (or a click on its first point): the outline or the painted area being drawn is done. */
 export function finishShape() {
   const pts = state.draft;
+  if (state.tool === "roomPoly") {   // (⬠ a room, point by point: three at least)
+    if (!Array.isArray(pts?.[0]) || pts.length < 3) return false;
+    addRoomShape(pts, state.roomWalls);
+    state.draft = null;
+    return true;
+  }
   if (state.tool === "road") {   // (🛣 a road: two points are enough)
     if (!Array.isArray(pts?.[0]) || pts.length < 2) return false;
     addRoad(pts);

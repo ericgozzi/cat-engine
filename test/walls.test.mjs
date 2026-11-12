@@ -63,7 +63,7 @@ test("one wall, not two: the cap rides on the cut, with the door's gap", () => {
   const g = s.root.children.find((o) => o.userData.wall === 0);
   const caps = g.children.filter((c) => c.isMesh && !c.material.clippingPlanes && c.visible);
   assert.equal(caps.length, 2);   // (either side of the door)
-  for (const c of caps) assert.ok(Math.abs(c.position.y - 0.29) < 1e-6);
+  for (const c of caps) assert.ok(Math.abs(c.position.y - 0.28) < 1e-6);   // (its bottom on the cut)
   // the wall itself is full height (2.6): what's above the cut isn't drawn, nothing is squashed
   const top = Math.max(...g.children.filter((c) => c.isMesh && c.material.clippingPlanes).map((c) => new THREE.Box3().setFromObject(c).max.y));
   assert.ok(Math.abs(top - 2.6) < 0.01);

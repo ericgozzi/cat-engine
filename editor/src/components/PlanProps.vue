@@ -7,7 +7,7 @@ import { computed } from "vue";
 import { state, select } from "../store.js";
 import * as A from "../actions.js";
 import { MATERIALS } from "@engine/index.js";
-import { wallHeight, stairsRise, stairsSteps, levelY, ROAD_KINDS, roadKind, roadLanes, roadCrossings, roadLength as lengthOf, LANE_USES } from "@engine/scene/data.js";
+import { wallHeight, stairsRise, stairsSteps, levelY, ROAD_KINDS, roadKind, roadLanes, roadCrossings, roadLength as lengthOf, LANE_USES, polygonArea, wallThickness } from "@engine/scene/data.js";
 import MaterialPick from "./MaterialPick.vue";
 
 const sel = computed(() => state.sel);
@@ -123,6 +123,8 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
         <option value="int">Inside: thinner (auto: cut low)</option>
       </select>
       <label>Length</label><input type="number" step="0.05" min="0.1" :value="len.toFixed(2)" @change="setLength">
+      <label title="How thick it is (m): empty is the usual, 20 cm outside, 12 inside">Thick</label>
+      <input type="number" step="0.01" min="0.03" :value="wall.t ?? ''" :placeholder="`usual: ${wallThickness({ kind: wall.kind })} m`" @change="A.setWall(sel.i, { t: $event.target.value === '' ? undefined : Math.max(0.03, num($event) || 0.12) }, 'a wall: how thick')">
       <label title="How high it goes: as its floor (up to the floor above), up to a floor of your choice, or its own height">Height</label>
       <select :value="wallHow(wall)" @change="A.setWallHeight(sel.i, $event.target.value, wallHeight(state.scene, wall))">
         <option value="auto">Auto: {{ floorAboveLabel(wall) }}</option>
@@ -318,6 +320,11 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
       <label>{{ room.material ? "Tint" : "Colour" }}</label><input type="color" :value="room.floor || '#D8B48A'" @change="A.setRoom(sel.id, { floor: $event.target.value.toUpperCase() })">
       <template v-if="!room.material"><label>Tiles</label><input type="checkbox" class="check" :checked="!!room.tiles" @change="A.setRoom(sel.id, { tiles: $event.target.checked })"></template>
     </div>
+    <template v-if="room.points">
+      <h2>Its outline <small class="kind">{{ room.points.length }} corners · {{ polygonArea(room.points).toFixed(1) }} m²</small></h2>
+      <p class="hint pad">Drag the arrows to move it; click a corner's dot to move that corner (it lines up with the other rooms').</p>
+    </template>
+    <template v-else>
     <h2>Where · how big</h2>
     <div class="grid xyz">
       <label>x</label><input type="number" step="0.05" :value="room.rect[0]" @change="setRect(0, $event)">
@@ -325,9 +332,11 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
       <label>wide</label><input type="number" step="0.05" min="0.2" :value="room.rect[2]" @change="setRect(2, $event)">
       <label>deep</label><input type="number" step="0.05" min="0.2" :value="room.rect[3]" @change="setRect(3, $event)">
     </div>
-    <p class="hint pad">x, z: its corner nearest the plan's 0, 0 (wide along x, deep along z). Drag the arrows to move it. Its walls are
-      their own: draw them with ＋ Wall.</p>
+    <p class="hint pad">x, z: its corner nearest the plan's 0, 0 (wide along x, deep along z). Drag the arrows to move it, a handle on an
+      edge to stretch it (it lines up with the other rooms').</p>
+    </template>
     <div class="actions">
+      <button class="btn" title="Inside walls along its sides, where there are none" @click="A.wallsRoundRoom(sel.id)">🧱 Walls round it</button>
       <button class="btn danger" title="Del" @click="A.removeRoom(sel.id)">🗑 Delete the room</button>
     </div>
   </template>

@@ -152,6 +152,142 @@ export function roadCrossings(r, driveOn) {
   return roadLanes(r, driveOn).filter(walksOn).length >= 2 ? [0, Math.round(roadLength(r) * 100) / 100] : [];
 }
 
+// ── 🧱 Walls that join, rooms of any shape ──────────────────────────────────────────────────────────────
+/** How thick a wall is: its own (t), else an outside one 20 cm, an inside one 12. */
+export const wallThickness = (w) => (w?.t > 0 ? w.t : w?.kind === "ext" ? 0.2 : 0.12);
+const v2 = (p, q) => [q[0] - p[0], q[1] - p[1]];
+const unit = (d) => { const l = Math.hypot(d[0], d[1]) || 1; return [d[0] / l, d[1] / l]; };
+const leftOf = (d) => [-d[1], d[0]];   // (its left, going along d, seen from above: x right, z down)
+const cross = (p, q) => p[0] * q[1] - p[1] * q[0];
+const sameAt = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.011;
+/** Is p on wall o, not at its ends (a T: a wall that ends against another's side)? */
+function onWall(p, o) {
+  const d = v2(o.a, o.b), l = Math.hypot(d[0], d[1]);
+  if (l < 1e-6) return false;
+  const t = ((p[0] - o.a[0]) * d[0] + (p[1] - o.a[1]) * d[1]) / (l * l);
+  return t > 0.001 && t < 0.999 && Math.abs(cross(v2(o.a, p), d)) / l < 0.011;
+}
+/**
+ * How each wall's ends meet the others on its floor: [{ a: { l, r }, b: { l, r } }], one a wall: how far its left side
+ * (l: left going from a to b) and its right side (r) reach past that end (m; less than 0: they stop short of it). Two
+ * walls at a corner: mitred, each side to the other's; a wall ending against another's side (a T): cut to that side's
+ * face; three or more at a point: each reaching past it by half the thickest of the others (they overlap there).
+ */
+export function wallJoins(json) {
+  const walls = json?.walls || [];
+  return walls.map((w, i) => {
+    const out = {};
+    const here = (o) => (o.level ?? null) === (w.level ?? null);
+    for (const end of ["a", "b"]) {
+      const p = w[end], d = unit(v2(p, end === "a" ? w.b : w.a)), hw = wallThickness(w) / 2, nd = leftOf(d);
+      const meet = walls.filter((o, j) => j !== i && here(o) && (sameAt(o.a, p) || sameAt(o.b, p)));
+      let plus = 0, minus = 0;   // (how far past the end: the side to d's left, and to its right)
+      if (meet.length === 1) {
+        const o = meet[0], e = unit(v2(p, sameAt(o.a, p) ? o.b : o.a)), ho = wallThickness(o) / 2, ne = leftOf(e);
+        const side = (sg) => {   // (this side of the wall, and the other's side it meets: its left, its right)
+          const P1 = [p[0] + sg * hw * nd[0], p[1] + sg * hw * nd[1]], P2 = [p[0] - sg * ho * ne[0], p[1] - sg * ho * ne[1]], k = cross(d, e);
+          if (Math.abs(k) < 1e-6) return 0;   // (straight on: they just meet)
+          const along = cross(v2(P1, P2), e) / k;
+          return Math.max(-3 * Math.max(hw, ho), Math.min(3 * Math.max(hw, ho), -along));
+        };
+        plus = side(1); minus = side(-1);
+      } else if (meet.length > 1) {
+        plus = minus = Math.max(...meet.map((o) => wallThickness(o))) / 2;
+      } else {
+        const host = walls.find((o, j) => j !== i && here(o) && onWall(p, o));
+        if (host) {
+          const f = unit(v2(host.a, host.b)), nf = leftOf(f), sg = Math.sign(d[0] * nf[0] + d[1] * nf[1]) || 1, ho = wallThickness(host) / 2;
+          const Q = [p[0] + sg * ho * nf[0], p[1] + sg * ho * nf[1]];   // (the face of the other wall on our side)
+          const side = (s2) => { const P1 = [p[0] + s2 * hw * nd[0], p[1] + s2 * hw * nd[1]], k = cross(d, f); return Math.abs(k) < 1e-6 ? 0 : -cross(v2(P1, Q), f) / k; };
+          plus = side(1); minus = side(-1);
+        }
+      }
+      // (going along d from a, its left is the wall's left; from b, the wall's right)
+      out[end] = end === "a" ? { l: plus, r: minus } : { l: minus, r: plus };
+    }
+    return out;
+  });
+}
+
+/** A room's outline: its points ([[x, z]…]), or its rect's four corners. */
+export function roomPoints(r) {
+  if (Array.isArray(r?.points) && r.points.length >= 3) return r.points;
+  const [x, z, w, d] = r.rect;
+  return [[x, z], [x + w, z], [x + w, z + d], [x, z + d]];
+}
+/** How big an outline is (m², always more than 0). */
+export function polygonArea(pts) {
+  let a = 0;
+  for (let k = 0; k < pts.length; k++) { const p = pts[k], q = pts[(k + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; }
+  return Math.abs(a) / 2;
+}
+const signedArea = (pts) => { let a = 0; for (let k = 0; k < pts.length; k++) { const p = pts[k], q = pts[(k + 1) % pts.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+/** Is x, z inside the outline? */
+export function insidePolygon(pts, x, z) {
+  let inside = false;
+  for (let k = 0, j = pts.length - 1; k < pts.length; j = k++) {
+    const [xi, zi] = pts[k], [xj, zj] = pts[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+/** Where an outline's middle is (its centroid). */
+export function polygonMiddle(pts) {
+  let A = 0, cx = 0, cz = 0;
+  for (let k = 0; k < pts.length; k++) { const p = pts[k], q = pts[(k + 1) % pts.length], c = p[0] * q[1] - q[0] * p[1]; A += c; cx += (p[0] + q[0]) * c; cz += (p[1] + q[1]) * c; }
+  if (Math.abs(A) < 1e-9) return [pts.reduce((n, p) => n + p[0], 0) / pts.length, pts.reduce((n, p) => n + p[1], 0) / pts.length];
+  return [cx / (3 * A), cz / (3 * A)];
+}
+/**
+ * The smallest area closed off by walls around x, z (the walls on that floor: the lines down their middles, cut where one
+ * ends against another): its outline [[x, z]…], or null (no walls all round it).
+ */
+export function roomAround(json, x, z, level = null) {
+  const walls = (json?.walls || []).filter((w) => (w.level ?? null) === (level ?? null));
+  const key = (p) => `${Math.round(p[0] * 100)},${Math.round(p[1] * 100)}`, at = {};
+  const node = (p) => { const k = key(p); at[k] ??= [Math.round(p[0] * 100) / 100, Math.round(p[1] * 100) / 100]; return k; };
+  const next = {};
+  const link = (p, q) => { const a = node(p), b = node(q); if (a === b) return; (next[a] ??= new Set()).add(b); (next[b] ??= new Set()).add(a); };
+  for (const w of walls) {   // (each wall cut where another ends on it)
+    const d = v2(w.a, w.b), l2 = d[0] * d[0] + d[1] * d[1];
+    const cuts = walls.flatMap((o) => [o.a, o.b]).filter((p) => onWall(p, w)).map((p) => ((p[0] - w.a[0]) * d[0] + (p[1] - w.a[1]) * d[1]) / l2);
+    const ts = [0, ...cuts.sort((m, n) => m - n), 1];
+    for (let k = 1; k < ts.length; k++) link([w.a[0] + d[0] * ts[k - 1], w.a[1] + d[1] * ts[k - 1]], [w.a[0] + d[0] * ts[k], w.a[1] + d[1] * ts[k]]);
+  }
+  // each face of the plan: from an edge, at each corner the next edge round to the right
+  const ang = (a, b) => Math.atan2(at[b][1] - at[a][1], at[b][0] - at[a][0]);
+  const round = Object.fromEntries(Object.entries(next).map(([a, set]) => [a, [...set].sort((p, q) => ang(a, p) - ang(a, q))]));
+  const seen = new Set(), faces = [];
+  for (const a of Object.keys(round)) for (const b of round[a]) {
+    if (seen.has(`${a}>${b}`)) continue;
+    const loop = [];
+    let u = a, v = b, guard = 0;
+    while (!seen.has(`${u}>${v}`) && guard++ < 1000) {
+      seen.add(`${u}>${v}`);
+      loop.push(at[u]);
+      const list = round[v], k = list.indexOf(u), w = list[(k - 1 + list.length) % list.length];
+      u = v; v = w;
+    }
+    if (loop.length >= 3) faces.push(loop);
+  }
+  // (the ones going round one way are the rooms; the other way, the outside of a group of them)
+  // (a wall that ends in the open is gone round both ways: no spike out and back; nor a point on a straight side)
+  const clean = (f) => {
+    let pts = f, changed = true;
+    while (changed && pts.length > 3) {
+      changed = false;
+      for (let k = 0; k < pts.length; k++) {
+        const p = pts[(k - 1 + pts.length) % pts.length], q = pts[k], r = pts[(k + 1) % pts.length];
+        if (sameAt(p, r) || Math.abs(cross(v2(p, q), v2(q, r))) < 1e-6) { pts = pts.filter((_, j) => j !== k); changed = true; break; }
+      }
+    }
+    return pts.filter((p, k) => !sameAt(p, pts[(k + 1) % pts.length]));
+  };
+  const inner = faces.map(clean).filter((f) => f.length >= 3 && signedArea(f) > 1e-6);
+  const around = inner.filter((f) => insidePolygon(f, x, z)).sort((p, q) => polygonArea(p) - polygonArea(q));
+  return around[0] || null;
+}
+
 // ── Floors (levels) ──────────────────────────────────────────────────────────
 // A scene can have floors, one above the other: levels: [{ id, label, y, h }] (y: where its floor is, h: how high its
 // walls are, else wallStyle's). Walls, rooms, slabs, stairs and roofs say which one they're on (level: id); without
@@ -205,8 +341,9 @@ export const stairsSteps = (json, st) => (st.steps > 0 ? Math.round(st.steps) : 
 export function resolveScene(json) {
   const rooms = {};
   for (const [id, r] of Object.entries(json.rooms || {})) {
-    const [x, z, w, d] = r.rect;
-    rooms[id] = { id, label: r.label || id, x, z, w, d, floor: r.floor, tiles: !!r.tiles, material: r.material, level: r.level ?? null, y: levelY(json, r.level) };
+    // (a room of any shape: its outline's box, for what wants one)
+    const [x, z, w, d] = Array.isArray(r.points) && r.points.length >= 3 ? (() => { const xs = r.points.map((p) => p[0]), zs = r.points.map((p) => p[1]), x0 = Math.min(...xs), z0 = Math.min(...zs); return [x0, z0, Math.max(...xs) - x0, Math.max(...zs) - z0]; })() : r.rect;
+    rooms[id] = { id, label: r.label || id, x, z, w, d, floor: r.floor, tiles: !!r.tiles, material: r.material, level: r.level ?? null, y: levelY(json, r.level), ...(r.points ? { points: r.points } : {}) };
   }
   const spots = {}, nodes = { ...json.paths?.nodes }, places = {};
   for (const [k, v] of Object.entries(json.spots || {})) spots[k] = spot(v, NONE);
@@ -349,7 +486,7 @@ export function walkRoute(list, data) {
 }
 
 /** Which room a point is in (rooms from resolveScene), or null. */
-export const roomAt = (rooms, x, z) => Object.values(rooms).find((r) => x >= r.x && x <= r.x + r.w && z >= r.z && z <= r.z + r.d)?.id ?? null;
+export const roomAt = (rooms, x, z) => Object.values(rooms).find((r) => (r.points ? insidePolygon(r.points, x, z) : x >= r.x && x <= r.x + r.w && z >= r.z && z <= r.z + r.d))?.id ?? null;
 
 /**
  * The walking network (nodes, edges from resolveScene) → { route(from, to): [node names] (from, to if they aren't
@@ -436,6 +573,7 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   for (const [k, list] of [["walls", json.walls], ["stairs", json.stairs]]) (list || []).forEach((x, i) => {
     if (x?.to != null && !levelIds.has(x.to)) err(`${k}[${i}].to`, `no floor called "${x.to}" (levels)`);
   });
+  (json.walls || []).forEach((w, i) => { if (w?.t !== undefined && !(isNum(w.t) && w.t > 0.01)) err(`walls[${i}].t`, "how thick it is (m)"); });
   (json.walls || []).forEach((w, i) => { if (w?.h !== undefined && !(isNum(w.h) && w.h > 0)) err(`walls[${i}].h`, "should be a number above 0: how high it is (m)"); });
   // 🛣 roads: two points at least, a kind there is, a width for each point if any
   if (json.roads !== undefined && !Array.isArray(json.roads)) err("roads", "should be a list of roads");
@@ -458,7 +596,9 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   if (json.driveOn !== undefined && !["right", "left"].includes(json.driveOn)) err("driveOn", "right or left: which side cars keep to");
   for (const [k, list] of [["slabs", json.slabs], ["walls", json.walls], ["roofs", json.roofs], ["stairs", json.stairs]]) (list || []).forEach((x, i) => onLevel(`${k}[${i}]`, x));
   for (const [id, r] of Object.entries(json.rooms || {})) {
-    if (!isPt(r.rect, [4]) || r.rect[2] <= 0 || r.rect[3] <= 0) err(`rooms.${id}.rect`, "should be [x, z, width, depth]");
+    if (r.points !== undefined) {   // (a room of any shape: its outline)
+      if (!Array.isArray(r.points) || r.points.length < 3 || !r.points.every((p) => isPt(p))) err(`rooms.${id}.points`, "its outline: three points or more, [x, z]");
+    } else if (!isPt(r.rect, [4]) || r.rect[2] <= 0 || r.rect[3] <= 0) err(`rooms.${id}.rect`, "should be [x, z, width, depth] (or its outline: points)");
   }
   (json.slabs || []).forEach((s, i) => { if (!isPt(s.rect, [4])) err(`slabs[${i}].rect`, "should be [x, z, width, depth]"); });
   const is3 = (v) => isPt(v, [3]);

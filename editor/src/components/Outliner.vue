@@ -9,7 +9,7 @@
 // take it off. Each row: 👁 hide / show in the view, 🔒 lock (not picked in the view by mistake).
 // 💡 Lights (lights mode first): the sun, the sky, its own lights, the lamps of placed things and its own light parts,
 // each with a 💡 to switch it off in the view (Ctrl-click: only it on; not saved).
-import { stairsRise, stairsSteps, roadKind } from "@engine/scene/data.js";
+import { stairsRise, stairsSteps, roadKind, roomPoints, polygonArea } from "@engine/scene/data.js";
 import { computed, ref } from "vue";
 import { state, select, pickFrom, picked, isHidden, isLocked, isPicked, isLitOff, toggleLit } from "../store.js";
 import { view } from "../viewapi.js";
@@ -113,12 +113,18 @@ const chev = (k) => (isOpen(k) ? "▾" : "▸");
 // a wall: named by the rooms it's along (an outside one: "outside")
 function wallName(w, i) {
   const names = [];
-  const overlap = (p, q, lo, hi) => Math.min(Math.max(p, q), hi) - Math.max(Math.min(p, q), lo);
+  // (a room is along it when one of its sides runs where the wall does, any shape)
+  const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1, ux = (w.b[0] - w.a[0]) / len, uz = (w.b[1] - w.a[1]) / len;
+  const off = (p) => Math.abs((p[0] - w.a[0]) * uz - (p[1] - w.a[1]) * ux), at = (p) => (p[0] - w.a[0]) * ux + (p[1] - w.a[1]) * uz;
   for (const [id, r] of Object.entries(s.value.rooms || {})) {
     if ((r.level ?? null) !== (w.level ?? null)) continue;   // (🏢 a room on another floor isn't along it)
-    const [x, z, W, D] = r.rect, near = (v, edge) => Math.abs(v - edge) < 0.25;
-    const along = Math.abs(w.a[1] - w.b[1]) < 0.05 ? (near(w.a[1], z) || near(w.a[1], z + D)) && overlap(w.a[0], w.b[0], x, x + W) > 0.2
-      : Math.abs(w.a[0] - w.b[0]) < 0.05 ? (near(w.a[0], x) || near(w.a[0], x + W)) && overlap(w.a[1], w.b[1], z, z + D) > 0.2 : false;
+    const pts = roomPoints(r);
+    const along = pts.some((p, k) => {
+      const q = pts[(k + 1) % pts.length];
+      if (off(p) > 0.25 || off(q) > 0.25) return false;
+      const [t0, t1] = [at(p), at(q)].sort((m, n) => m - n);
+      return Math.min(t1, len) - Math.max(t0, 0) > 0.2;
+    });
     if (along) names.push(r.label || id);
   }
   if (w.kind === "ext" && names.length < 2) names.push("outside");
@@ -368,7 +374,7 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
             <div class="sub" @click="toggle('rooms')"><span class="chev">{{ chev("rooms") }}</span> Rooms <small>{{ Object.keys(s.rooms || {}).length }}</small></div>
             <template v-if="isOpen('rooms')">
               <button v-for="(r, id) in s.rooms || {}" :key="id" class="row in" :class="{ on: state.sel?.kind === 'room' && state.sel.id === id }" @click="pickPlan({ kind: 'room', id })">
-                <span class="ic swatchic" :style="{ background: r.floor || '#D8B48A' }" /> {{ r.label || id }} <small>{{ r.rect[2] }} × {{ r.rect[3] }} m · {{ (r.rect[2] * r.rect[3]).toFixed(1) }} m²</small>
+                <span class="ic swatchic" :style="{ background: r.floor || '#D8B48A' }" /> {{ r.label || id }} <small>{{ r.points ? `${polygonArea(r.points).toFixed(1)} m²` : `${r.rect[2]} × ${r.rect[3]} m · ${(r.rect[2] * r.rect[3]).toFixed(1)} m²` }}</small>
               </button>
             </template>
             <div class="sub" @click="toggle('walls')"><span class="chev">{{ chev("walls") }}</span> Walls <small>{{ walls.length }}</small></div>
