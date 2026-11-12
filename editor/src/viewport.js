@@ -134,7 +134,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (s.end || s.opening !== undefined) return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
       return onMoved(s, { dx: r3(o.position.x - w.a[0]), dz: r3(o.position.z - w.a[1]) });
     }
-    if (s.kind === "room" || s.kind === "slab" || (s.kind === "road" && s.k !== undefined)) return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
+    if (s.kind === "road" && s.k !== undefined) return onMoved(s, { x: r3(o.position.x), y: r3(o.position.y - 0.08), z: r3(o.position.z) });   // (its dot: 8 cm over it)
+    if (s.kind === "room" || s.kind === "slab") return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
     if (s.kind === "road") return onMoved(s, { dx: r3(o.position.x), dz: r3(o.position.z) });   // (its group: at 0, 0 till it's moved)
     if (s.kind === "group") return onMoved(s, { at: o.position.toArray().map(r3), rot: degrees(o), scale: o.scale.toArray().map(r3) });
     if (s.kind === "part") {
@@ -1130,7 +1131,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     }
     if (sel.kind === "road") {   // (a point's handle, or the whole road)
       const h = sel.k !== undefined && marks.children.find((m) => m.userData.pick?.k === sel.k);
-      mover.attach(h || o, { move: true, lift: false, turn: false });
+      mover.attach(h || o, { move: true, lift: !!h, turn: false });   // (a point: up and down too, a road can climb)
       box.setFromObject(o); box.visible = true;
       return;
     }

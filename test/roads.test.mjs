@@ -45,3 +45,17 @@ test("built: one group a road, a street with its kerbs; the file is checked", ()
   const bad = E.validateScene({ ...island, roads: [{ kind: "motorway", points: [[0, 0]], widths: [1, 2] }] });
   for (const p of ["roads[0].points", "roads[0].kind", "roads[0].widths"]) assert.ok(bad.some((x) => x.path === p), p);
 });
+
+test("a road goes up and down: it slopes from one point's height to the next, its walking line too", () => {
+  const hill = { format: 1, id: "hill", roads: [{ kind: "road", points: [[0, 0, 0], [10, 0, 2], [20, 0, 0.5]] }] };
+  const line = roadLine(hill.roads[0]);
+  assert.ok(line.every((p, k) => !k || p.x >= line[k - 1].x));
+  const top = Math.max(...line.map((p) => p.y));
+  assert.ok(top > 1 && top <= 2);                                   // (the top: rounded, not a sharp crest)
+  const nodes = Object.values(resolveScene(hill).nodes);
+  assert.ok(nodes.some((n) => n[2] > 1));                            // (walking up it)
+  const s = E.loadScene(hill), g = s.root.children.find((o) => o.userData.road === 0);
+  const pos = g.children[0].geometry.attributes.position, ys = Array.from({ length: pos.count }, (_, k) => pos.getY(k));
+  assert.ok(Math.max(...ys) > 1 && Math.min(...ys) < 0.1);
+  s.dispose();
+});

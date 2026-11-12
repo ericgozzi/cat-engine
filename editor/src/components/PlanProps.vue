@@ -36,6 +36,13 @@ const stairs = computed(() => (sel.value?.kind === "stairs" ? state.scene?.stair
 // 🛣 a road: its kind, how wide (everywhere, or at the point picked), its points
 const road = computed(() => (sel.value?.kind === "road" ? state.scene?.roads?.[sel.value.i] : null));
 const roadWidthAt = (r, k) => r.widths?.[k] ?? r.width ?? roadKind(r).width;
+// the steepest stretch between two points (%)
+const roadSlope = computed(() => {
+  const P = road.value?.points || [];
+  let best = 0;
+  for (let k = 1; k < P.length; k++) { const run = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (run > 0.05 && P[k][2] != null && P[k - 1][2] != null) best = Math.max(best, Math.abs(P[k][2] - P[k - 1][2]) / run); }
+  return best ? Math.round(best * 100) : 0;
+});
 const roadLength = computed(() => { const P = road.value?.points || []; let n = 0; for (let k = 1; k < P.length; k++) n += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); return n; });
 // ⬛ a floor with no room (a landing, a terrace): where, how big, its colour
 const slab = computed(() => (sel.value?.kind === "slab" ? state.scene?.slabs?.[sel.value.i] : null));
@@ -235,10 +242,13 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
       <template v-if="sel.k !== undefined">
         <label :title="`How wide it is at point ${sel.k + 1}: it goes from one width to the next bit by bit`">At point {{ sel.k + 1 }}</label>
         <input type="number" step="0.1" min="0.3" :value="roadWidthAt(road, sel.k)" @change="A.setRoadWidth(sel.i, sel.k, num($event))">
+        <label title="How high the road is at this point (m): it slopes from one point to the next. Empty: on the ground (an island's hills) or its floor">Height</label>
+        <input type="number" step="0.05" :value="road.points[sel.k][2] ?? ''" placeholder="on the ground" @change="A.moveRoadPoint(sel.i, sel.k, { x: road.points[sel.k][0], z: road.points[sel.k][1], y: $event.target.value === '' ? null : num($event) })">
       </template>
     </div>
-    <p class="hint pad">Drag the arrows to move it all; click a point's dot (green: where it starts) to move that one, or to make it wider there:
-      a walkway can widen into a small road. Its ends join the walking points near them.</p>
+    <p class="hint pad">Drag the arrows to move it all; click a point's dot (green: where it starts) to move that one (up and down too:
+      a road climbs and goes down, sloping from point to point), or to make it wider there: a walkway can widen into a small road.
+      Its ends join the walking points near them.<span v-if="roadSlope"> Steepest: {{ roadSlope }} %.</span></p>
     <div class="actions">
       <button class="btn" @click="A.addRoadPoint(sel.i)">＋ A point at the end</button>
       <button v-if="sel.k !== undefined && sel.k < road.points.length - 1" class="btn" @click="A.addRoadPoint(sel.i, sel.k)">＋ One after this</button>

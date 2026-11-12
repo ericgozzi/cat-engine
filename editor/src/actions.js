@@ -1150,9 +1150,13 @@ export function setRoad(i, patch, what = "changed a road") {
 export function moveRoad(i, dx, dz) {
   change(`moved a road`, (s) => { s.roads[i].points = s.roads[i].points.map(([x, z, ...y]) => [r2(x + dx), r2(z + dz), ...y]); });
 }
-/** One of its points moved to { x, z } (its height stays). */
-export function moveRoadPoint(i, k, { x, z }) {
-  change(`moved a road's point`, (s) => { const p = s.roads[i].points[k]; s.roads[i].points[k] = [r2(x), r2(z), ...p.slice(2)]; });
+/** One of its points moved to { x, z } and, if it says, y: how high it is there (a road climbs or goes down: it slopes
+ *  from one point to the next). y: null: on the ground again (an island's hills, or its floor). */
+export function moveRoadPoint(i, k, { x, y, z }) {
+  change(`moved a road's point`, (s) => {
+    const p = s.roads[i].points[k], h = y === null ? undefined : y ?? p[2];
+    s.roads[i].points[k] = h === undefined ? [r2(x), r2(z)] : [r2(x), r2(z), r2(h)];
+  });
 }
 /** How wide it is at one point (k), or everywhere (k null: one width, the points' own ones gone). */
 export function setRoadWidth(i, k, w) {
