@@ -15,6 +15,7 @@ import * as api from "../api.js";
 import { cameraShape } from "../cameramark.js";
 import { open, applyWorld, validateWorld, worldFiles, playStory, seededRandom } from "@engine/api/index.js";
 import { SCRIPT_NODES, endingsOf } from "@engine/index.js";
+import { ROAD_KINDS } from "@engine/scene/data.js";
 import * as S from "../script.js";
 import ScriptGraph from "./ScriptGraph.vue";
 
@@ -75,6 +76,8 @@ async function build() {
     for (const slot of def.value.slots || []) await fillSlot(slot);
     if (mine !== epoch) return;
     for (const c of def.value.cameraSpots || []) cameraMarker(c);
+    for (const r of def.value.roads || []) roadMarkers(r);
+    drawDraft();
     makeGizmo();
     listenForPicks();
     drawPaths();
@@ -133,6 +136,42 @@ function cameraMarker(c) {
   else { body.position.set(...c.at); markers.set(`camera:${c.name}`, body); markers.set(`look:${c.name}`, dot); }
   aim(c.name);
 }
+// 🛣 A road's points: a dot each (green: where it starts), moved with the arrows; the road being drawn: a red line
+const ROAD_DOT = new THREE.SphereGeometry(0.28, 14, 10);
+function roadMarkers(r) {
+  r.points.forEach((pt, k) => {
+    const dot = new THREE.Mesh(ROAD_DOT, new THREE.MeshBasicMaterial({ color: k === 0 ? "#2D9A5F" : "#24459A", depthTest: false, transparent: true }));
+    dot.renderOrder = 21;
+    dot.position.set(pt[0], (pt[2] ?? 0) + 0.15, pt[1]);
+    dot.userData.pick = { kind: "roadPoint", name: `${r.name}/${k}` };
+    dot.visible = shown.paths;
+    world.root.add(dot);
+    markers.set(`roadPoint:${r.name}/${k}`, dot);
+  });
+}
+const drawing = ref(null);   // the road being drawn: its points so far ([x, z, y]), or null
+let draftLine = null;
+function drawDraft() {
+  if (draftLine) { world?.root.remove(draftLine); draftLine.geometry.dispose(); draftLine = null; }
+  if (!world || !drawing.value?.length) return;
+  draftLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(drawing.value.map(([x, z, y]) => new THREE.Vector3(x, y + 0.2, z))), new THREE.LineBasicMaterial({ color: "#D33A2C", depthTest: false }));
+  draftLine.renderOrder = 22;
+  world.root.add(draftLine);
+}
+const roadKindOf = (r) => ROAD_KINDS[r.kind] || ROAD_KINDS.walkway;
+function startRoad() { drawing.value = []; picked.value = null; gizmo?.detach(); status("Click where the road starts, then the next points: Enter (or ✓ Done) finishes it"); }
+function finishRoad() {
+  const pts = drawing.value;
+  drawing.value = null;
+  drawDraft();
+  if (!pts || pts.length < 2) return;
+  const name = uniqueIn(def.value.roads, "road");
+  def.value.roads.push({ name, kind: newRoadKind.value, points: pts });
+  save();
+}
+const newRoadKind = ref("walkway");
+function setRoad(r, key, value) { if (value === "" || value == null) delete r[key]; else r[key] = value; if (key === "width") delete r.widths; save(); }
+function removeRoad(name) { def.value.roads = def.value.roads.filter((r) => r.name !== name); if (picked.value?.name?.startsWith(`${name}/`)) picked.value = null; save(); }
 // Where a view's camera stands and points, from where its handles are now (while dragging too).
 function aim(name) {
   const m = aims.get(name);
@@ -153,6 +192,20 @@ function listenForPicks() {
     if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) return;
     const r = el.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), world.three.camera);
+    if (drawing.value) {
+      // (on what one walks on: a room's floor, a landing, the ground, another road; not the furniture. Else at the height of
+      // the point before, or 0)
+      const walked = (o) => { for (let x = o; x; x = x.parent) if (x.name?.startsWith("floor:") || ["slab", "ground", "road"].some((k) => x.userData[k] !== undefined)) return true; return false; };
+      const solid = ray.intersectObjects(world.root.children.filter((o) => !o.userData.pick && o !== draftLine && o !== lines), true).find((h) => h.object.isMesh && h.object.visible && walked(h.object));
+      const y0 = (drawing.value.at(-1)?.[2] ?? 0) + world.root.getWorldPosition(new THREE.Vector3()).y;
+      const p = solid ? world.root.worldToLocal(solid.point.clone()) : ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y0), new THREE.Vector3());
+      if (!p) return;
+      if (!solid) world.root.worldToLocal(p);
+      const pt = [ROUND(p.x), ROUND(p.z), ROUND(p.y)], last = drawing.value.at(-1);
+      if (last && drawing.value.length >= 2 && Math.hypot(last[0] - pt[0], last[1] - pt[1]) < 0.4) return finishRoad();   // (the last one again: done)
+      drawing.value = [...drawing.value, pt];
+      return drawDraft();
+    }
     // (the cameras' solid parts and dots, the slots' rings; never the lines, which a ray hits from far away)
     const hit = ray.intersectObjects([...markers.values(), ...[...aims.values()].flatMap((m) => [m.body, m.dot])], true).find((h) => h.object.isMesh && h.object.userData.pick && h.object.visible && h.object.parent?.visible !== false);
     if (hit) return pick(hit.object.userData.pick);
@@ -223,7 +276,7 @@ const perspective = (c) => (c?.projection ?? (c?.at ? "perspective" : "iso")) ==
 const turns = (p) => p?.kind === "scene" || (p?.kind === "camera" && !perspective(entry(p)));
 function pick(p) {
   if (p?.kind === "look") picked.value = p && def.value.cameraSpots.some((c) => c.name === p.name) ? p : null;
-  else picked.value = p && entry(p) ? p : null;
+  else picked.value = p && (entry(p) || (p.kind === "roadPoint" && markers.has(`roadPoint:${p.name}`))) ? p : null;
   setMode(turns(picked.value) ? mode.value : "translate");
   const o = targetOf(picked.value);
   if (o) gizmo?.attach(o); else gizmo?.detach();
@@ -238,6 +291,11 @@ function moved() {
   const p = picked.value, o = targetOf(p);
   if (!p || !o) return;
   const e = p.kind === "look" ? def.value.cameraSpots.find((c) => c.name === p.name) : entry(p), { x, y, z } = o.position;
+  if (p.kind === "roadPoint") {   // (🛣 a road's point: where it is now, a little under its dot)
+    const [name, k] = p.name.split("/"), r = def.value.roads.find((x) => x.name === name);
+    if (r) r.points[Number(k)] = [ROUND(x), ROUND(z), ROUND(y - 0.15)];
+    return save();
+  }
   if (mode.value === "rotate" && turns(p)) e.turn = ROUND((o.rotation.y * 180) / Math.PI);
   else if (p.kind === "scene") e.at = [ROUND(x), ROUND(z), ROUND(y)];
   else if (p.kind === "slot") e.at = [ROUND(x), ROUND(z), ROUND(y - 0.03)];
@@ -253,15 +311,17 @@ function keys(e) {
     else if (mod && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); stepStory(storyRedo, storyUndo); }
     return;
   }
+  if (e.key === "Enter" && drawing.value) { e.preventDefault(); return finishRoad(); }
+  if (e.key === "Escape" && drawing.value) { drawing.value = null; return drawDraft(); }
   if (e.key === "r" || e.key === "R") { if (turns(picked.value)) setMode("rotate"); }
   else if (e.key === "w" || e.key === "W") setMode("translate");
 }
 
 // ── Saving: into the file, then built again ──
 async function saveFile() {
-  const { scenes, links, slots, cameraSpots } = def.value;
+  const { scenes, links, slots, cameraSpots, roads } = def.value;
   try {
-    await api.save(file.value, clone({ scenes, links, slots, cameraSpots }));
+    await api.save(file.value, clone({ scenes, links, slots, cameraSpots, roads }));
     status("Saved");
     return true;
   } catch (e) { error.value = e.message; return false; }
@@ -369,6 +429,7 @@ function toggleShown(id) {
   try { localStorage.setItem("world-shown", JSON.stringify(shown)); } catch {}
   drawPaths();
   for (const [k, o] of markers) if (k.startsWith("slot:")) o.visible = shown.slots;
+  for (const [k, o] of markers) if (k.startsWith("roadPoint:")) o.visible = shown.paths;
   showLooking();
 }
 // the arrows: on what's picked, if it's shown (not the camera you're looking through, nor a hidden one)
@@ -595,7 +656,7 @@ async function openWorld(f) {
   picked.value = null;
   takeDown();
   const d = await api.readFile(f);
-  d.scenes ??= []; d.links ??= []; d.slots ??= []; d.cameraSpots ??= [];
+  d.scenes ??= []; d.links ??= []; d.slots ??= []; d.cameraSpots ??= []; d.roads ??= [];
   def.value = d;
   await build();
 }
@@ -714,6 +775,26 @@ const close = () => { state.page = null; };
           </div>
           <button class="btn" @click="addSlot">＋ Add a slot</button>
           <p class="hint">A place for a scene that comes and goes. The road runs from "Road from" to "Dock". Trying a scene is only a preview: it isn't saved.</p>
+        </div>
+
+        <div class="block">
+          <h2>🛣 Roads</h2>
+          <div v-for="r in def.roads" :key="r.name" class="item">
+            <div class="top"><b>{{ roadKindOf(r).emoji }} {{ r.name }}</b> <small>{{ r.points.length }} points</small>
+              <span class="acts"><button class="x" title="Take it away" @click="removeRoad(r.name)">✖</button></span></div>
+            <label class="line">Kind<select :value="r.kind || 'walkway'" @change="setRoad(r, 'kind', $event.target.value)"><option v-for="(k, id) in ROAD_KINDS" :key="id" :value="id">{{ k.emoji }} {{ k.label }}</option></select></label>
+            <label class="line">Wide (m)<input type="number" step="0.1" min="0.3" :value="r.widths ? '' : r.width ?? roadKindOf(r).width" :placeholder="r.widths ? 'its points say' : ''" @change="setRoad(r, 'width', Number($event.target.value) || undefined)"></label>
+          </div>
+          <p v-if="!def.roads.length && !drawing" class="hint">No roads yet: a walkway, a path, a small road or a street between the scenes.</p>
+          <template v-if="drawing">
+            <p class="hint">{{ drawing.length ? `${drawing.length} point${drawing.length === 1 ? "" : "s"}: click the next one, the last one again (or Enter) to finish` : "Click where it starts" }} · Esc drops it</p>
+            <div class="row"><button class="btn" :disabled="drawing.length < 2" @click="finishRoad">✓ Done</button><button class="btn" @click="drawing = null; drawDraft()">✖ Drop it</button></div>
+          </template>
+          <div v-else class="row">
+            <select v-model="newRoadKind" title="What it is"><option v-for="(k, id) in ROAD_KINDS" :key="id" :value="id">{{ k.emoji }} {{ k.label }}</option></select>
+            <button class="btn" @click="startRoad">＋ Draw a road</button>
+          </div>
+          <p class="hint">Its ends join the walking points near them (within 1 m): a road between two scenes joins their paths. Click a dot to move a point.</p>
         </div>
 
         <div class="block">

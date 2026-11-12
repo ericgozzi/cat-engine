@@ -300,3 +300,20 @@ test("a scene's camera can be iso: the flat view, looking the way it looks", () 
   const d = world.camera.directionOf({ turn: 0, tilt: 0 });
   near(d[1], 1);
 });
+
+test("a world's road joins two scenes: its ends to the walking points near them", () => {
+  const world = createWorld(house());
+  const def = { format: 1, kind: "world", id: "w", base: "scenes/house.json", scenes: [{ name: "isle", file: "scenes/isle.json", at: [20, 0] }],
+    roads: [{ name: "lane", kind: "road", points: [[3, 0], [10, 0.5], [20.3, 0]] }] };
+  assert.deepEqual(validateWorld(def), []);
+  const problems = applyWorld(world, def, { "scenes/isle.json": island() });
+  assert.deepEqual(problems, []);
+  assert.ok(world.names().scenes.includes("roads"));
+  // from the house's top of the stairs to the island, along the road
+  const net = world.paths(), joined = (a) => net.edges.some(([p, q]) => p === a || q === a);
+  const ends = Object.keys(net.nodes).filter((n) => n.startsWith("roads:road0_"));
+  assert.ok(ends.length > 2);
+  assert.ok(joined("top"), "the house's end");
+  assert.ok(net.edges.some(([p, q]) => [p, q].some((n) => n.startsWith("isle:")) && [p, q].some((n) => n.startsWith("roads:"))), "the island's end");
+  assert.ok(validateWorld({ ...def, roads: [{ name: "x y", points: [[0, 0]] }] }).length >= 2);
+});

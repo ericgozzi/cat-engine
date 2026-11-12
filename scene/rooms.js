@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import { box, mat, floorTexture } from "../core/kit.js";
 import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
-import { levelOf, levelsOf } from "./data.js";
+import { levelOf, levelsOf, floorHeight, wallHeight, stairsRise, stairsSteps } from "./data.js";
 
 /** How a wall is shown (w.show, wallStyle.show): see buildRooms. */
 export const WALL_SHOWS = ["auto", "full", "cutaway", "cut"];
@@ -23,7 +23,8 @@ export function buildRooms(root, json, rooms, center) {
 
   // the floors (levels): each thing at its floor's height, its walls as high as that floor says; tagged with it (the
   // editor shows a floor and what's below it)
-  const lv = (id) => { const l = levelOf(json, id); return { y: id == null ? 0 : l.y ?? 0, extH: l.h ?? S.extH, intH: Math.min(l.h ?? S.intH, S.intH) }; };
+  // (a floor's walls: its own height, else up to the floor above: data.js floorHeight)
+  const lv = (id) => { const l = levelOf(json, id); return { y: id == null ? 0 : l.y ?? 0, extH: floorHeight(json, id), intH: Math.min(l.h ?? S.intH, S.intH) }; };
   const tag = (o, id) => { o.userData.level = id ?? null; return o; };
   const catcher = new THREE.Mesh(new THREE.CircleGeometry(16, 48), new THREE.ShadowMaterial({ opacity: 0.12 }));
   catcher.rotation.x = -Math.PI / 2;
@@ -69,7 +70,7 @@ export function buildRooms(root, json, rooms, center) {
   (json.walls || []).forEach((w, index) => {
     const a = new THREE.Vector2(...w.a), b = new THREE.Vector2(...w.b);
     const len = a.distanceTo(b), dir = b.clone().sub(a).normalize();
-    const ext = w.kind === "ext", t = ext ? 0.2 : 0.12, L = lv(w.level), H = L.extH;
+    const ext = w.kind === "ext", t = ext ? 0.2 : 0.12, L = lv(w.level), H = wallHeight(json, w);   // (its own, up to a floor, or its floor's)
     const show = WALL_SHOWS.includes(w.show) ? w.show : WALL_SHOWS.includes(S.show) ? S.show : "auto";
     const mode = show === "auto" ? (ext ? "cutaway" : "cut") : show;
     const cutH = Math.min(H, w.cutH ?? S.cutH ?? (show === "auto" && ext ? S.rimH : L.intH));
@@ -156,7 +157,7 @@ export function buildRooms(root, json, rooms, center) {
     g.rotation.y = st.turn || 0;
     g.userData.stairs = index;
     root.add(g);
-    const n = Math.max(1, Math.round(st.steps || 13)), W = st.width || 0.9, L = st.length || 3, H = st.rise ?? lv(st.level).extH;
+    const n = stairsSteps(json, st), W = st.width || 0.9, L = st.length || 3, H = stairsRise(json, st);   // (up to a floor, or their own rise)
     const sm = materialOf(st.material) && standardMaterial(materialOf(st.material), { tint: st.color });
     // (each step a block from the floor up: a solid flight, going up along its own z from its foot)
     for (let k = 0; k < n; k++) box(g, W, (H * (k + 1)) / n, L / n, st.color || STAIRS_COLOR, 0, 0, (L * (k + 0.5)) / n, { r: 0.008, m: sm || undefined });

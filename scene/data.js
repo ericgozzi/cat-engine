@@ -80,6 +80,35 @@ function addPlace(places, name, p) {
   else places[name] = p;
 }
 
+// ── Roads ─────────────────────────────────────────────────────────────────────
+// roads: [{ kind, points: [[x, z] or [x, z, y]], width, widths: [one a point], level }]: a line of points, its corners
+// rounded, as wide as it says at each point (from a walkway to a small road: wider bit by bit). Its middle is a walking
+// line (resolveScene: points "road0_3"…), and each end joins the nearest walking point within 0.8 m.
+export const ROAD_KINDS = {
+  walkway: { emoji: "🚶", label: "Walkway", width: 1, color: "#D9D4CC" },
+  path: { emoji: "🌿", label: "Path", width: 1.3, color: "#C8B48C" },
+  road: { emoji: "🛣", label: "Small road", width: 3.2, color: "#5A5E66" },
+  street: { emoji: "🏙", label: "Street", width: 5, color: "#4F535A" },
+};
+export const roadKind = (r) => ROAD_KINDS[r?.kind] || ROAD_KINDS.walkway;
+/** A road's line, its corners rounded: [{ x, z, y (or undefined: on the ground), w (its width there) }]. */
+export function roadLine(r) {
+  const base = roadKind(r).width;
+  let pts = (r.points || []).map((p, k) => ({ x: p[0], z: p[1], y: p[2], w: r.widths?.[k] ?? r.width ?? base }));
+  if (pts.length < 2) return pts;
+  const mix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: a.y == null || b.y == null ? undefined : a.y + (b.y - a.y) * t, w: a.w + (b.w - a.w) * t });
+  for (let it = 0; it < 2; it++) {   // (Chaikin, twice: a corner gets round, the ends stay where they are)
+    const out = [pts[0]];
+    for (let k = 0; k < pts.length - 1; k++) {
+      if (k > 0) out.push(mix(pts[k], pts[k + 1], 0.25));
+      if (k < pts.length - 2) out.push(mix(pts[k], pts[k + 1], 0.75));
+    }
+    out.push(pts.at(-1));
+    pts = out;
+  }
+  return pts;
+}
+
 // ── Floors (levels) ──────────────────────────────────────────────────────────
 // A scene can have floors, one above the other: levels: [{ id, label, y, h }] (y: where its floor is, h: how high its
 // walls are, else wallStyle's). Walls, rooms, slabs, stairs and roofs say which one they're on (level: id); without
@@ -97,6 +126,30 @@ export function levelOf(json, id) {
 }
 /** Where a thing on that floor stands: its floor's y (a thing with no level: the ground floor's, 0). */
 export const levelY = (json, id) => (id == null ? 0 : levelOf(json, id).y ?? 0);
+const floorAbove = (json, y) => levelsOf(json).find((l) => (l.y ?? 0) > y + 0.01) || null;
+/** How high a floor's walls go: its own (h), else up to the floor above, else the scene's (wallStyle.extH, 2.6 m). */
+export function floorHeight(json, id) {
+  const l = levelOf(json, id), y = levelY(json, id);
+  if (l.h > 0) return l.h;
+  const next = floorAbove(json, y);
+  return next ? (next.y ?? 0) - y : json?.wallStyle?.extH ?? 2.6;
+}
+/** How high a wall is: its own height (h), else up to the floor it says (to), else as high as its floor's walls. */
+export function wallHeight(json, w) {
+  if (w.h > 0) return w.h;
+  const to = w.to != null && levelsOf(json).find((l) => l.id === w.to);
+  if (to) return Math.max(0.3, (to.y ?? 0) - levelY(json, w.level));
+  return floorHeight(json, w.level);
+}
+/** How high stairs go: their own rise, else up to the floor they say (to), else to the floor above (or a floor's height). */
+export function stairsRise(json, st) {
+  if (st.rise > 0) return st.rise;
+  const to = st.to != null && levelsOf(json).find((l) => l.id === st.to);
+  if (to) return Math.max(0.3, (to.y ?? 0) - levelY(json, st.level));
+  return floorHeight(json, st.level);
+}
+/** How many steps: their own, else about 18 cm each. */
+export const stairsSteps = (json, st) => (st.steps > 0 ? Math.round(st.steps) : Math.max(3, Math.round(stairsRise(json, st) / 0.18)));
 
 /**
  * Everything a scene says is where, in the scene's numbers:
@@ -121,7 +174,26 @@ export function resolveScene(json) {
     for (const [k, v] of Object.entries(item.nodes || {})) nodes[k] = P.at(...v);
     for (const [k, v] of Object.entries(item.places || {})) addPlace(places, k, place(v, P));
   }
-  const edges = json.paths?.edges || [], placeNodes = [];
+  const edges = [...(json.paths?.edges || [])], placeNodes = [];
+  // 🛣 roads: their middle is a walking line; each end joins the nearest walking point (or another road's) within 0.8 m
+  const own = new Set();
+  (json.roads || []).forEach((r, i) => {
+    const line = roadLine(r).filter((p, k, a) => k === 0 || k === a.length - 1 || k % 2 === 0);   // (every other one: enough)
+    line.forEach((p, k) => { const n = `road${i}_${k}`; nodes[n] = p.y == null ? [p.x, p.z] : [p.x, p.z, p.y]; own.add(n); if (k) edges.push([`road${i}_${k - 1}`, n]); });
+  });
+  (json.roads || []).forEach((r, i) => {
+    const n = (r.points || []).length ? roadLine(r).filter((p, k, a) => k === 0 || k === a.length - 1 || k % 2 === 0).length : 0;
+    for (const k of n > 1 ? [0, n - 1] : []) {
+      const me = `road${i}_${k}`, [x, z, y = 0] = nodes[me];
+      let best = null, bd = 0.8;
+      for (const [name, q] of Object.entries(nodes)) {
+        if (name.startsWith(`road${i}_`)) continue;
+        const d = Math.hypot(q[0] - x, q[1] - z, (q[2] ?? 0) - y);
+        if (d < bd) { bd = d; best = name; }
+      }
+      if (best && !edges.some(([a, b]) => (a === me && b === best) || (a === best && b === me))) edges.push([me, best]);
+    }
+  });
   for (const n of new Set([...edges.flat(), ...Object.values(spots).map((sp) => sp.node)])) {
     if (typeof n === "string" && !nodes[n] && places[n]) { nodes[n] = [places[n].x, places[n].z]; placeNodes.push(n); }
   }
@@ -239,7 +311,7 @@ export function upgradeScene(json) {
 }
 
 // ── Checking a file ─────────────────────────────────────────────────────────
-const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "levels", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
+const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "levels", "roads", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
   "groups", "parts", "meshes", "assets", "materials", "locals", "steps", "steps2", "solo", "props", "paths", "spots", "places", "motions", "timeline",
   "build", "routine"]);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -271,6 +343,20 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   }
   const onLevel = (path, x) => { if (x?.level != null && !levelIds.has(x.level)) err(`${path}.level`, `no floor called "${x.level}" (levels)`); };
   for (const [id, r] of Object.entries(json.rooms || {})) onLevel(`rooms.${id}`, r);
+  // a wall or stairs up to a floor: one that's there
+  for (const [k, list] of [["walls", json.walls], ["stairs", json.stairs]]) (list || []).forEach((x, i) => {
+    if (x?.to != null && !levelIds.has(x.to)) err(`${k}[${i}].to`, `no floor called "${x.to}" (levels)`);
+  });
+  (json.walls || []).forEach((w, i) => { if (w?.h !== undefined && !(isNum(w.h) && w.h > 0)) err(`walls[${i}].h`, "should be a number above 0: how high it is (m)"); });
+  // 🛣 roads: two points at least, a kind there is, a width for each point if any
+  if (json.roads !== undefined && !Array.isArray(json.roads)) err("roads", "should be a list of roads");
+  else (json.roads || []).forEach((r, i) => {
+    if (!Array.isArray(r?.points) || r.points.length < 2 || !r.points.every((p) => isPt(p, [2, 3]))) err(`roads[${i}].points`, "should be two points or more: [x, z] or [x, z, y]");
+    if (r?.kind !== undefined && !ROAD_KINDS[r.kind]) err(`roads[${i}].kind`, Object.keys(ROAD_KINDS).join(", "));
+    if (r?.width !== undefined && !(isNum(r.width) && r.width > 0)) err(`roads[${i}].width`, "should be a number above 0 (m)");
+    if (r?.widths !== undefined && (!Array.isArray(r.widths) || r.widths.length !== (r.points || []).length || !r.widths.every((w) => isNum(w) && w > 0))) err(`roads[${i}].widths`, "one width (m) for each point");
+    onLevel(`roads[${i}]`, r);
+  });
   for (const [k, list] of [["slabs", json.slabs], ["walls", json.walls], ["roofs", json.roofs], ["stairs", json.stairs]]) (list || []).forEach((x, i) => onLevel(`${k}[${i}]`, x));
   for (const [id, r] of Object.entries(json.rooms || {})) {
     if (!isPt(r.rect, [4]) || r.rect[2] <= 0 || r.rect[3] <= 0) err(`rooms.${id}.rect`, "should be [x, z, width, depth]");

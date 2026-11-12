@@ -7,12 +7,19 @@ import { computed } from "vue";
 import { state, select } from "../store.js";
 import * as A from "../actions.js";
 import { MATERIALS } from "@engine/index.js";
+import { wallHeight, stairsRise, stairsSteps, levelY, ROAD_KINDS, roadKind } from "@engine/scene/data.js";
 import MaterialPick from "./MaterialPick.vue";
 
 const sel = computed(() => state.sel);
 // 🏢 which floor it's on (only when the scene has more than one): moved to another, it stays where it is on the plan
 const floors = computed(() => (state.version, A.floorsOf(state.scene)));
 const floorOf = (x) => x?.level ?? floors.value.find((f) => f.ground)?.id;
+// 🏢 how high a wall (or stairs) goes: as its floor (up to the floor above), up to a floor, or its own height
+const r2 = (v) => Math.round(v * 100) / 100;
+const above = (x) => floors.value.filter((f) => f.y > levelY(state.scene, x.level) + 0.01);
+const wallHow = (w) => (w.h > 0 ? "own" : w.to ?? "auto");
+const stairsHow = (st) => (st.rise > 0 ? "own" : st.to ?? "auto");
+const floorAboveLabel = (x) => { const a = above(x)[0]; return a ? `up to the floor above (${a.label})` : "as high as its floor"; };
 // 🧱 how the wall is shown, and where it's cut (empty: the usual: an outside wall down to its rim, an inside one at 1.15 m)
 const SHOWS = [
   { id: "auto", label: "Auto: outside walls lower, inside ones are cut" },
@@ -26,6 +33,10 @@ const wall = computed(() => (sel.value?.kind === "wall" ? state.scene?.walls?.[s
 const room = computed(() => (sel.value?.kind === "room" ? state.scene?.rooms?.[sel.value.id] : null));
 const roof = computed(() => (sel.value?.kind === "roof" ? state.scene?.roofs?.[sel.value.i] : null));
 const stairs = computed(() => (sel.value?.kind === "stairs" ? state.scene?.stairs?.[sel.value.i] : null));
+// 🛣 a road: its kind, how wide (everywhere, or at the point picked), its points
+const road = computed(() => (sel.value?.kind === "road" ? state.scene?.roads?.[sel.value.i] : null));
+const roadWidthAt = (r, k) => r.widths?.[k] ?? r.width ?? roadKind(r).width;
+const roadLength = computed(() => { const P = road.value?.points || []; let n = 0; for (let k = 1; k < P.length; k++) n += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); return n; });
 // ⬛ a floor with no room (a landing, a terrace): where, how big, its colour
 const slab = computed(() => (sel.value?.kind === "slab" ? state.scene?.slabs?.[sel.value.i] : null));
 const setSlabRect = (k, e) => {
@@ -91,6 +102,14 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
         <option value="int">Inside: thinner (auto: cut low)</option>
       </select>
       <label>Length</label><input type="number" step="0.05" min="0.1" :value="len.toFixed(2)" @change="setLength">
+      <label title="How high it goes: as its floor (up to the floor above), up to a floor of your choice, or its own height">Height</label>
+      <select :value="wallHow(wall)" @change="A.setWallHeight(sel.i, $event.target.value, wallHeight(state.scene, wall))">
+        <option value="auto">Auto: {{ floorAboveLabel(wall) }}</option>
+        <option v-for="f in above(wall)" :key="f.id" :value="f.id">Up to {{ f.label }}</option>
+        <option value="own">Its own height</option>
+      </select>
+      <label />
+      <input type="number" step="0.05" min="0.3" :value="r2(wallHeight(state.scene, wall))" :disabled="wallHow(wall) !== 'own'" title="m, from its floor" @change="A.setWallHeight(sel.i, 'own', num($event) || 2.6)">
       <label title="How it's shown: full height, lowered when it's between the camera and what you look at, or always cut">Show</label>
       <select :value="wall.show || 'auto'" @change="A.setWallShow(sel.i, { show: $event.target.value })"><option v-for="x in SHOWS" :key="x.id" :value="x.id">{{ x.label }}</option></select>
       <label title="Where it's cut when it's lowered (m from its floor): empty is the usual">Cut at</label>
@@ -176,15 +195,23 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
 
   <!-- stairs -->
   <template v-else-if="stairs">
-    <h2>🪜 Stairs {{ sel.i + 1 }} <small class="kind">{{ stairs.steps || 13 }} steps</small></h2>
+    <h2>🪜 Stairs {{ sel.i + 1 }} <small class="kind">{{ stairsSteps(state.scene, stairs) }} steps · {{ r2(stairsRise(state.scene, stairs)) }} m up</small></h2>
     <div class="grid xyz">
       <label>x</label><input type="number" step="0.05" :value="stairs.at[0]" @change="A.setStairs(sel.i, { at: [num($event) ?? stairs.at[0], stairs.at[1]] })">
       <label>z</label><input type="number" step="0.05" :value="stairs.at[1]" @change="A.setStairs(sel.i, { at: [stairs.at[0], num($event) ?? stairs.at[1]] })">
       <label>turn °</label><input type="number" step="15" :value="Math.round((stairs.turn || 0) * D)" @change="A.setStairs(sel.i, { turn: (num($event) || 0) / D || undefined })">
-      <label>steps</label><input type="number" step="1" min="1" :value="stairs.steps || 13" @change="A.setStairs(sel.i, { steps: Math.max(1, Math.round(num($event) || 13)) })">
+      <label>steps</label><input type="number" step="1" min="1" :value="stairsSteps(state.scene, stairs)" :placeholder="`auto: ${stairsSteps(state.scene, { ...stairs, steps: undefined })}`" title="empty: about 18 cm a step" @change="A.setStairs(sel.i, { steps: $event.target.value === '' ? undefined : Math.max(1, Math.round(num($event) || 1)) })">
       <label>wide</label><input type="number" step="0.05" min="0.3" :value="stairs.width || 0.9" @change="A.setStairs(sel.i, { width: num($event) })">
       <label>long</label><input type="number" step="0.05" min="0.3" :value="stairs.length || 3" @change="A.setStairs(sel.i, { length: num($event) })">
-      <label>up</label><input type="number" step="0.05" min="0.1" :value="stairs.rise ?? 2.6" title="how high they go" @change="A.setStairs(sel.i, { rise: num($event) })">
+      <label>up</label><input type="number" step="0.05" min="0.1" :value="r2(stairsRise(state.scene, stairs))" :disabled="stairsHow(stairs) !== 'own'" title="how high they go (m)" @change="A.setStairs(sel.i, { rise: num($event) })">
+    </div>
+    <div class="grid">
+      <label title="Up to a floor: they follow it if it moves">Up to</label>
+      <select :value="stairsHow(stairs)" @change="A.setStairs(sel.i, $event.target.value === 'own' ? { rise: r2(stairsRise(state.scene, stairs)), to: undefined } : $event.target.value === 'auto' ? { rise: undefined, to: undefined } : { to: $event.target.value, rise: undefined })">
+        <option value="auto">Auto: {{ floorAboveLabel(stairs) }}</option>
+        <option v-for="f in above(stairs)" :key="f.id" :value="f.id">{{ f.label }}</option>
+        <option value="own">Their own height</option>
+      </select>
     </div>
     <div class="grid">
       <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(stairs)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
@@ -192,11 +219,33 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
       <label>{{ stairs.material ? "Tint" : "Colour" }}</label><input type="color" :value="stairs.color || '#C9A27A'" @change="A.setStairs(sel.i, { color: $event.target.value.toUpperCase() })">
     </div>
     <p class="hint pad">x, z: the foot of the first step; they go up away from it. Drag the arrows to move them, <kbd>R</kbd> to turn them.
-      Each step {{ Math.round(((stairs.rise ?? 2.6) / (stairs.steps || 13)) * 100) }} cm high, {{ Math.round(((stairs.length || 3) / (stairs.steps || 13)) * 100) }} cm deep.</p>
+      Each step {{ Math.round((stairsRise(state.scene, stairs) / stairsSteps(state.scene, stairs)) * 100) }} cm high, {{ Math.round(((stairs.length || 3) / stairsSteps(state.scene, stairs)) * 100) }} cm deep.</p>
     <div class="actions"><button class="btn danger" title="Del" @click="A.removeStairs(sel.i)">🗑 Delete the stairs</button></div>
   </template>
 
   <!-- a room -->
+  <template v-else-if="road">
+    <h2>{{ roadKind(road).emoji }} Road {{ sel.i + 1 }} <small class="kind">{{ roadKind(road).label.toLowerCase() }} · {{ roadLength.toFixed(1) }} m · {{ road.points.length }} points</small></h2>
+    <div class="grid">
+      <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(road)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
+      <label>Kind</label>
+      <select :value="road.kind || 'walkway'" @change="A.setRoad(sel.i, { kind: $event.target.value }, 'a road: what it is')"><option v-for="(k, id) in ROAD_KINDS" :key="id" :value="id">{{ k.emoji }} {{ k.label }}</option></select>
+      <label title="How wide it is everywhere (its points' own widths go)">Wide</label>
+      <input type="number" step="0.1" min="0.3" :value="road.widths ? '' : roadWidthAt(road, 0)" :placeholder="road.widths ? 'its points say' : ''" @change="A.setRoadWidth(sel.i, null, num($event))">
+      <template v-if="sel.k !== undefined">
+        <label :title="`How wide it is at point ${sel.k + 1}: it goes from one width to the next bit by bit`">At point {{ sel.k + 1 }}</label>
+        <input type="number" step="0.1" min="0.3" :value="roadWidthAt(road, sel.k)" @change="A.setRoadWidth(sel.i, sel.k, num($event))">
+      </template>
+    </div>
+    <p class="hint pad">Drag the arrows to move it all; click a point's dot (green: where it starts) to move that one, or to make it wider there:
+      a walkway can widen into a small road. Its ends join the walking points near them.</p>
+    <div class="actions">
+      <button class="btn" @click="A.addRoadPoint(sel.i)">＋ A point at the end</button>
+      <button v-if="sel.k !== undefined && sel.k < road.points.length - 1" class="btn" @click="A.addRoadPoint(sel.i, sel.k)">＋ One after this</button>
+      <button v-if="sel.k !== undefined" class="btn danger" @click="A.removeRoadPoint(sel.i, sel.k)">✖ This point</button>
+      <button class="btn danger" title="Del" @click="A.removeRoad(sel.i)">🗑 Delete the road</button>
+    </div>
+  </template>
   <template v-else-if="slab">
     <h2>⬛ Floor {{ sel.i + 1 }} <small class="kind">no room: a landing, a terrace</small></h2>
     <div class="grid">

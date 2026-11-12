@@ -9,6 +9,7 @@
 // take it off. Each row: 👁 hide / show in the view, 🔒 lock (not picked in the view by mistake).
 // 💡 Lights (lights mode first): the sun, the sky, its own lights, the lamps of placed things and its own light parts,
 // each with a 💡 to switch it off in the view (Ctrl-click: only it on; not saved).
+import { stairsRise, stairsSteps, roadKind } from "@engine/scene/data.js";
 import { computed, ref } from "vue";
 import { state, select, pickFrom, picked, isHidden, isLocked, isPicked, isLitOff, toggleLit } from "../store.js";
 import { view } from "../viewapi.js";
@@ -377,6 +378,14 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
                 <small>{{ (w.openings || []).map((o) => (o.type === "door" ? "🚪" : "🪟")).join("") }} {{ wallLength(w).toFixed(1) }} m</small>
               </button>
             </template>
+            <template v-if="(s.roads || []).length">
+              <div class="sub" @click="toggle('roads')"><span class="chev">{{ chev("roads") }}</span> Roads <small>{{ s.roads.length }}</small></div>
+              <template v-if="isOpen('roads')">
+                <button v-for="(r, i) in s.roads" :key="`rd${i}`" class="row in" :class="{ on: state.sel?.kind === 'road' && state.sel.i === i }" @click="pickPlan({ kind: 'road', i })">
+                  <span class="ic">{{ roadKind(r).emoji }}</span> road {{ i + 1 }} <small>{{ roadKind(r).label.toLowerCase() }} · {{ r.points.length }} points</small>
+                </button>
+              </template>
+            </template>
             <template v-if="(s.roofs || []).length || (s.stairs || []).length || (s.slabs || []).length">
               <div class="sub" @click="toggle('extras')"><span class="chev">{{ chev("extras") }}</span> Roofs, stairs & landings <small>{{ (s.roofs || []).length + (s.stairs || []).length + (s.slabs || []).length }}</small></div>
               <template v-if="isOpen('extras')">
@@ -384,7 +393,7 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
                   <span class="ic">🏠</span> roof {{ i + 1 }} <small>{{ r.style || "gable" }} · {{ r.rect[2] }} × {{ r.rect[3] }} m</small>
                 </button>
                 <button v-for="(st, i) in s.stairs || []" :key="`s${i}`" class="row in" :class="{ on: state.sel?.kind === 'stairs' && state.sel.i === i }" @click="pickPlan({ kind: 'stairs', i })">
-                  <span class="ic">🪜</span> stairs {{ i + 1 }} <small>{{ st.steps || 12 }} steps · {{ st.rise ?? 2.6 }} m up</small>
+                  <span class="ic">🪜</span> stairs {{ i + 1 }} <small>{{ stairsSteps(s, st) }} steps · {{ Math.round(stairsRise(s, st) * 100) / 100 }} m up</small>
                 </button>
                 <button v-for="(sl, i) in s.slabs || []" :key="`f${i}`" class="row in" :class="{ on: state.sel?.kind === 'slab' && state.sel.i === i }" @click="pickPlan({ kind: 'slab', i })">
                   <span class="ic">⬛</span> floor {{ i + 1 }} <small>no room · {{ sl.rect[2] }} × {{ sl.rect[3] }} m</small>

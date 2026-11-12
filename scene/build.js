@@ -7,6 +7,7 @@ import { LIBRARY_BY_ID } from "../registry.js";
 import { KIT, buildGround, buildScene, buildAsset, paramsOf, tickLocals } from "./kit.js";
 import { timelinePlayer } from "./timeline.js";
 import { buildRooms } from "./rooms.js";
+import { buildRoads } from "./roads.js";
 import { buildLights } from "./lighting.js";
 import { resolveScene, walkGraph, roomAt, upgradeScene } from "./data.js";
 
@@ -40,6 +41,7 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
   // what's there: the ground or the rooms, its own code (a code island), its own things, then the layout
   if (json.ground) buildGround(root, json.ground, json.materials);
   const interior = json.rooms || json.walls || json.roofs || json.stairs ? buildRooms(root, json, data.rooms, data.center) : null;
+  buildRoads(root, json);   // (🛣 its roads, on the ground or their floor)
   const stageLights = buildLights(root, json.lights);   // (its own lights: on, by their names)
   json.build?.({ g: root, ctx }, KIT);
   buildScene(root, ctx, json);

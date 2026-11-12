@@ -950,7 +950,7 @@ export function floorsOf(s = state.scene) {
 export function floorView(id = state.level, s = state.scene) {
   const list = levelsOf(s), here = levelOf(s, id), y = here.y ?? 0;
   const next = list.find((l) => (l.y ?? 0) > y + 0.01);
-  return { y, cut: next ? (next.y ?? 0) - 0.5 : null, level: here.id, ground: levelOf(s, null).id };
+  return { y, cut: next ? (next.y ?? 0) - 0.5 : null, level: here.id, ground: levelOf(s, null).id, levels: list.map((l) => ({ id: l.id, y: l.y ?? 0 })) };
 }
 const levelId = (label) => {
   const base = label.toLowerCase().replace(/[^a-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : "")).replace(/^[^a-z]+/, "") || "floor";
@@ -997,7 +997,7 @@ export function removeFloor(id) {
 export function moveToFloor(sel, id) {
   const ground = levelOf(state.scene, null).id, to = id === ground ? null : id;
   change(`moved to another floor`, (s) => {
-    const x = sel.kind === "room" ? s.rooms[sel.id] : s[{ wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs" }[sel.kind]]?.[sel.i];
+    const x = sel.kind === "room" ? s.rooms[sel.id] : s[{ wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", road: "roads" }[sel.kind]]?.[sel.i];
     if (!x) return;
     if (to == null) delete x.level; else x.level = to;
   });
@@ -1020,7 +1020,13 @@ export function moveWall(i, dx, dz) {
   change(`moved a wall`, (s) => { const w = s.walls[i]; w.a = [r2(w.a[0] + dx), r2(w.a[1] + dz)]; w.b = [r2(w.b[0] + dx), r2(w.b[1] + dz)]; });
 }
 export function setWall(i, patch, what = "changed a wall") {
-  change(what, (s) => Object.assign(s.walls[i], patch));
+  change(what, (s) => { const w = s.walls[i]; for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete w[k]; else w[k] = v; } });
+}
+/** 🏢 How high a wall goes: "auto" (its floor's: up to the floor above), a floor's id (up to it), or "own" (h metres). */
+export function setWallHeight(i, how, h) {
+  if (how === "auto") setWall(i, { h: undefined, to: undefined }, "a wall: as high as its floor");
+  else if (how === "own") setWall(i, { h: Math.max(0.3, Math.round(h * 100) / 100), to: undefined }, "a wall: its own height");
+  else setWall(i, { to: how, h: undefined }, "a wall: up to a floor");
 }
 /**
  * 🧱 How a wall is shown (show: "auto" | "full" | "cutaway" | "cut", cutH: where it's cut), for one wall (i) or for
@@ -1130,6 +1136,53 @@ export function splitWall(i, at) {
 
 // ── Roofs (a rectangle: gable, hip or flat, on the outside walls' tops) and stairs (a straight flight from its foot) ──
 /** A roof over the rectangle from two opposite corners. */
+// ── 🛣 Roads: a line of points (engine/scene/roads.js), of a kind, as wide as it says at each point ──
+export function addRoad(points, kind = state.roadKind || "walkway") {
+  const y = floorView().y;
+  let i;
+  change(`a road`, (s) => { i = (s.roads ??= []).push(onFloor({ kind, points: points.map((p) => (Math.abs(y) > 0.005 && !s.ground ? [r2(p[0]), r2(p[1]), r2(y)] : [r2(p[0]), r2(p[1])])) })) - 1; });
+  select({ kind: "road", i });
+}
+export function setRoad(i, patch, what = "changed a road") {
+  change(what, (s) => { const r = s.roads[i]; for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete r[k]; else r[k] = v; } });
+}
+/** The whole road moved by dx, dz. */
+export function moveRoad(i, dx, dz) {
+  change(`moved a road`, (s) => { s.roads[i].points = s.roads[i].points.map(([x, z, ...y]) => [r2(x + dx), r2(z + dz), ...y]); });
+}
+/** One of its points moved to { x, z } (its height stays). */
+export function moveRoadPoint(i, k, { x, z }) {
+  change(`moved a road's point`, (s) => { const p = s.roads[i].points[k]; s.roads[i].points[k] = [r2(x), r2(z), ...p.slice(2)]; });
+}
+/** How wide it is at one point (k), or everywhere (k null: one width, the points' own ones gone). */
+export function setRoadWidth(i, k, w) {
+  if (!(w > 0)) return;
+  change(`a road's width`, (s) => {
+    const r = s.roads[i];
+    if (k == null) { r.width = r2(w); delete r.widths; return; }
+    const base = r.width ?? roadKindWidth(r.kind);
+    r.widths = r.points.map((_, j) => (j === k ? r2(w) : r.widths?.[j] ?? base));
+  });
+}
+const roadKindWidth = (kind) => ({ walkway: 1, path: 1.3, road: 3.2, street: 5 })[kind] ?? 1;
+/** A point more at its end, 2 m on the way it goes (or, k: a point in the middle of k → k + 1). */
+export function addRoadPoint(i, k = null) {
+  change(`a point on a road`, (s) => {
+    const r = s.roads[i], P = r.points;
+    if (k == null) { const a = P.at(-2), b = P.at(-1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; P.push([r2(b[0] + ((b[0] - a[0]) / l) * 2), r2(b[1] + ((b[1] - a[1]) / l) * 2), ...b.slice(2)]); if (r.widths) r.widths.push(r.widths.at(-1)); }
+    else { const a = P[k], b = P[k + 1]; P.splice(k + 1, 0, [r2((a[0] + b[0]) / 2), r2((a[1] + b[1]) / 2), ...a.slice(2)]); if (r.widths) r.widths.splice(k + 1, 0, (r.widths[k] + r.widths[k + 1]) / 2); }
+  });
+}
+export function removeRoadPoint(i, k) {
+  if (state.scene.roads[i].points.length <= 2) return status("A road has two points at least", false);
+  select({ kind: "road", i });
+  change(`took a point off a road`, (s) => { const r = s.roads[i]; r.points.splice(k, 1); r.widths?.splice(k, 1); });
+}
+export function removeRoad(i) {
+  select(null);
+  change(`deleted a road`, (s) => { s.roads.splice(i, 1); if (!s.roads.length) delete s.roads; });
+}
+
 // ── Slabs: a floor with no room (a landing, a terrace): rect [x, z, w, d], its colour, its floor ──
 export function addSlab(p, q) {
   const x = r2(Math.min(p[0], q[0])), z = r2(Math.min(p[1], q[1])), w = r2(Math.abs(q[0] - p[0])), d = r2(Math.abs(q[1] - p[1]));
@@ -1170,9 +1223,9 @@ export function removeRoof(i) {
 /** Stairs whose foot is at [x, z], going up one storey (13 steps, 3 m long). */
 export function addStairs(at) {
   let i;
-  // (up to the next floor, if there's one above: its height; else as high as a floor)
-  const v = floorView(), rise = v.cut != null ? Math.round((v.cut + 0.5 - v.y) * 100) / 100 : 2.6;
-  change(`stairs`, (s) => { i = (s.stairs ??= []).push(onFloor({ at: [r2(at[0]), r2(at[1])], width: 0.9, length: 3, rise, steps: Math.max(3, Math.round(rise / 0.2)) })) - 1; });
+  // (up to the floor above, if there's one: they follow it; else as high as a floor, about 18 cm a step)
+  const y = floorView().y, above = levelsOf(state.scene).find((l) => (l.y ?? 0) > y + 0.01 && (state.scene.levels || []).length);
+  change(`stairs`, (s) => { i = (s.stairs ??= []).push(onFloor({ at: [r2(at[0]), r2(at[1])], width: 0.9, length: 3, ...(above ? { to: above.id } : {}) })) - 1; });
   select({ kind: "stairs", i });
 }
 export function setStairs(i, patch, what = "changed the stairs") {
@@ -1192,8 +1245,43 @@ export function setRoom(id, patch, what = `changed ${id}`) {
   });
 }
 /** Moved with the gizmo: its middle is now at x, z. */
+// 🧲 Rooms line up: an edge near another room's (or a landing's, or a wall's end), on the same floor, goes onto it
+const SNAP_EDGE = 0.15;
+function edgeLines(s, level, except) {
+  const xs = [], zs = [], here = (o) => (o.level ?? null) === (level ?? null);
+  for (const [id, r] of Object.entries(s.rooms || {})) if (id !== except && here(r)) { xs.push(r.rect[0], r.rect[0] + r.rect[2]); zs.push(r.rect[1], r.rect[1] + r.rect[3]); }
+  for (const sl of s.slabs || []) if (here(sl)) { xs.push(sl.rect[0], sl.rect[0] + sl.rect[2]); zs.push(sl.rect[1], sl.rect[1] + sl.rect[3]); }
+  for (const w of s.walls || []) if (here(w)) for (const e of [w.a, w.b]) { xs.push(e[0]); zs.push(e[1]); }
+  return { xs, zs };
+}
+// how far to move v so it lands on the nearest line (within SNAP_EDGE), else null
+const pull = (v, lines) => { let best = null; for (const l of lines) if (Math.abs(l - v) <= SNAP_EDGE && (best === null || Math.abs(l - v) < Math.abs(best))) best = l - v; return best; };
+/** Where a point goes when drawing a room: onto the other rooms' edges, each way on its own (else as it is). */
+export function snapToRooms([x, z], level = currentLevel()) {
+  const { xs, zs } = edgeLines(state.scene, level, null), dx = pull(x, xs), dz = pull(z, zs);
+  return [r2(x + (dx ?? 0)), r2(z + (dz ?? 0))];
+}
 export function moveRoom(id, x, z) {
-  change(`moved ${id}`, (s) => { const r = s.rooms[id].rect; s.rooms[id].rect = [r2(x - r[2] / 2), r2(z - r[3] / 2), r[2], r[3]]; });
+  change(`moved ${id}`, (s) => {
+    const r = s.rooms[id].rect, { xs, zs } = edgeLines(s, s.rooms[id].level, id);
+    let x0 = x - r[2] / 2, z0 = z - r[3] / 2;
+    // (whichever of its edges is nearest another's: the room moves onto it)
+    const dx = [pull(x0, xs), pull(x0 + r[2], xs)].filter((d) => d !== null).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+    const dz = [pull(z0, zs), pull(z0 + r[3], zs)].filter((d) => d !== null).sort((a, b) => Math.abs(a) - Math.abs(b))[0];
+    x0 += dx ?? 0; z0 += dz ?? 0;
+    s.rooms[id].rect = [r2(x0), r2(z0), r[2], r[3]];
+  });
+}
+/** One edge of a room dragged ("x0" | "x1" | "z0" | "z1": its left, right, near, far one) to { x, z }: the room grows or
+ *  shrinks that way (at least 20 cm), the edge onto another room's if it's near. */
+export function moveRoomEdge(id, edge, { x, z }) {
+  change(`stretched ${id}`, (s) => {
+    const room = s.rooms[id], [x0, z0, w, d] = room.rect, { xs, zs } = edgeLines(s, room.level, id);
+    const along = edge[0] === "x", v0 = along ? x : z, v = v0 + (pull(v0, along ? xs : zs) ?? 0);
+    let a = along ? x0 : z0, b = along ? x0 + w : z0 + d;
+    if (edge[1] === "0") a = Math.min(v, b - 0.2); else b = Math.max(v, a + 0.2);
+    room.rect = along ? [r2(a), z0, r2(b - a), d] : [x0, r2(a), w, r2(b - a)];
+  });
 }
 /** A new id (the app finds rooms by it): the things in it are told too. */
 export function renameRoom(id, to) {
@@ -2077,6 +2165,12 @@ export const flattenGround = () => setRelief(null, "flattened the ground");
 /** Enter (or a click on its first point): the outline or the painted area being drawn is done. */
 export function finishShape() {
   const pts = state.draft;
+  if (state.tool === "road") {   // (🛣 a road: two points are enough)
+    if (!Array.isArray(pts?.[0]) || pts.length < 2) return false;
+    addRoad(pts);
+    state.draft = null;
+    return true;
+  }
   if (!Array.isArray(pts?.[0]) || pts.length < 3) return false;
   if (state.tool === "outline") setOutline(pts); else if (state.tool === "paint") addPaint(pts);
   state.draft = null;

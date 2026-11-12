@@ -40,6 +40,7 @@ export const state = reactive({
   linking: null,       // a walking point's name: the next one clicked gets linked to it
   mesh: null,          // ✏️ a mesh part's shape being edited: { part, emode: "point" | "face", sel: [numbers], sym, xray }
   playing: false,      // ▶ the scene runs (locals, motions); stopped while editing
+  roadKind: "walkway", // 🛣 what the road tool draws: walkway | path | road | street
   walls: "cutaway",    // 🧱 the walls in the view: "up" (all full height), "cutaway" (each as it says) or "down" (all cut); only here, not in the file
   level: null,         // 🏢 the floor being worked on (its id in the scene's levels; null: the ground floor): drawn on, and what's above it cut away
   mode: "things",      // "things" (what's in the scene) | "walls" (its plan: rooms, walls, doors, windows) | "paths" (network, spots, places, routes) | "lights" (only the lights, with their helpers)
@@ -312,6 +313,7 @@ function stillThere(sel, s) {
   if (sel.kind === "room") return !!s.rooms?.[sel.id];
   if (sel.kind === "roof") return !!s.roofs?.[sel.i];
   if (sel.kind === "slab") return !!s.slabs?.[sel.i];
+  if (sel.kind === "road") return !!s.roads?.[sel.i] && (sel.k === undefined || !!s.roads[sel.i].points[sel.k]);
   if (sel.kind === "camera") return !!camerasOf(s)[sel.i ?? 0];
   if (sel.kind === "light") return !!s.lights?.[sel.i];
   if (sel.kind === "stairs") return !!s.stairs?.[sel.i];

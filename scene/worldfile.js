@@ -13,6 +13,8 @@
 // links: world.link's: a and b are spots or points of the paths, road: lay one (true, or a colour).
 // slots: places kept free for a scene that comes and goes (an island, while someone's on it): from → dock is its road,
 // camera: the camera view that looks at it.
+// roads: [{ name, kind, points: [[x, z, y]…], width, widths }]: roads between the scenes (a walkway, a path, a small
+// road, a street: scene/roads.js), loaded as a scene of their own ("roads"); each end joins the nearest walking point.
 // cameraSpots: camera views, by name (world.camera.goTo). projection "iso": the flat view, that people can still turn and
 // zoom: where it looks, zoom, turn (degrees round from the usual corner), tilt (degrees from straight down: 0 is a plan).
 // "perspective": a fixed view: at (where it stands), where it looks, fov (the lens, in degrees), zoom.
@@ -76,6 +78,12 @@ export function validateWorld(def) {
     if (c?.fov != null && !(c.fov > 0 && c.fov < 180)) err(`${where}.fov`, "the lens, in degrees");
   });
   if (def.story != null) for (const p of validateScript(def.story)) err(`story${p.path ? `.${p.path}` : ""}`, p.message);
+  // 🛣 roads: a name each, two points or more ([x, z, y])
+  if (def.roads !== undefined && !Array.isArray(def.roads)) err("roads", "a list of roads");
+  else (def.roads || []).forEach((r, k) => {
+    if (typeof r?.name !== "string" || !NAME.test(r.name)) err(`roads[${k}].name`, "letters, numbers, _ and -");
+    if (!Array.isArray(r?.points) || r.points.length < 2 || !r.points.every(point)) err(`roads[${k}].points`, "two points or more: [x, z] or [x, z, y]");
+  });
   return out;
 }
 
@@ -99,6 +107,8 @@ export const worldFiles = (def) => [...new Set([def.base, ...(def.scenes || []).
  */
 export function applyWorld(world, def, files, { only = null } = {}) {
   const fresh = new Set();
+  // 🛣 the roads between the scenes: a scene of their own, its ends joined to what's near them (once the scenes are in)
+  const roads = !only && (def.roads || []).length && !world.names().scenes.includes("roads");
   for (const s of def.scenes || []) {
     if (only && !only.includes(s.name)) continue;
     if (world.names().scenes.includes(s.name)) continue;
@@ -113,6 +123,23 @@ export function applyWorld(world, def, files, { only = null } = {}) {
     if (!here(link.a) || !here(link.b)) continue;
     if (only && !fresh.has(sceneOf(link.a)) && !fresh.has(sceneOf(link.b))) continue;   // (made already)
     try { world.link(link.a, link.b, { road: link.road || false }); } catch (e) { problems.push({ link, message: e.message }); }
+  }
+  if (roads) {
+    world.load("roads", { format: 1, id: "roads", roads: def.roads.map(({ name, ...r }) => r) }, { at: [0, 0] });
+    const nodes = world.paths().nodes, names = Object.keys(nodes);
+    def.roads.forEach((r, i) => {
+      const mine = names.filter((n) => n.startsWith(`roads:road${i}_`)).sort((a, b) => Number(a.split("_").pop()) - Number(b.split("_").pop()));
+      for (const end of mine.length > 1 ? [mine[0], mine.at(-1)] : []) {
+        const [x, z, y = 0] = nodes[end];
+        let best = null, bd = 1;
+        for (const n of names) {
+          if (n.startsWith("roads:")) continue;
+          const q = nodes[n], d = Math.hypot(q[0] - x, q[1] - z, (q[2] ?? 0) - y);
+          if (d < bd) { bd = d; best = n; }
+        }
+        if (best) try { world.link(end, best); } catch (e) { problems.push({ link: { a: end, b: best }, message: e.message }); }
+      }
+    });
   }
   return problems;
 }

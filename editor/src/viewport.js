@@ -87,7 +87,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   scene.add(grid);
   // 🏢 the floor being worked on (setFloor): its height, where what's above it is cut away, its id and the ground floor's
   let wallsShown = "cutaway";   // (🧱 the walls: setWalls)
-  const floor = { y: 0, cut: null, level: null, ground: null }, cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
+  const floor = { y: 0, cut: null, level: null, ground: null, levels: [] }, cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
 
   const world = new THREE.Group();      // the scene being edited (loadScene's root) and the overlays
   scene.add(world);
@@ -134,7 +134,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (s.end || s.opening !== undefined) return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
       return onMoved(s, { dx: r3(o.position.x - w.a[0]), dz: r3(o.position.z - w.a[1]) });
     }
-    if (s.kind === "room" || s.kind === "slab") return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
+    if (s.kind === "room" || s.kind === "slab" || (s.kind === "road" && s.k !== undefined)) return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
+    if (s.kind === "road") return onMoved(s, { dx: r3(o.position.x), dz: r3(o.position.z) });   // (its group: at 0, 0 till it's moved)
     if (s.kind === "group") return onMoved(s, { at: o.position.toArray().map(r3), rot: degrees(o), scale: o.scale.toArray().map(r3) });
     if (s.kind === "part") {
       const b = bases.get(o);
@@ -160,7 +161,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
    */
   function showScene(json, { keepCamera = false, doc = "scene", pose = null, anim = null, ref = null } = {}) {
     mover.detach();
-    if (current) { ghost(false); current.dispose(); }   // (its own materials back first: dispose frees those)
+    if (current) { unshowFloors(); ghost(false); current.dispose(); }   // (its own materials back first: dispose frees those)
     current = null;
     isAsset = doc !== "scene";
     if (doc === "asset") json = assetScene(json, anim, ref || {});
@@ -182,7 +183,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (followCam) lookThrough(t);
       current?.showRoofs?.(show.roofs !== false);
       drawLabels();
-      ghost();
+      showFloors();
       drawOverlay();
       if (!keepCamera) frame(undefined, true);
       select(sel);
@@ -222,7 +223,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   // the ground stay as they are, to see where one walks
   const ghosts = new Map();   // a material → its see-through copy
   // (paths mode: all but the floors faded; walls mode: the furniture, not the plan: walls, floors, roofs, stairs)
-  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "stairs", "slab"].some((k) => x.userData[k] !== undefined)) return true; return false; };
+  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "stairs", "slab", "road"].some((k) => x.userData[k] !== undefined)) return true; return false; };
   function ghost(on = mode === "paths" || mode === "walls") {
     if (!current) return;
     const b = new THREE.Box3();
@@ -557,6 +558,31 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     draftLabel.style.left = `${((v.x + 1) / 2) * w}px`; draftLabel.style.top = `${((1 - v.y) / 2) * h}px`;
   }
 
+  // a picked road: a handle on each of its points (drag one: the road bends there)
+  function drawRoadPoints() {
+    const r = current.json.roads?.[sel.i];
+    if (!r) return;
+    r.points.forEach((p, k) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), flat(sel.k === k ? YELLOW : k === 0 ? GREEN : NAVY));
+      m.position.set(p[0], (p[2] ?? groundY(p[0], p[1])) + 0.08, p[1]);
+      m.renderOrder = 8;
+      m.userData.pick = { kind: "roadPoint", i: sel.i, k };
+      marks.add(m);
+    });
+  }
+  // a picked room: a handle in the middle of each edge (drag one: the room stretches that way)
+  function drawRoomEdges() {
+    const r = current.json.rooms?.[sel.id];
+    if (!r) return;
+    const [x, z, w, d] = r.rect, y = yOf(r) + 0.05;
+    for (const [edge, px, pz] of [["x0", x, z + d / 2], ["x1", x + w, z + d / 2], ["z0", x + w / 2, z], ["z1", x + w / 2, z + d]]) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(edge[0] === "x" ? 0.12 : 0.5, 0.08, edge[0] === "x" ? 0.5 : 0.12), flat(sel.edge === edge ? YELLOW : NAVY));
+      m.position.set(px, y, pz);
+      m.renderOrder = 8;
+      m.userData.pick = { kind: "roomEdge", id: sel.id, edge };
+      marks.add(m);
+    }
+  }
   // the axes in the corner: click one to look along it, drag them to turn round; under them, how you look (click: flat ↔ perspective)
   const NAV = 96, NAV_H = 112;
   const nav = document.createElement("canvas");
@@ -634,7 +660,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       overlay.add(l);
     };
     if (on("paths") && on("spots")) {   // each spot to its walking point: dotted
-      for (const s of Object.values(data.spots)) { const n = data.nodes[s.node]; if (n) dashed([[n[0], n[1], n[2] ?? 0], [s.x, s.z, s.y || 0]], GREEN, Y, 0.03); }
+      for (const s of Object.values(data.spots)) { const n = data.nodes[s.node]; if (n && onShownFloor(s.y || 0)) dashed([[n[0], n[1], n[2] ?? 0], [s.x, s.z, s.y || 0]], GREEN, Y, 0.03); }
     }
     if (mode === "paths") {   // every route, as it's walked (the picked one also gets its steps' dots)
       const routes = [...["steps", "steps2", "solo"].map((k) => [k, current.json[k], ROUTE_COLORS[k]]), ...(current.json.locals || []).map((l) => ["local", l.steps, ROUTE_COLORS.local])];
@@ -651,6 +677,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (on("paths")) {
       for (const [a, b] of data.edges) {
         const A = data.nodes[a], B = data.nodes[b];
+        if (A && B && !onShownFloor(A[2] ?? 0) && !onShownFloor(B[2] ?? 0)) continue;   // (🏢 another floor's: a stair down from here still shows)
         if (!A || !B) continue;
         const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(A[0], Y + (A[2] ?? 0), A[1]), new THREE.Vector3(B[0], Y + (B[2] ?? 0), B[1])]);   // (at their heights: 🏢 a floor, a stair)
         const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: NAVY, depthTest: false }));
@@ -658,6 +685,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
         overlay.add(l);
       }
       for (const [name, [x, z, h = 0]] of Object.entries(data.nodes)) {
+        if (!onShownFloor(h)) continue;
         if (off(data.placeNodes?.includes(name) ? "place" : "node", name)) continue;
         const m = new THREE.Mesh(new THREE.CircleGeometry(0.07, 16), flat(NAVY));
         m.rotation.x = -Math.PI / 2; m.position.set(x, Y + h, z); m.renderOrder = 6;
@@ -667,6 +695,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     }
     if (on("spots")) {
       for (const [name, s] of Object.entries(data.spots)) {
+        if (!onShownFloor(s.y || 0)) continue;   // (🏢 another floor's)
         if (off("spot", name)) continue;
         const m = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 3), flat(GREEN));
         m.rotation.set(Math.PI / 2, 0, 0);
@@ -758,6 +787,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     for (const o of [...marks.children]) { marks.remove(o); o.traverse((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
   }
   function drawMarks() {
+    if (current && sel?.kind === "room") return drawRoomEdges();
+    if (current && sel?.kind === "road") return drawRoadPoints();
     if (!current || sel?.kind !== "wall") return;
     const w = current.json.walls?.[sel.i];
     if (!w) return;
@@ -794,15 +825,20 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   /** Where a point goes: on a wall's end within 15 cm, else on the 5 cm grid. */
   function snap(x, z) {
     for (const w of current?.json.walls || []) if (onThisFloor(w)) for (const e of [w.a, w.b]) if (Math.hypot(e[0] - x, e[1] - z) < 0.15) return [e[0], e[1]];
-    return [Math.round(x * 20) / 20, Math.round(z * 20) / 20];
+    // 🧲 onto the rooms' edges on this floor, each way on its own (a room, a landing, a roof drawn next to one)
+    const xs = [], zs = [];
+    for (const r of [...Object.values(current?.json.rooms || {}), ...(current?.json.slabs || [])]) if (onThisFloor(r)) { xs.push(r.rect[0], r.rect[0] + r.rect[2]); zs.push(r.rect[1], r.rect[1] + r.rect[3]); }
+    const near = (v, list) => list.reduce((b, l) => (Math.abs(l - v) <= 0.15 && (b === null || Math.abs(l - v) < Math.abs(b - v)) ? l : b), null);
+    const sx = near(x, xs), sz = near(z, zs);
+    return [sx ?? Math.round(x * 20) / 20, sz ?? Math.round(z * 20) / 20];
   }
   function drawPreview(p) {
     const y = groundY(p[0], p[1]) + 0.06;
     cursor.position.set(p[0], y, p[1]);
     brushRing.position.set(p[0], groundY(p[0], p[1]) + 0.03, p[1]);
     // (the ground's outline or a painted area: its points so far, on to where the mouse is, and back to the first)
-    const poly = (tool === "outline" || tool === "paint") && Array.isArray(draft?.[0]);
-    const pts = !draft ? [] : poly ? [...draft, p, ...(draft.length >= 2 ? [draft[0]] : [])] : tool === "room" || tool === "roof" || tool === "slab"
+    const poly = (tool === "outline" || tool === "paint" || tool === "road") && Array.isArray(draft?.[0]);
+    const pts = !draft ? [] : poly ? [...draft, p, ...(draft.length >= 2 && tool !== "road" ? [draft[0]] : [])] : tool === "room" || tool === "roof" || tool === "slab"
       ? [[draft[0], draft[1]], [p[0], draft[1]], [p[0], p[1]], [draft[0], p[1]], [draft[0], draft[1]]]
       : [[draft[0], draft[1]], [p[0], p[1]]];
     draftLine.geometry.dispose();
@@ -900,6 +936,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (s.kind === "room") return current.root.children.find((c) => c.userData.room === s.id) || null;
     if (s.kind === "stairs") return current.root.children.find((c) => c.userData.stairs === s.i) || null;
     if (s.kind === "slab") return current.root.children.find((c) => c.userData.slab === s.i) || null;
+    if (s.kind === "road") return current.root.children.find((c) => c.userData.road === s.i) || null;
     if (s.kind === "camera") return (s.look ? marks3.cams[s.i ?? 0]?.look : marks3.cams[s.i ?? 0]?.g) || null;
     if (s.kind === "sun") return marks3.sun || null;
     if (s.kind === "light") return marks3.lights[s.i]?.g || null;
@@ -920,6 +957,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (mode === "walls") {   // the plan: walls, floors, roofs, stairs only
       const roof = chain.find((o) => o.userData.roof !== undefined);
       if (roof) return { kind: "roof", i: roof.userData.roof };
+      const road = chain.find((o) => o.userData.road !== undefined);
+      if (road) return { kind: "road", i: road.userData.road };
       const stairs = chain.find((o) => o.userData.stairs !== undefined);
       if (stairs) return { kind: "stairs", i: stairs.userData.stairs };
       const wall = chain.find((o) => o.userData.wall !== undefined);
@@ -1089,6 +1128,16 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       box.setFromObject(o); box.visible = true;
       return;
     }
+    if (sel.kind === "road") {   // (a point's handle, or the whole road)
+      const h = sel.k !== undefined && marks.children.find((m) => m.userData.pick?.k === sel.k);
+      mover.attach(h || o, { move: true, lift: false, turn: false });
+      box.setFromObject(o); box.visible = true;
+      return;
+    }
+    if (sel.kind === "room" && sel.edge) {   // (an edge's handle: it moves, the room stretches when it's let go)
+      const h = marks.children.find((m) => m.userData.pick?.edge === sel.edge);
+      if (h) { mover.attach(h, { move: true, lift: false, turn: false }); box.setFromObject(o); box.visible = true; return; }
+    }
     if (sel.kind === "room" || sel.kind === "slab") {
       mover.attach(o, { move: true, lift: false, turn: false });
       box.setFromObject(o); box.visible = true;
@@ -1129,13 +1178,49 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   // 🏢 the floor being worked on: drawing is on it (the ground plane at its height), and what's above it is cut away,
   // like a plan: you see into it from above. A ray goes through what's cut away.
   const worldY = (y) => (current ? current.root.localToWorld(new THREE.Vector3(0, y, 0)).y : y);
-  const notCut = (h) => floor.cut == null || h.point.y <= worldY(floor.cut) + 1e-3;
+  const notCut = (h) => !h.object.userData.faint;   // (a floor below, faint: seen through, not picked)
   const hitsIn = (o) => ray.intersectObject(o, true).filter(notCut);
   function applyFloor() {
     ground.constant = -worldY(floor.y);
     grid.position.y = worldY(floor.y) - 0.005;
-    cutPlane.constant = worldY(floor.cut ?? 0);
-    renderer.clippingPlanes = floor.cut == null ? [] : [cutPlane];
+    renderer.clippingPlanes = [];   // (no section: what isn't on the floor is hidden, showFloors)
+    showFloors();
+  }
+  // 🏢 Only the floor worked on: what's above it hidden, what's below it faint. A wall, a room, a landing, stairs, a roof
+  // say their floor; anything else (furniture, its own parts) is on the highest floor at or under it.
+  const faints = new Map();   // a material → its faint copy
+  const floorIndexAt = (y) => { let k = 0; floor.levels.forEach((l, i) => { if (l.y - 0.1 <= y) k = i; }); return k; };
+  const onShownFloor = (y = 0) => floor.levels.length < 2 || floorIndexAt(y) === floor.levels.findIndex((l) => l.id === (floor.level ?? floor.ground));
+  function unshowFloors() {
+    current?.root.traverse((o) => {
+      if (o.userData.faint) { o.material = o.userData.faint; delete o.userData.faint; }
+      if (o.userData.floorHid) { o.visible = true; delete o.userData.floorHid; }
+    });
+  }
+  function showFloors() {
+    if (!current) return;
+    unshowFloors();
+    ghost(false); ghost();   // (the walls or paths mode's see-through furniture, again)
+    const L = floor.levels;
+    if (L.length < 2) return;
+    const idx = (id) => L.findIndex((l) => l.id === (id ?? floor.ground));
+    const here = idx(floor.level);
+    const faint = (o) => o.traverse((m) => {
+      if (!m.isMesh || m.userData.faint) return;
+      m.userData.faint = m.material;
+      m.material = [].concat(m.material).map((x) => {
+        if (!faints.has(x)) { const f = x.clone(); f.transparent = true; f.opacity = Math.min(x.opacity ?? 1, 0.22); f.depthWrite = false; faints.set(x, f); }
+        return faints.get(x);
+      });
+      if (!Array.isArray(m.userData.faint)) m.material = m.material[0];
+    });
+    const decide = (o) => {
+      if (o === current.catcher || o.isLight) return;
+      const k = o.userData.level !== undefined ? idx(o.userData.level) : floorIndexAt(o.position.y);
+      if (k > here) { if (o.visible) { o.visible = false; o.userData.floorHid = true; } }
+      else if (k < here) faint(o);
+    };
+    for (const c of current.root.children) if (c.name === "roofs") c.children.forEach(decide); else decide(c);
   }
   let down = null;
   renderer.domElement.addEventListener("pointerdown", (e) => {
@@ -1167,6 +1252,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!placing && meshView.active && meshView.pick(e)) return;   // (editing a mesh: its points or faces)
     if (!placing) {   // a spot or a place first (they're drawn on top)
       const end = ray.intersectObject(marks, true).find((h) => h.object.userData.pick);
+      if (end?.object.userData.pick.kind === "roadPoint") { const { i, k } = end.object.userData.pick; return onPick({ kind: "road", i, k }); }
+      if (end?.object.userData.pick.kind === "roomEdge") { const { id, edge } = end.object.userData.pick; return onPick({ kind: "room", id, edge }); }
       if (end) { const { i, end: e, opening } = end.object.userData.pick; return onPick(e ? { kind: "wall", i, end: e } : { kind: "wall", i, opening }); }
       const step = ray.intersectObject(route, true).find((h) => h.object.userData.pick);
       if (step) return onPick({ ...step.object.userData.pick });
@@ -1643,15 +1730,16 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
         ({ axisView, autoOrtho } = planView);
         planView = null;
       }
-      mode = m; ghost(false); ghost(); drawOverlay(); drawLabels(); drawHelpers(); select(sel);
+      mode = m; showFloors(); drawOverlay(); drawLabels(); drawHelpers(); select(sel);
     },
     /** 🧱 The walls: "up" (all full height), "cutaway" (each as it says) or "down" (all cut). */
     setWalls(m) { wallsShown = m; current?.showWalls?.(m); },
     /** 🏢 The floor being worked on: { y: its height, cut: where what's above it is cut away (null: nothing is) }. */
-    setFloor({ y = 0, cut = null, level = null, ground = null } = {}) {
-      Object.assign(floor, { y, cut, level, ground });
+    setFloor({ y = 0, cut = null, level = null, ground = null, levels = [] } = {}) {
+      Object.assign(floor, { y, cut, level, ground, levels });
       applyFloor();
       drawLabels();
+      drawOverlay();   // (the walking network, the spots: this floor's)
     },
     /** ⛰ The ground brush: { kind: "raise" | "lower" | "smooth" | "flatten", radius (m), strength (0 … 1) }. */
     setBrush(b) { brush = { ...brush, ...b }; brushRing.scale.setScalar(brush.radius); },

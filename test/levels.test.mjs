@@ -54,3 +54,31 @@ test("the file is checked: a floor twice, a floor that isn't there", () => {
   const noLevels = E.validateScene({ ...house, levels: undefined });   // (a level named, but no floors at all)
   assert.ok(noLevels.some((p) => p.path === "rooms.wash.level"));
 });
+
+test("walls and stairs go up to a floor: the one above, the one they say, or their own height", async () => {
+  const { wallHeight, stairsRise, stairsSteps, floorHeight } = await import("../scene/data.js");
+  const two = {
+    format: 1, id: "twoFloors",
+    levels: [{ id: "cellar", y: -2.9 }, { id: "ground", y: 0 }, { id: "attic", y: 3, h: 2 }],
+    walls: [
+      { a: [0, 0], b: [3, 0], kind: "ext", level: "cellar" },              // up to the ground floor: 2.9
+      { a: [0, 0], b: [3, 0], kind: "ext", level: "cellar", to: "attic" },  // through two floors: 5.9
+      { a: [0, 0], b: [3, 0], kind: "int", h: 1.8 },                         // its own
+      { a: [0, 0], b: [3, 0], kind: "ext", level: "attic" },                 // the attic's own: 2
+    ],
+    stairs: [{ at: [1, 1], level: "cellar" }, { at: [1, 1], level: "ground", to: "attic" }, { at: [1, 1], rise: 1, steps: 4 }],
+  };
+  assert.deepEqual(two.walls.map((w) => +wallHeight(two, w).toFixed(2)), [2.9, 5.9, 1.8, 2]);
+  assert.equal(floorHeight(two, undefined), 3);   // (the ground floor: up to the attic)
+  assert.deepEqual(two.stairs.map((s) => +stairsRise(two, s).toFixed(2)), [2.9, 3, 1]);
+  assert.deepEqual(two.stairs.map((s) => stairsSteps(two, s)), [16, 17, 4]);
+  assert.deepEqual(E.validateScene(two).filter((p) => !p.warn), []);
+  const bad = E.validateScene({ ...two, walls: [{ a: [0, 0], b: [1, 0], kind: "int", to: "roof", h: -1 }] });
+  assert.ok(bad.some((p) => p.path === "walls[0].to") && bad.some((p) => p.path === "walls[0].h"));
+  // built that high
+  const s = E.loadScene(two);
+  const g = s.root.children.find((o) => o.userData.wall === 0);
+  const top = Math.max(...g.children.filter((c) => c.isMesh && c.material.clippingPlanes).map((c) => new THREE.Box3().setFromObject(c).max.y));
+  assert.ok(Math.abs(top - 0) < 0.01, `cellar wall top ${top}`);   // (-2.9 + 2.9: it meets the ground floor)
+  s.dispose();
+});
