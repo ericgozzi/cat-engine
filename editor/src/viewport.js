@@ -684,6 +684,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
         const color = meta?.crossing ? YELLOW : meta?.use?.includes("drive") ? RED : meta?.use && !meta.use.includes("walk") ? GREEN : NAVY;   // (🛣 who uses it)
         const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color, depthTest: false }));
         l.renderOrder = 5;
+        if (meta?.oneWay) {   // (one way: an arrow in its middle, from a to b)
+          const hA = A[2] ?? 0, hB = B[2] ?? 0, len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+          const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 10), flat(color));
+          tip.position.set((A[0] + B[0]) / 2, Y + (hA + hB) / 2 + 0.02, (A[1] + B[1]) / 2);
+          tip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(B[0] - A[0], hB - hA, B[1] - A[1]).normalize());
+          tip.renderOrder = 6;
+          tip.material.depthTest = false;
+          if (len > 0.3) overlay.add(tip);
+        }
         overlay.add(l);
       }
       for (const [name, [x, z, h = 0]] of Object.entries(data.nodes)) {

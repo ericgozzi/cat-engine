@@ -541,6 +541,16 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   names.forEach((n, i) => { if (names.indexOf(n) !== i) warn(`layout`, `two things called ${n}`); });
   if (data) {
     for (const [a, b] of data.edges) for (const n of [a, b]) if (!data.nodes[n]) err("paths.edges", `no node called ${n}`);
+    // an edge's third part: { oneWay: true } (only from a to b), { use: [...] } (who goes along it)
+    (json.paths?.edges || []).forEach((e, i) => {
+      const m = e?.[2];
+      if (m === undefined) return;
+      if (typeof m !== "object" || m === null || Array.isArray(m)) err(`paths.edges[${i}]`, "a third part is { oneWay: true }: only from the first point to the second");
+      else {
+        if (m.oneWay !== undefined && typeof m.oneWay !== "boolean") err(`paths.edges[${i}].oneWay`, "true (only from the first point to the second) or false");
+        if (m.use !== undefined && (!Array.isArray(m.use) || !m.use.every((u) => LANE_USES.includes(u)))) err(`paths.edges[${i}].use`, `who goes along it: ${LANE_USES.join(", ")}`);
+      }
+    });
     for (const [k, s] of Object.entries(data.spots)) {
       if (!isNum(s.x) || !isNum(s.z)) err(`spots.${k}`, "no position");
       if (s.node && !data.nodes[s.node]) err(`spots.${k}.node`, `no node called ${s.node}`);

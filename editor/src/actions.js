@@ -751,6 +751,23 @@ export function linkNodes(a, b) {
   if (linked(state.scene.paths?.edges, a, b)) return status(`${a} and ${b} are linked already`, false);
   change(`linked ${a} and ${b}`, (s) => { ((s.paths ??= {}).edges ??= []).push([a, b]); });
 }
+/** Which way a link goes, seen from here: "both", "out" (only from here to there), "in" (only from there to here). */
+export function linkWay(edges, here, there) {
+  const e = (edges || []).find(([p, q]) => (p === here && q === there) || (p === there && q === here));
+  if (!e?.[2]?.oneWay) return "both";
+  return e[0] === here ? "out" : "in";
+}
+/** A link one way or both: "both", "out" (here → there only), "in" (there → here only). Who goes along it stays. */
+export function setLinkWay(here, there, way) {
+  change(way === "both" ? `${here} ↔ ${there}: both ways` : way === "out" ? `${here} → ${there}: one way` : `${there} → ${here}: one way`, (s) => {
+    const k = s.paths.edges.findIndex(([p, q]) => (p === here && q === there) || (p === there && q === here));
+    if (k < 0) return;
+    const { oneWay, ...rest } = s.paths.edges[k][2] || {};
+    const meta = way === "both" ? rest : { ...rest, oneWay: true };
+    const [a, b] = way === "in" ? [there, here] : [here, there];
+    s.paths.edges[k] = Object.keys(meta).length ? [a, b, meta] : [a, b];
+  });
+}
 export function unlinkNodes(a, b) {
   change(`unlinked ${a} and ${b}`, (s) => { s.paths.edges = s.paths.edges.filter(([p, q]) => !((p === a && q === b) || (p === b && q === a))); });
 }

@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createWorld } from "../api/index.js";
-import { roadLanes, resolveScene, walkGraph, roadCrossings } from "../scene/data.js";
+import { roadLanes, resolveScene, walkGraph, roadCrossings, validateScene } from "../scene/data.js";
+const validateSceneOf = (j) => validateScene(j).filter((p) => !p.warn);
 
 // a straight street going north (+z) from z 0 to z 20, and a small road going east from its far end
 const town = (more = {}) => ({
@@ -66,4 +67,23 @@ test("by bike: the way bikes can go, at a bike's speed, pedalling", () => {
   for (let k = 0; k < 30; k++) world.tick(1 / 30);
   const to = rider.position, gone = Math.hypot(to.x - from.x, to.z - from.z);
   assert.ok(gone > 3 && gone < 5, `a second by bike: ${gone.toFixed(2)} m`);   // (on foot: about 1.1)
+});
+
+test("a link between two walking points can go one way: { oneWay: true }, from the first to the second", () => {
+  const yard = {
+    format: 1, id: "yard", ground: { shape: "disc", size: [20, 20] },
+    paths: { nodes: { a: [0, 0], b: [4, 0], c: [4, 4] }, edges: [["a", "b", { oneWay: true }], ["b", "c"]] },
+  };
+  const E = validateSceneOf(yard);
+  assert.deepEqual(E, []);
+  const d = resolveScene(yard), g = walkGraph(d.nodes, d.edges);
+  assert.deepEqual(g.route("a", "c", { strict: true }), ["a", "b", "c"]);
+  assert.equal(g.route("c", "a", { strict: true }), null);   // (not back against it)
+  // in a world too (its names in front)
+  const world = createWorld({ format: 1, id: "base", ground: { shape: "disc", size: [40, 40] } });
+  world.load("yard", yard, { at: [10, 0] });
+  assert.ok(world.way("yard:a", "yard:c"));
+  assert.equal(world.way("yard:c", "yard:a"), null);
+  // checked: a third part that isn't { oneWay }
+  assert.ok(validateSceneOf({ ...yard, paths: { ...yard.paths, edges: [["a", "b", "yes"]] } }).some((p) => p.path === "paths.edges[0]"));
 });

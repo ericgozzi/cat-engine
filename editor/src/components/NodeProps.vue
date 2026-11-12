@@ -10,6 +10,10 @@ const name = computed(() => state.sel.name);
 const data = computed(() => resolveScene(state.scene));
 const at = computed(() => data.value.nodes[name.value] || [0, 0, 0]);   // [x, z, y]
 const owner = computed(() => A.nodeOwner(name.value));
+// which way each link goes: both, only from here, only to here (a click: the next one)
+const wayOf = (n) => A.linkWay(state.scene.paths?.edges, name.value, n);
+const WAY_ICON = { both: "↔", out: "→", in: "←" }, NEXT_WAY = { both: "out", out: "in", in: "both" };
+const WAY_TIP = { both: "Both ways (click: only from here)", out: "One way: only from here to there (click: only from there)", in: "One way: only from there to here (click: both ways)" };
 const links = computed(() => (state.scene.paths?.edges || []).filter((e) => e.includes(name.value)).map(([a, b]) => (a === name.value ? b : a)));
 // (a place can be a point of the network too)
 const others = computed(() => [...new Set([...Object.keys(data.value.nodes), ...Object.entries(data.value.places).filter(([, p]) => !p.points.length).map(([k]) => k)])]
@@ -55,6 +59,7 @@ const spotFromHere = () => { const from = name.value; select(null); state.placin
   <h2>Linked to · {{ links.length }}</h2>
   <div v-for="n in links" :key="n" class="link-row">
     <button class="name" @click="select({ kind: isPlace(n) ? 'place' : 'node', name: n })">{{ isPlace(n) ? "📍" : "•" }} {{ n }}</button>
+    <button class="way" :class="wayOf(n)" :title="WAY_TIP[wayOf(n)]" @click="A.setLinkWay(name, n, NEXT_WAY[wayOf(n)])">{{ WAY_ICON[wayOf(n)] }}</button>
     <button class="x" title="Unlink" @click="A.unlinkNodes(name, n)">✕</button>
   </div>
   <p v-if="!links.length" class="hint pad">⚠ Nothing yet: nobody can walk here.</p>
@@ -90,5 +95,7 @@ const spotFromHere = () => { const from = name.value; select(null); state.placin
 .link-row .name { flex: 1; text-align: left; border: 0; background: none; padding: 3px 0; cursor: pointer; }
 .link-row .name:hover { color: var(--accent); }
 .link-row .x { border: 0; background: none; color: var(--ink-2); cursor: pointer; }
+.link-row .way { border: 1px solid var(--line-2); border-radius: 4px; background: none; padding: 0 6px; margin-right: 4px; cursor: pointer; color: var(--ink-2); }
+.link-row .way.out, .link-row .way.in { color: var(--accent); border-color: var(--accent); font-weight: 700; }
 .actions { display: flex; gap: 8px; padding: 14px 12px 0; flex-wrap: wrap; }
 </style>
