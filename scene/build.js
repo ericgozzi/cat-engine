@@ -8,6 +8,8 @@ import { KIT, buildGround, buildScene, buildAsset, paramsOf, tickLocals } from "
 import { timelinePlayer } from "./timeline.js";
 import { buildRooms } from "./rooms.js";
 import { buildRoads } from "./roads.js";
+import { buildFences } from "./fences.js";
+import { doorControl } from "./rooms.js";
 import { buildLights } from "./lighting.js";
 import { resolveScene, walkGraph, roomAt, upgradeScene } from "./data.js";
 
@@ -42,6 +44,8 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
   if (json.ground) buildGround(root, json.ground, json.materials);
   const interior = json.rooms || json.walls || json.roofs || json.stairs ? buildRooms(root, json, data.rooms, data.center) : null;
   buildRoads(root, json);   // (🛣 its roads, on the ground or their floor)
+  const fences = buildFences(root, json);   // (🚧 its railings, fences, hedges, garden walls; their gates)
+  const allDoors = [...(interior?.doors || []), ...fences.doors];
   const stageLights = buildLights(root, json.lights);   // (its own lights: on, by their names)
   json.build?.({ g: root, ctx }, KIT);
   buildScene(root, ctx, json);
@@ -117,9 +121,9 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
     showRoofs: interior ? interior.showRoofs : () => {},
     showWalls: interior ? interior.showWalls : () => {},
     /** 🚪 its doors (and windows' shutters) that open: [{ name, kind, at, auto, … }]; door(name) → open(), close()…; tickDoors(dt) */
-    doors: interior?.doors || [],
-    door: (name) => interior?.door(name) || null,
-    tickDoors: interior ? interior.tickDoors : () => {},
+    doors: allDoors,
+    door: (name) => { const d = allDoors.find((x) => x.name === name); return d ? doorControl(d) : null; },
+    tickDoors: (dt) => { interior?.tickDoors(dt); fences.tickDoors(dt); },
     floors: interior?.floors || {}, catcher: interior?.catcher || null, glass: interior?.glass || null,
     dispose() { root.parent?.remove(root); disposeTree(root); },
   };

@@ -11,6 +11,7 @@ import { keyValues } from "../commands.js";
 import * as A from "../actions.js";
 import { defaultLook, timelineTime, withCast as castIn, resolveScene } from "@engine/index.js";
 import { ROAD_KINDS } from "@engine/scene/data.js";
+import { FENCE_KINDS } from "@engine/scene/fences.js";
 import { view } from "../viewapi.js";
 import { createOutline } from "@engine/workshops/outline.js";
 import { createViewport } from "../viewport.js";
@@ -117,6 +118,8 @@ onMounted(() => {
       else if (sel.kind === "wall" && sel.opening !== undefined) moveOpening(sel.i, sel.opening, [c.x, c.z]);
       else if (sel.kind === "roof") moveRoof(sel.i, c.x, c.z);
       else if (sel.kind === "slab") A.moveSlab(sel.i, c.x, c.z);
+      else if (sel.kind === "fence" && sel.k !== undefined) A.moveFencePoint(sel.i, sel.k, c);
+      else if (sel.kind === "fence") A.moveFence(sel.i, c.dx, c.dz);
       else if (sel.kind === "road" && sel.k !== undefined) A.moveRoadPoint(sel.i, sel.k, c);
       else if (sel.kind === "road") A.moveRoad(sel.i, c.dx, c.dz);
       else if (sel.kind === "stairs") moveStairs(sel.i, c);
@@ -139,8 +142,8 @@ onMounted(() => {
         state.draft = [...pts, p];
         return;
       }
-      // 🛣 a road: point by point; on the last one again (or Enter): done
-      if (state.tool === "road") {
+      // 🛣 a road, 🚧 a fence: point by point; on the last one again (or Enter): done
+      if (state.tool === "road" || state.tool === "fence") {
         const pts = Array.isArray(state.draft?.[0]) ? state.draft : [];
         if (pts.length >= 2 && Math.hypot(p[0] - pts.at(-1)[0], p[1] - pts.at(-1)[1]) < 0.2) { A.finishShape(); return; }
         state.draft = [...pts, p];
@@ -240,7 +243,7 @@ const newLight = (type) => {
 };
 watch(() => state.mode, (m) => {
   state.tool = null; state.draft = null; state.draftNode = null; state.placing = null;
-  if (m !== "walls" && ["wall", "room", "roof", "stairs", "slab", "road"].includes(state.sel?.kind)) select(null);
+  if (m !== "walls" && ["wall", "room", "roof", "stairs", "slab", "road", "fence"].includes(state.sel?.kind)) select(null);
   if (m === "paths" && ["item", "part", "local", "group"].includes(state.sel?.kind)) select(null);
   if (m === "lights" && !["light", "sun", "camera", "item", "part"].includes(state.sel?.kind)) select(null);
   if (m === "ground") select(null);   // (the panel shows the ground)
@@ -415,6 +418,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
           <button :class="{ on: state.tool === 'roomPoly' }" title="A room of any shape: click its corners one by one, the first one again (or Enter) to close it" @click="tool('roomPoly')">⬠</button>
           <button :class="{ on: state.tool === 'roomFill' }" title="A room from the walls: click inside walls that close it off all round" @click="tool('roomFill')">🪣</button>
           <button :class="{ on: state.tool === 'slab' }" title="A floor with no room (a landing, a terrace): click two opposite corners" @click="tool('slab')">⬛</button>
+          <button :class="{ on: state.tool === 'fence' }" title="A railing, a fence, a hedge or a garden wall: click point by point, Enter (or the last point again) to finish" @click="tool('fence')">🚧</button>
           <button :class="{ on: state.tool === 'road' }" title="A road (a walkway, a path, a small road, a street): click point by point, Enter (or the last point again) to finish" @click="tool('road')">🛣</button>
           <button :class="{ on: state.tool === 'stairs' }" title="Stairs: click where their foot is (then turn them: R)" @click="tool('stairs')">🪜</button>
         </template>
@@ -469,6 +473,9 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span v-else-if="state.tool === 'roomPoly'" class="hint-line">{{ state.draft?.length ? `${state.draft.length} corner${state.draft.length === 1 ? "" : "s"}: click the next one · the first one again or ` : "Click a corner of the room · then the next ones · " }}<kbd>Enter</kbd> closes it · <kbd>Esc</kbd> {{ state.draft ? "drops it" : "stops" }}</span>
       <span v-else-if="state.tool === 'measure'" class="hint-line">{{ state.draft ? "Click where it ends" : "Click where it starts" }} · it stays on the plan (the outline lists them) · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'roomFill'" class="hint-line">Click inside walls that close it off all round: the room is made from them · <kbd>Esc</kbd> stops</span>
+      <span v-else-if="state.tool === 'fence'" class="hint-line">
+        <select v-model="state.fenceKind" class="kindpick" title="What it is"><option v-for="(k, id) in FENCE_KINDS" :key="id" :value="id">{{ k.emoji }} {{ k.label }}</option></select>
+        {{ state.draft?.length ? `${state.draft.length} point${state.draft.length === 1 ? "" : "s"}: click the next one · the last one again or ` : "Click where it starts · then the next points · " }}<kbd>Enter</kbd> finishes it · <kbd>Esc</kbd> {{ state.draft ? "drops it" : "stops" }}</span>
       <span v-else-if="state.tool === 'road'" class="hint-line">
         <select v-model="state.roadKind" class="kindpick" title="What it is"><option v-for="(k, id) in ROAD_KINDS" :key="id" :value="id">{{ k.emoji }} {{ k.label }}</option></select>
         {{ state.draft?.length ? `${state.draft.length} point${state.draft.length === 1 ? "" : "s"}: click the next one · the last one again or ` : "Click where it starts · then the next points · " }}<kbd>Enter</kbd> finishes it · <kbd>Esc</kbd> {{ state.draft ? "drops it" : "stops" }}</span>

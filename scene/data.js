@@ -537,7 +537,7 @@ export function upgradeScene(json) {
 }
 
 // ── Checking a file ─────────────────────────────────────────────────────────
-const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "levels", "roads", "driveOn", "dims", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
+const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "levels", "roads", "fences", "driveOn", "dims", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
   "groups", "parts", "meshes", "assets", "materials", "locals", "steps", "steps2", "solo", "props", "paths", "spots", "places", "motions", "timeline",
   "build", "routine"]);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -594,6 +594,22 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
     if (r?.crossings !== undefined && (!Array.isArray(r.crossings) || !r.crossings.every((d) => isNum(d) && d >= 0))) err(`roads[${i}].crossings`, "where people cross it: metres along it");
   });
   if (json.driveOn !== undefined && !["right", "left"].includes(json.driveOn)) err("driveOn", "right or left: which side cars keep to");
+  // 🚧 fences: two points or more, a kind there is; their gates somewhere along them
+  if (json.fences !== undefined && !Array.isArray(json.fences)) err("fences", "a list of fences");
+  else (json.fences || []).forEach((f, i) => {
+    const p = `fences[${i}]`;
+    if (!Array.isArray(f?.points) || f.points.length < 2 || !f.points.every((q) => isPt(q, [2, 3]))) err(`${p}.points`, "two points or more: [x, z] or [x, z, y]");
+    if (f?.kind !== undefined && !["railing", "fence", "hedge", "wall"].includes(f.kind)) err(`${p}.kind`, "railing, fence, hedge or wall");
+    if (f?.height !== undefined && !(isNum(f.height) && f.height > 0)) err(`${p}.height`, "how high it is (m)");
+    onLevel(p, f);
+    (f?.gates || []).forEach((g, j) => {
+      if (!isNum(g?.at) || g.at < 0) err(`${p}.gates[${j}].at`, "where it is: m along the fence");
+      if (g?.width !== undefined && !(isNum(g.width) && g.width > 0.2)) err(`${p}.gates[${j}].width`, "how wide (m)");
+      if (g?.open !== undefined && !(isNum(g.open) && g.open >= 0 && g.open <= 1)) err(`${p}.gates[${j}].open`, "0 (shut) … 1 (open)");
+      if (g?.auto !== undefined && typeof g.auto !== "boolean") err(`${p}.gates[${j}].auto`, "true: it opens when someone comes by");
+      if (g?.name !== undefined && (typeof g.name !== "string" || !/^[\w-]+$/.test(g.name))) err(`${p}.gates[${j}].name`, "letters, numbers, _ and -");
+    });
+  });
   // 📏 measurements kept on the plan: from a to b ([x, z]), on a floor
   if (json.dims !== undefined && (!Array.isArray(json.dims) || !json.dims.every((d) => isPt(d?.a) && isPt(d?.b)))) err("dims", "measurements: [{ a: [x, z], b: [x, z] }]");
   for (const [k, list] of [["slabs", json.slabs], ["walls", json.walls], ["roofs", json.roofs], ["stairs", json.stairs]]) (list || []).forEach((x, i) => onLevel(`${k}[${i}]`, x));

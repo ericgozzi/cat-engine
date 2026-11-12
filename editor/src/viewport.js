@@ -137,6 +137,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       return onMoved(s, { dx: r3(o.position.x - w.a[0]), dz: r3(o.position.z - w.a[1]) });
     }
     if (s.kind === "road" && s.k !== undefined) return onMoved(s, { x: r3(o.position.x), y: r3(o.position.y - 0.08), z: r3(o.position.z) });   // (its dot: 8 cm over it)
+    if (s.kind === "fence" && s.k !== undefined) return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
+    if (s.kind === "fence") return onMoved(s, { dx: r3(o.position.x), dz: r3(o.position.z) });
     if (s.kind === "room" || s.kind === "slab") return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
     if (s.kind === "road") return onMoved(s, { dx: r3(o.position.x), dz: r3(o.position.z) });   // (its group: at 0, 0 till it's moved)
     if (s.kind === "group") return onMoved(s, { at: o.position.toArray().map(r3), rot: degrees(o), scale: o.scale.toArray().map(r3) });
@@ -226,7 +228,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   // the ground stay as they are, to see where one walks
   const ghosts = new Map();   // a material → its see-through copy
   // (paths mode: all but the floors faded; walls mode: the furniture, not the plan: walls, floors, roofs, stairs)
-  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "stairs", "slab", "road"].some((k) => x.userData[k] !== undefined)) return true; return false; };
+  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "stairs", "slab", "road", "fence"].some((k) => x.userData[k] !== undefined)) return true; return false; };
   function ghost(on = mode === "paths" || mode === "walls") {
     if (!current) return;
     const b = new THREE.Box3();
@@ -584,6 +586,18 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     draftLabel.style.left = `${((v.x + 1) / 2) * w}px`; draftLabel.style.top = `${((1 - v.y) / 2) * h}px`;
   }
 
+  // a picked fence: a handle on each of its points
+  function drawFencePoints() {
+    const f = current.json.fences?.[sel.i];
+    if (!f) return;
+    f.points.forEach((p, k) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 10), flat(sel.k === k ? YELLOW : k === 0 ? GREEN : NAVY));
+      m.position.set(p[0], (p[2] ?? groundY(p[0], p[1])) + 0.08, p[1]);
+      m.renderOrder = 8;
+      m.userData.pick = { kind: "fencePoint", i: sel.i, k };
+      marks.add(m);
+    });
+  }
   // a picked road: a handle on each of its points (drag one: the road bends there)
   function drawRoadPoints() {
     const r = current.json.roads?.[sel.i];
@@ -835,6 +849,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   function drawMarks() {
     if (current && sel?.kind === "room") return drawRoomEdges();
     if (current && sel?.kind === "road") return drawRoadPoints();
+    if (current && sel?.kind === "fence") return drawFencePoints();
     if (!current || sel?.kind !== "wall") return;
     const w = current.json.walls?.[sel.i];
     if (!w) return;
@@ -884,8 +899,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     cursor.position.set(p[0], y, p[1]);
     brushRing.position.set(p[0], groundY(p[0], p[1]) + 0.03, p[1]);
     // (the ground's outline or a painted area: its points so far, on to where the mouse is, and back to the first)
-    const poly = (tool === "outline" || tool === "paint" || tool === "road" || tool === "roomPoly") && Array.isArray(draft?.[0]);
-    const pts = !draft ? [] : poly ? [...draft, p, ...(draft.length >= 2 && tool !== "road" ? [draft[0]] : [])] : tool === "room" || tool === "roof" || tool === "slab"
+    const poly = (tool === "outline" || tool === "paint" || tool === "road" || tool === "fence" || tool === "roomPoly") && Array.isArray(draft?.[0]);
+    const pts = !draft ? [] : poly ? [...draft, p, ...(draft.length >= 2 && tool !== "road" && tool !== "fence" ? [draft[0]] : [])] : tool === "room" || tool === "roof" || tool === "slab"
       ? [[draft[0], draft[1]], [p[0], draft[1]], [p[0], p[1]], [draft[0], p[1]], [draft[0], draft[1]]]
       : [[draft[0], draft[1]], [p[0], p[1]]];
     draftLine.geometry.dispose();
@@ -985,6 +1000,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (s.kind === "stairs") return current.root.children.find((c) => c.userData.stairs === s.i) || null;
     if (s.kind === "slab") return current.root.children.find((c) => c.userData.slab === s.i) || null;
     if (s.kind === "road") return current.root.children.find((c) => c.userData.road === s.i) || null;
+    if (s.kind === "fence") return current.root.children.find((c) => c.userData.fence === s.i) || null;
     if (s.kind === "camera") return (s.look ? marks3.cams[s.i ?? 0]?.look : marks3.cams[s.i ?? 0]?.g) || null;
     if (s.kind === "sun") return marks3.sun || null;
     if (s.kind === "light") return marks3.lights[s.i]?.g || null;
@@ -1007,6 +1023,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (roof) return { kind: "roof", i: roof.userData.roof };
       const road = chain.find((o) => o.userData.road !== undefined);
       if (road) return { kind: "road", i: road.userData.road };
+      const fence = chain.find((o) => o.userData.fence !== undefined);
+      if (fence) return { kind: "fence", i: fence.userData.fence };
       const stairs = chain.find((o) => o.userData.stairs !== undefined);
       if (stairs) return { kind: "stairs", i: stairs.userData.stairs };
       const wall = chain.find((o) => o.userData.wall !== undefined);
@@ -1176,6 +1194,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       box.setFromObject(o); box.visible = true;
       return;
     }
+    if (sel.kind === "fence") {   // (a point's handle, or the whole fence)
+      const h = sel.k !== undefined && marks.children.find((m) => m.userData.pick?.k === sel.k);
+      mover.attach(h || o, { move: true, lift: false, turn: false });
+      box.setFromObject(o); box.visible = true;
+      return;
+    }
     if (sel.kind === "road") {   // (a point's handle, or the whole road)
       const h = sel.k !== undefined && marks.children.find((m) => m.userData.pick?.k === sel.k);
       mover.attach(h || o, { move: true, lift: !!h, turn: false });   // (a point: up and down too, a road can climb)
@@ -1305,6 +1329,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!placing) {   // a spot or a place first (they're drawn on top)
       const end = ray.intersectObject(marks, true).find((h) => h.object.userData.pick);
       if (end?.object.userData.pick.kind === "roomPoint") { const { id, k } = end.object.userData.pick; return onPick({ kind: "room", id, k }); }
+      if (end?.object.userData.pick.kind === "fencePoint") { const { i, k } = end.object.userData.pick; return onPick({ kind: "fence", i, k }); }
       if (end?.object.userData.pick.kind === "roadPoint") { const { i, k } = end.object.userData.pick; return onPick({ kind: "road", i, k }); }
       if (end?.object.userData.pick.kind === "roomEdge") { const { id, edge } = end.object.userData.pick; return onPick({ kind: "room", id, edge }); }
       if (end) { const { i, end: e, opening } = end.object.userData.pick; return onPick(e ? { kind: "wall", i, end: e } : { kind: "wall", i, opening }); }

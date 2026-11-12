@@ -437,7 +437,7 @@ const usedBy = computed(() => {
     <NodeProps v-else-if="sel?.kind === 'node'" />
 
     <!-- a wall or a room (walls mode) -->
-    <PlanProps v-else-if="['wall', 'room', 'roof', 'stairs', 'slab', 'road'].includes(sel?.kind)" />
+    <PlanProps v-else-if="['wall', 'room', 'roof', 'stairs', 'slab', 'road', 'fence'].includes(sel?.kind)" />
     <StageProps v-else-if="['camera', 'sun', 'light'].includes(sel?.kind)" />
 
     <!-- a spot or a place -->

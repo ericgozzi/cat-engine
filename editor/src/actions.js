@@ -1015,7 +1015,7 @@ export function removeFloor(id) {
 export function moveToFloor(sel, id) {
   const ground = levelOf(state.scene, null).id, to = id === ground ? null : id;
   change(`moved to another floor`, (s) => {
-    const x = sel.kind === "room" ? s.rooms[sel.id] : s[{ wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", road: "roads" }[sel.kind]]?.[sel.i];
+    const x = sel.kind === "room" ? s.rooms[sel.id] : s[{ wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", road: "roads", fence: "fences" }[sel.kind]]?.[sel.i];
     if (!x) return;
     if (to == null) delete x.level; else x.level = to;
   });
@@ -1222,6 +1222,45 @@ export function removeRoad(i) {
   change(`deleted a road`, (s) => { s.roads.splice(i, 1); if (!s.roads.length) delete s.roads; });
 }
 
+// ── 🚧 Fences: railings, fences, hedges, garden walls along a line; gates in them ──
+export function addFence(points, kind = state.fenceKind || "railing") {
+  const y = floorView().y;
+  let i;
+  change(`a ${kind}`, (s) => { i = (s.fences ??= []).push(onFloor({ kind, points: points.map((p) => (Math.abs(y) > 0.005 && !s.ground ? [r2(p[0]), r2(p[1]), r2(y)] : [r2(p[0]), r2(p[1])])) })) - 1; });
+  select({ kind: "fence", i });
+}
+export function setFence(i, patch, what = "changed a fence") {
+  change(what, (s) => { const f = s.fences[i]; for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete f[k]; else f[k] = v; } });
+}
+export function moveFence(i, dx, dz) {
+  change(`moved a fence`, (s) => { s.fences[i].points = s.fences[i].points.map(([x, z, ...y]) => [r2(x + dx), r2(z + dz), ...y]); });
+}
+export function moveFencePoint(i, k, { x, z }) {
+  change(`moved a fence's point`, (s) => { const p = s.fences[i].points[k]; s.fences[i].points[k] = [r2(x), r2(z), ...p.slice(2)]; });
+}
+export function addFencePoint(i) {
+  change(`a point on a fence`, (s) => { const P = s.fences[i].points, a = P.at(-2), b = P.at(-1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; P.push([r2(b[0] + ((b[0] - a[0]) / l) * 2), r2(b[1] + ((b[1] - a[1]) / l) * 2), ...b.slice(2)]); });
+}
+export function removeFencePoint(i, k) {
+  if (state.scene.fences[i].points.length <= 2) return status("A fence has two points at least", false);
+  select({ kind: "fence", i });
+  change(`took a point off a fence`, (s) => { s.fences[i].points.splice(k, 1); });
+}
+export function removeFence(i) {
+  select(null);
+  change(`deleted a fence`, (s) => { s.fences.splice(i, 1); if (!s.fences.length) delete s.fences; });
+}
+/** A gate in a fence: at (m along it), as wide as a gate is. */
+export function addGate(i, at) {
+  change(`a gate`, (s) => { (s.fences[i].gates ??= []).push({ at: r2(at), width: 1 }); });
+}
+export function setGate(i, j, patch) {
+  change(`changed a gate`, (s) => { const g = s.fences[i].gates[j]; for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "" || v === false) delete g[k]; else g[k] = v; } });
+}
+export function removeGate(i, j) {
+  change(`took a gate out`, (s) => { s.fences[i].gates.splice(j, 1); if (!s.fences[i].gates.length) delete s.fences[i].gates; });
+}
+
 // ── Slabs: a floor with no room (a landing, a terrace): rect [x, z, w, d], its colour, its floor ──
 export function addSlab(p, q) {
   const x = r2(Math.min(p[0], q[0])), z = r2(Math.min(p[1], q[1])), w = r2(Math.abs(q[0] - p[0])), d = r2(Math.abs(q[1] - p[1]));
@@ -1349,6 +1388,7 @@ export function mirrorScene(axis) {
     for (const k of ["slabs", "roofs"]) for (const r of s[k] || []) { const [x, z, w, d] = r.rect; r.rect = [axis === "x" ? r3(2 * c - x - w) : x, axis === "z" ? r3(2 * c - z - d) : z, w, d]; }
     for (const st of s.stairs || []) { st.at = pt(st.at); st.turn = turn(st.turn); }
     for (const rd of s.roads || []) { rd.points = rd.points.map(pt); for (const l of rd.lanes || []) l.at = -(l.at ?? 0); }
+    for (const f of s.fences || []) f.points = f.points.map(pt);
     for (const d of s.dims || []) { d.a = pt(d.a); d.b = pt(d.b); }
     for (const it of s.layout || []) { if (axis === "x") it.x = fx(it.x || 0); else it.z = fz(it.z || 0); it.turn = turn(it.turn); }
     for (const p of s.parts || []) if (p.at) { p.at = pt3(p.at); if (p.rot) p.rot = [p.rot[0], deg(p.rot[1]), p.rot[2]]; }
@@ -2305,6 +2345,12 @@ export function finishShape() {
   if (state.tool === "roomPoly") {   // (⬠ a room, point by point: three at least)
     if (!Array.isArray(pts?.[0]) || pts.length < 3) return false;
     addRoomShape(pts, state.roomWalls);
+    state.draft = null;
+    return true;
+  }
+  if (state.tool === "fence") {   // (🚧 a fence: two points are enough)
+    if (!Array.isArray(pts?.[0]) || pts.length < 2) return false;
+    addFence(pts);
     state.draft = null;
     return true;
   }

@@ -9,6 +9,7 @@ import * as A from "../actions.js";
 import { MATERIALS } from "@engine/index.js";
 import { wallHeight, stairsRise, stairsSteps, levelY, ROAD_KINDS, roadKind, roadLanes, roadCrossings, roadLength as lengthOf, LANE_USES, polygonArea, wallThickness } from "@engine/scene/data.js";
 import MaterialPick from "./MaterialPick.vue";
+import { FENCE_KINDS } from "@engine/scene/fences.js";
 
 const sel = computed(() => state.sel);
 // 🏢 which floor it's on (only when the scene has more than one): moved to another, it stays where it is on the plan
@@ -58,6 +59,10 @@ const toggleUse = (j, u) => { const now = lanesNow.value[j].use || ["walk", "run
 const addLane = () => A.setRoadLanes(sel.value.i, [...lanesNow.value.map((l) => ({ ...l })), { at: 0, use: ["walk", "run", "cycle"] }]);
 const dropLane = (j) => { const lanes = lanesNow.value.filter((_, q) => q !== j).map((l) => ({ ...l })); if (lanes.length) A.setRoadLanes(sel.value.i, lanes); };
 const addCrossing = (e) => { const v = num(e); e.target.value = ""; if (v === undefined) return; A.setRoadCrossings(sel.value.i, [...crossingsNow.value, Math.min(Math.max(0, v), lengthOf(road.value))]); };
+// 🚧 a fence: its kind, height, colour, points; its gates
+const fence = computed(() => (sel.value?.kind === "fence" ? state.scene?.fences?.[sel.value.i] : null));
+const fenceLength = computed(() => { const P = fence.value?.points || []; let n = 0; for (let k = 1; k < P.length; k++) n += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); return n; });
+const fenceAlong = (k) => { const P = fence.value.points; let n = 0; for (let q = 1; q <= k; q++) n += Math.hypot(P[q][0] - P[q - 1][0], P[q][1] - P[q - 1][1]); return n; };
 // ⬛ a floor with no room (a landing, a terrace): where, how big, its colour
 const slab = computed(() => (sel.value?.kind === "slab" ? state.scene?.slabs?.[sel.value.i] : null));
 const setSlabRect = (k, e) => {
@@ -288,6 +293,34 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
   </template>
 
   <!-- a room -->
+  <template v-else-if="fence">
+    <h2>{{ FENCE_KINDS[fence.kind || 'railing'].emoji }} {{ FENCE_KINDS[fence.kind || 'railing'].label }} {{ sel.i + 1 }} <small class="kind">{{ fenceLength.toFixed(1) }} m · {{ fence.points.length }} points</small></h2>
+    <div class="grid">
+      <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(fence)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
+      <label>Kind</label><select :value="fence.kind || 'railing'" @change="A.setFence(sel.i, { kind: $event.target.value })"><option v-for="(k, id) in FENCE_KINDS" :key="id" :value="id">{{ k.emoji }} {{ k.label }}</option></select>
+      <label>High</label><input type="number" step="0.05" min="0.2" :value="fence.height ?? FENCE_KINDS[fence.kind || 'railing'].height" @change="A.setFence(sel.i, { height: num($event) })">
+      <label>Colour</label><input type="color" :value="fence.color || FENCE_KINDS[fence.kind || 'railing'].color" @change="A.setFence(sel.i, { color: $event.target.value.toUpperCase() })">
+    </div>
+    <h2>Gates <small class="kind">they open like doors: world.door(name)</small></h2>
+    <div v-for="(g, j) in fence.gates || []" :key="j" class="opening">
+      <div class="line nums">
+        <label>at</label><input type="number" step="0.1" min="0" :value="g.at" @change="A.setGate(sel.i, j, { at: num($event) })">
+        <label>wide</label><input type="number" step="0.1" min="0.3" :value="g.width ?? 1" @change="A.setGate(sel.i, j, { width: num($event) })">
+        <button class="x" title="Take it out" @click="A.removeGate(sel.i, j)">✕</button>
+      </div>
+      <div class="line more">
+        <input type="text" :value="g.name || ''" :placeholder="`fence${sel.i}.${j}`" title="Its name (world.door(name))" @change="A.setGate(sel.i, j, { name: $event.target.value.trim().replace(/[^\w-]/g, '') || undefined })">
+        <label class="chk"><input type="checkbox" :checked="!!g.auto" @change="A.setGate(sel.i, j, { auto: $event.target.checked })">by itself</label>
+        <button class="mini" title="Opens the other way" @click="A.setGate(sel.i, j, { swing: g.swing === 'right' ? undefined : 'right' })">⇅ side</button>
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn" :title="sel.k !== undefined ? 'At the point picked' : 'In the middle of it'" @click="A.addGate(sel.i, sel.k !== undefined ? fenceAlong(sel.k) : fenceLength / 2)">＋ A gate</button>
+      <button class="btn" @click="A.addFencePoint(sel.i)">＋ A point at the end</button>
+      <button v-if="sel.k !== undefined" class="btn danger" @click="A.removeFencePoint(sel.i, sel.k)">✖ This point</button>
+      <button class="btn danger" title="Del" @click="A.removeFence(sel.i)">🗑 Delete it</button>
+    </div>
+  </template>
   <template v-else-if="road">
     <h2>{{ roadKind(road).emoji }} Road {{ sel.i + 1 }} <small class="kind">{{ roadKind(road).label.toLowerCase() }} · {{ roadLength.toFixed(1) }} m · {{ road.points.length }} points</small></h2>
     <div class="grid">

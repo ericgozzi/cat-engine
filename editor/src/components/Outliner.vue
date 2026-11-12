@@ -9,6 +9,7 @@
 // take it off. Each row: 👁 hide / show in the view, 🔒 lock (not picked in the view by mistake).
 // 💡 Lights (lights mode first): the sun, the sky, its own lights, the lamps of placed things and its own light parts,
 // each with a 💡 to switch it off in the view (Ctrl-click: only it on; not saved).
+import { FENCE_KINDS } from "@engine/scene/fences.js";
 import { removeDim } from "../actions.js";
 import { stairsRise, stairsSteps, roadKind, roomPoints, polygonArea } from "@engine/scene/data.js";
 import { computed, ref } from "vue";
@@ -392,6 +393,14 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
                   <span class="ic">📏</span> {{ Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]).toFixed(2) }} m
                   <button class="dimx" title="Take it away" @click.stop="removeDim(i)">✖</button>
                 </div>
+              </template>
+            </template>
+            <template v-if="(s.fences || []).length">
+              <div class="sub" @click="toggle('fences')"><span class="chev">{{ chev("fences") }}</span> Railings & fences <small>{{ s.fences.length }}</small></div>
+              <template v-if="isOpen('fences')">
+                <button v-for="(f, i) in s.fences" :key="`fc${i}`" class="row in" :class="{ on: state.sel?.kind === 'fence' && state.sel.i === i }" @click="pickPlan({ kind: 'fence', i })">
+                  <span class="ic">{{ FENCE_KINDS[f.kind || 'railing'].emoji }}</span> {{ FENCE_KINDS[f.kind || 'railing'].label.toLowerCase() }} {{ i + 1 }} <small>{{ f.points.length }} points{{ f.gates?.length ? ` · ${f.gates.length} gate${f.gates.length > 1 ? "s" : ""}` : "" }}</small>
+                </button>
               </template>
             </template>
             <template v-if="(s.roads || []).length">

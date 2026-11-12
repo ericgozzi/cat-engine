@@ -418,7 +418,13 @@ export function buildRooms(root, json, rooms, center) {
    *  toggle(), opened (0 … 1, where it's going) }, or null. */
   function door(name) {
     const d = doors.find((x) => x.name === name);
-    if (!d) return null;
+    return d ? doorControl(d) : null;
+  }
+  return { floors, catcher, glass, faceCamera, showRoofs, showWalls, doors, tickDoors, door };
+}
+/** What a door (a window's shutters, a gate) can be told: open(v = 1), close(), toggle(); opened: where it's going. */
+export function doorControl(d) {
+  {
     return {
       name: d.name, kind: d.kind, get opened() { return d.want; }, get auto() { return d.auto; },
       open(v = 1) { d.want = Math.max(0, Math.min(1, v)); return this; },
@@ -426,7 +432,6 @@ export function buildRooms(root, json, rooms, center) {
       toggle() { d.want = d.want > 0.5 ? 0 : 1; return this; },
     };
   }
-  return { floors, catcher, glass, faceCamera, showRoofs, showWalls, doors, tickDoors, door };
 }
 
 const ROOF_COLOR = "#A9483B", STAIRS_COLOR = "#C9A27A";
