@@ -7,7 +7,7 @@ import { computed } from "vue";
 import { state, select } from "../store.js";
 import * as A from "../actions.js";
 import { MATERIALS } from "@engine/index.js";
-import { wallHeight, stairsRise, stairsSteps, levelY, ROAD_KINDS, roadKind } from "@engine/scene/data.js";
+import { wallHeight, stairsRise, stairsSteps, levelY, ROAD_KINDS, roadKind, roadLanes, roadCrossings, roadLength as lengthOf, LANE_USES } from "@engine/scene/data.js";
 import MaterialPick from "./MaterialPick.vue";
 
 const sel = computed(() => state.sel);
@@ -44,6 +44,20 @@ const roadSlope = computed(() => {
   return best ? Math.round(best * 100) : 0;
 });
 const roadLength = computed(() => { const P = road.value?.points || []; let n = 0; for (let k = 1; k < P.length; k++) n += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); return n; });
+// 🛣 its lanes (its own, or its kind's usual ones) and where people cross it
+const USE_ICON = { walk: "🚶", run: "🏃", cycle: "🚲", drive: "🚗" };
+const lanesNow = computed(() => (road.value ? roadLanes(road.value, state.scene.driveOn) : []));
+const crossingsNow = computed(() => (road.value ? roadCrossings(road.value, state.scene.driveOn) : []));
+const setLane = (j, patch) => {
+  const lanes = lanesNow.value.map((l) => ({ ...l, use: [...(l.use || ["walk", "run", "cycle"])] }));
+  Object.assign(lanes[j], patch);
+  for (const l of lanes) { if (!l.way) delete l.way; if (!l.kerb) delete l.kerb; }
+  A.setRoadLanes(sel.value.i, lanes);
+};
+const toggleUse = (j, u) => { const now = lanesNow.value[j].use || ["walk", "run", "cycle"], next = now.includes(u) ? now.filter((x) => x !== u) : [...now, u]; if (next.length) setLane(j, { use: LANE_USES.filter((x) => next.includes(x)) }); };
+const addLane = () => A.setRoadLanes(sel.value.i, [...lanesNow.value.map((l) => ({ ...l })), { at: 0, use: ["walk", "run", "cycle"] }]);
+const dropLane = (j) => { const lanes = lanesNow.value.filter((_, q) => q !== j).map((l) => ({ ...l })); if (lanes.length) A.setRoadLanes(sel.value.i, lanes); };
+const addCrossing = (e) => { const v = num(e); e.target.value = ""; if (v === undefined) return; A.setRoadCrossings(sel.value.i, [...crossingsNow.value, Math.min(Math.max(0, v), lengthOf(road.value))]); };
 // ⬛ a floor with no room (a landing, a terrace): where, how big, its colour
 const slab = computed(() => (sel.value?.kind === "slab" ? state.scene?.slabs?.[sel.value.i] : null));
 const setSlabRect = (k, e) => {
@@ -246,6 +260,28 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
         <input type="number" step="0.05" :value="road.points[sel.k][2] ?? ''" placeholder="on the ground" @change="A.moveRoadPoint(sel.i, sel.k, { x: road.points[sel.k][0], z: road.points[sel.k][1], y: $event.target.value === '' ? null : num($event) })">
       </template>
     </div>
+    <h2>Lanes <small class="kind">{{ road.lanes ? "its own" : `the usual for a ${roadKind(road).label.toLowerCase()}` }}</small></h2>
+    <div v-for="(l, j) in lanesNow" :key="j" class="lane">
+      <input type="number" step="0.1" min="-1" max="1" :value="l.at ?? 0" title="Where across it: -1 its left edge, 0 the middle, 1 its right edge (going the way its points go)" @change="setLane(j, { at: Math.max(-1, Math.min(1, num($event) ?? 0)) })">
+      <label class="kerb" title="On the kerb: a sidewalk, just past its edge"><input type="checkbox" :checked="!!l.kerb" @change="setLane(j, { kerb: $event.target.checked })">kerb</label>
+      <button v-for="u in LANE_USES" :key="u" class="use" :class="{ on: (l.use || ['walk', 'run', 'cycle']).includes(u) }" :title="u" @click="toggleUse(j, u)">{{ USE_ICON[u] }}</button>
+      <select :value="l.way || ''" title="Which way: both, or one way (a car's lane)" @change="setLane(j, { way: $event.target.value || undefined })"><option value="">⇅ both</option><option value="on">↑ on</option><option value="back">↓ back</option></select>
+      <button class="x" title="Take it away" :disabled="lanesNow.length < 2" @click="dropLane(j)">✖</button>
+    </div>
+    <div class="actions"><button class="btn" @click="addLane">＋ A lane</button><button v-if="road.lanes" class="btn" @click="A.setRoadLanes(sel.i, null)">↺ The usual lanes</button></div>
+    <h2>Crossings <small class="kind">{{ road.crossings ? "its own" : crossingsNow.length ? "one at each end" : "none: no sidewalks either side" }}</small></h2>
+    <div class="grid">
+      <template v-for="(d, j) in crossingsNow" :key="j">
+        <label>🦓 at {{ d }} m</label>
+        <button class="x" title="No crossing here" @click="A.setRoadCrossings(sel.i, crossingsNow.filter((_, q) => q !== j))">✖ Take it away</button>
+      </template>
+      <label>＋ One at</label><input type="number" step="0.5" min="0" :placeholder="`m along it (0 … ${lengthOf(road).toFixed(1)})`" @change="addCrossing">
+    </div>
+    <div v-if="road.crossings" class="actions"><button class="btn" @click="A.setRoadCrossings(sel.i, null)">↺ One at each end</button></div>
+    <div class="grid">
+      <label title="The whole scene: which side cars keep to (a world says its own)">Cars keep</label>
+      <select :value="state.scene.driveOn || 'right'" @change="A.setDriveOn($event.target.value)"><option value="right">to the right</option><option value="left">to the left</option></select>
+    </div>
     <p class="hint pad">Drag the arrows to move it all; click a point's dot (green: where it starts) to move that one (up and down too:
       a road climbs and goes down, sloping from point to point), or to make it wider there: a walkway can widen into a small road.
       Its ends join the walking points near them.<span v-if="roadSlope"> Steepest: {{ roadSlope }} %.</span></p>
@@ -319,4 +355,12 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
 .opening label { font-size: 11px; color: var(--ink-2); }
 .opening .x { border: 0; background: none; color: var(--ink-2); cursor: pointer; }
 .actions { display: flex; gap: 8px; padding: 14px 12px 0; flex-wrap: wrap; }
+/* 🛣 a road's lanes: where across, on the kerb, who uses it, which way */
+.lane { display: flex; align-items: center; gap: 2px; padding: 2px 4px 2px 8px; font-size: 12px; }
+.lane input[type=number] { flex: none; width: 46px; padding: 2px 3px; }
+.lane .kerb { display: flex; align-items: center; gap: 1px; font-size: 10px; flex: none; }
+.lane .use { flex: none; padding: 0 1px; border: 1px solid transparent; border-radius: 4px; background: none; opacity: 0.3; cursor: pointer; font-size: 13px; }
+.lane .use.on { opacity: 1; border-color: var(--line-2); background: var(--panel-2); }
+.lane select { flex: none; width: 52px; padding: 1px; font-size: 11px; }
+.lane .x { flex: none; padding: 0 4px; }
 </style>

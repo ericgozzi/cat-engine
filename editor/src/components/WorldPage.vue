@@ -319,9 +319,9 @@ function keys(e) {
 
 // ── Saving: into the file, then built again ──
 async function saveFile() {
-  const { scenes, links, slots, cameraSpots, roads } = def.value;
+  const { scenes, links, slots, cameraSpots, roads, driveOn } = def.value;
   try {
-    await api.save(file.value, clone({ scenes, links, slots, cameraSpots, roads }));
+    await api.save(file.value, clone({ scenes, links, slots, cameraSpots, roads, driveOn: driveOn ?? null }));
     status("Saved");
     return true;
   } catch (e) { error.value = e.message; return false; }
@@ -794,7 +794,8 @@ const close = () => { state.page = null; };
             <select v-model="newRoadKind" title="What it is"><option v-for="(k, id) in ROAD_KINDS" :key="id" :value="id">{{ k.emoji }} {{ k.label }}</option></select>
             <button class="btn" @click="startRoad">＋ Draw a road</button>
           </div>
-          <p class="hint">Its ends join the walking points near them (within 1 m): a road between two scenes joins their paths. Click a dot to move a point.</p>
+          <label class="line">Cars keep<select :value="def.driveOn || 'right'" @change="def.driveOn = $event.target.value === 'left' ? 'left' : undefined; save()"><option value="right">to the right</option><option value="left">to the left</option></select></label>
+          <p class="hint">Its lanes' ends join the walking points near them (within 1.2 m): a road between two scenes joins their paths. Click a dot to move a point.</p>
         </div>
 
         <div class="block">

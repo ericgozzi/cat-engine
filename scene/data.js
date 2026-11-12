@@ -109,6 +109,49 @@ export function roadLine(r) {
   return pts;
 }
 
+// 🛣 Lanes: the walking lines along a road, each with who uses it and how (walk, run, cycle, drive) and, a car's
+// lane, which way (way: "on" along its points, "back" against them). at: where across it is, -1 (its left edge) … 1
+// (its right), from the middle; kerb: on the kerb, just past that edge. With no lanes of its own, a road has its kind's:
+// a walkway or a path one in the middle; a small road two, one each way; a street those two and a sidewalk on each kerb.
+// Which side cars keep to: the scene's (or the world's) driveOn, "right" or "left".
+export const LANE_USES = ["walk", "run", "cycle", "drive"];
+const PEOPLE = ["walk", "run", "cycle"], CARS = ["drive", "cycle"], FEET = ["walk", "run"];
+export function roadLanes(r, driveOn = "right") {
+  if (Array.isArray(r?.lanes) && r.lanes.length) return r.lanes;
+  const s = driveOn === "left" ? -1 : 1;
+  if (r?.kind === "road") return [{ at: -0.5 * s, use: CARS, way: "back" }, { at: 0.5 * s, use: CARS, way: "on" }];
+  if (r?.kind === "street") return [{ at: -1, kerb: true, use: FEET }, { at: -0.5 * s, use: CARS, way: "back" }, { at: 0.5 * s, use: CARS, way: "on" }, { at: 1, kerb: true, use: FEET }];
+  return [{ at: 0, use: PEOPLE }];
+}
+const KERB_W = 0.22, KERB_H = 0.12;
+/** Each lane's line: [[{ x, z, y }]] (y undefined: on the ground), one a lane, its points every other one of the road's. */
+export function laneLines(r, driveOn) {
+  const line = roadLine(r), n = line.length;
+  const normals = line.map((p, k) => {
+    const a = line[Math.max(0, k - 1)], b = line[Math.min(n - 1, k + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
+    return [-dz / l, dx / l];
+  });
+  const keep = line.map((_, k) => k).filter((k) => k === 0 || k === n - 1 || k % 2 === 0);
+  return roadLanes(r, driveOn).map((lane) => keep.map((k) => {
+    const p = line[k], [nx, nz] = normals[k], at = lane.at ?? 0;
+    const off = lane.kerb ? Math.sign(at || 1) * (p.w / 2 + KERB_W / 2) : at * (p.w / 2);
+    return { x: p.x + nx * off, z: p.z + nz * off, y: p.y == null ? undefined : p.y + (lane.kerb ? KERB_H : 0) };
+  }));
+}
+/** How long a road is (m, along its rounded line). */
+export function roadLength(r) {
+  const line = roadLine(r);
+  let n = 0;
+  for (let k = 1; k < line.length; k++) n += Math.hypot(line[k].x - line[k - 1].x, line[k].z - line[k - 1].z);
+  return n;
+}
+const walksOn = (lane) => (lane.use || PEOPLE).includes("walk");
+/** Where people cross it (m along it): its own (crossings), else, with sidewalks either side, one at each end. */
+export function roadCrossings(r, driveOn) {
+  if (Array.isArray(r?.crossings)) return r.crossings;
+  return roadLanes(r, driveOn).filter(walksOn).length >= 2 ? [0, Math.round(roadLength(r) * 100) / 100] : [];
+}
+
 // ── Floors (levels) ──────────────────────────────────────────────────────────
 // A scene can have floors, one above the other: levels: [{ id, label, y, h }] (y: where its floor is, h: how high its
 // walls are, else wallStyle's). Walls, rooms, slabs, stairs and roofs say which one they're on (level: id); without
@@ -175,25 +218,56 @@ export function resolveScene(json) {
     for (const [k, v] of Object.entries(item.places || {})) addPlace(places, k, place(v, P));
   }
   const edges = [...(json.paths?.edges || [])], placeNodes = [];
-  // 🛣 roads: their middle is a walking line; each end joins the nearest walking point (or another road's) within 0.8 m
-  const own = new Set();
+  // 🛣 roads: each lane a walking line ("road0_3" for a road with one, "road2l1_3": lane 1 of road 2), its edges saying
+  // who uses it ([a, b, { use, oneWay }]: a car's lane one way); people cross a street where it says; each lane's ends
+  // join what they meet (a lane others can use too, or a walking point, for people) within 1.2 m
+  const driveOn = json.driveOn === "left" ? "left" : "right", uses = {}, ends = [];
   (json.roads || []).forEach((r, i) => {
-    const line = roadLine(r).filter((p, k, a) => k === 0 || k === a.length - 1 || k % 2 === 0);   // (every other one: enough)
-    line.forEach((p, k) => { const n = `road${i}_${k}`; nodes[n] = p.y == null ? [p.x, p.z] : [p.x, p.z, p.y]; own.add(n); if (k) edges.push([`road${i}_${k - 1}`, n]); });
-  });
-  (json.roads || []).forEach((r, i) => {
-    const n = (r.points || []).length ? roadLine(r).filter((p, k, a) => k === 0 || k === a.length - 1 || k % 2 === 0).length : 0;
-    for (const k of n > 1 ? [0, n - 1] : []) {
-      const me = `road${i}_${k}`, [x, z, y = 0] = nodes[me];
-      let best = null, bd = 0.8;
-      for (const [name, q] of Object.entries(nodes)) {
-        if (name.startsWith(`road${i}_`)) continue;
-        const d = Math.hypot(q[0] - x, q[1] - z, (q[2] ?? 0) - y);
-        if (d < bd) { bd = d; best = name; }
+    if ((r.points || []).length < 2) return;
+    const lanes = roadLanes(r, driveOn), lines = laneLines(r, driveOn), name = (j, k) => (lanes.length === 1 ? `road${i}_${k}` : `road${i}l${j}_${k}`);
+    lines.forEach((pts, j) => {
+      const lane = lanes[j], use = lane.use || PEOPLE, meta = { use, ...(lane.way ? { oneWay: true } : {}) };
+      pts.forEach((p, k) => {
+        const n = name(j, k);
+        nodes[n] = p.y == null ? [p.x, p.z] : [p.x, p.z, p.y];
+        uses[n] = use;
+        if (k) edges.push(lane.way === "back" ? [n, name(j, k - 1), meta] : [name(j, k - 1), n, meta]);
+      });
+      ends.push({ i, n: name(j, 0) }, { i, n: name(j, pts.length - 1) });
+    });
+    // at each end, a car (or a bike) can turn round: from where a lane ends onto the lane going back
+    const last = lines[0].length - 1;
+    lanes.forEach((a, j) => lanes.forEach((b, q) => {
+      if (j === q || !a.way || !b.way || a.way === b.way) return;
+      const both = (a.use || PEOPLE).filter((u) => (b.use || PEOPLE).includes(u));
+      if (!both.length) return;
+      const end = a.way === "on" ? last : 0;   // (where a's way ends: b starts there, going back)
+      edges.push([name(j, end), name(q, end), { use: both, oneWay: true, turn: true }]);
+    }));
+    // the crossings: from the leftmost lane people walk on to the rightmost, at the point nearest each
+    const walk = lanes.map((_, j) => j).filter((j) => walksOn(lanes[j])).sort((a, b) => (lanes[a].at ?? 0) - (lanes[b].at ?? 0));
+    if (walk.length >= 2) {
+      const mid = lines[walk[0]], along = [0];
+      for (let k = 1; k < mid.length; k++) along.push(along[k - 1] + Math.hypot(mid[k].x - mid[k - 1].x, mid[k].z - mid[k - 1].z));
+      for (const d of roadCrossings(r, driveOn)) {
+        const k = along.reduce((b, v, q) => (Math.abs(v - d) < Math.abs(along[b] - d) ? q : b), 0);
+        edges.push([name(walk[0], k), name(walk.at(-1), k), { use: FEET, crossing: true }]);
       }
-      if (best && !edges.some(([a, b]) => (a === me && b === best) || (a === best && b === me))) edges.push([me, best]);
     }
   });
+  const ofRoad = (n, i) => n.startsWith(`road${i}_`) || n.startsWith(`road${i}l`);
+  for (const { i, n: me } of ends) {
+    const [x, z, y = 0] = nodes[me], mine = uses[me];
+    let best = null, bd = 1.2, both = null;
+    for (const [name, q] of Object.entries(nodes)) {
+      if (ofRoad(name, i)) continue;
+      const theirs = uses[name] || PEOPLE, common = mine.filter((u) => theirs.includes(u));   // (a walking point: for people)
+      if (!common.length) continue;
+      const d = Math.hypot(q[0] - x, q[1] - z, (q[2] ?? 0) - y);
+      if (d < bd) { bd = d; best = name; both = common; }
+    }
+    if (best && !edges.some(([a, b]) => (a === me && b === best) || (a === best && b === me))) edges.push([me, best, { use: both }]);
+  }
   for (const n of new Set([...edges.flat(), ...Object.values(spots).map((sp) => sp.node)])) {
     if (typeof n === "string" && !nodes[n] && places[n]) { nodes[n] = [places[n].x, places[n].z]; placeNodes.push(n); }
   }
@@ -283,9 +357,20 @@ export const roomAt = (rooms, x, z) => Object.values(rooms).find((r) => x >= r.x
  */
 export function walkGraph(nodes, edges) {
   const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  const next = {};
-  for (const [a, b] of edges) { (next[a] ??= []).push(b); (next[b] ??= []).push(a); }
-  function route(from, to, { strict = false } = {}) { // Dijkstra on the little graph
+  // (who goes where: an edge that says who uses it, for them; one that doesn't, for people, not cars; one way where it says)
+  const ways = {};
+  const nextFor = (by) => (ways[by] ??= (() => {
+    const next = {};
+    for (const [a, b, meta] of edges) {
+      if (meta?.use ? !meta.use.includes(by) : by === "drive") continue;
+      (next[a] ??= []).push(b);
+      if (!meta?.oneWay) (next[b] ??= []).push(a);
+    }
+    return next;
+  })());
+  /** by: how they go: "walk" (the default), "run", "cycle", "drive" */
+  function route(from, to, { strict = false, by = "walk" } = {}) { // Dijkstra on the little graph
+    const next = nextFor(by);
     const d = { [from]: 0 }, prev = {}, open = new Set([from]);
     while (open.size) {
       let u = null;
@@ -301,7 +386,11 @@ export function walkGraph(nodes, edges) {
     while (path[0] !== from && prev[path[0]]) path.unshift(prev[path[0]]);
     return path[0] === from ? path : strict ? null : [from, to];
   }
-  const nearest = (x, z) => Object.keys(nodes).reduce((best, n) => (dist(nodes[n], [x, z]) < dist(nodes[best], [x, z]) ? n : best));
+  /** The point nearest x, z (by: one that way of going can use, if there's any). */
+  const nearest = (x, z, by = null) => {
+    const ok = by && Object.keys(nextFor(by)).length ? Object.keys(nodes).filter((n) => nextFor(by)[n]) : Object.keys(nodes);
+    return ok.reduce((best, n) => (dist(nodes[n], [x, z]) < dist(nodes[best], [x, z]) ? n : best));
+  };
   return { route, nearest };
 }
 
@@ -311,7 +400,7 @@ export function upgradeScene(json) {
 }
 
 // ── Checking a file ─────────────────────────────────────────────────────────
-const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "levels", "roads", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
+const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "levels", "roads", "driveOn", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
   "groups", "parts", "meshes", "assets", "materials", "locals", "steps", "steps2", "solo", "props", "paths", "spots", "places", "motions", "timeline",
   "build", "routine"]);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -356,7 +445,17 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
     if (r?.width !== undefined && !(isNum(r.width) && r.width > 0)) err(`roads[${i}].width`, "should be a number above 0 (m)");
     if (r?.widths !== undefined && (!Array.isArray(r.widths) || r.widths.length !== (r.points || []).length || !r.widths.every((w) => isNum(w) && w > 0))) err(`roads[${i}].widths`, "one width (m) for each point");
     onLevel(`roads[${i}]`, r);
+    if (r?.lanes !== undefined) {
+      if (!Array.isArray(r.lanes)) err(`roads[${i}].lanes`, "a list of lanes: [{ at, use, way }]");
+      else r.lanes.forEach((l, j) => {
+        if (l?.at !== undefined && !(isNum(l.at) && Math.abs(l.at) <= 1)) err(`roads[${i}].lanes[${j}].at`, "from -1 (its left edge) to 1 (its right one)");
+        if (!Array.isArray(l?.use) || !l.use.length || !l.use.every((u) => LANE_USES.includes(u))) err(`roads[${i}].lanes[${j}].use`, `who uses it: ${LANE_USES.join(", ")}`);
+        if (l?.way !== undefined && !["on", "back"].includes(l.way)) err(`roads[${i}].lanes[${j}].way`, "on (along its points) or back");
+      });
+    }
+    if (r?.crossings !== undefined && (!Array.isArray(r.crossings) || !r.crossings.every((d) => isNum(d) && d >= 0))) err(`roads[${i}].crossings`, "where people cross it: metres along it");
   });
+  if (json.driveOn !== undefined && !["right", "left"].includes(json.driveOn)) err("driveOn", "right or left: which side cars keep to");
   for (const [k, list] of [["slabs", json.slabs], ["walls", json.walls], ["roofs", json.roofs], ["stairs", json.stairs]]) (list || []).forEach((x, i) => onLevel(`${k}[${i}]`, x));
   for (const [id, r] of Object.entries(json.rooms || {})) {
     if (!isPt(r.rect, [4]) || r.rect[2] <= 0 || r.rect[3] <= 0) err(`rooms.${id}.rect`, "should be [x, z, width, depth]");

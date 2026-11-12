@@ -12,6 +12,8 @@ import { Interrupted, quietly } from "./clock.js";
 
 const PI = Math.PI, D2R = PI / 180;
 const WALK = 1.1, RUN = 2.6;   // m/s
+// how they go (walkTo's by): its speed (m/s) and, while they go, the move (none: walking's, in step)
+const GOING = { walk: { speed: WALK }, run: { speed: RUN, move: "run" }, cycle: { speed: 4.5, move: "bike" }, drive: { speed: 8, move: "idle" } };
 const turn = (from, to, k) => from + ((((to - from) % (2 * PI)) + 3 * PI) % (2 * PI) - PI) * k;
 const seedOf = (name) => { let h = 7; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return (h % 1000) / 1000; };
 
@@ -28,7 +30,7 @@ export function makeCharacter(world, name, { at, look, label, ...lookBits } = {}
   };
   let pending = null, token = 0, bubble = null, tag = null, labelText = null;
   // a new action: the one before it fails (Interrupted), and whoever was waiting for it stops there
-  const begin = () => { pending?.reject(new Interrupted(`${name}: ${pending.what}`)); pending = null; return ++token; };
+  const begin = () => { pending?.reject(new Interrupted(`${name}: ${pending.what}`)); pending = null; st.by = "walk"; return ++token; };   // (told something new: on foot again)
   const until = (t, what) => { const [p, resolve, reject] = quietly(); if (t === token) pending = { resolve, reject, what }; else reject(new Interrupted(`${name}: ${what}`)); return p; };
   const finish = (t) => { if (t === token && pending) { const p = pending; pending = null; p.resolve(true); } };
 
@@ -43,14 +45,18 @@ export function makeCharacter(world, name, { at, look, label, ...lookBits } = {}
     set visible(on) { if (!!on !== st.shown) (on ? person.show() : person.hide()); },
 
     /** Walk (along the paths) to a spot, place, thing, room or [x, z]; at a spot they sit / lie / stand and do what it says.
-     *  { do: "read" }: that move once they're there, instead. { run: true } runs, { speed } in m/s.
+     *  { do: "read" }: that move once they're there, instead. { run: true } runs, { speed } in m/s. { by: "walk" | "run"
+     *  | "cycle" | "drive" }: how they go: only along the paths and lanes that's for (a road's lanes say: a car keeps to
+     *  its lane, one way; people cross where there's a crossing), at its speed (cycling: the bike move; a car: none yet).
      *  → done when they're there (Interrupted if they're told something else first) */
-    walkTo(target, { run = false, speed = run ? RUN : WALK, do: move } = {}) {
+    walkTo(target, { run = false, by = run ? "run" : "walk", speed = GOING[by]?.speed ?? WALK, do: move } = {}) {
+      if (!GOING[by]) throw new Error(`walkTo: by is ${Object.keys(GOING).join(", ")}, not "${by}"`);
       if (move != null && !MOVES[move]) throw notFound("move", move, MOVE_LIST.map((m) => m.id));
       const t = begin(), p = world.pointOf(target);
       const there = Math.hypot(p.x - st.x, p.z - st.z) < 0.01 && Math.abs((p.y ?? st.y) - st.y) < 0.5;   // (right under them is another floor)
-      st.path = there ? [] : world.route(st.x, st.z, p, st.node);   // (there already: no step)
+      st.path = there ? [] : world.route(st.x, st.z, p, st.node, by);   // (there already: no step)
       st.speed = speed;
+      st.by = by;
       st.arrive = move != null ? { ...p, act: move } : p;
       st.act = "idle";
       st.pose = "stand";
@@ -150,7 +156,8 @@ export function makeCharacter(world, name, { at, look, label, ...lookBits } = {}
           if (dx || dz) st.rot = turn(st.rot, Math.atan2(dx, dz), Math.min(1, dt * 10));
         }
         s.phase += dt * 9 * (st.speed / WALK);
-        target = st.speed > WALK * 1.5 && MOVES.run ? poseFor("run", "stand", t, s.seed) : walkPose(s.phase);
+        const going = GOING[st.by]?.move ?? (st.speed > WALK * 1.5 ? "run" : null);   // (cycling: pedalling; running: running)
+        target = going && MOVES[going] ? poseFor(going, "stand", t, s.seed) : walkPose(s.phase);
       } else {
         if (st.arrive?.rot != null) st.rot = turn(st.rot, st.arrive.rot, Math.min(1, dt * 6));
         target = poseFor(st.act, st.pose, t, s.seed);

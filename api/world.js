@@ -203,12 +203,13 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
      *  leg on a node has its name in .node (to a thing: up to the path beside it). The way is the shortest one through the
      *  edges, as they were drawn. from: the node they're on. With floors over each other it has to be given: which point
      *  is nearest says nothing about which floor they're on. */
-    route(x, z, p, from) {
+    route(x, z, p, from, by = "walk") {
       const { nodes, graph } = net;
       if (!Object.keys(nodes).length) return [[p.x, p.z]];
       const floors = Object.values(nodes).some((n) => n[2] != null);
-      const first = floors && nodes[from] ? from : graph.nearest(x, z), to = p.node || graph.nearest(p.x, p.z);
-      const names = graph.route(first, to);
+      // (by: how they go, walking, running, cycling, driving: only the edges that's for, a car's lane one way)
+      const first = floors && nodes[from] ? from : graph.nearest(x, z, by), to = p.node || graph.nearest(p.x, p.z, by);
+      const names = graph.route(first, to, { by });
       const high = names.some((n) => nodes[n][2] != null);
       const path = names.map((n) => Object.assign(high ? [nodes[n][0], nodes[n][1], nodes[n][2] ?? 0] : [nodes[n][0], nodes[n][1]], { node: n }));
       const end = high ? [p.x, p.z, p.y ?? path.at(-1)[2]] : [p.x, p.z];
@@ -250,7 +251,7 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
       // its own cameras: they go with it ("gym:front", world.camera.goTo)
       const lifted = ([x, y, z]) => { const m = mapped(x, z); return [m.x, y + ay, m.z]; };
       const cameras = camerasOf(json).filter((c) => c.at && c.look).map((c) => ({ ...c, at: lifted(c.at), look: lifted(c.look) }));
-      for (const [p, q] of scene.data.edges || []) net.edges.push([inner(p), inner(q)]);
+      for (const [p, q, meta] of scene.data.edges || []) net.edges.push(meta ? [inner(p), inner(q), meta] : [inner(p), inner(q)]);   // (who uses it: a road's lane)
       remap();
       const cast = makeCast(scene, json);
       // Who's there, playing the scene's own routine (its steps): [{ kind, look }], [] for nobody.

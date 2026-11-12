@@ -676,12 +676,13 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       });
     }
     if (on("paths")) {
-      for (const [a, b] of data.edges) {
+      for (const [a, b, meta] of data.edges) {
         const A = data.nodes[a], B = data.nodes[b];
         if (A && B && !onShownFloor(A[2] ?? 0) && !onShownFloor(B[2] ?? 0)) continue;   // (🏢 another floor's: a stair down from here still shows)
         if (!A || !B) continue;
         const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(A[0], Y + (A[2] ?? 0), A[1]), new THREE.Vector3(B[0], Y + (B[2] ?? 0), B[1])]);   // (at their heights: 🏢 a floor, a stair)
-        const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: NAVY, depthTest: false }));
+        const color = meta?.crossing ? YELLOW : meta?.use?.includes("drive") ? RED : meta?.use && !meta.use.includes("walk") ? GREEN : NAVY;   // (🛣 who uses it)
+        const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color, depthTest: false }));
         l.renderOrder = 5;
         overlay.add(l);
       }

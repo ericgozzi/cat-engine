@@ -4,7 +4,7 @@
 // the editor picks it by it). Its walking line is in the scene's paths (resolveScene).
 import * as THREE from "three";
 import { floorTexture } from "../core/kit.js";
-import { roadLine, roadKind, levelY } from "./data.js";
+import { roadLine, roadKind, levelY, roadCrossings } from "./data.js";
 import { groundHeight } from "./ground.js";
 
 const LIFT = 0.025;   // (over the ground: no flicker)
@@ -71,6 +71,25 @@ export function buildRoads(root, json) {
           g.add(d);
         }
         along += len;
+      }
+    }
+    // where people cross: a zebra crossing, white stripes across it, a stripe's width along it
+    const crossings = roadCrossings(r, json.driveOn);
+    if (crossings.length) {
+      const along = [0];
+      for (let k = 1; k < line.length; k++) along.push(along[k - 1] + Math.hypot(line[k].x - line[k - 1].x, line[k].z - line[k - 1].z));
+      const zebra = new THREE.MeshStandardMaterial({ color: "#F4F2EC", roughness: 0.7 });
+      for (const d0 of crossings) {
+        const d = Math.min(Math.max(d0, 1.2), along.at(-1) - 1.2);   // (one at an end: just inside it)
+        const k = Math.max(1, along.findIndex((v) => v >= d)), t = (d - along[k - 1]) / ((along[k] - along[k - 1]) || 1);
+        const p = line[k - 1], q = line[k], x = p.x + (q.x - p.x) * t, z = p.z + (q.z - p.z) * t, Y = p.Y + (q.Y - p.Y) * t, w = p.w + (q.w - p.w) * t;
+        const turn = Math.atan2(q.x - p.x, q.z - p.z), n = normals[k];
+        for (let o = -w / 2 + 0.35; o <= w / 2 - 0.3; o += 0.9) {
+          const st = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.004, 2.2), zebra);
+          st.position.set(x + n.x * o, Y + 0.004, z + n.z * o);
+          st.rotation.y = turn;
+          g.add(st);
+        }
       }
     }
     // a street: kerbs either side (their top and their face to the road)

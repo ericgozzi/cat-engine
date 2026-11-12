@@ -1182,6 +1182,20 @@ export function removeRoadPoint(i, k) {
   select({ kind: "road", i });
   change(`took a point off a road`, (s) => { const r = s.roads[i]; r.points.splice(k, 1); r.widths?.splice(k, 1); });
 }
+/** 🛣 A road's lanes: its own (a list of { at, kerb, use, way }), or null: its kind's usual ones again. */
+export function setRoadLanes(i, lanes) {
+  change(lanes ? "a road's lanes" : "a road: the usual lanes", (s) => { if (lanes) s.roads[i].lanes = lanes; else delete s.roads[i].lanes; });
+}
+/** Where people cross it (m along it), or null: one at each end again (with sidewalks either side). */
+export function setRoadCrossings(i, list) {
+  change(list ? "a road's crossings" : "a road: a crossing at each end", (s) => {
+    if (list) s.roads[i].crossings = [...list].map((d) => Math.round(d * 100) / 100).sort((a, b) => a - b); else delete s.roads[i].crossings;
+  });
+}
+/** Which side cars keep to in this scene: "right" (the usual) or "left". */
+export function setDriveOn(side) {
+  change(`cars keep to the ${side}`, (s) => { if (side === "left") s.driveOn = "left"; else delete s.driveOn; });
+}
 export function removeRoad(i) {
   select(null);
   change(`deleted a road`, (s) => { s.roads.splice(i, 1); if (!s.roads.length) delete s.roads; });

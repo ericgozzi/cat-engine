@@ -13,7 +13,8 @@
 // links: world.link's: a and b are spots or points of the paths, road: lay one (true, or a colour).
 // slots: places kept free for a scene that comes and goes (an island, while someone's on it): from → dock is its road,
 // camera: the camera view that looks at it.
-// roads: [{ name, kind, points: [[x, z, y]…], width, widths }]: roads between the scenes (a walkway, a path, a small
+// driveOn: "right" (the default) or "left": which side cars keep to on its roads.
+// roads: [{ name, kind, points: [[x, z, y]…], width, widths, lanes, crossings }]: roads between the scenes (a walkway, a path, a small
 // road, a street: scene/roads.js), loaded as a scene of their own ("roads"); each end joins the nearest walking point.
 // cameraSpots: camera views, by name (world.camera.goTo). projection "iso": the flat view, that people can still turn and
 // zoom: where it looks, zoom, turn (degrees round from the usual corner), tilt (degrees from straight down: 0 is a plan).
@@ -24,6 +25,7 @@
 // own cameras (made in 🎬 Scenes) go with it when it's loaded: world.camera.goTo("gym:front").
 
 import { runScript, validateScript } from "./script.js";
+import { roadLanes } from "./data.js";
 
 /** Is this file a world, not a scene? */
 export const isWorld = (json) => json?.kind === "world";
@@ -78,6 +80,7 @@ export function validateWorld(def) {
     if (c?.fov != null && !(c.fov > 0 && c.fov < 180)) err(`${where}.fov`, "the lens, in degrees");
   });
   if (def.story != null) for (const p of validateScript(def.story)) err(`story${p.path ? `.${p.path}` : ""}`, p.message);
+  if (def.driveOn != null && !["right", "left"].includes(def.driveOn)) err("driveOn", "right or left: which side cars keep to");
   // 🛣 roads: a name each, two points or more ([x, z, y])
   if (def.roads !== undefined && !Array.isArray(def.roads)) err("roads", "a list of roads");
   else (def.roads || []).forEach((r, k) => {
@@ -125,20 +128,28 @@ export function applyWorld(world, def, files, { only = null } = {}) {
     try { world.link(link.a, link.b, { road: link.road || false }); } catch (e) { problems.push({ link, message: e.message }); }
   }
   if (roads) {
-    world.load("roads", { format: 1, id: "roads", roads: def.roads.map(({ name, ...r }) => r) }, { at: [0, 0] });
+    world.load("roads", { format: 1, id: "roads", roads: def.roads.map(({ name, ...r }) => r), ...(def.driveOn ? { driveOn: def.driveOn } : {}) }, { at: [0, 0] });
     const nodes = world.paths().nodes, names = Object.keys(nodes);
+    const PEOPLE = ["walk", "run", "cycle"];
     def.roads.forEach((r, i) => {
-      const mine = names.filter((n) => n.startsWith(`roads:road${i}_`)).sort((a, b) => Number(a.split("_").pop()) - Number(b.split("_").pop()));
-      for (const end of mine.length > 1 ? [mine[0], mine.at(-1)] : []) {
+      // each lane's ends ("roads:road0_3", or "roads:road0l1_3" for lane 1), joined to a walking point near it, if people
+      // (or bikes) can go on it: a car's lane goes on along the roads only
+      const lanes = roadLanes(r, def.driveOn);
+      lanes.forEach((lane, j) => {
+        if (!(lane.use || PEOPLE).some((u) => PEOPLE.includes(u))) return;
+        const pre = lanes.length === 1 ? `roads:road${i}_` : `roads:road${i}l${j}_`;
+        const mine = names.filter((n) => n.startsWith(pre)).sort((a, b) => Number(a.split("_").pop()) - Number(b.split("_").pop()));
+        for (const end of mine.length > 1 ? [mine[0], mine.at(-1)] : []) {
         const [x, z, y = 0] = nodes[end];
-        let best = null, bd = 1;
+        let best = null, bd = 1.2;
         for (const n of names) {
           if (n.startsWith("roads:")) continue;
           const q = nodes[n], d = Math.hypot(q[0] - x, q[1] - z, (q[2] ?? 0) - y);
           if (d < bd) { bd = d; best = n; }
         }
         if (best) try { world.link(end, best); } catch (e) { problems.push({ link: { a: end, b: best }, message: e.message }); }
-      }
+        }
+      });
     });
   }
   return problems;
