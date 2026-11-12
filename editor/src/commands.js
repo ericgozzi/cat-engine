@@ -72,14 +72,14 @@ export function addItems() {
   const into = state.sel?.kind === "group" ? state.sel.name : null;
   const add = (what, from = null) => () => addAt(what, view.vp?.cursor || { x: 0, y: 0, z: 0 }, from);
   if (doc === "scene" && state.mode === "walls") return [
-    { group: "🧱 The plan", emoji: "🧱", label: "Walls", hint: "click by click", run: tool("wall") },
-    { group: "🧱 The plan", emoji: "⬜", label: "A room", hint: "two corners", run: tool("room") },
-    { group: "🧱 The plan", emoji: "🚪", label: "A door", hint: "click on a wall", run: tool("door") },
-    { group: "🧱 The plan", emoji: "🪟", label: "A window", hint: "click on a wall", run: tool("window") },
-    { group: "🧱 The plan", emoji: "🏠", label: "A roof", hint: "two corners", run: tool("roof") },
-    { group: "🧱 The plan", emoji: "🪜", label: "Stairs", hint: "click their foot", run: tool("stairs") },
-    { group: "🧱 The plan", emoji: "⬛", label: "A floor (no room)", hint: "a landing, a terrace: two corners", run: tool("slab") },
-    { group: "🧱 The plan", emoji: "🛣", label: "A road", hint: "point by point: a walkway, a path, a road, a street", run: tool("road") },
+    { group: "🏛 Architecture", emoji: "🧱", label: "Walls", hint: "click by click", run: tool("wall") },
+    { group: "🏛 Architecture", emoji: "⬜", label: "A room", hint: "two corners", run: tool("room") },
+    { group: "🏛 Architecture", emoji: "🚪", label: "A door", hint: "click on a wall", run: tool("door") },
+    { group: "🏛 Architecture", emoji: "🪟", label: "A window", hint: "click on a wall", run: tool("window") },
+    { group: "🏛 Architecture", emoji: "🏠", label: "A roof", hint: "two corners", run: tool("roof") },
+    { group: "🏛 Architecture", emoji: "🪜", label: "Stairs", hint: "click their foot", run: tool("stairs") },
+    { group: "🏛 Architecture", emoji: "⬛", label: "A floor (no room)", hint: "a landing, a terrace: two corners", run: tool("slab") },
+    { group: "🏛 Architecture", emoji: "🛣", label: "A road", hint: "point by point: a walkway, a path, a road, a street", run: tool("road") },
   ];
   if (doc === "scene" && state.mode === "paths") return [
     { group: "🚶 Paths", emoji: "•", label: "A walking point", run: add("@node") },
@@ -155,7 +155,7 @@ export function allCommands() {
     ["🎬 Scene", "⏺", `Auto key ${state.tl.auto ? "off" : "on"}: moving a named thing keys it`, "", () => { state.tl.auto = !state.tl.auto; }, spatial && tlOf()],
     ["🎬 Scene", "▶", state.playing ? "Stop" : "Play", "Space", () => { state.playing = !state.playing; }, spatial],
     ["🎬 Scene", "🪑", "Things mode", "", () => { state.mode = "things"; }, scene && state.mode !== "things"],
-    ["🎬 Scene", "🧱", "Walls mode: the plan", "", () => { state.mode = "walls"; }, scene && state.mode !== "walls"],
+    ["🎬 Scene", "🏛", "Architecture: walls, rooms, floors, stairs, roofs, roads", "", () => { state.mode = "walls"; }, scene && state.mode !== "walls"],
     ["🎬 Scene", "🚶", "Paths mode: where they walk", "", () => { state.mode = "paths"; }, scene && state.mode !== "paths"],
     ["🎬 Scene", "📚", "Show the library", "", () => { state.bottom = "library"; }, (scene || state.doc === "asset") && state.bottom !== "library"],
     ["🎬 Scene", "🎞", state.doc === "asset" ? "Show its animation" : "Show the timeline", "", () => { state.bottom = "timeline"; }, (scene || state.doc === "asset") && state.bottom !== "timeline"],

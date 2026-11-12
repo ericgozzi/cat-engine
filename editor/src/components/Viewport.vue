@@ -294,7 +294,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
     <div class="vhead">
       <span v-if="state.doc === 'scene'" class="modes">
         <button :class="{ on: state.mode === 'things' }" title="What's in the scene" @click="state.mode = 'things'">🪑 Things</button>
-        <button :class="{ on: state.mode === 'walls' }" title="Its plan: rooms, walls, doors, windows" @click="state.mode = 'walls'">🧱 Walls</button>
+        <button :class="{ on: state.mode === 'walls' }" title="Its architecture: walls, rooms, doors, windows, floors, stairs, roofs, roads" @click="state.mode = 'walls'">🏛 Architecture</button>
         <button :class="{ on: state.mode === 'paths' }" title="Where people walk and stay: the walking network, the spots, the places, the routes" @click="state.mode = 'paths'">🚶 Paths</button>
         <button :class="{ on: state.mode === 'ground' }" title="The ground: none or one, its shape or an outline you draw, its size, painted areas, hills and dips" @click="state.mode = 'ground'">🌍 Ground</button>
         <button :class="{ on: state.mode === 'cameras' }" title="Only the cameras: where each one stands, where it points, its type and zoom" @click="state.mode = 'cameras'">📷 Cameras</button>
