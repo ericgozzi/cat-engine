@@ -1421,7 +1421,7 @@ export function setRoom(id, patch, what = `changed ${id}`) {
 }
 /** Moved with the gizmo: its middle is now at x, z. */
 // 🧲 Rooms line up: an edge near another room's (or a landing's, or a wall's end), on the same floor, goes onto it
-const SNAP_EDGE = 0.15;
+const SNAP_EDGE = 0.25;
 function edgeLines(s, level, except) {
   const xs = [], zs = [], here = (o) => (o.level ?? null) === (level ?? null);
   for (const [id, r] of Object.entries(s.rooms || {})) if (id !== except && here(r)) for (const [x, z] of roomPoints(r)) { xs.push(x); zs.push(z); }   // (its corners: any shape)

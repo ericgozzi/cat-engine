@@ -41,7 +41,7 @@ function sideGroups(geo) {
 
 /** A solid from a four-cornered outline ([[u, v]…], round one way) from y0 up to y1: flat faces, in its own numbers. */
 function prism(quad, y0, y1) {
-  const pos = [], tri = (a, b, c) => pos.push(...a, ...b, ...c);
+  const pos = [], tri = (a, b, c) => pos.push(...a, ...c, ...b);   // (wound so each face looks out: lit from outside)
   const B = quad.map(([u, v]) => [u, y0, v]), T = quad.map(([u, v]) => [u, y1, v]);
   tri(T[0], T[2], T[1]); tri(T[0], T[3], T[2]);   // (the top, the bottom: facing up, facing down)
   tri(B[0], B[1], B[2]); tri(B[0], B[2], B[3]);

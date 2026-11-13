@@ -124,8 +124,9 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const mover = createMover({
     camera, dom: renderer.domElement, scene, orbit: controls, keys: false,
     onStart: (o) => { dragStart = o.getWorldPosition(new THREE.Vector3()); },
-    onDrag: (o) => { if (!meshView.drag(o)) { snapDrag(o); box.update(); follow(); } },
+    onDrag: (o) => { if (!meshView.drag(o)) { snapDrag(o); planDrag(o); box.update(); follow(); } },
     onCommit: (o) => {
+      showSnap(null);
       if (meshView.commit(o)) return;   // (editing a mesh: its points moved)
       if (sel) commitAll([[sel, o], ...group.map((g) => [g.sel, g.o])]);
     },
@@ -901,15 +902,96 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   drawing.visible = false;
   world.add(drawing);
   /** Where a point goes: on a wall's end within 15 cm, else on the 5 cm grid. */
-  function snap(x, z) {
-    for (const w of current?.json.walls || []) if (onThisFloor(w)) for (const e of [w.a, w.b]) if (Math.hypot(e[0] - x, e[1] - z) < 0.15) return [e[0], e[1]];
-    // 🧲 onto the rooms' edges on this floor, each way on its own (a room, a landing, a roof drawn next to one)
-    const xs = [], zs = [];
-    for (const r of [...Object.values(current?.json.rooms || {}), ...(current?.json.slabs || [])]) if (onThisFloor(r)) for (const [px, pz] of roomPoints(r)) { xs.push(px); zs.push(pz); }
-    const near = (v, list) => list.reduce((b, l) => (Math.abs(l - v) <= 0.15 && (b === null || Math.abs(l - v) < Math.abs(b - v)) ? l : b), null);
-    const sx = near(x, xs), sz = near(z, zs);
-    const G = planSnap.grid, on = (v) => Math.round(Math.round(v / G) * G * 1000) / 1000;
-    return [sx ?? on(x), sz ?? on(z)];
+  // 🧲 Snapping the plan: what's on the floor worked on (walls' ends, rooms' and landings' corners: points; walls and
+  // rooms' edges: lines), how near counts (some pixels on the screen, whatever the zoom), and where it snapped last (shown)
+  let lastSnap = null;   // { at: [x, z], kind: "point" | "line" | "aligned" | null, guides: [[[x, z], [x, z]]] }
+  const SNAP_PX = 14;
+  function snapReach() {
+    const h = Math.max(1, renderer.domElement.clientHeight);
+    const half = camera === ortho ? ortho.top / ortho.zoom : camera.position.distanceTo(controls.target) * Math.tan(HALF);
+    return Math.min(1.2, Math.max(0.04, ((2 * half) / h) * SNAP_PX));
+  }
+  /** What can be snapped onto (skip: points not to use, a wall not to use, i: the one being moved). */
+  function snapTargets({ skipPts = [], skipWall = -1, skipWalls = [], skipRoom = null } = {}) {
+    const pts = [], segs = [], same = (p, q) => Math.abs(p[0] - q[0]) < 1e-3 && Math.abs(p[1] - q[1]) < 1e-3;
+    const add = (p) => { if (!skipPts.some((q) => same(p, q)) && !pts.some((q) => same(p, q))) pts.push([p[0], p[1]]); };
+    (current?.json.walls || []).forEach((w, i) => {
+      if (!onThisFloor(w) || i === skipWall || skipWalls.includes(i)) return;
+      add(w.a); add(w.b); segs.push([w.a, w.b]);
+    });
+    for (const r of [...Object.values(current?.json.rooms || {}), ...(current?.json.slabs || [])]) {
+      if (!onThisFloor(r) || (skipRoom && r === current.json.rooms?.[skipRoom])) continue;
+      const P = roomPoints(r);
+      P.forEach((p, k) => { add(p); segs.push([p, P[(k + 1) % P.length]]); });
+    }
+    return { pts, segs };
+  }
+  /** Where x, z goes: onto a point near it, else a line, else in line with points (each way on its own), else free. */
+  function snapPoint(x, z, opts = {}) {
+    const R = snapReach(), { pts, segs } = snapTargets(opts);
+    let best = null, bd = R;
+    for (const p of pts) { const d = Math.hypot(p[0] - x, p[1] - z); if (d < bd) { bd = d; best = p; } }
+    if (best) return { at: [best[0], best[1]], kind: "point", guides: [] };
+    for (const [a, b] of segs) {   // (onto a wall, a room's edge: the nearest point of it)
+      const dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
+      if (l2 < 1e-6) continue;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)), q = [a[0] + t * dx, a[1] + t * dz], d = Math.hypot(q[0] - x, q[1] - z);
+      if (d < bd) { bd = d; best = q; }
+    }
+    if (best) {
+      // (along an axis-aligned line: also in line with a point, if one's near that way)
+      const r3 = (v) => Math.round(v * 1000) / 1000;
+      return { at: [r3(best[0]), r3(best[1])], kind: "line", guides: [] };
+    }
+    return aligned(x, z, pts, R, opts.free);
+  }
+  // in line with a point across (its z) or down (its x), each way on its own; the rest on the grid (free: as it is)
+  function aligned(x, z, pts, R, free = false) {
+    let ax = null, az = null, gx = null, gz = null;
+    for (const p of pts) {
+      if (Math.abs(p[0] - x) < R && (ax === null || Math.abs(p[0] - x) < Math.abs(ax - x))) { ax = p[0]; gx = p; }
+      if (Math.abs(p[1] - z) < R && (az === null || Math.abs(p[1] - z) < Math.abs(az - z))) { az = p[1]; gz = p; }
+    }
+    const G = planSnap.grid, on = (v) => (free ? v : Math.round(Math.round(v / G) * G * 1000) / 1000);
+    const at = [ax ?? on(x), az ?? on(z)], guides = [];
+    if (gx) guides.push([gx, at]);
+    if (gz) guides.push([gz, at]);
+    return { at, kind: guides.length ? "aligned" : null, guides };
+  }
+  function snap(x, z) { lastSnap = snapPoint(x, z); return lastSnap.at; }
+  // 🧲 dragging a wall's end or a room's corner: it snaps as drawing does (not onto itself, nor what moves with it)
+  function planDrag(o) {
+    if (mode !== "walls" || !current || !sel || mouse.shift) return;
+    let opts = null;
+    if (sel.kind === "wall" && sel.end) {
+      const old = current.json.walls[sel.i]?.[sel.end];
+      if (!old) return;
+      const near = (p) => Math.abs(p[0] - old[0]) < 1e-3 && Math.abs(p[1] - old[1]) < 1e-3;
+      opts = { skipPts: [old], skipWalls: current.json.walls.map((w, i) => (near(w.a) || near(w.b) ? i : -1)).filter((i) => i >= 0) };
+    } else if (sel.kind === "room" && sel.k !== undefined) opts = { skipRoom: sel.id };
+    if (!opts) return;
+    const info = snapPoint(o.position.x, o.position.z, opts);
+    o.position.x = info.at[0]; o.position.z = info.at[1];
+    o.updateMatrixWorld(true);
+    showSnap(info);
+  }
+  // the ring where it snapped, and the guides it lines up along
+  const snapRing = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.14, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: YELLOW, depthTest: false, transparent: true }));
+  snapRing.renderOrder = 12;
+  snapRing.userData.overlay = true;
+  const snapGuides = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: "#2FA6C9", dashSize: 0.12, gapSize: 0.08, depthTest: false }));
+  snapGuides.renderOrder = 11;
+  snapGuides.userData.overlay = true;
+  world.add(snapRing, snapGuides);
+  function showSnap(info) {
+    const on = !!info && !!info.kind, y = floor.y + 0.07, s = snapReach() / 0.14;   // (as big as the reach: you see what it catches)
+    snapRing.visible = on && info.kind !== "aligned";
+    if (snapRing.visible) { snapRing.position.set(info.at[0], y, info.at[1]); snapRing.scale.setScalar(Math.max(0.6, s)); snapRing.material.color.set(info.kind === "point" ? "#F08A00" : "#1E88C9"); }
+    const pts = on ? info.guides.flatMap(([a, b]) => [new THREE.Vector3(a[0], y, a[1]), new THREE.Vector3(b[0], y, b[1])]) : [];
+    snapGuides.geometry.dispose();
+    snapGuides.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+    snapGuides.computeLineDistances();
+    snapGuides.visible = pts.length > 0;
   }
   function drawPreview(p) {
     const y = groundY(p[0], p[1]) + 0.06;
@@ -966,13 +1048,37 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     const p = ray.ray.intersectPlane(ground, new THREE.Vector3());
     if (!p || !current) return null;
     current.root.worldToLocal(p);
-    if (!snapping) return [p.x, p.z];
+    if (!snapping || e.shiftKey) { lastSnap = null; showSnap(null); return [Math.round(p.x * 1000) / 1000, Math.round(p.z * 1000) / 1000]; }   // (Shift: free)
     const q = snap(p.x, p.z);
-    // a wall from where the last one ended: straight on, or round by 15° (Shift: any way), unless it meets a wall's end
-    if ((tool !== "wall" && tool !== "measure") || !draft || e.shiftKey || (current.json.walls || []).some((w) => onThisFloor(w) && [w.a, w.b].some((x) => x[0] === q[0] && x[1] === q[1]))) return q;
+    // a wall from where the last one ended: onto a point or a line if it's near one; else straight on, or round by the
+    // angle step, as long as the grid says (and, going along x or z, in line with a point)
+    if ((tool !== "wall" && tool !== "measure" && tool !== "beam") || !draft || lastSnap.kind === "point") { showSnap(lastSnap); return q; }
+    if (lastSnap.kind === "line") {   // (onto a wall: where the wall being drawn, straight or at its angle step, meets it)
+      const step = (planSnap.angle * Math.PI) / 180, ang = Math.round(Math.atan2(p.z - draft[1], p.x - draft[0]) / step) * step;
+      const d = [Math.cos(ang), Math.sin(ang)], seg = snapTargets().segs.find(([a, b]) => { const dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz); return l > 1e-6 && Math.abs((q[0] - a[0]) * dz - (q[1] - a[1]) * dx) / l < 1e-3; });
+      if (seg) {
+        const [a, b] = seg, e = [b[0] - a[0], b[1] - a[1]], den = d[0] * e[1] - d[1] * e[0];
+        if (Math.abs(den) > 1e-6) {
+          const t = ((a[0] - draft[0]) * e[1] - (a[1] - draft[1]) * e[0]) / den, u = ((a[0] - draft[0]) * d[1] - (a[1] - draft[1]) * d[0]) / den;
+          const hit = [draft[0] + d[0] * t, draft[1] + d[1] * t];
+          if (t > 0 && u >= -1e-6 && u <= 1 + 1e-6 && Math.hypot(hit[0] - q[0], hit[1] - q[1]) < snapReach() * 2) lastSnap = { at: [Math.round(hit[0] * 1000) / 1000, Math.round(hit[1] * 1000) / 1000], kind: "line", guides: [] };
+        }
+      }
+      showSnap(lastSnap);
+      return lastSnap.at;
+    }
     const step = (planSnap.angle * Math.PI) / 180, G = planSnap.grid;
     const dx = p.x - draft[0], dz = p.z - draft[1], len = Math.round(Math.hypot(dx, dz) / G) * G, ang = Math.round(Math.atan2(dz, dx) / step) * step;
-    return [Math.round((draft[0] + Math.cos(ang) * len) * 100) / 100, Math.round((draft[1] + Math.sin(ang) * len) * 100) / 100];
+    let out = [draft[0] + Math.cos(ang) * len, draft[1] + Math.sin(ang) * len];
+    const flatX = Math.abs(Math.sin(ang)) < 1e-6, flatZ = Math.abs(Math.cos(ang)) < 1e-6;
+    if (flatX || flatZ) {   // (along an axis: its free end in line with a point, if one's near)
+      const al = aligned(out[0], out[1], snapTargets().pts, snapReach(), true);
+      if (flatX && al.guides.some(([g]) => g[0] === al.at[0])) out = [al.at[0], draft[1]];
+      if (flatZ && al.guides.some(([g]) => g[1] === al.at[1])) out = [draft[0], al.at[1]];
+      lastSnap = { at: out, kind: al.guides.length ? "aligned" : null, guides: al.guides.map(([g]) => [g, out]).filter(([g]) => (flatX ? g[0] === out[0] : g[1] === out[1])) };
+    } else lastSnap = { at: out, kind: null, guides: [] };
+    showSnap(lastSnap);
+    return [Math.round(out[0] * 100) / 100, Math.round(out[1] * 100) / 100];
   };
   let drawAt = null;   // (where the drawing tool is: its length is written there)
   renderer.domElement.addEventListener("pointermove", (e) => {
@@ -1853,7 +1959,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     /** 💡 The lights, previewed (not saved): { night: 0 … 1, off: ["sun", "sky", "light:2", "item:3", "part:5"] }. */
     setLit(l) { lit = { night: l.night || 0, off: [...(l.off || [])] }; applyLit(); },
     /** Drawing: tool null | "wall" | "room", draft = the first point ([x, z]) or null. */
-    setTool(t, d) { tool = t; draft = d; drawing.visible = !!t; brushRing.visible = t === "sculpt"; cursor.visible = t !== "sculpt"; brushRing.scale.setScalar(brush.radius); renderer.domElement.style.cursor = t ? "crosshair" : placing ? "crosshair" : ""; if (!d) drawPreview(cursor.position ? [cursor.position.x, cursor.position.z] : [0, 0]); },
+    setTool(t, d) { if (!t) showSnap(null); tool = t; draft = d; drawing.visible = !!t; brushRing.visible = t === "sculpt"; cursor.visible = t !== "sculpt"; brushRing.scale.setScalar(brush.radius); renderer.domElement.style.cursor = t ? "crosshair" : placing ? "crosshair" : ""; if (!d) drawPreview(cursor.position ? [cursor.position.x, cursor.position.z] : [0, 0]); },
     get three() { return { renderer, scene, camera, controls, current }; },
     dispose() {
       removeEventListener("pointermove", onBoxMove); removeEventListener("pointerup", onBoxUp);

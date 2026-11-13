@@ -83,3 +83,20 @@ test("an outside wall on auto lowers when it faces you, wherever the camera look
   assert.equal(cutOf(s, 0), 0.28);
   s.dispose();
 });
+
+test("a wall's faces look out (lit from outside), and each side is the room it looks into", () => {
+  const s = E.loadScene({ format: 1, id: "sides", rooms: { south: { rect: [0, 0, 4, 3], wall: { color: "#3355AA" } }, north: { rect: [0, -3, 4, 3], wall: { color: "#33AA55" } } }, walls: [{ a: [0, 0], b: [4, 0], kind: "int", show: "full" }] });
+  const g = s.root.children.find((o) => o.userData.wall === 0), m = g.children.find((c) => c.isMesh && Array.isArray(c.material));
+  const pos = m.geometry.attributes.position, nor = m.geometry.attributes.normal;
+  const hex = (k) => "#" + m.material[m.geometry.groups.find((gr) => k >= gr.start && k < gr.start + gr.count).materialIndex].color.getHexString().toUpperCase();
+  for (let k = 0; k < pos.count; k += 3) {
+    const cy = (pos.getY(k) + pos.getY(k + 1) + pos.getY(k + 2)) / 3, cz = (pos.getZ(k) + pos.getZ(k + 1) + pos.getZ(k + 2)) / 3;
+    if (Math.abs(nor.getY(k)) > 0.5) assert.ok(Math.sign(nor.getY(k)) === Math.sign(cy - 0.5), "top up, bottom down");
+    if (Math.abs(nor.getZ(k)) > 0.5) {
+      assert.ok(Math.sign(nor.getZ(k)) === Math.sign(cz), "a side looks away from the wall's middle");
+      // (the wall's own +z is the scene's +z here: that side looks into the south room)
+      assert.equal(hex(k), cz > 0 ? "#3355AA" : "#33AA55");
+    }
+  }
+  s.dispose();
+});
