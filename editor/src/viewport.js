@@ -748,8 +748,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
         if (!A || !B) continue;
         const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(A[0], Y + (A[2] ?? 0), A[1]), new THREE.Vector3(B[0], Y + (B[2] ?? 0), B[1])]);   // (at their heights: 🏢 a floor, a stair)
         const color = meta?.crossing ? YELLOW : meta?.use?.includes("drive") ? RED : meta?.use && !meta.use.includes("walk") ? GREEN : NAVY;   // (🛣 who uses it)
-        const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color, depthTest: false }));
-        l.renderOrder = 5;
+        const picked = sel?.kind === "link" && ((sel.a === a && sel.b === b) || (sel.a === b && sel.b === a));
+        const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: picked ? YELLOW : color, depthTest: false }));
+        l.renderOrder = picked ? 7 : 5;
+        if (mode === "paths") l.userData.pick = { kind: "link", a, b };   // (🔗 click it)
         if (meta?.oneWay) {   // (one way: an arrow in its middle, from a to b)
           const hA = A[2] ?? 0, hB = B[2] ?? 0, len = Math.hypot(B[0] - A[0], B[1] - A[1]);
           const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 10), flat(color));
@@ -959,6 +961,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     return { at, kind: guides.length ? "aligned" : null, guides };
   }
   function snap(x, z) { lastSnap = snapPoint(x, z); return lastSnap.at; }
+  // a link drawn by hand (in the file's paths), not one a road, the stairs or a placed thing make
+  const ownLink = ({ a, b }) => (current?.json.paths?.edges || []).some(([p, q]) => (p === a && q === b) || (p === b && q === a));
   // 🧲 dragging a wall's end or a room's corner: it snaps as drawing does (not onto itself, nor what moves with it)
   function planDrag(o) {
     if (mode !== "walls" || !current || !sel || mouse.shift) return;
@@ -1189,9 +1193,11 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const partBase = (s, o) => { if (s.kind === "part") bases.set(o, { scale: o.scale.clone(), size: current.json.parts?.[s.i]?.size || [0.3, 0.3, 0.3] }); };
   /** Pick sel (the active one: its gizmo) and others (things) with it. */
   function select(next, others = more) {
+    const relink = sel?.kind === "link" || next?.kind === "link";   // (🔗 the picked link drawn yellow)
     more = others || [];
     for (const p of proxies.splice(0)) world.remove(p);
     selectOne(next);
+    if (relink) drawOverlay();
     for (const b of extraBoxes.splice(0)) { scene.remove(b); b.dispose(); }
     const a = mover.object;
     activeStart = a ? (a.updateMatrixWorld(true), a.matrixWorld.clone()) : null;
@@ -1475,7 +1481,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
         const lamp = helpers.visible && ray.intersectObject(helpers, true).find((h) => h.object.userData.pick && !locked(h.object.userData.pick));
         return onPick(lamp ? { ...lamp.object.userData.pick } : null);
       }
-      const mark = mode !== "walls" && ray.intersectObject(overlay, true).find((h) => h.object.userData.pick && !locked(h.object.userData.pick));
+      // (a point before a link: the link's line is caught within a few pixels of it, a point's dot on it)
+      ray.params.Line.threshold = snapReach() * 0.6;
+      const marks2 = ray.intersectObject(overlay, true).filter((h) => h.object.userData.pick && !locked(h.object.userData.pick));
+      const mark = marks2.find((h) => h.object.userData.pick.kind !== "link") || (mode === "paths" && marks2.find((h) => h.object.userData.pick.kind === "link" && ownLink(h.object.userData.pick)));
       if (mark) return onPick({ ...mark.object.userData.pick });
       if (mode === "paths") return onPick(null);   // (paths mode: only the network, the spots, the places)
     }

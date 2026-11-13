@@ -735,7 +735,7 @@ export function addNodeFrom(at, from = null) {
   change(from ? `a walking point from ${from}` : `a walking point`, (s) => {
     const paths = (s.paths ??= {});
     (paths.nodes ??= {})[name] = pointAt(at);
-    if (from) (paths.edges ??= []).push([from, name]);
+    if (from) (paths.edges ??= []).push(newLink(from, name));
   });
   return name;
 }
@@ -747,11 +747,37 @@ export function nodeNear([x, z], d = 0.15) {
   return best;
 }
 const linked = (edges, a, b) => (edges || []).some(([p, q]) => (p === a && q === b) || (p === b && q === a));
+// 🔗 what a new link is (the • and 🔗 tools' settings): one way or both, and who goes along it (null: people)
+const PEOPLE = ["walk", "run", "cycle"];
+export function newLink(a, b) {
+  const meta = {};
+  if (state.linkOneWay) meta.oneWay = true;
+  const use = state.linkUse;
+  if (use && !(use.length === PEOPLE.length && PEOPLE.every((u) => use.includes(u)))) meta.use = [...use];
+  return Object.keys(meta).length ? [a, b, meta] : [a, b];
+}
 export function linkNodes(a, b) {
   if (a === b) return status("A point can't be linked to itself", false);
   if (linked(state.scene.paths?.edges, a, b)) return status(`${a} and ${b} are linked already`, false);
-  change(`linked ${a} and ${b}`, (s) => { ((s.paths ??= {}).edges ??= []).push([a, b]); });
+  change(`linked ${a} and ${b}`, (s) => { ((s.paths ??= {}).edges ??= []).push(newLink(a, b)); });
 }
+/** Who goes along a link (what it says, else people: walking, running, cycling). */
+export function linkUse(edges, a, b) {
+  const e = (edges || []).find(([p, q]) => (p === a && q === b) || (p === b && q === a));
+  return e?.[2]?.use || PEOPLE;
+}
+/** Who goes along it: a list of walk, run, cycle, drive (people's: none said). Its way stays. */
+export function setLinkUse(a, b, use) {
+  if (!use.length) return status("Someone has to be able to go along it", false);
+  change(`${a} – ${b}: who goes along it`, (s) => {
+    const k = s.paths.edges.findIndex(([p, q]) => (p === a && q === b) || (p === b && q === a));
+    if (k < 0) return;
+    const [p, q, meta = {}] = s.paths.edges[k], { use: _, ...rest } = meta;
+    const m = use.length === PEOPLE.length && PEOPLE.every((u) => use.includes(u)) ? rest : { ...rest, use: LANE_ORDER.filter((u) => use.includes(u)) };
+    s.paths.edges[k] = Object.keys(m).length ? [p, q, m] : [p, q];
+  });
+}
+const LANE_ORDER = ["walk", "run", "cycle", "drive"];
 /** Which way a link goes, seen from here: "both", "out" (only from here to there), "in" (only from there to here). */
 export function linkWay(edges, here, there) {
   const e = (edges || []).find(([p, q]) => (p === here && q === there) || (p === there && q === here));

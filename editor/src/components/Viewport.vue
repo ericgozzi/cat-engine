@@ -478,6 +478,13 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span v-else-if="state.tool === 'outline' || state.tool === 'paint'" class="hint-line">{{ state.draft?.length ? `${state.draft.length} point${state.draft.length === 1 ? "" : "s"}: click the next one · the first one again or ` : `Click the first point of ${state.tool === "outline" ? "the ground's outline" : "the painted area"} · then the next ones · ` }}<kbd>Enter</kbd> closes it · <kbd>Esc</kbd> {{ state.draft ? "drops it" : "stops" }}</span>
       <span v-else-if="state.tool === 'sculpt'" class="hint-line">⛰ Drag on the ground: {{ state.brush.kind }} ({{ state.brush.radius }} m wide) · settings on the right · middle-drag turns the view · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'wall'" class="hint-line">{{ state.draft ? "Click where the wall ends (it goes on from there)" : "Click where the wall starts" }} · snaps to the walls' ends and by 15° (<kbd>Shift</kbd>: any way) · <kbd>Esc</kbd> {{ state.draft ? "ends it" : "stops" }}</span>
+      <span v-if="state.tool === 'node' || state.tool === 'link'" class="hint-line linkset" title="The links you draw now">
+        <button class="hb" :class="{ on: !state.linkOneWay }" title="Both ways" @click="state.linkOneWay = false">↔</button>
+        <button class="hb" :class="{ on: state.linkOneWay }" title="One way: from the point before to the next" @click="state.linkOneWay = true">→</button>
+        <span class="sepv" />
+        <button v-for="[u, ic] in [['walk', '🚶'], ['run', '🏃'], ['cycle', '🚲'], ['drive', '🚗']]" :key="u" class="hb" :class="{ on: (state.linkUse || ['walk', 'run', 'cycle']).includes(u) }" :title="`For ${u === 'drive' ? 'cars' : u === 'cycle' ? 'bikes' : u === 'walk' ? 'walking' : 'running'}`"
+          @click="{ const now = state.linkUse || ['walk', 'run', 'cycle']; const next = now.includes(u) ? now.filter((x) => x !== u) : [...now, u]; if (next.length) state.linkUse = next; }">{{ ic }}</button>
+      </span>
       <span v-else-if="state.tool === 'node'" class="hint-line">{{ state.draftNode ? `Click where the next walking point goes (linked to ${state.draftNode}), or an existing one to link to it` : "Click where the first walking point goes (or an existing one, to go on from it)" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends the line" : "stops" }}</span>
       <span v-else-if="state.tool === 'link'" class="hint-line">{{ state.draftNode ? `Click the point to link ${state.draftNode} to` : "Click a walking point (or a place) to link from" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends" : "stops" }}</span>
       <span v-else-if="state.tool === 'room'" class="hint-line">{{ state.draft ? "Click the opposite corner" : "Click one corner of the room" }}{{ state.roomWalls ? " (its walls too)" : "" }} · <kbd>Esc</kbd> stops</span>
@@ -569,4 +576,5 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 .hint-line kbd + kbd { margin-left: 2px; }
 .error { position: absolute; left: 12px; right: 12px; bottom: 12px; max-height: 40%; overflow: auto; margin: 0; padding: 10px 12px; background: #FFF1EF;
   color: #B3261E; border: 2px solid #D33A2C; border-radius: 4px; font: 12px/1.45 var(--mono); white-space: pre-wrap; }
+.hint-line.linkset { display: flex; gap: 2px; align-items: center; margin-right: 8px; }
 </style>

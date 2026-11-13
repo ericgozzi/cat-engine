@@ -13,7 +13,7 @@ import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, rem
 export const COPY = { item: copyItem, part: copyPart, local: copyLocal, group: copyGroup, light: copyLight, camera: (_, s) => copyCamera(s.i ?? 0) };
 export const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom, group: removeGroup, route: (_, s) => removeStep(s.key, s.j), node: removeNode,
   place: (_, s) => (s.k !== undefined ? removePlacePoint(s.name, s.owner, s.k) : removePlace(s.name)), spot: removeSpot,
-  clip: (_, s) => removeClip(s.t, s.i), tkey: (_, s) => removeTlKey(s.t, s.i), track: (_, s) => removeTrack(s.t), roof: removeRoof, stairs: removeStairs, slab: removeSlab, road: removeRoad, fence: removeFence,
+  clip: (_, s) => removeClip(s.t, s.i), tkey: (_, s) => removeTlKey(s.t, s.i), track: (_, s) => removeTrack(s.t), roof: removeRoof, stairs: removeStairs, slab: removeSlab, road: removeRoad, fence: removeFence, link: (_, s) => A.unlinkNodes(s.a, s.b),
   column: (_, s) => A.removeArch("column", s.i), beam: (_, s) => A.removeArch("beam", s.i), terrace: (_, s) => A.removeArch("terrace", s.i), pool: (_, s) => A.removeArch("pool", s.i), bed: (_, s) => A.removeArch("bed", s.i), light: removeLight, camera: (_, s) => removeCamera(s.i ?? 0) };
 const key = (sel) => sel.i ?? sel.id ?? sel.name;
 

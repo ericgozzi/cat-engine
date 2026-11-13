@@ -40,6 +40,8 @@ export const state = reactive({
   linking: null,       // a walking point's name: the next one clicked gets linked to it
   mesh: null,          // ✏️ a mesh part's shape being edited: { part, emode: "point" | "face", sel: [numbers], sym, xray }
   playing: false,      // ▶ the scene runs (locals, motions); stopped while editing
+  linkOneWay: false,   // 🔗 links drawn (• and 🔗 tools): one way (from the point before to the next)
+  linkUse: null,       //    who goes along them: [walk, run, cycle, drive] (null: people)
   fenceKind: "railing", // 🚧 what the fence tool draws: railing | fence | hedge | wall
   roadKind: "walkway", // 🛣 what the road tool draws: walkway | path | road | street
   walls: "cutaway",    // 🧱 the walls in the view: "up" (all full height), "cutaway" (each as it says) or "down" (all cut); only here, not in the file
@@ -317,6 +319,7 @@ function stillThere(sel, s) {
   if (sel.kind === "roof") return !!s.roofs?.[sel.i];
   if (sel.kind === "slab") return !!s.slabs?.[sel.i];
   if (["column", "beam", "terrace", "pool", "bed"].includes(sel.kind)) return !!s[{ column: "columns", beam: "beams", terrace: "terraces", pool: "pools", bed: "beds" }[sel.kind]]?.[sel.i];
+  if (sel.kind === "link") return (s.paths?.edges || []).some(([p, q]) => (p === sel.a && q === sel.b) || (p === sel.b && q === sel.a));
   if (sel.kind === "fence") return !!s.fences?.[sel.i] && (sel.k === undefined || !!s.fences[sel.i].points[sel.k]);
   if (sel.kind === "road") return !!s.roads?.[sel.i] && (sel.k === undefined || !!s.roads[sel.i].points[sel.k]);
   if (sel.kind === "camera") return !!camerasOf(s)[sel.i ?? 0];
