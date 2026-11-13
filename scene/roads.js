@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { floorTexture } from "../core/kit.js";
 import { roadLine, roadKind, levelY, roadCrossings } from "./data.js";
 import { groundHeight } from "./ground.js";
+import { groundOf } from "./outdoor.js";
 
 const LIFT = 0.025;   // (over the ground: no flicker)
 
@@ -35,7 +36,7 @@ export function buildRoads(root, json) {
   (json.roads || []).forEach((r, index) => {
     if ((r.points || []).length < 2) return;
     const kind = roadKind(r), y0 = levelY(json, r.level);
-    const line = roadLine(r).map((p) => ({ ...p, Y: (p.y ?? (json.ground ? groundHeight(json.ground, p.x, p.z) : y0)) + LIFT }));
+    const line = roadLine(r).map((p) => ({ ...p, Y: (p.y ?? (json.ground ? groundHeight(groundOf(json), p.x, p.z) : y0)) + LIFT }));
     // the sideways direction at each point (the corners' halfway)
     const normals = line.map((p, k) => {
       const a = line[Math.max(0, k - 1)], b = line[Math.min(line.length - 1, k + 1)];

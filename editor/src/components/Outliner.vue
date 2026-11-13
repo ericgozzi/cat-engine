@@ -9,6 +9,7 @@
 // take it off. Each row: 👁 hide / show in the view, 🔒 lock (not picked in the view by mistake).
 // 💡 Lights (lights mode first): the sun, the sky, its own lights, the lamps of placed things and its own light parts,
 // each with a 💡 to switch it off in the view (Ctrl-click: only it on; not saved).
+const ARCH_LIST = [["columns", "column", "🏛", "column"], ["beams", "beam", "➖", "beam"], ["terraces", "terrace", "🪵", "terrace"], ["pools", "pool", "🏊", "pool"], ["beds", "bed", "🌷", "garden bed"]];
 import { FENCE_KINDS } from "@engine/scene/fences.js";
 import { removeDim } from "../actions.js";
 import { stairsRise, stairsSteps, roadKind, roomPoints, polygonArea } from "@engine/scene/data.js";
@@ -393,6 +394,16 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
                   <span class="ic">📏</span> {{ Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]).toFixed(2) }} m
                   <button class="dimx" title="Take it away" @click.stop="removeDim(i)">✖</button>
                 </div>
+              </template>
+            </template>
+            <template v-if="ARCH_LIST.some(([k]) => (s[k] || []).length)">
+              <div class="sub" @click="toggle('arch')"><span class="chev">{{ chev("arch") }}</span> Structure & garden <small>{{ ARCH_LIST.reduce((n, [k]) => n + (s[k] || []).length, 0) }}</small></div>
+              <template v-if="isOpen('arch')">
+                <template v-for="[k, kind, icon, label] in ARCH_LIST" :key="k">
+                  <button v-for="(x, i) in s[k] || []" :key="`${k}${i}`" class="row in" :class="{ on: state.sel?.kind === kind && state.sel.i === i }" @click="pickPlan({ kind, i })">
+                    <span class="ic">{{ icon }}</span> {{ label }} {{ i + 1 }}
+                  </button>
+                </template>
               </template>
             </template>
             <template v-if="(s.fences || []).length">

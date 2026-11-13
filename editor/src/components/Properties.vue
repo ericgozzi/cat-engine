@@ -10,6 +10,7 @@ import { ANIMALS, TOPS, PANTS, HATS, ACCS, TOP_COLORS, PANTS_COLORS, animalOf, n
 import * as A from "../actions.js";
 import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, paramsDef, paramsOf, validateScene, resolveScene, animationsOf, defaultAnimation, animationLength, STILL } from "@engine/index.js";
 import PlanProps from "./PlanProps.vue";
+import ArchProps from "./ArchProps.vue";
 import StageProps from "./StageProps.vue";
 import GroundProps from "./GroundProps.vue";
 import RouteProps from "./RouteProps.vue";
@@ -438,6 +439,7 @@ const usedBy = computed(() => {
 
     <!-- a wall or a room (walls mode) -->
     <PlanProps v-else-if="['wall', 'room', 'roof', 'stairs', 'slab', 'road', 'fence'].includes(sel?.kind)" />
+    <ArchProps v-else-if="['column', 'beam', 'terrace', 'pool', 'bed'].includes(sel?.kind)" />
     <StageProps v-else-if="['camera', 'sun', 'light'].includes(sel?.kind)" />
 
     <!-- a spot or a place -->

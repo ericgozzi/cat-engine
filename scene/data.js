@@ -631,7 +631,7 @@ export function upgradeScene(json) {
 }
 
 // ── Checking a file ─────────────────────────────────────────────────────────
-const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "levels", "roads", "fences", "driveOn", "dims", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
+const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "levels", "roads", "fences", "columns", "beams", "terraces", "pools", "beds", "driveOn", "dims", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
   "groups", "parts", "meshes", "assets", "materials", "locals", "steps", "steps2", "solo", "props", "paths", "spots", "places", "motions", "timeline",
   "build", "routine"]);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -704,6 +704,15 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
       if (g?.name !== undefined && (typeof g.name !== "string" || !/^[\w-]+$/.test(g.name))) err(`${p}.gates[${j}].name`, "letters, numbers, _ and -");
     });
   });
+  // 🏗 columns (where), beams (from a to b), terraces, pools, beds (an outline each)
+  (json.columns || []).forEach((c, i) => { if (!isPt(c?.at)) err(`columns[${i}].at`, "where it is: [x, z]"); if (c?.shape !== undefined && !["round", "square"].includes(c.shape)) err(`columns[${i}].shape`, "round or square"); onLevel(`columns[${i}]`, c); });
+  (json.beams || []).forEach((b, i) => { if (!isPt(b?.a) || !isPt(b?.b)) err(`beams[${i}]`, "a and b: [x, z]"); onLevel(`beams[${i}]`, b); });
+  for (const k of ["terraces", "pools", "beds"]) (json[k] || []).forEach((t, i) => {
+    if (!Array.isArray(t?.points) || t.points.length < 3 || !t.points.every((p) => isPt(p))) err(`${k}[${i}].points`, "its outline: three points or more, [x, z]");
+    if (t?.height !== undefined && !(isNum(t.height) && t.height > 0)) err(`${k}[${i}].height`, "how high (m)");
+    onLevel(`${k}[${i}]`, t);
+  });
+  if (json.ground?.flatten !== undefined && typeof json.ground.flatten !== "boolean") err("ground.flatten", "false: the ground as drawn, not flattened under what's built");
   // 📏 measurements kept on the plan: from a to b ([x, z]), on a floor
   if (json.dims !== undefined && (!Array.isArray(json.dims) || !json.dims.every((d) => isPt(d?.a) && isPt(d?.b)))) err("dims", "measurements: [{ a: [x, z], b: [x, z] }]");
   for (const [k, list] of [["slabs", json.slabs], ["walls", json.walls], ["roofs", json.roofs], ["stairs", json.stairs]]) (list || []).forEach((x, i) => onLevel(`${k}[${i}]`, x));

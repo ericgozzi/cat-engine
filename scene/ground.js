@@ -42,10 +42,35 @@ export function heightsOf(ground) {
   const r = ground?.relief, h = r?.h;
   if (!h || !Object.keys(h).length) return null;
   const step = r.step || 0.25, at = (i, j) => h[`${i},${j}`] || 0;
-  return (x, z) => {
+  const drawn = (x, z) => {
     const fx = x / step, fz = z / step, i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
     return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
   };
+  // (flats: where something's built, flat at its height, easing back into the hills over 1.5 m round it: scene/outdoor.js)
+  const flats = ground.flats || [];
+  if (!flats.length) return drawn;
+  const B = 1.5, ease = (t) => t * t * (3 - 2 * t);
+  return (x, z) => {
+    let y = drawn(x, z), best = 0, to = 0;
+    for (const f of flats) {
+      const d = distanceOut(f.pts, x, z);
+      if (d >= B) continue;
+      const w = 1 - ease(d / B);
+      if (w > best) { best = w; to = f.y; }
+    }
+    return y * (1 - best) + to * best;
+  };
+}
+// how far x, z is outside an outline (0 inside it)
+function distanceOut(pts, x, z) {
+  if (inside(pts, x, z)) return 0;
+  let best = Infinity;
+  for (let k = 0; k < pts.length; k++) {
+    const [ax, az] = pts[k], [bx, bz] = pts[(k + 1) % pts.length], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
+    best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
+  }
+  return best;
 }
 /** The ground's height there (0: flat ground, or outside it). */
 export const groundHeight = (ground, x, z) => heightsOf(ground)?.(x, z) || 0;

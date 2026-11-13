@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { box, mat } from "../core/kit.js";
 import { levelY } from "./data.js";
 import { groundHeight } from "./ground.js";
+import { groundOf } from "./outdoor.js";
 
 export const FENCE_KINDS = {
   railing: { emoji: "🛡", label: "Railing", height: 1, color: "#5C5F66" },
@@ -95,7 +96,7 @@ export function buildFences(root, json) {
     if ((f.points || []).length < 2) return;
     const kind = f.kind in FENCE_KINDS ? f.kind : "railing", K = FENCE_KINDS[kind], height = f.height > 0 ? f.height : K.height;
     const m = mat(f.color || K.color), y0 = levelY(json, f.level);
-    const pts = f.points.map(([x, z, y]) => new THREE.Vector3(x, y ?? (json.ground ? groundHeight(json.ground, x, z) : y0), z));
+    const pts = f.points.map(([x, z, y]) => new THREE.Vector3(x, y ?? (json.ground ? groundHeight(groundOf(json), x, z) : y0), z));
     const g = new THREE.Group();
     g.name = `fence${index}`;
     g.userData.fence = index;

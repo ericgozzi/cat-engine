@@ -23,6 +23,7 @@
 // with three.js's helper (its shape, its cone, where the sun shines; a switched-off one grey; a picked point light: how
 // far it reaches). In any mode, a preview that isn't saved (setLit): night (the sun a moon, the sky dark, the lamps on)
 // and which lights are off.
+import { groundOf } from "@engine/scene/outdoor.js";
 import { roofOutline } from "@engine/scene/roofs.js";
 import { roomPoints, polygonArea, polygonMiddle } from "@engine/scene/data.js";
 import * as THREE from "three";
@@ -32,6 +33,7 @@ import { loadScene, buildGround, groundHeight, placer, defaultLook, TIMELINE_PRO
 import { createMover } from "@engine/workshops/edit3d.js";
 import { createMeshView } from "./meshview.js";
 
+const ARCH_KINDS = ["column", "beam", "terrace", "pool", "bed"];   // (🏗 engine/scene/outdoor.js)
 const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C", BLUE = "#3D7DCA";
 // the routes, in paths mode: the cast's first one, the second, alone; the locals'
 const ROUTE_COLORS = { steps: RED, steps2: BLUE, solo: "#B0407A", local: GREEN };
@@ -139,6 +141,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     }
     if (s.kind === "road" && s.k !== undefined) return onMoved(s, { x: r3(o.position.x), y: r3(o.position.y - 0.08), z: r3(o.position.z) });   // (its dot: 8 cm over it)
     if (s.kind === "fence" && s.k !== undefined) return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
+    if (ARCH_KINDS.includes(s.kind)) return onMoved(s, s.k !== undefined ? { k: s.k, x: r3(o.position.x), z: r3(o.position.z) } : { dx: r3(o.position.x), dz: r3(o.position.z) });
     if (s.kind === "fence") return onMoved(s, { dx: r3(o.position.x), dz: r3(o.position.z) });
     if (s.kind === "room" || s.kind === "slab") return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
     if (s.kind === "road") return onMoved(s, { dx: r3(o.position.x), dz: r3(o.position.z) });   // (its group: at 0, 0 till it's moved)
@@ -229,7 +232,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   // the ground stay as they are, to see where one walks
   const ghosts = new Map();   // a material → its see-through copy
   // (paths mode: all but the floors faded; walls mode: the furniture, not the plan: walls, floors, roofs, stairs)
-  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "stairs", "slab", "road", "fence"].some((k) => x.userData[k] !== undefined)) return true; return false; };
+  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "stairs", "slab", "road", "fence", "arch"].some((k) => x.userData[k] !== undefined)) return true; return false; };
   function ghost(on = mode === "paths" || mode === "walls") {
     if (!current) return;
     const b = new THREE.Box3();
@@ -579,14 +582,26 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (!off) { d.style.left = `${((v.x + 1) / 2) * w}px`; d.style.top = `${((1 - v.y) / 2) * h}px`; }
     }
     // what's being drawn: a wall's length, a room's or a roof's size
-    const p = drawAt, on = tool && draft && p && (tool === "wall" || tool === "room" || tool === "roof" || tool === "slab" || tool === "measure");
+    const p = drawAt, on = tool && draft && p && (tool === "wall" || tool === "room" || tool === "roof" || tool === "slab" || tool === "measure" || tool === "beam");
     draftLabel.style.display = on ? "" : "none";
     if (!on) return;
-    draftLabel.textContent = tool === "wall" || tool === "measure" ? `${Math.hypot(p[0] - draft[0], p[1] - draft[1]).toFixed(2)} m` : `${Math.abs(p[0] - draft[0]).toFixed(2)} × ${Math.abs(p[1] - draft[1]).toFixed(2)} m`;
+    draftLabel.textContent = tool === "wall" || tool === "measure" || tool === "beam" ? `${Math.hypot(p[0] - draft[0], p[1] - draft[1]).toFixed(2)} m` : `${Math.abs(p[0] - draft[0]).toFixed(2)} × ${Math.abs(p[1] - draft[1]).toFixed(2)} m`;
     v.set(p[0], floor.y + 0.06, p[1]); current.root.localToWorld(v); v.project(camera);
     draftLabel.style.left = `${((v.x + 1) / 2) * w}px`; draftLabel.style.top = `${((1 - v.y) / 2) * h}px`;
   }
 
+  // a picked terrace, pool or bed: a handle on each corner of its outline
+  function drawOutlinePoints() {
+    const t = current.json[{ terrace: "terraces", pool: "pools", bed: "beds" }[sel.kind]]?.[sel.i];
+    if (!t) return;
+    t.points.forEach(([x, z], k) => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.12, 14, 10), flat(sel.k === k ? YELLOW : NAVY));
+      m.position.set(x, (t.level != null ? yOf(t) : groundY(x, z)) + 0.1, z);
+      m.renderOrder = 8;
+      m.userData.pick = { kind: "archPoint", of: sel.kind, i: sel.i, k };
+      marks.add(m);
+    });
+  }
   // a picked fence: a handle on each of its points
   function drawFencePoints() {
     const f = current.json.fences?.[sel.i];
@@ -851,6 +866,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (current && sel?.kind === "room") return drawRoomEdges();
     if (current && sel?.kind === "road") return drawRoadPoints();
     if (current && sel?.kind === "fence") return drawFencePoints();
+    if (current && ["terrace", "pool", "bed"].includes(sel?.kind)) return drawOutlinePoints();
     if (!current || sel?.kind !== "wall") return;
     const w = current.json.walls?.[sel.i];
     if (!w) return;
@@ -900,7 +916,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     cursor.position.set(p[0], y, p[1]);
     brushRing.position.set(p[0], groundY(p[0], p[1]) + 0.03, p[1]);
     // (the ground's outline or a painted area: its points so far, on to where the mouse is, and back to the first)
-    const poly = (tool === "outline" || tool === "paint" || tool === "road" || tool === "fence" || tool === "roomPoly" || tool === "roofPoly") && Array.isArray(draft?.[0]);
+    const poly = (tool === "outline" || tool === "paint" || tool === "road" || tool === "fence" || tool === "roomPoly" || tool === "roofPoly" || tool === "terrace" || tool === "pool" || tool === "bed") && Array.isArray(draft?.[0]);
     const pts = !draft ? [] : poly ? [...draft, p, ...(draft.length >= 2 && tool !== "road" && tool !== "fence" ? [draft[0]] : [])] : tool === "room" || tool === "roof" || tool === "slab"
       ? [[draft[0], draft[1]], [p[0], draft[1]], [p[0], p[1]], [draft[0], p[1]], [draft[0], draft[1]]]
       : [[draft[0], draft[1]], [p[0], p[1]]];
@@ -914,7 +930,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   brushRing.renderOrder = 9;
   brushRing.visible = false;
   drawing.add(brushRing);
-  const groundY = (x, z) => (current?.json.ground ? groundHeight(stroke ? { relief: stroke.relief } : current.json.ground, x, z) : floor.y);
+  const groundY = (x, z) => (current?.json.ground ? groundHeight(stroke ? { relief: stroke.relief } : groundOf(current.json), x, z) : floor.y);   // (🌄 flattened under what's built)
   // one dab of the brush at x, z: the heights near it (within its radius, softer to its edge) go up, down, even out, or level
   function dab(x, z) {
     const r = stroke.relief, step = r.step, R = brush.radius, h = r.h, key = (i, j) => `${i},${j}`;
@@ -1002,6 +1018,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (s.kind === "slab") return current.root.children.find((c) => c.userData.slab === s.i) || null;
     if (s.kind === "road") return current.root.children.find((c) => c.userData.road === s.i) || null;
     if (s.kind === "fence") return current.root.children.find((c) => c.userData.fence === s.i) || null;
+    if (ARCH_KINDS.includes(s.kind)) return current.root.children.find((c) => c.userData.arch?.kind === s.kind && c.userData.arch.i === s.i) || null;
     if (s.kind === "camera") return (s.look ? marks3.cams[s.i ?? 0]?.look : marks3.cams[s.i ?? 0]?.g) || null;
     if (s.kind === "sun") return marks3.sun || null;
     if (s.kind === "light") return marks3.lights[s.i]?.g || null;
@@ -1026,6 +1043,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (road) return { kind: "road", i: road.userData.road };
       const fence = chain.find((o) => o.userData.fence !== undefined);
       if (fence) return { kind: "fence", i: fence.userData.fence };
+      const arch = chain.find((o) => o.userData.arch);
+      if (arch) return { ...arch.userData.arch };
       const stairs = chain.find((o) => o.userData.stairs !== undefined);
       if (stairs) return { kind: "stairs", i: stairs.userData.stairs };
       const wall = chain.find((o) => o.userData.wall !== undefined);
@@ -1195,6 +1214,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       box.setFromObject(o); box.visible = true;
       return;
     }
+    if (ARCH_KINDS.includes(sel.kind)) {   // (a corner's handle, or the whole of it)
+      const h = sel.k !== undefined && marks.children.find((m) => m.userData.pick?.k === sel.k);
+      mover.attach(h || o, { move: true, lift: false, turn: false });
+      box.setFromObject(o); box.visible = true;
+      return;
+    }
     if (sel.kind === "fence") {   // (a point's handle, or the whole fence)
       const h = sel.k !== undefined && marks.children.find((m) => m.userData.pick?.k === sel.k);
       mover.attach(h || o, { move: true, lift: false, turn: false });
@@ -1330,6 +1355,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!placing) {   // a spot or a place first (they're drawn on top)
       const end = ray.intersectObject(marks, true).find((h) => h.object.userData.pick);
       if (end?.object.userData.pick.kind === "roomPoint") { const { id, k } = end.object.userData.pick; return onPick({ kind: "room", id, k }); }
+      if (end?.object.userData.pick.kind === "archPoint") { const { of, i, k } = end.object.userData.pick; return onPick({ kind: of, i, k }); }
       if (end?.object.userData.pick.kind === "fencePoint") { const { i, k } = end.object.userData.pick; return onPick({ kind: "fence", i, k }); }
       if (end?.object.userData.pick.kind === "roadPoint") { const { i, k } = end.object.userData.pick; return onPick({ kind: "road", i, k }); }
       if (end?.object.userData.pick.kind === "roomEdge") { const { id, edge } = end.object.userData.pick; return onPick({ kind: "room", id, edge }); }

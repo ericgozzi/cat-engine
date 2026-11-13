@@ -316,6 +316,7 @@ function stillThere(sel, s) {
   if (sel.kind === "room") return !!s.rooms?.[sel.id];
   if (sel.kind === "roof") return !!s.roofs?.[sel.i];
   if (sel.kind === "slab") return !!s.slabs?.[sel.i];
+  if (["column", "beam", "terrace", "pool", "bed"].includes(sel.kind)) return !!s[{ column: "columns", beam: "beams", terrace: "terraces", pool: "pools", bed: "beds" }[sel.kind]]?.[sel.i];
   if (sel.kind === "fence") return !!s.fences?.[sel.i] && (sel.k === undefined || !!s.fences[sel.i].points[sel.k]);
   if (sel.kind === "road") return !!s.roads?.[sel.i] && (sel.k === undefined || !!s.roads[sel.i].points[sel.k]);
   if (sel.kind === "camera") return !!camerasOf(s)[sel.i ?? 0];

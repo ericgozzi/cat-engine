@@ -10,6 +10,7 @@ import { buildRooms } from "./rooms.js";
 import { buildRoads } from "./roads.js";
 import { buildFences } from "./fences.js";
 import { doorControl } from "./rooms.js";
+import { buildOutdoor, groundOf } from "./outdoor.js";
 import { buildLights } from "./lighting.js";
 import { resolveScene, walkGraph, roomAt, upgradeScene } from "./data.js";
 
@@ -41,10 +42,11 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
   };
 
   // what's there: the ground or the rooms, its own code (a code island), its own things, then the layout
-  if (json.ground) buildGround(root, json.ground, json.materials);
+  if (json.ground) buildGround(root, groundOf(json), json.materials);   // (🌄 flattened under what's built on it)
   const interior = json.rooms || json.walls || json.roofs || json.stairs ? buildRooms(root, json, data.rooms, data.center) : null;
   buildRoads(root, json);   // (🛣 its roads, on the ground or their floor)
-  const fences = buildFences(root, json);   // (🚧 its railings, fences, hedges, garden walls; their gates)
+  const fences = buildFences(root, json);
+  buildOutdoor(root, json);   // (🏗 columns, beams, terraces, pools, garden beds)   // (🚧 its railings, fences, hedges, garden walls; their gates)
   const allDoors = [...(interior?.doors || []), ...fences.doors];
   const stageLights = buildLights(root, json.lights);   // (its own lights: on, by their names)
   json.build?.({ g: root, ctx }, KIT);

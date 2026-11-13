@@ -1040,7 +1040,7 @@ export function removeFloor(id) {
 export function moveToFloor(sel, id) {
   const ground = levelOf(state.scene, null).id, to = id === ground ? null : id;
   change(`moved to another floor`, (s) => {
-    const x = sel.kind === "room" ? s.rooms[sel.id] : s[{ wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", road: "roads", fence: "fences" }[sel.kind]]?.[sel.i];
+    const x = sel.kind === "room" ? s.rooms[sel.id] : s[{ wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", road: "roads", fence: "fences", ...ARCH }[sel.kind]]?.[sel.i];
     if (!x) return;
     if (to == null) delete x.level; else x.level = to;
   });
@@ -1286,6 +1286,46 @@ export function removeGate(i, j) {
   change(`took a gate out`, (s) => { s.fences[i].gates.splice(j, 1); if (!s.fences[i].gates.length) delete s.fences[i].gates; });
 }
 
+// ── 🏗 Structure and outdoors: columns, beams, terraces, pools, garden beds (engine/scene/outdoor.js) ──
+export const ARCH = { column: "columns", beam: "beams", terrace: "terraces", pool: "pools", bed: "beds" };
+const ARCH_NAME = { column: "a column", beam: "a beam", terrace: "a terrace", pool: "a pool", bed: "a garden bed" };
+export function addColumn(at) {
+  let i;
+  change(`a column`, (s) => { i = (s.columns ??= []).push(onFloor({ at: [r2(at[0]), r2(at[1])] })) - 1; });
+  select({ kind: "column", i });
+}
+export function addBeam(a, b) {
+  if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.1) return;
+  let i;
+  change(`a beam`, (s) => { i = (s.beams ??= []).push(onFloor({ a: [r2(a[0]), r2(a[1])], b: [r2(b[0]), r2(b[1])] })) - 1; });
+  select({ kind: "beam", i });
+}
+/** A terrace, a pool or a garden bed over an outline. */
+export function addOutline(kind, points) {
+  const pts = points.map((p) => [r2(p[0]), r2(p[1])]);
+  if (pts.length < 3 || polygonArea(pts) < 0.1) return;
+  let i;
+  change(ARCH_NAME[kind], (s) => { i = (s[ARCH[kind]] ??= []).push(onFloor({ points: pts })) - 1; });
+  select({ kind, i });
+}
+export function setArch(kind, i, patch, what = `changed ${ARCH_NAME[kind]}`) {
+  change(what, (s) => { const x = s[ARCH[kind]][i]; for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete x[k]; else x[k] = v; } });
+}
+/** Moved whole by dx, dz (or one of its outline's corners, k, to x, z). */
+export function moveArch(kind, i, { dx, dz, k, x, z }) {
+  change(`moved ${ARCH_NAME[kind]}`, (s) => {
+    const o = s[ARCH[kind]][i], sh = (p) => [r2(p[0] + dx), r2(p[1] + dz)];
+    if (k !== undefined) { o.points[k] = [r2(x), r2(z)]; return; }
+    if (o.at) o.at = sh(o.at);
+    if (o.a) { o.a = sh(o.a); o.b = sh(o.b); }
+    if (o.points) o.points = o.points.map(sh);
+  });
+}
+export function removeArch(kind, i) {
+  select(null);
+  change(`deleted ${ARCH_NAME[kind]}`, (s) => { const k = ARCH[kind]; s[k].splice(i, 1); if (!s[k].length) delete s[k]; });
+}
+
 // ── Slabs: a floor with no room (a landing, a terrace): rect [x, z, w, d], its colour, its floor ──
 export function addSlab(p, q) {
   const x = r2(Math.min(p[0], q[0])), z = r2(Math.min(p[1], q[1])), w = r2(Math.abs(q[0] - p[0])), d = r2(Math.abs(q[1] - p[1]));
@@ -1451,6 +1491,9 @@ export function mirrorScene(axis) {
     for (const st of s.stairs || []) { st.at = pt(st.at); st.turn = turn(st.turn); }
     for (const rd of s.roads || []) { rd.points = rd.points.map(pt); for (const l of rd.lanes || []) l.at = -(l.at ?? 0); }
     for (const f of s.fences || []) f.points = f.points.map(pt);
+    for (const c of s.columns || []) c.at = pt(c.at);
+    for (const b of s.beams || []) { b.a = pt(b.a); b.b = pt(b.b); }
+    for (const k of ["terraces", "pools", "beds"]) for (const t of s[k] || []) t.points = t.points.map(pt).reverse();
     for (const d of s.dims || []) { d.a = pt(d.a); d.b = pt(d.b); }
     for (const it of s.layout || []) { if (axis === "x") it.x = fx(it.x || 0); else it.z = fz(it.z || 0); it.turn = turn(it.turn); }
     for (const p of s.parts || []) if (p.at) { p.at = pt3(p.at); if (p.rot) p.rot = [p.rot[0], deg(p.rot[1]), p.rot[2]]; }
@@ -2407,6 +2450,12 @@ export function finishShape() {
   if (state.tool === "roomPoly") {   // (⬠ a room, point by point: three at least)
     if (!Array.isArray(pts?.[0]) || pts.length < 3) return false;
     addRoomShape(pts, state.roomWalls);
+    state.draft = null;
+    return true;
+  }
+  if (["terrace", "pool", "bed"].includes(state.tool)) {   // (🏗 an outline: three points at least)
+    if (!Array.isArray(pts?.[0]) || pts.length < 3) return false;
+    addOutline(state.tool, pts);
     state.draft = null;
     return true;
   }

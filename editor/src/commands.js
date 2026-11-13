@@ -13,7 +13,8 @@ import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, rem
 export const COPY = { item: copyItem, part: copyPart, local: copyLocal, group: copyGroup, light: copyLight, camera: (_, s) => copyCamera(s.i ?? 0) };
 export const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom, group: removeGroup, route: (_, s) => removeStep(s.key, s.j), node: removeNode,
   place: (_, s) => (s.k !== undefined ? removePlacePoint(s.name, s.owner, s.k) : removePlace(s.name)), spot: removeSpot,
-  clip: (_, s) => removeClip(s.t, s.i), tkey: (_, s) => removeTlKey(s.t, s.i), track: (_, s) => removeTrack(s.t), roof: removeRoof, stairs: removeStairs, slab: removeSlab, road: removeRoad, fence: removeFence, light: removeLight, camera: (_, s) => removeCamera(s.i ?? 0) };
+  clip: (_, s) => removeClip(s.t, s.i), tkey: (_, s) => removeTlKey(s.t, s.i), track: (_, s) => removeTrack(s.t), roof: removeRoof, stairs: removeStairs, slab: removeSlab, road: removeRoad, fence: removeFence,
+  column: (_, s) => A.removeArch("column", s.i), beam: (_, s) => A.removeArch("beam", s.i), terrace: (_, s) => A.removeArch("terrace", s.i), pool: (_, s) => A.removeArch("pool", s.i), bed: (_, s) => A.removeArch("bed", s.i), light: removeLight, camera: (_, s) => removeCamera(s.i ?? 0) };
 const key = (sel) => sel.i ?? sel.id ?? sel.name;
 
 /** All that's picked, copied (several: one step); the copies are picked. */
@@ -86,6 +87,11 @@ export function addItems() {
     { group: "🏛 Architecture", emoji: "🪜", label: "Stairs", hint: "click their foot", run: tool("stairs") },
     { group: "🏛 Architecture", emoji: "⬛", label: "A floor (no room)", hint: "a landing, a terrace: two corners", run: tool("slab") },
     { group: "🏛 Architecture", emoji: "🚧", label: "A railing, a fence, a hedge, a garden wall", hint: "point by point", run: tool("fence") },
+    { group: "🏛 Architecture", emoji: "🏛", label: "A column", hint: "click where it stands", run: tool("column") },
+    { group: "🏛 Architecture", emoji: "➖", label: "A beam", hint: "two clicks", run: tool("beam") },
+    { group: "🏛 Architecture", emoji: "🪵", label: "A terrace", hint: "corner by corner", run: tool("terrace") },
+    { group: "🏛 Architecture", emoji: "🏊", label: "A pool", hint: "corner by corner", run: tool("pool") },
+    { group: "🏛 Architecture", emoji: "🌷", label: "A garden bed", hint: "corner by corner", run: tool("bed") },
     { group: "🏛 Architecture", emoji: "📏", label: "The tape measure", hint: "two clicks: it stays on the plan", run: tool("measure") },
     { group: "🏛 Architecture", emoji: "⇋", label: "Mirror it all, left–right", hint: "walls, rooms, things, paths", run: () => A.mirrorScene("x") },
     { group: "🏛 Architecture", emoji: "⇅", label: "Mirror it all, front–back", hint: "walls, rooms, things, paths", run: () => A.mirrorScene("z") },
