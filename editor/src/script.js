@@ -115,6 +115,11 @@ export function scriptNames(scene) {
     camera: scene ? camerasOf(scene).map((c) => c.name).filter(Boolean) : [],
     where: [...new Set([...Object.keys(data.spots || {}), ...Object.keys(data.places || {}), ...Object.keys(data.rooms || {}), ...things])],
     tappable: [...new Set([...things, ...cast, ...locals])],
+    // 🚪 the doors that open (a styled door, a window's shutters, a fence's gate), by their names
+    door: [
+      ...(scene?.walls || []).flatMap((w, i) => (w.openings || []).map((o, j) => ((o.type === "door" && o.style) || o.shutters ? o.name || `wall${i}.${j}` : null))),
+      ...(scene?.fences || []).flatMap((f, i) => (f.gates || []).map((g, j) => g.name || `fence${i}.${j}`)),
+    ].filter(Boolean),
   };
 }
 

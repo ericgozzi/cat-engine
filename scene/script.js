@@ -24,6 +24,12 @@
 // A box's setting uses one with $: "who": "$friend" (the input itself), "text": "$greeting, $friend!" (in the text).
 
 const F = (key, label, kind, more = {}) => ({ key, label, kind, ...more });
+/** "hat: cowboy, top: hawaiian" → { hat: "cowboy", top: "hawaiian" } (a Wear box's clothes). */
+export function clothesOf(text) {
+  const out = {};
+  for (const bit of String(text || "").split(/[,;]/)) { const [k, v] = bit.split(":").map((x) => x?.trim()); if (k && v) out[k] = v; }
+  return out;
+}
 /**
  * What a box can be: its emoji, label, group (its colour: when / someone / world / camera / flow), its settings
  * (fields: key, label, kind, default; optional: it may be left empty; more: shown only when the box is opened up),
@@ -37,6 +43,7 @@ export const SCRIPT_NODES = {
   start: { group: "when", emoji: "▶", label: "When it starts", fields: [] },
   tap: { group: "when", emoji: "👆", label: "When tapped", fields: [F("on", "What (empty: anything)", "tappable", { optional: true })] },
   every: { group: "when", emoji: "🔁", label: "Every…", fields: [F("seconds", "Seconds", "number", { default: 10 })] },
+  heard: { group: "when", emoji: "📡", label: "When a signal comes", fields: [F("signal", "Signal", "text", { default: "go" })] },
 
   // ── someone ──
   appear: {
@@ -45,9 +52,15 @@ export const SCRIPT_NODES = {
   },
   walk: {
     group: "someone", only: "script", emoji: "🚶", label: "Walk to",
-    fields: [F("who", "Who", "who"), F("to", "Where", "where"), F("run", "Run", "bool", { default: false })],
+    fields: [F("who", "Who", "who"), F("to", "Where", "where"), F("run", "Run", "bool", { default: false }),
+      F("by", "Going by", "choice", { options: ["walk", "run", "cycle", "drive"], optional: true, more: true })],   // (by: the paths and lanes for it; empty: as Run says)
     outs: [{ id: "next", label: "there" }, { id: "off", label: "setting off" }],
   },
+  wear: {
+    group: "someone", only: "script", emoji: "👗", label: "Wear",
+    fields: [F("who", "Who", "who"), F("clothes", "Clothes (hat: cowboy, top: hawaiian…)", "text", { default: "hat: cowboy" }), F("animal", "As (an animal)", "animal", { optional: true, more: true })],
+  },
+  leave: { group: "someone", only: "script", emoji: "👋", label: "Leaves", fields: [F("who", "Who", "who"), F("to", "Walking to (empty: just goes)", "where", { optional: true })] },
   do: {
     group: "someone", only: "script", emoji: "🕺", label: "Do a move",
     fields: [F("who", "Who", "who"), F("move", "Move", "move", { default: "wave" }), F("for", "For (s; empty: keeps at it)", "number", { default: 2, optional: true })],
@@ -62,12 +75,24 @@ export const SCRIPT_NODES = {
     group: "world", emoji: "💡", label: "A lamp",
     fields: [F("lamp", "Lamp", "lamp"), F("on", "On", "bool", { default: true }), F("color", "Colour (empty: as it is)", "color", { optional: true, more: true })],
   },
+  door: {
+    group: "world", emoji: "🚪", label: "A door",
+    fields: [F("door", "Door (or gate, shutters)", "door"), F("act", "It", "choice", { options: ["open", "close", "toggle"], default: "open" })],
+  },
+  move: {
+    group: "world", emoji: "🧳", label: "Move a thing",
+    fields: [F("thing", "Thing", "thing"), F("to", "To (empty: where it is)", "where", { optional: true }), F("turn", "Turned (degrees)", "number", { optional: true, more: true }),
+      F("size", "Size (1: as built)", "number", { optional: true, more: true }), F("color", "Colour", "color", { optional: true, more: true }), F("over", "Over (s)", "number", { default: 1 })],
+  },
+  weather: { group: "world", emoji: "☁️", label: "Weather", fields: [F("clouds", "Clouds (0 clear … 1 overcast)", "number", { default: 0.8 }), F("over", "Over (s)", "number", { default: 3, more: true })] },
   time: { group: "world", emoji: "🕘", label: "Time of day", fields: [F("at", "Time", "text", { default: "21:30" }), F("over", "Over (s)", "number", { default: 3, more: true })] },
 
   // ── the camera ──
   camera: {
     group: "camera", emoji: "🎥", label: "The camera",
-    fields: [F("shot", "A camera (empty: follow)", "camera", { optional: true }), F("follow", "Follow (someone; neither: home)", "who", { optional: true })],
+    fields: [F("shot", "A camera (empty: follow)", "camera", { optional: true }), F("follow", "Follow (someone; neither: home)", "who", { optional: true }),
+      F("on", "Close on (someone)", "who", { optional: true, more: true }), F("frame", "How close", "choice", { options: ["closeup", "portrait", "full", "wide"], optional: true, more: true }),
+      F("zoom", "Zoom (times)", "number", { optional: true, more: true }), F("turn", "Go round (degrees)", "number", { optional: true, more: true })],
   },
 
   // ── a world's story: the scripts, one after the other ──
@@ -77,6 +102,7 @@ export const SCRIPT_NODES = {
   },
 
   // ── wait / choose ──
+  signal: { group: "flow", emoji: "📣", label: "Send a signal", fields: [F("signal", "Signal", "text", { default: "go" })] },
   wait: { group: "flow", emoji: "⏳", label: "Wait", fields: [F("seconds", "Seconds", "number", { default: 1 })] },
   chance: { group: "flow", emoji: "🎲", label: "By chance", fields: [F("percent", "Yes, % of the time", "number", { default: 50 })], outs: [{ id: "yes", label: "yes" }, { id: "no", label: "no" }] },
   night: { group: "flow", emoji: "🌙", label: "If it's night", fields: [], outs: [{ id: "yes", label: "yes" }, { id: "no", label: "no" }] },
@@ -111,7 +137,7 @@ export function inputValues(script, given = {}) {
   for (const i of inputsOf(script)) out[i.name] = given?.[i.name] !== undefined && given[i.name] !== "" ? given[i.name] : i.default ?? "";
   return out;
 }
-const INPUT_KINDS = ["who", "where", "thing", "lamp", "move", "camera", "animal", "text", "number"];
+const INPUT_KINDS = ["who", "where", "thing", "lamp", "move", "camera", "animal", "door", "text", "number"];
 /** What a box still needs: the labels of its fields that aren't optional and aren't set (nor have a default). */
 export function missingFields(node) {
   return (SCRIPT_NODES[node.type]?.fields || []).filter((f) => !f.optional && f.kind !== "bool" && (node[f.key] ?? f.default ?? "") === "").map((f) => f.label);
@@ -239,6 +265,7 @@ export function runScript(world, script, { onStep = () => {}, scripts = null, on
   for (const node of nodes.values()) {
     const s = nodeSettings(node, values);
     if (node.type === "tap") offs.push(world.on("tap", (e) => { if (!s.on || e.thing?.name === s.on || e.character?.name === s.on) fire(node); }));
+    if (node.type === "heard") offs.push(world.on("signal", (e) => { if (e?.name === (s.signal || "go")) fire(node); }));   // (📡 another script's 📣, or the app's world.emit("signal", { name }))
     if (node.type === "every") {
       const secs = Math.max(0.1, Number(s.seconds) || 10);
       let t = 0;
@@ -262,7 +289,9 @@ async function act(world, node, s, early, ctx) {
       if (s.at) p.teleport(where(s.at));
       return void (await p.show());
     }
-    case "walk": { const w = who().walkTo(where(need(s.to, "where")), { run: !!s.run }); early("off"); return void (await w); }
+    case "walk": { const w = who().walkTo(where(need(s.to, "where")), { by: s.by || (s.run ? "run" : "walk") }); early("off"); return void (await w); }
+    case "wear": { const look = clothesOf(s.clothes); if (s.animal) look.animal = s.animal; return void who().wear(look); }
+    case "leave": { const p = who(); if (s.to) await p.walkTo(where(s.to)); return void (await p.hide()); }
     case "do": return void (await who().do(need(s.move, "which move"), Number(s.for) > 0 ? { for: Number(s.for) } : {}));
     case "say": return void (await who().say(s.text ?? ""));
     case "face": return void (await who().face(where(need(s.to, "at what"))));
@@ -275,10 +304,23 @@ async function act(world, node, s, early, ctx) {
       return void (await l.on());
     }
     case "time": return void (await world.time(need(s.at, "what time"), { over: Number(s.over) || 0 }));
+    case "door": { const d = world.door(need(s.door, "which door")); return void (s.act === "close" ? d.close() : s.act === "toggle" ? d.toggle() : d.open()); }
+    case "move": {
+      const t = world.thing(need(s.thing, "which thing")), over = Math.max(0, Number(s.over) || 0), all = [];
+      if (s.to) all.push(t.moveTo(where(s.to), { over }));
+      if (s.turn !== undefined && s.turn !== "") all.push(t.turnTo(Number(s.turn), { over }));
+      if (Number(s.size) > 0) all.push(t.scaleTo(Number(s.size), { over }));
+      if (s.color) all.push(t.color(s.color, { over }));
+      return void (await Promise.all(all));
+    }
+    case "weather": return void (await world.clouds(Math.min(1, Math.max(0, Number(s.clouds) || 0)), { over: Number(s.over) || 0 }));
+    case "signal": return void world.emit("signal", { name: s.signal || "go" });
     case "camera": {
       if (!world.camera) return;   // (a world with no screen)
       if (s.shot) return void (await world.camera.goTo(s.shot));
+      if (s.on) return void (await world.camera.focus(world.character(s.on), { shot: s.frame || "portrait" }));   // (🎥 close on someone)
       if (s.follow) return void world.camera.follow(world.character(s.follow));
+      if (Number(s.zoom) > 0 || Number(s.turn)) { const all = []; if (Number(s.zoom) > 0) all.push(world.camera.zoom(Number(s.zoom))); if (Number(s.turn)) all.push(world.camera.turn(Number(s.turn))); return void (await Promise.all(all)); }
       return void (await world.camera.home());
     }
     case "wait": return void (await world.wait(Math.max(0, Number(s.seconds) || 0)));
@@ -347,7 +389,20 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
         say(`${who}${s.animal ? ".wear({ animal: " + S(s.animal) + " })" : ""};`);
         if (s.at) say(`${who}.teleport(${at(s.at)});`);
         return say(`await ${who}.show();`);
-      case "walk": return say(`await ${who}.walkTo(${at(s.to)}${s.run ? ", { run: true }" : ""});`);
+      case "walk": return say(`await ${who}.walkTo(${at(s.to)}${s.by && s.by !== "walk" ? `, { by: ${S(s.by)} }` : s.run ? ", { run: true }" : ""});`);
+      case "wear": { const look = { ...clothesOf(s.clothes), ...(s.animal ? { animal: s.animal } : {}) }; return say(`${who}.wear(${JSON.stringify(look)});`); }
+      case "leave": if (s.to) say(`await ${who}.walkTo(${at(s.to)});`); return say(`await ${who}.hide();`);
+      case "door": return say(`world.door(${S(s.door)}).${s.act === "close" ? "close" : s.act === "toggle" ? "toggle" : "open"}();`);
+      case "move": {
+        const t = `world.thing(${S(s.thing)})`, o = `{ over: ${Number(s.over) || 0} }`, all = [];
+        if (s.to) all.push(`${t}.moveTo(${at(s.to)}, ${o})`);
+        if (s.turn !== undefined && s.turn !== "") all.push(`${t}.turnTo(${Number(s.turn)}, ${o})`);
+        if (Number(s.size) > 0) all.push(`${t}.scaleTo(${Number(s.size)}, ${o})`);
+        if (s.color) all.push(`${t}.color(${S(s.color)}, ${o})`);
+        return say(all.length > 1 ? `await Promise.all([${all.join(", ")}]);` : all.length ? `await ${all[0]};` : `// (it says nothing to do)`);
+      }
+      case "weather": return say(`await world.clouds(${Number(s.clouds) || 0}, { over: ${Number(s.over) || 0} });`);
+      case "signal": return say(`world.emit("signal", { name: ${S(s.signal || "go")} });`);
       case "do": return say(`await ${who}.do(${S(s.move)}${Number(s.for) > 0 ? `, { for: ${Number(s.for)} }` : ""});`);
       case "say": return say(`await ${who}.say(${S(s.text ?? "")});`);
       case "face": return say(`await ${who}.face(${at(s.to)});`);
@@ -360,7 +415,9 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
       case "time": return say(`await world.time(${S(s.at)}, { over: ${Number(s.over) || 0} });`);
       case "camera":
         if (s.shot) return say(`await world.camera?.goTo(${S(s.shot)});`);
+        if (s.on) return say(`await world.camera?.focus(who(${S(s.on)}), { shot: ${S(s.frame || "portrait")} });`);
         if (s.follow) return say(`world.camera?.follow(who(${S(s.follow)}));`);
+        if (Number(s.zoom) > 0 || Number(s.turn)) return say(`await Promise.all([${[Number(s.zoom) > 0 ? `world.camera?.zoom(${Number(s.zoom)})` : "", Number(s.turn) ? `world.camera?.turn(${Number(s.turn)})` : ""].filter(Boolean).join(", ")}]);`);
         return say(`await world.camera?.home();`);
       case "wait": return say(`await world.wait(${Number(s.seconds) || 0});`);
       case "end": return say(`return end(${S(n.as || "done")});`);
@@ -385,7 +442,7 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
     }
     if (n.type === "walk" && outs.off?.length) {   // (as they set off, and once they're there)
       const s = v(n);
-      lines.push(`${ind}const ${fn(id)}_walk = who(${S(n.who ?? "")}).walkTo(${refsOf(s.to).length ? S(s.to) : S(where(s.to))}${s.run ? ", { run: true }" : ""});`);
+      lines.push(`${ind}const ${fn(id)}_walk = who(${S(n.who ?? "")}).walkTo(${refsOf(s.to).length ? S(s.to) : S(where(s.to))}${s.by && s.by !== "walk" ? `, { by: ${S(s.by)} }` : s.run ? ", { run: true }" : ""});`);
       lines.push(`${ind}await Promise.all([`, `${ind}  ${fn(id)}_walk,`, `${ind}  (async () => {`);
       next(outs.off, ind + "    ", seen);
       lines.push(`${ind}  })(),`, `${ind}]);`);
@@ -414,10 +471,11 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
     return [`  async function ${fn(id)}() {`, ...body(() => chain(id, "    ", new Set())), "  }"];
   };
   const starts = [...nodes.values()].filter((n) => n.type === "start");
-  const triggers = [...nodes.values()].filter((n) => n.type === "tap" || n.type === "every");
+  const triggers = [...nodes.values()].filter((n) => n.type === "tap" || n.type === "every" || n.type === "heard");
   const main = body(() => { for (const n of starts) next(after.get(n.id)?.next, "    ", new Set([n.id])); });
   const listen = triggers.flatMap((n) => {
     const s = v(n), b = body(() => next(after.get(n.id)?.next, "      ", new Set([n.id])));
+    if (n.type === "heard") return [`  // 📡 When the signal ${S(s.signal || "go")} comes`, `  offs.push(world.on("signal", (e) => {`, `    if (e?.name !== ${S(s.signal || "go")}) return;`, "    (async () => {", ...b, "    })().catch(fail);", "  }));"];
     if (n.type === "tap") return [`  // 👆 When tapped${s.on ? `: ${s.on}` : ""}`, `  offs.push(world.on("tap", (e) => {`,
       ...(s.on ? [`    if (e.thing?.name !== ${S(s.on)} && e.character?.name !== ${S(s.on)}) return;`] : []), "    (async () => {", ...b, "    })().catch(fail);", "  }));"];
     return [`  // 🔁 Every ${Number(s.seconds) || 10} s`, "  {", "    let t = 0;", `    offs.push(world.every((dt) => {`, `      t += dt;`, `      if (t < ${Number(s.seconds) || 10}) return;`, `      t -= ${Number(s.seconds) || 10};`,

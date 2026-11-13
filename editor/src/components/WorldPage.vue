@@ -88,7 +88,7 @@ async function build() {
     listPoints();
     sceneViews.value = w.camera.spots.filter((n) => n.includes(":"));
     const n = w.names();
-    storyNames.value = { lamp: n.lamps, thing: n.things, camera: w.camera.spots, where: points.value, who: (state.config?.cast || []).map((c) => c.id) };
+    storyNames.value = { lamp: n.lamps, thing: n.things, camera: w.camera.spots, where: points.value, who: (state.config?.cast || []).map((c) => c.id), door: w.doors?.() || [] };
     pick(picked.value);
   } catch (e) { error.value = e.message; }
 }

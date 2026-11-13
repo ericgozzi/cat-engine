@@ -21,6 +21,9 @@ const hidden = computed(() => def.value.fields.some((f) => f.more) && !opened.va
 const spread = (i, n) => ({ left: `${((i + 1) / (n + 1)) * 100}%` });
 
 const value = (f) => node.value[f.key] ?? f.default ?? "";
+// (a choice's words: how it's shown)
+const CHOICE = { walk: "🚶 walking", run: "🏃 running", cycle: "🚲 by bike", drive: "🚗 by car", open: "opens", close: "closes", toggle: "opens or closes",
+  closeup: "close up", portrait: "a portrait", full: "all of them", wide: "wide" };
 async function set(f, v) {
   if (f.kind === "number") return ed.setField(node.value.id, f.key, v === "" ? undefined : Number(v));
   if (f.kind === "bool") return ed.setField(node.value.id, f.key, v);
@@ -63,6 +66,10 @@ const givenOf = (e, inp) => (inp.kind === "number" && e.target.value !== "" ? Nu
             <input type="color" :value="value(f) || '#FFD58A'" @change="set(f, $event.target.value)">
             <button v-if="node[f.key]" class="x" title="As it is" @click.prevent="set(f, '')">✕</button>
           </span>
+          <select v-else-if="f.kind === 'choice'" :value="value(f)" @change="set(f, $event.target.value)">
+            <option v-if="f.optional" value="">(as usual)</option>
+            <option v-for="o in f.options" :key="o" :value="o">{{ CHOICE[o] || o }}</option>
+          </select>
           <span v-else-if="f.kind === 'script'" class="row">
             <select :value="value(f)" @change="set(f, $event.target.value)">
               <option value="">Pick a script…</option>

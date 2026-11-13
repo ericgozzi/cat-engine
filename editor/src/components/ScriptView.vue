@@ -24,7 +24,7 @@ const tryScene = ref(null);
 watch(tryFile, async (f) => { tryScene.value = f ? await api.readFile(f).catch(() => null) : null; }, { immediate: true });
 const names = computed(() => S.withInputs(S.scriptNames(tryScene.value), doc.value.inputs || []));
 // its inputs: what it's given by the one who plays it (a world's story), each with a default; a box uses one as $name
-const INPUT_KINDS = { who: "🙂 someone", where: "📍 somewhere", thing: "🪑 a thing", lamp: "💡 a lamp", move: "🕺 a move", camera: "🎥 a camera", animal: "🐾 an animal", text: "💬 words", number: "🔢 a number" };
+const INPUT_KINDS = { who: "🙂 someone", where: "📍 somewhere", thing: "🪑 a thing", lamp: "💡 a lamp", door: "🚪 a door", move: "🕺 a move", camera: "🎥 a camera", animal: "🐾 an animal", text: "💬 words", number: "🔢 a number" };
 const inputs = computed(() => doc.value.inputs || []);
 function rename(i, e) { if (!S.renameInput(i, e.target.value.trim())) e.target.value = inputs.value[i].name; }
 const linkProblems = computed(() => (isCode.value ? [] : validateScript(doc.value).filter((p) => p.path.startsWith("links") || !p.path)));
