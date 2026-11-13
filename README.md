@@ -150,6 +150,7 @@ buttons, examples and a script of your own to run and keep.
 | `scene/props.js` | `createProps(parent)` → `add(asset, place, { p, scale, offset, phase })`: things an app shows now and then, popping in and out (`show(on)`), their motions running |
 | `scene/view.js` | `createSceneView(el, { scenes })` → `show(id, kinds, looks)`: one scene at a time on a stage, day and night |
 | `docs/scene-format.md` | the scene file format |
+| `docs/architecture.md` | building with the editor's 🏛 Architecture mode: walls, rooms, doors, floors, stairs, roofs, roads, outdoors |
 | `content/` | the starter pack |
 | `editor/` | **the scene editor** (Vite + Vue): build any scene with the mouse ([its guide](editor/README.md)) |
 | `workshops/`, `server.mjs` | the workshops and their server (only on your computer); `workshops/api.mjs` is what both save with |
