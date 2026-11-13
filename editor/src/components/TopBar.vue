@@ -1,6 +1,7 @@
 <script setup>
 // The bar at the top: scenes, assets, materials, characters or moves, which one, undo / redo, and how saving is
 // going. ▶ Play: the scene alive, to rehearse in (PlayPage.vue). ＋ New asset / material / character / animation makes one (a file of its own). ⚙ Settings: the editor's own.
+import { view } from "../viewapi.js";
 import { computed, ref } from "vue";
 import ExportDialog from "./ExportDialog.vue";
 const exporting = ref(false);
@@ -60,6 +61,7 @@ function switchTo(doc) {
     <button class="ib" :disabled="!state.undo.length" :title="lastUndo ? `Undo: ${lastUndo} (Ctrl Z)` : 'Nothing to undo'" aria-label="Undo" @click="undo">↶</button>
     <button class="ib" :disabled="!state.redo.length" :title="lastRedo ? `Redo: ${lastRedo} (Ctrl Y)` : 'Nothing to redo'" aria-label="Redo" @click="redo">↷</button>
     <span class="status" :class="{ off: !state.status.ok }">{{ state.status.text }}</span>
+    <button class="btn find" title="Find anything to do: a tool, a mode, a floor, a scene to open… (F3 · Ctrl K)" @click="view.search?.()">🔍</button>
     <span class="tabs"><button :class="{ on: state.page === 'settings' }" title="The editor's own settings: its theme, hints, snapping" @click="state.page = state.page === 'settings' ? null : 'settings'">⚙ Settings</button></span>
   </header>
 </template>
@@ -91,4 +93,5 @@ function switchTo(doc) {
 .status::before { content: "● "; color: var(--good); }
 .status.off::before { color: var(--red); }
 @media (max-width: 1100px) { .file { display: none; } }
+.find { white-space: nowrap; padding: 2px 8px; font-size: 15px; }
 </style>

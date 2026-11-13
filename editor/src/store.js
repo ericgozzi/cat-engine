@@ -40,6 +40,7 @@ export const state = reactive({
   linking: null,       // a walking point's name: the next one clicked gets linked to it
   mesh: null,          // ✏️ a mesh part's shape being edited: { part, emode: "point" | "face", sel: [numbers], sym, xray }
   playing: false,      // ▶ the scene runs (locals, motions); stopped while editing
+  walkCheck: { from: null, to: null, by: "walk" },   // 🧭 the walk being checked (paths mode's 🧭)
   linkOneWay: false,   // 🔗 links drawn (• and 🔗 tools): one way (from the point before to the next)
   linkUse: null,       //    who goes along them: [walk, run, cycle, drive] (null: people)
   fenceKind: "railing", // 🚧 what the fence tool draws: railing | fence | hedge | wall
@@ -55,7 +56,7 @@ export const state = reactive({
   status: { ok: true, text: "Loading…" },
   error: null,         // a problem with the file (from the server's check), or a failed save
   undo: [], redo: [],  // what each step was ("moved sofa"): the scenes themselves are kept outside (U, R)
-  show: { paths: true, spots: true, places: false, grid: true, roofs: true, stage: true },   // (stage: the camera, the sun, the lights)
+  show: { paths: true, spots: true, places: false, grid: true, roofs: true, stage: true, furniture: true, walls: true, outdoor: true, dims: true },   // (the last four: 🏛 Architecture's layers)   // (stage: the camera, the sun, the lights)
   roomWalls: true,     // walls mode's ＋ Room: its walls too
   // 🧲 snapping (moving with G or the arrows; kept in the browser): on (Shift Tab; Ctrl while moving: the other way,
   // Shift: free), to: "increment" (by 5 cm, 15°, ×0.1 from where it was) | "grid" (onto the 5 cm grid) | "surface" (onto

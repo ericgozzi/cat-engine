@@ -70,6 +70,7 @@ function openAdd() {
 const openMenu = (at) => { const items = contextItems(); if (items.length) palette.value = { title: "", placeholder: "Do…", items, at }; };
 view.menu = openMenu;
 view.add = () => setTimeout(openAdd);   // (from the menu: after it's closed)
+view.search = () => openSearch();   // (the top bar's 🔍)
 const openSearch = () => { palette.value = { title: "", placeholder: "What to do… (type: top, undo, add chair, open cinema)", items: allCommands(), at: null }; };
 // ✏️ editing a mesh's shape: Tab done, 1 points, 2 edges, 3 faces, 4 sculpt, E extrude, I inset, M merge, X / Del delete, A all,
 // Ctrl R loop cut, O soft (the points nearby follow), Esc lets go
@@ -96,7 +97,7 @@ function keys(e) {
   if (state.mesh && meshKeys(e)) return;
   if (e.key === "Tab" && !e.shiftKey && state.sel?.kind === "part" && state.scene?.parts?.[state.sel.i]?.shape === "mesh") { e.preventDefault(); editMesh(true); return; }
   const mod = e.ctrlKey || e.metaKey;
-  if (e.key === "F3") { e.preventDefault(); openSearch(); return; }
+  if (e.key === "F3" || ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K" || (e.shiftKey && (e.key === "p" || e.key === "P"))))) { e.preventDefault(); openSearch(); return; }   // (F3, Ctrl K, Ctrl Shift P)
   if (state.doc === "script" && !mod) return;   // (a script: its page has the keys; Ctrl Z / Ctrl Y still undo and redo)
   if (!mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "a" && state.doc !== "move") { e.preventDefault(); openAdd(); return; }
   if (!mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "c" && state.doc !== "move") { e.preventDefault(); view.vp?.cursorHome(); return; }

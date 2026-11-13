@@ -194,6 +194,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       current?.showRoofs?.(show.roofs !== false);
       drawLabels();
       showFloors();
+      applyLayers();
       drawOverlay();
       if (!keepCamera) frame(undefined, true);
       select(sel);
@@ -554,10 +555,29 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       label(`📏 ${l.toFixed(2)} m`, new THREE.Vector3((ax + bx) / 2, y, (az + bz) / 2));
     }
   }
+  // 👁 the layers (Architecture's eye bar): the furniture, the walls, outdoors, the measurements, each shown or not
+  function layerOf(o) {
+    const u = o.userData;
+    if (u.wall !== undefined) return "walls";
+    if (u.arch || u.fence !== undefined || u.road !== undefined) return "outdoor";
+    if (u.item !== undefined || u.layoutItem !== undefined || u.part !== undefined || u.local !== undefined) return "furniture";
+    return null;
+  }
+  function applyLayers() {
+    if (!current) return;
+    for (const c of current.root.children) {
+      const layer = layerOf(c);
+      if (!layer) continue;
+      const off = show[layer] === false;
+      if (off && c.visible) { c.visible = false; c.userData.layerHid = true; }
+      else if (!off && c.userData.layerHid) { c.visible = true; delete c.userData.layerHid; }
+    }
+    dimLines.visible = show.dims !== false;
+  }
   function drawLabels() {
     labelLayer.replaceChildren();
     labels = [];
-    drawDims();
+    if (show.dims !== false) drawDims(); else for (const o of [...dimLines.children]) { dimLines.remove(o); o.geometry.dispose(); }
     if (mode !== "walls" || !current) return;
     for (const r of Object.values(current.json.rooms || {})) {
       if (!onThisFloor(r)) continue;
@@ -591,6 +611,29 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     draftLabel.style.left = `${((v.x + 1) / 2) * w}px`; draftLabel.style.top = `${((1 - v.y) / 2) * h}px`;
   }
 
+  // 🧭 a walk: a thick orange line along it, an arrow at its end; the points it can't reach, red rings
+  const walkLine = new THREE.Group();
+  walkLine.userData.overlay = true;
+  world.add(walkLine);
+  function drawWalk(points, bad = []) {
+    for (const o of [...walkLine.children]) { walkLine.remove(o); o.geometry.dispose(); o.material.dispose(); }
+    if (points?.length >= 2) {
+      const curve = new THREE.CatmullRomCurve3(points.map(([x, z, y = 0]) => new THREE.Vector3(x, y + 0.12, z)), false, "catmullrom", 0);
+      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, points.length * 6, 0.05, 6), new THREE.MeshBasicMaterial({ color: "#F08A00", depthTest: false, transparent: true, opacity: 0.9 }));
+      tube.renderOrder = 13;
+      walkLine.add(tube);
+      const [x, z, y = 0] = points.at(-1), end = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), new THREE.MeshBasicMaterial({ color: "#F08A00", depthTest: false }));
+      end.position.set(x, y + 0.12, z);
+      end.renderOrder = 13;
+      walkLine.add(end);
+    }
+    for (const [x, z, y = 0] of bad) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: RED, depthTest: false, transparent: true }));
+      ring.position.set(x, y + 0.1, z);
+      ring.renderOrder = 13;
+      walkLine.add(ring);
+    }
+  }
   // a picked terrace, pool or bed: a handle on each corner of its outline
   function drawOutlinePoints() {
     const t = current.json[{ terrace: "terraces", pool: "pools", bed: "beds" }[sel.kind]]?.[sel.i];
@@ -1897,7 +1940,9 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     },
     /** A mesh being edited shown with this shape, not saved yet (its outline while it's drawn). */
     liveMesh: (md) => meshView.live(md),
-    setShow(s) { show = { ...show, ...s }; grid.visible = show.grid; current?.showRoofs?.(show.roofs !== false); drawOverlay(); },
+    setShow(s) { show = { ...show, ...s }; grid.visible = show.grid; current?.showRoofs?.(show.roofs !== false); applyLayers(); drawOverlay(); drawLabels(); },
+    /** 🧭 A walk to show: its points ([x, z, y]), ok (found: orange; else nothing), or null: none. */
+    setWalk(points, bad = []) { drawWalk(points, bad); },
     /** Placing: true (on what is clicked), "floor" (on the floor, through what stands there), or false. */
     setPlacing(on) { placing = on; renderer.domElement.style.cursor = on ? "crosshair" : ""; },
     /** Run the scene (locals, what moves on its own), or hold it still (show() it again for its first pose). from: its time now (seek's). */

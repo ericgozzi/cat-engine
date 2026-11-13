@@ -747,6 +747,50 @@ export function nodeNear([x, z], d = 0.15) {
   return best;
 }
 const linked = (edges, a, b) => (edges || []).some(([p, q]) => (p === a && q === b) || (p === b && q === a));
+// ── 🧭 Checking the network: a walk from a point to another (by walking, running, cycling, driving), there and back;
+// every point that can't be reached from the rest ──
+/** The walking point nearest x, z on the floor worked on (or null). */
+export function nodeAt([x, z]) {
+  const nodes = nodesHere(resolveScene(state.scene).nodes);
+  let best = null, bd = 1.5;
+  for (const [n, [nx, nz]] of Object.entries(nodes)) { const d = Math.hypot(nx - x, nz - z); if (d < bd) { bd = d; best = n; } }
+  return best;
+}
+/** The walk from a to b: { there: [names] | null, back: [names] | null, length (m) }. */
+export function checkWalk(a, b, by = "walk") {
+  const d = resolveScene(state.scene), g = walkGraph(d.nodes, d.edges);
+  const there = g.route(a, b, { strict: true, by }), back = g.route(b, a, { strict: true, by });
+  let length = 0;
+  if (there) for (let k = 1; k < there.length; k++) { const p = d.nodes[there[k - 1]], q = d.nodes[there[k]]; length += Math.hypot(q[0] - p[0], q[1] - p[1], (q[2] ?? 0) - (p[2] ?? 0)); }
+  return { there, back, length, nodes: d.nodes };
+}
+/** 🩺 The whole network: the points that can't be reached from the biggest group of them (walking), and the one-way
+ *  links that lead somewhere there's no way back from. → { groups, alone: [names], noWayBack: [[a, b]] } */
+export function checkNetwork(by = "walk") {
+  const d = resolveScene(state.scene), names = Object.keys(d.nodes), next = {};
+  for (const [a, b, m] of d.edges) {
+    if (m?.use ? !m.use.includes(by) : by === "drive") continue;
+    (next[a] ??= new Set()).add(b);
+    if (!m?.oneWay) (next[b] ??= new Set()).add(a);
+  }
+  // the groups, linked either way (a one-way link still joins them)
+  const both = {};
+  for (const [a, b, m] of d.edges) { if (m?.use ? !m.use.includes(by) : by === "drive") continue; (both[a] ??= new Set()).add(b); (both[b] ??= new Set()).add(a); }
+  const seen = new Set(), groups = [];
+  for (const n of names) {
+    if (seen.has(n)) continue;
+    const g = [], stack = [n];
+    seen.add(n);
+    while (stack.length) { const u = stack.pop(); g.push(u); for (const v of both[u] || []) if (!seen.has(v)) { seen.add(v); stack.push(v); } }
+    groups.push(g);
+  }
+  groups.sort((p, q) => q.length - p.length);
+  const alone = groups.slice(1).flat();
+  const g = walkGraph(d.nodes, d.edges), noWayBack = [];
+  for (const [a, b, m] of d.edges) if (m?.oneWay && (!m.use || m.use.includes(by)) && !g.route(b, a, { strict: true, by })) noWayBack.push([a, b]);
+  return { groups: groups.length, alone, noWayBack, nodes: d.nodes };
+}
+
 // 🔗 what a new link is (the • and 🔗 tools' settings): one way or both, and who goes along it (null: people)
 const PEOPLE = ["walk", "run", "cycle"];
 export function newLink(a, b) {

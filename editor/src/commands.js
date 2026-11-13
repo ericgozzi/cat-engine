@@ -1,6 +1,7 @@
 // What the editor can do, as lists: Shift A's (what can be added here, at the 3D cursor) and F3's (everything, found
 // by typing: the views, editing, the modes, adding, opening a file). Also copying and deleting all that's picked
 // (several: one step).
+import { floorsOf, addFloor } from "./actions.js";
 import * as A from "./actions.js";
 import { nextTick } from "vue";
 import { state, undo, redo, select, picked, pickMany, batch, open, hidePicked, hideOthers, showAll, status, tlOf } from "./store.js";
@@ -173,6 +174,19 @@ export function allCommands() {
     ["🎬 Scene", "🪑", "Things mode", "", () => { state.mode = "things"; }, scene && state.mode !== "things"],
     ["🎬 Scene", "🏛", "Architecture: walls, rooms, floors, stairs, roofs, roads", "", () => { state.mode = "walls"; }, scene && state.mode !== "walls"],
     ["🎬 Scene", "🚶", "Paths mode: where they walk", "", () => { state.mode = "paths"; }, scene && state.mode !== "paths"],
+    ["🎬 Scene", "🌍", "Ground mode", "", () => { state.mode = "ground"; }, scene && state.mode !== "ground"],
+    ["🎬 Scene", "📷", "Cameras mode", "", () => { state.mode = "cameras"; }, scene && state.mode !== "cameras"],
+    ["🎬 Scene", "💡", "Lights mode", "", () => { state.mode = "lights"; }, scene && state.mode !== "lights"],
+    ...(scene ? floorsOf().map((f) => ["🏢 Floors", f.ground ? "🏠" : f.y > 0 ? "⬆" : "⬇", `Work on: ${f.label}`, `${f.y} m`, () => { state.level = f.ground ? null : f.id; }, true]) : []),
+    ["🏢 Floors", "＋", "A floor above", "", () => addFloor("above"), scene],
+    ["🏢 Floors", "＋", "A floor below", "", () => addFloor("below"), scene],
+    ["🧱 Walls", "⬆", "Walls up (all full height)", "", () => { state.walls = "up"; }, scene && state.walls !== "up"],
+    ["🧱 Walls", "⤵", "Walls: cutaway (each as it says)", "", () => { state.walls = "cutaway"; }, scene && state.walls !== "cutaway"],
+    ["🧱 Walls", "✂", "Walls down (all cut, a plan)", "", () => { state.walls = "down"; }, scene && state.walls !== "down"],
+    ["🚶 Paths", "🧭", "Check a walk (from a point to another, there and back)", "", () => view.walkCheck?.(), scene],
+    ["🚶 Paths", "🩺", "Check the whole network (points cut off, no way back)", "", () => view.checkNetwork?.(), scene],
+    ...[["furniture", "🪑", "the furniture"], ["walls", "🧱", "the walls"], ["roofs", "🏠", "the roofs"], ["outdoor", "🌳", "outdoors"], ["dims", "📏", "the measurements"]]
+      .map(([k, ic, what]) => ["👁 View", ic, `${state.show[k] !== false ? "Hide" : "Show"} ${what}`, "", () => { state.show[k] = state.show[k] === false; }, scene]),
     ["🎬 Scene", "📚", "Show the library", "", () => { state.bottom = "library"; }, (scene || state.doc === "asset") && state.bottom !== "library"],
     ["🎬 Scene", "🎞", state.doc === "asset" ? "Show its animation" : "Show the timeline", "", () => { state.bottom = "timeline"; }, (scene || state.doc === "asset") && state.bottom !== "timeline"],
   ].filter((c) => c[5]).map(([group, emoji, label, keys, run]) => ({ group, emoji, label, keys, run }));
