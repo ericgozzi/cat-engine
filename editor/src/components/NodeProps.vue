@@ -83,7 +83,7 @@ const spotFromHere = () => { const from = name.value; select(null); state.placin
 
 <style scoped>
 .kind { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
-.grid { display: grid; grid-template-columns: 70px 1fr; gap: 6px 8px; align-items: center; padding: 0 12px; }
+.grid { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; align-items: center; padding: 0 12px; }
 .grid.xz { grid-template-columns: 22px 1fr 22px 1fr; margin-top: 6px; }
 .grid label { font-weight: 600; font-size: 12px; color: var(--ink-2); }
 .pad { padding: 0 12px; margin: 6px 0; }

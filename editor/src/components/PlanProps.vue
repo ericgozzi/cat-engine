@@ -476,7 +476,7 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
 
 <style scoped>
 .kind { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
-.grid { display: grid; grid-template-columns: 70px 1fr; gap: 6px 8px; align-items: center; padding: 0 12px; }
+.grid { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; align-items: center; padding: 0 12px; }
 .grid.xyz { grid-template-columns: 34px 1fr 38px 1fr; }
 .grid.ends { grid-template-columns: 40px 1fr 1fr; }
 .grid.ends b { font-size: 11px; color: var(--ink-2); text-align: center; }

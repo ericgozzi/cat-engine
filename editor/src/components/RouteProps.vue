@@ -133,7 +133,7 @@ const what = (st) => (st.go ? `${st.act || "walk"} to ${st.go.join(", ")}` : `${
 .step .tools { display: flex; gap: 1px; }
 .step .tools button { border: 0; background: none; cursor: pointer; color: var(--ink-2); padding: 0 3px; }
 .step .tools button:disabled { opacity: 0.3; cursor: default; }
-.grid { display: grid; grid-template-columns: 70px 1fr; gap: 6px 8px; align-items: center; padding: 0 12px; }
+.grid { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; align-items: center; padding: 0 12px; }
 .grid.xyz { grid-template-columns: 22px 1fr 22px 1fr; margin-top: 6px; }
 .grid label { font-weight: 600; font-size: 12px; color: var(--ink-2); }
 .warn { color: var(--red); }

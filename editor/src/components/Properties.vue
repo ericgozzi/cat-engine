@@ -4,7 +4,8 @@
 // or a place. A material, a character, an animation or an asset being edited: theirs.
 // Nothing picked: the scene's own settings. Down the side, tabs: what's picked, and the file's own (the scene, the
 // asset…), to see while something is picked.
-import { computed, ref, watch } from "vue";
+import { computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
+import { foldable } from "../folds.js";
 import { state, select, isCast, open, tlOf } from "../store.js";
 import { ANIMALS, TOPS, PANTS, HATS, ACCS, TOP_COLORS, PANTS_COLORS, animalOf, normalizeLook, CHARACTER_LIST } from "@engine/index.js";
 import * as A from "../actions.js";
@@ -195,6 +196,11 @@ const usedBy = computed(() => {
   return keys.flatMap((key) => (A.routeOf(state.scene, key) || []).map((st, j) => ({ key, j, st })).filter(({ st }) => st.spot === s.name)
     .map(({ key, j }) => ({ key, j, label: `${key.startsWith("local:") ? state.scene.locals[Number(key.slice(6))].name || `local ${Number(key.slice(6)) + 1}` : key} ${j + 1}` })));
 });
+// its sections fold: a click on a bar (folds.js; kept in this browser)
+const bodyEl = ref(null);
+let unfold = null;
+onMounted(() => { unfold = foldable(bodyEl.value); });
+onBeforeUnmount(() => unfold?.());
 </script>
 
 <template>
@@ -203,7 +209,7 @@ const usedBy = computed(() => {
       <button :class="{ on: state.sel && propTab === 'picked' }" :disabled="!state.sel" :title="state.sel ? 'What is picked' : 'Nothing picked'" @click="propTab = 'picked'"><Icon :name="state.sel ? pickedIcon : '🎯'" /></button>
       <button :class="{ on: !state.sel || propTab === 'doc' }" :title="DOC_TAB[state.doc]?.[1]" @click="propTab = 'doc'"><Icon :name="DOC_TAB[state.doc]?.[0] || '🎬'" /></button>
     </nav>
-    <div class="body">
+    <div ref="bodyEl" class="body">
     <!-- 🌍 ground mode: the ground -->
     <GroundProps v-if="state.doc === 'scene' && state.mode === 'ground' && !sel" />
     <!-- a placed thing -->
@@ -720,7 +726,7 @@ const usedBy = computed(() => {
 .grid.xyz { grid-template-columns: 22px 1fr 44px 1fr; }
 .grid.vec { grid-template-columns: 50px repeat(3, 1fr); }
 .grid.vec b { font-size: 11px; color: var(--ink-2); text-align: center; }
-.grid label { font-weight: 600; font-size: 12px; color: var(--ink-2); }
+.grid label { font-weight: 500; font-size: 11px; color: var(--ink-2); }
 .check { justify-self: start; }
 .pad { padding: 0 12px; margin: 6px 0; }
 .carried { margin: 2px 12px; font-size: 12px; }

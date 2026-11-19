@@ -189,7 +189,7 @@ onMounted(() => {
     onMeshPick: (ids, add, box) => meshPick(ids, add, box),
     onMeshMoved: (pts, what) => meshMoved(pts, what),
   });
-  vp.setShow(state.show);
+  vp.setShow(shown.value);
   vp.setHidden(state.hidden);
   vp.setLocked(state.locked);
   vp.setLit(state.lit);
@@ -243,6 +243,9 @@ watch(() => ({ ...state.planSnap }), (s) => { vp?.setPlanSnap(s); try { localSto
 const toggleLinkUse = (u) => { const now = state.linkUse || ["walk", "run", "cycle"], next = now.includes(u) ? now.filter((x) => x !== u) : [...now, u]; if (next.length) state.linkUse = next; };
 const LAYERS = [["furniture", "🪑", "the furniture"], ["walls", "🧱", "the walls"], ["roofs", "🏠", "the roofs"], ["outdoor", "🌳", "outdoors: columns, terraces, pools, beds, fences, roads"], ["paths", "🚶", "the paths"], ["dims", "📏", "the measurements"]];
 const WALLS = [["up", "⬆", "Walls up: every wall full height"], ["cutaway", "⤵", "Cutaway: each wall as it says (the ones in the way lower)"], ["down", "✂", "Walls down: every wall cut, like a plan"]];
+// Look: the scene as its page shows it (the editor's helpers out of the way; only here, not saved)
+const look = ref(false);
+const shown = computed(() => (look.value && state.doc === "scene" ? { ...state.show, paths: false, spots: false, places: false, grid: false, stage: false, dims: false } : state.show));
 const interior = computed(() => (state.version, state.doc === "scene" && !!(state.scene?.walls?.length)));   // (another scene: its ground floor)
 watch(() => [state.level, state.version, state.file], () => { if (vp && state.doc === "scene" && state.scene) vp.setFloor(A.floorView(state.level, state.scene)); });
 watch(() => state.mesh, (m) => vp?.setMeshEdit(m ? clone(m) : null), { deep: true });
@@ -271,7 +274,7 @@ watch(() => outlined.value && `${outlined.value.name}/${outlined.value.md.kind}`
 // (undone, or changed elsewhere: the outline follows)
 watch(() => outlined.value && JSON.stringify([outlined.value.md.points, outlined.value.md.curve]), () => { if (outline && outlined.value) outline.set(outlined.value.md.points, !!outlined.value.md.curve); });
 watch(() => state.placing, (p) => vp?.setPlacing(p === "@node" || p === "@spot" ? "floor" : !!p && !p.startsWith("@mat:")));
-watch(() => state.show, (s) => vp?.setShow(s), { deep: true });
+watch(shown, (s) => vp?.setShow(s), { deep: true });
 watch(() => state.hidden, (h) => vp?.setHidden(h), { deep: true });
 watch(() => state.locked, (l) => vp?.setLocked(l), { deep: true });
 watch(() => state.lit, (l) => vp?.setLit(clone(l)), { deep: true });
@@ -446,9 +449,10 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
           <button v-if="state.hidden.length" @click="state.hidden = []; showMenu = false"><Icon name="eye" /> Show all hidden <kbd>Alt H</kbd></button>
         </span>
       </span>
+      <button v-if="state.doc === 'scene'" class="hb" :class="{ on: look }" title="Look: the scene as its page shows it: no grid, paths, spots or helpers, on the page's own background (only here)" @click="look = !look"><Icon name="monitor" /> Look</button>
     </div>
 
-    <div class="stage">
+    <div class="stage" :class="{ look: look && state.doc === 'scene' }">
       <div ref="el" class="canvas" />
       <!-- the tool column: move / turn / size what's picked, the mode's tools -->
       <div class="toolcol">
@@ -607,6 +611,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 .dropmenu .note { padding: 2px 8px 6px; color: var(--ink-2); }
 .dropmenu input[type=checkbox] { accent-color: var(--accent); }
 /* the scene, and what floats over it */
+.stage.look { background: #F4EFE6; }   /* (the page's: a project page made by `cat-engine new`) */
 .stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: radial-gradient(circle at 50% 40%, var(--stage-2), var(--stage)); }
 .canvas { position: absolute; inset: 0; }
 .canvas :deep(canvas) { display: block; width: 100%; height: 100%; }

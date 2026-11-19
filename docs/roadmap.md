@@ -51,20 +51,24 @@ Written 2026-11-19. Tick the boxes as phases land; when a decision changes, chan
 ## Part A: the editor
 
 ### Phase 1: Pro gray theme and icons
-- [ ] **Theme tokens** in [editor/src/style.css](../editor/src/style.css): the `:root[data-theme="dark"]` set becomes
+- [x] **Theme tokens** in [editor/src/style.css](../editor/src/style.css): the `:root[data-theme="dark"]` set becomes
       *Pro gray*:
       ground `#1D1D1D`, panels `#2B2B2B`, section bars `#323232`, wells `#252525`, fields `#3A3A3A`,
       text `#D4D4D4` / `#9A9A9A` / `#6E6E6E`, hairlines `#1A1A1A`, one muted blue accent for selection (`#4A7FC1`),
       orange for the active object (`#E39B3C`); `--x --y --z` stay. Light stays the Storybook theme as it is.
       Settings: *Pro gray* (default), *Storybook*, *As the computer*.
-- [ ] **Denser layout**: 11 px UI text, 20 px rows, 3 px corners, collapsible panel sections (a chevron in `h2`),
+- [x] **Denser layout**: 11 px UI text, 20 px rows, 3 px corners, collapsible panel sections (a chevron in `h2`),
       number fields you drag left/right to change (Shift: finer, Ctrl: snapped).
-- [ ] **Viewport ground** follows the theme (a gray gradient and grid in Pro gray; cream in Storybook). A **Look**
+- [x] **Viewport ground** follows the theme (a gray gradient and grid in Pro gray; cream in Storybook). A **Look**
       toggle in the view header shows the scene as its page will draw it.
-- [ ] **`<Icon name size>`** in `editor/src/components/Icon.vue` over `lucide-vue-next`, stroke 1.5; and
+- [x] **`<Icon name size>`** in `editor/src/components/Icon.vue` over `lucide-vue-next`, stroke 1.5; and
       `editor/src/icons.js`: one table from today's emoji to its icon name (`"📂" → "folder-open"`, `"🧲" → "magnet"`…),
       reviewed in one place.
-- [ ] The top bar, toolbar, outliner, properties and status bar use icons.
+- [x] The top bar, toolbar, outliner, properties and status bar use icons.
+
+**Done 2026-11-19.** Also: a whole drag of a number field is one undo step (`scrub` in the store), sections
+remember being closed by their name (`folds.js`), and the top bar and view header fit a 1280 px window (tabs and modes
+as icons).
 
 *Done when:* the main editor screen has no emoji in its chrome, both themes are checked by screenshot, and
 `npm test` passes.

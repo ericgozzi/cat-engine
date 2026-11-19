@@ -211,11 +211,15 @@ export async function open(file) {
  * Change the scene: fn(scene) changes the working copy; what = for the status line and the undo list.
  * → the save's promise.
  */
+/** A number being dragged (scrub.js): its changes are one step (the first one's undo), saved as they come. */
+export const scrub = { on: false, stepped: false };
 export function change(what, fn) {
   if (batching) { fn(state.scene); return Promise.resolve(); }   // (inside batch(): one step for all of them)
   const before = clone(state.scene);
   fn(state.scene);
   if (JSON.stringify(before) === JSON.stringify(state.scene)) return Promise.resolve();
+  if (scrub.on && scrub.stepped) { toLibrary(); state.version++; return write(before, state.scene, what); }   // (the drag's step is there)
+  scrub.stepped = scrub.on;
   U.push(before); state.undo.push(what);
   toLibrary();
   if (U.length > MAX_UNDO) { U.shift(); state.undo.shift(); }
@@ -232,6 +236,8 @@ export function batch(what, fn) {
   try { fn(); } finally { batching = false; }
   if (JSON.stringify(before) === JSON.stringify(state.scene)) return Promise.resolve();
   if (typeof what === "function") what = what();
+  if (scrub.on && scrub.stepped) { toLibrary(); state.version++; return write(before, state.scene, what); }   // (a drag: its one step)
+  scrub.stepped = scrub.on;
   U.push(before); state.undo.push(what);
   toLibrary();
   if (U.length > MAX_UNDO) { U.shift(); state.undo.shift(); }

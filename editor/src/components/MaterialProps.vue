@@ -125,7 +125,7 @@ const fileOf = (a) => state.assets.find((x) => x.id === a.id)?.file;
 .preview { display: flex; gap: 12px; align-items: center; padding: 0 12px 8px; }
 .preview img { width: 72px; height: 72px; flex: none; }
 .preview p { margin: 0; font-size: 12px; }
-.grid { display: grid; grid-template-columns: 70px 1fr; gap: 6px 8px; align-items: center; padding: 0 12px; }
+.grid { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; align-items: center; padding: 0 12px; }
 .grid label { font-weight: 600; font-size: 12px; color: var(--ink-2); }
 .inline { display: flex; gap: 6px; align-items: center; }
 .inline input[type=range] { flex: 1; min-width: 0; }

@@ -484,7 +484,7 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
 .outliner { padding-bottom: 20px; }
 .search { padding: 6px 8px; }
 .search input { background: var(--panel-3); border-color: transparent; }
-.row { display: flex; gap: 5px; align-items: center; width: 100%; height: 22px; text-align: left; border: 0; background: none; padding: 0 6px 0 10px; cursor: pointer; border-radius: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row { display: flex; gap: 5px; align-items: center; width: 100%; height: 20px; text-align: left; border: 0; background: none; padding: 0 6px 0 10px; cursor: pointer; border-radius: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row:hover { background: var(--panel-2); }
 .row.on { background: var(--pick); color: var(--pick-ink); font-weight: 600; }
 .row.static { cursor: default; color: var(--ink-2); }
@@ -496,12 +496,12 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
 /* sections (h2.sec), their sub-lists (.sub), a room (.folder); what's inside one is indented (.in) */
 .sec { cursor: pointer; user-select: none; margin: 4px 0 0; }
 .sec small, .sub small { margin-left: auto; font-weight: 500; text-transform: none; letter-spacing: 0; }
-.sub { display: flex; gap: 4px; align-items: center; height: 22px; padding: 0 10px; font-size: 11px; font-weight: 700; color: var(--ink-2); cursor: pointer; user-select: none; }
+.sub { display: flex; gap: 4px; align-items: center; height: 20px; padding: 0 10px; font-size: 11px; font-weight: 700; color: var(--ink-2); cursor: pointer; user-select: none; }
 .chev { width: 10px; flex: none; color: var(--ink-2); font-size: 10px; }
 .folder { font-weight: 600; }
 .folder .chev { cursor: pointer; }
 .row.in, .pad.in { padding-left: 26px; }
-.row.own { padding-left: 30px; font-size: 12px; color: var(--ink-2); }
+.row.own { padding-left: 30px; font-size: 11px; color: var(--ink-2); }
 .row.own.in { padding-left: 44px; }
 .row.drop { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
 .row[draggable="true"] { cursor: grab; }

@@ -102,7 +102,7 @@ const BRUSHES = [["raise", "⛰ Raise"], ["lower", "🕳 Lower"], ["smooth", "�
 
 <style scoped>
 .kind { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
-.grid { display: grid; grid-template-columns: 70px 1fr; gap: 6px 8px; align-items: center; padding: 0 12px; margin-bottom: 8px; }
+.grid { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; align-items: center; padding: 0 12px; margin-bottom: 8px; }
 .grid label { font-weight: 600; font-size: 12px; color: var(--ink-2); }
 .two { display: flex; gap: 6px; align-items: center; color: var(--ink-2); }
 .two input { min-width: 0; flex: 1; }

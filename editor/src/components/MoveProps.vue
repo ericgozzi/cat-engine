@@ -145,7 +145,7 @@ const newWave = () => A.addMoveWave(Object.keys(CHANNELS).find((n) => CHANNELS[n
 
 <style scoped>
 .kind { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
-.grid { display: grid; grid-template-columns: 70px 1fr; gap: 6px 8px; align-items: center; padding: 0 12px; }
+.grid { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; align-items: center; padding: 0 12px; }
 .grid label { font-weight: 600; font-size: 12px; color: var(--ink-2); }
 .inline { display: flex; gap: 6px; align-items: center; }
 .inline input { width: 90px; }

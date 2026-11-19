@@ -126,7 +126,7 @@ const AXES = ["x", "y", "z"];
 
 <style scoped>
 .kind { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
-.grid { display: grid; grid-template-columns: 70px 1fr; gap: 6px 8px; align-items: center; padding: 0 12px; margin-bottom: 8px; }
+.grid { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; align-items: center; padding: 0 12px; margin-bottom: 8px; }
 .grid.vec { grid-template-columns: 70px repeat(3, 1fr); }
 .grid.vec b { font-size: 11px; color: var(--ink-2); text-align: center; }
 .grid.vec input { min-width: 0; }
