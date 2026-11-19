@@ -194,6 +194,14 @@ All of it lives in a scene's new **`look`** block (and per camera, for filters),
       the editor's helpers and `TransformControls`.
 - [ ] **Quality levels** (rule 6) start here: pixel ratio, shadow map size, shadow type.
 
+*First look (2026-11-20):* with "three" mapped to `three.webgpu.js` (its classes are the same as `three.module.js`'s),
+the starter park drew through `WebGPURenderer` on the WebGPU backend in Electron 45's Chromium with no errors and no
+change to the engine's materials, canvas textures (emoji) or clipping. Two differences to settle: `scene.background`
+goes through tone mapping there (the cream background came out grey), and the shadows were a little lighter. Six
+places make a renderer today (`core/stage.js`, `scene/player.js`, the editor's `viewport.js`, `thumbs.js`,
+`MovesView.vue`, and the workshops' `assets.js` / `characters.js`); `thumbs.js` and the player rely on
+`preserveDrawingBuffer` for pictures, which WebGPU has no equivalent of (read the frame back instead).
+
 *Done when:* every starter scene and workshop looks as before (compared by screenshot) in Chrome with WebGPU and with
 WebGPU turned off.
 
