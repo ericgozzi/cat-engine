@@ -47,12 +47,16 @@ export default defineConfig({
       { find: /^three$/, replacement: join(THREE, "build", "three.module.js") },
       { find: /^three\/addons\/(.*)$/, replacement: join(THREE, "examples", "jsm", "$1") },
       { find: /^@engine\/(.*)$/, replacement: join(ENGINE, "$1") },
+      // the engine by its name (a project's content/index.js imports it): this engine, so a project needs no
+      // node_modules of its own to be edited (the desktop app's projects have none)
+      { find: /^cat-engine$/, replacement: join(ENGINE, "api", "index.js") },
+      { find: /^cat-engine\/(.*)$/, replacement: join(ENGINE, "$1") },
       { find: /^@setup$/, replacement: config.setup ? join(PROJECT, config.setup) : join(ENGINE, "content", "index.js") },
       // the project's own content (content/index.js: the server writes it); the engine on its own: none
       { find: /^@project$/, replacement: SOLO ? join(ENGINE, "content", "index.js") : join(PROJECT, "content", "index.js") },
     ],
   },
-  // (EDITOR_NO_OPEN=1: don't open the browser)
-  server: { port: 5174, open: !process.env.EDITOR_NO_OPEN, fs: { allow: [PROJECT, ENGINE] } },
+  // (EDITOR_NO_OPEN=1: don't open the browser; EDITOR_PORT: on that port and no other, as the desktop app asks)
+  server: { port: Number(process.env.EDITOR_PORT) || 5174, strictPort: !!process.env.EDITOR_PORT, host: process.env.EDITOR_PORT ? "127.0.0.1" : undefined, open: !process.env.EDITOR_NO_OPEN, fs: { allow: [PROJECT, ENGINE] } },
   clearScreen: false,
 });

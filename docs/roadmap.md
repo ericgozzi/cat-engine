@@ -107,24 +107,36 @@ as icons).
 *Done when:* five files open in tabs, each comes back with its selection, undo, camera, playhead and workspace as left.
 
 ### Phase 3: The desktop app
-- [ ] **`desktop/`** in the repo: `main.mjs` (Electron's main process), `preload.mjs`, `electron-builder` config.
+- [x] **`desktop/`** in the repo: `main.mjs` (Electron's main process), `preload.mjs`, `electron-builder` config.
       The editor is prebuilt (`vite build`); no dev server inside the app.
-- [ ] **A project folder per window.** [workshops/api.mjs](../workshops/api.mjs) fixes `ROOT` and `CONFIG` when it's
+- [x] **A project folder per window.** [workshops/api.mjs](../workshops/api.mjs) fixes `ROOT` and `CONFIG` when it's
       imported; it becomes `createApi(root)` so each window serves its own folder. [server.mjs](../server.mjs) and the
       CLI call it with the current folder, as today.
-- [ ] Each window starts the server on a private `127.0.0.1` port and opens the editor on it (the workshops and live
+- [x] Each window starts the server on a private `127.0.0.1` port and opens the editor on it (the workshops and live
       reload work as now).
-- [ ] **Start screen**: recent projects (with a thumbnail of their main scene), **New project…** (an empty folder gets
+- [x] **Start screen**: recent projects (with a thumbnail of their main scene), **New project…** (an empty folder gets
       what `cat-engine new` makes), **Open folder…** (a folder without `engine.config.json` is offered to become a
       project), the version and what's new.
-- [ ] **Menus**: File → New Project, Open Project, Open Recent, New Window, Reveal in Explorer; Help → Docs, Report a
+- [x] **Menus**: File → New Project, Open Project, Open Recent, New Window, Reveal in Explorer; Help → Docs, Report a
       problem.
-- [ ] **The engine ships inside the app**: a project needs no `node_modules` to be edited. `engine.config.json` gets an
+- [x] **The engine ships inside the app**: a project needs no `node_modules` to be edited. `engine.config.json` gets an
       `engineVersion`; the app warns when a project expects another one. `npm run build` keeps making the website from
       the npm package.
-- [ ] **Windows installer** (NSIS `.exe`) built by a GitHub Action on a tag; **auto-update** from GitHub Releases
+- [x] **Windows installer** (NSIS `.exe`) built by a GitHub Action on a tag; **auto-update** from GitHub Releases
       (`electron-updater`). macOS (`.dmg`, needs signing and notarisation) and Linux (AppImage) later.
-- [ ] `cat-engine open <folder>` opens the app on a folder when it's installed.
+- [x] `cat-engine open <folder>` opens the app on a folder when it's installed.
+
+**Done 2026-11-19, with these differences from the plan:**
+- No `createApi(root)`: each window runs the editor's own dev server (`editor/start.mjs`) for its folder as a process
+  of its own, with the app's Node (`ELECTRON_RUN_AS_NODE`), on a free port (`EDITOR_PORT`). Windows are fully apart
+  and `api.mjs` is unchanged. The editor isn't prebuilt: a project's own content is part of what it loads.
+- The editor resolves `cat-engine` (a project's `content/index.js` imports it) to this engine itself, so a project
+  needs no `node_modules` to be edited.
+- The start screen shows each project's first scene's emoji and name, not a picture of it (yet).
+- Not yet: an icon of its own, code signing (Windows warns the first time), macOS and Linux builds.
+- Tested: the app (from the repository, and packaged) opens a project made by `cat-engine new` with no
+  `node_modules`; the start screen lists it. The installer builds (`desktop/dist/`, about 130 MB). Updating itself
+  needs a first release on GitHub to be tried.
 
 *Done when:* installed from the `.exe`, the app opens a project folder from the start screen, edits and saves into
 it, and updates itself from a newer release.

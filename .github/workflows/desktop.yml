@@ -1,0 +1,28 @@
+# The desktop app's Windows installer: built on a version tag (git tag v0.2.0 && git push --tags), put on the GitHub
+# release of that tag; the installed apps find it there and update themselves (electron-updater).
+# (desktop/package.json's version is the app's: set it to the tag's before tagging)
+name: Desktop app
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: The engine's packages (three.js, Vite, Vue…: they ship inside the app)
+        run: npm install --no-fund --no-audit
+      - name: The app's packages
+        working-directory: desktop
+        run: npm install --no-fund --no-audit
+      - name: The installer, on the release
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npx electron-builder --win --publish always

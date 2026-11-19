@@ -6,9 +6,10 @@
 //   npm test                  the engine's tests on your project (its content and scenes)
 //   npm run build             dist/: your pages with the engine and three.js next to them, for any static host
 //   cat-engine engine         the engine on its own (its editor; `engine workshops`: the workshops), from any folder
+//   cat-engine open [folder]  a project folder in the desktop app
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, cpSync, rmSync } from "node:fs";
 import { join, dirname, relative, resolve, sep } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { NAME, threeDir, importsFor, withImportMap } from "./workshops/three.mjs";
 
@@ -158,10 +159,24 @@ async function run(what, ...rest) {
   await engine(...rest);
 }
 
-const commands = { new: start, dev, editor, build, test, engine, run };
+// ---- open: a folder in the desktop app (installed, else the one in this engine's desktop/ folder, after its npm install)
+function openApp(folder = ".") {
+  const where = resolve(HERE, folder), local = process.env.LOCALAPPDATA || "";
+  const installed = ["Cat engine", "cat-engine-desktop"].map((d) => join(local, "Programs", d, "Cat engine.exe")).find((p) => existsSync(p));
+  const dev = join(ENGINE, "desktop", "node_modules", "electron", "dist", process.platform === "win32" ? "electron.exe" : "electron");
+  const [exe, args] = installed ? [installed, [where]] : existsSync(dev) ? [dev, [join(ENGINE, "desktop"), where]] : [];
+  if (!exe) { console.log("  The Cat engine app isn't installed (its installer: the GitHub releases; or npm install in the engine's desktop/ folder)."); process.exit(1); }
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;   // (a terminal in VS Code has it: the app would start as plain Node)
+  spawn(exe, args, { detached: true, stdio: "ignore", env }).unref();
+  console.log(`  Opening ${where} in the Cat engine app`);
+}
+
+const commands = { new: start, dev, editor, build, test, engine, run, open: openApp };
 if (!commands[command]) {
   console.log(`${NAME} new | dev | editor | build | test   (in your project's folder)`);
   console.log(`${NAME} engine [workshops]                  (the engine on its own, from anywhere)`);
+  console.log(`${NAME} open [folder]                       (a project folder in the desktop app)`);
   process.exit(command ? 1 : 0);
 }
 await commands[command](...args);

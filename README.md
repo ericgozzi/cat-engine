@@ -8,6 +8,12 @@ no build step.
 This folder doesn't import anything outside itself, and it's an npm package (`cat-engine`): its own `package.json`
 brings three.js (and the editor's Vite and Vue) along.
 
+## The app
+
+`desktop/`: the editor as an app on your computer (Windows): a start screen, **New project…**, **Open folder…**, a
+window per project, the engine inside it (a project needs no `node_modules` to be edited). Its installer comes with
+the GitHub releases; `cat-engine open <folder>` opens a folder in it. See [desktop/README.md](desktop/README.md).
+
 ## Start a new project
 
 ```sh
