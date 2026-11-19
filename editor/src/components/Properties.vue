@@ -12,6 +12,7 @@ import * as A from "../actions.js";
 import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, paramsDef, paramsOf, validateScene, resolveScene, animationsOf, defaultAnimation, animationLength, STILL } from "@engine/index.js";
 import PlanProps from "./PlanProps.vue";
 import AssetBrowser from "./AssetBrowser.vue";
+import SunPanel from "./SunPanel.vue";
 import ArchProps from "./ArchProps.vue";
 import LinkProps from "./LinkProps.vue";
 import StageProps from "./StageProps.vue";
@@ -27,7 +28,7 @@ import EmojiField from "./EmojiField.vue";
 import { MATERIALS } from "@engine/index.js";
 
 // the side tabs: "picked" (what's picked) or "doc" (the file's own settings); picking something shows it
-const propTab = ref("picked");   // the rail's key down: "picked" | "doc" (the file's own) | "library"
+const propTab = ref("picked");   // the rail's key down: "picked" | "doc" (the file's own) | "sun" (a scene's sun and sky) | "library"
 // (something picked: shown, unless the library is open: placing one picks it, and the library stays)
 watch(() => state.sel, (s) => { if (s && propTab.value === "doc") propTab.value = "picked"; });
 const railOn = (k) => (k === "picked" ? !!state.sel && propTab.value === "picked" : k === "doc" ? propTab.value === "doc" || (!state.sel && propTab.value === "picked") : propTab.value === k);
@@ -215,10 +216,12 @@ onBeforeUnmount(() => unfold?.());
     <nav class="side" aria-label="What the inspector shows">
       <span class="rk"><button :class="{ on: railOn('picked') }" :disabled="!state.sel" :title="state.sel ? 'What is picked' : 'Nothing picked'" :aria-label="state.sel ? 'What is picked' : 'Nothing picked'" @click="propTab = 'picked'"><Icon name="crosshair" :size="16" /></button><i :class="{ lit: railOn('picked') }" /></span>
       <span class="rk"><button :class="{ on: railOn('doc') }" :title="DOC_TAB[state.doc]?.[1]" :aria-label="DOC_TAB[state.doc]?.[1]" @click="propTab = 'doc'"><Icon :name="DOC_TAB[state.doc]?.[0] || 'clapperboard'" :size="16" /></button><i :class="{ lit: railOn('doc') }" /></span>
+      <span v-if="state.doc === 'scene'" class="rk"><button :class="{ on: railOn('sun') }" title="Sun and sky: the time of day, how bright" aria-label="Sun and sky" @click="propTab = 'sun'"><Icon name="sun" :size="16" /></button><i :class="{ lit: railOn('sun') }" /></span>
       <span class="rk"><button :class="{ on: railOn('library') }" :title="LIBRARY_TIP[state.doc] || 'The library'" :aria-label="LIBRARY_TIP[state.doc] || 'The library'" @click="propTab = 'library'"><Icon name="library" :size="16" /></button><i :class="{ lit: railOn('library') }" /></span>
     </nav>
     <AssetBrowser v-if="propTab === 'library'" class="lib" />
-    <div v-show="propTab !== 'library'" ref="bodyEl" class="body">
+    <SunPanel v-else-if="propTab === 'sun' && state.doc === 'scene'" class="lib" />
+    <div v-show="propTab !== 'library' && !(propTab === 'sun' && state.doc === 'scene')" ref="bodyEl" class="body">
     <!-- 🌍 ground mode: the ground -->
     <GroundProps v-if="state.doc === 'scene' && state.mode === 'ground' && !sel" />
     <!-- a placed thing -->

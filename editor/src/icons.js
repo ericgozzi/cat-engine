@@ -14,7 +14,7 @@ import {
   Paintbrush, Palette, Pause, PawPrint, Pencil, Pentagon, PersonStanding, Play, Plus, Puzzle, Rabbit, RectangleHorizontal,
   Redo2, Repeat, Road, RotateCcw, RotateCw, Route, Ruler, Save, Scaling, Scissors, ScrollText, Search, Settings, Shapes,
   Shirt, SkipBack, SlidersHorizontal, Smile, Sofa, Sparkles, Spline, Spotlight, Square, SquareDashed, Star, Stethoscope,
-  Sun, Sunrise, Tag, Target, Tent, Timer, Toolbox, Torus, Trash, TreeDeciduous, TreePalm, Trees, Triangle, TriangleAlert,
+  Sun, Sunrise, Sunset, Tag, Target, Tent, Timer, Toolbox, Torus, Trash, TreeDeciduous, TreePalm, Trees, Triangle, TriangleAlert,
   TriangleRight, Undo2, Upload, User, Users, Video, WandSparkles, WavesHorizontal, WavesLadder, Wrench, X,
 } from "@lucide/vue";
 
@@ -41,7 +41,7 @@ export const ICONS = {
   route: Route, ruler: Ruler, save: Save, scaling: Scaling, scissors: Scissors, script: ScrollText, search: Search,
   settings: Settings, shapes: Shapes, shirt: Shirt, "skip-back": SkipBack, sliders: SlidersHorizontal, smile: Smile,
   sofa: Sofa, sparkles: Sparkles, spline: Spline, spotlight: Spotlight, square: Square, "square-dashed": SquareDashed,
-  star: Star, stethoscope: Stethoscope, sun: Sun, sunrise: Sunrise, tag: Tag, target: Target, tent: Tent, timer: Timer,
+  star: Star, stethoscope: Stethoscope, sun: Sun, sunrise: Sunrise, sunset: Sunset, tag: Tag, target: Target, tent: Tent, timer: Timer,
   toolbox: Toolbox, torus: Torus, trash: Trash, tree: TreeDeciduous, "tree-palm": TreePalm, trees: Trees, triangle: Triangle,
   warning: TriangleAlert, "triangle-right": TriangleRight, undo: Undo2, upload: Upload, user: User, users: Users,
   video: Video, wand: WandSparkles, waves: WavesHorizontal, pool: WavesLadder, wrench: Wrench, x: X,
