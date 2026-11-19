@@ -23,8 +23,9 @@
     "productName": "Cat engine",
     "artifactName": "Cat-engine-Setup-${version}.${ext}",
     "asar": false,
+    "afterPack": "./after-pack.cjs",
     "directories": { "output": "dist" },
-    "files": ["main.mjs", "preload.cjs", "start.html", "start.css", "start.js", "loading.html", "package.json"],
+    "files": ["main.mjs", "!after-pack.cjs", "preload.cjs", "start.html", "start.css", "start.js", "loading.html", "package.json"],
     "extraResources": [
       {
         "from": "..",
@@ -32,8 +33,7 @@
         "filter": [
           "package.json", "cli.mjs", "server.mjs", "index.js", "engine.js", "looks.js", "registry.js", "README.md",
           "api/**", "core/**", "characters/**", "scene/**", "content/**", "fonts/**", "docs/**", "workshops/**",
-          "editor/**", "!editor/dist/**",
-          "node_modules/**", "!node_modules/.cache/**", "!node_modules/**/*.map", "!node_modules/**/*.md", "!node_modules/**/test/**"
+          "editor/**", "!editor/dist/**", "!editor/node_modules/**"
         ]
       }
     ],

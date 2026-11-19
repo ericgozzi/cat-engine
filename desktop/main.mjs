@@ -115,9 +115,15 @@ async function openProject(folder, win = null) {
   let log = "";
   server.stdout.on("data", (d) => { log += d; }); server.stderr.on("data", (d) => { log += d; });
   servers.set(win.id, server);
-  server.on("exit", (code) => { if (servers.get(win.id) === server && !win.isDestroyed() && code) dialog.showErrorBox("The editor stopped", log.slice(-3000)); });
+  let opened = false;
+  // (stopped while opening: say why at once, not after waiting for it; stopped later: say so, the window stays)
+  const stopped = new Promise((_, fail) => server.on("exit", (code) => {
+    if (!opened) return fail(new Error(`The editor's server stopped while starting (exit ${code})`));
+    if (servers.get(win.id) === server && !win.isDestroyed() && code) dialog.showErrorBox("The editor stopped", log.slice(-3000));
+  }));
   try {
-    await waitFor(`http://127.0.0.1:${port}/`);
+    await Promise.race([waitFor(`http://127.0.0.1:${port}/`), stopped]);
+    opened = true;
     await win.loadURL(`http://127.0.0.1:${port}/`);
     win.project = folder;
     remember(folder);

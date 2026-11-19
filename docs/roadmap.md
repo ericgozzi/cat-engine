@@ -134,8 +134,9 @@ as icons).
   needs no `node_modules` to be edited.
 - The start screen shows each project's first scene's emoji and name, not a picture of it (yet).
 - Not yet: an icon of its own, code signing (Windows warns the first time), macOS and Linux builds.
-- Tested: the app (from the repository, and packaged) opens a project made by `cat-engine new` with no
-  `node_modules`; the start screen lists it. The installer builds (`desktop/dist/`, about 130 MB). Updating itself
+- Tested: the packaged app, run from a folder outside the repository (so Node can't find the repository's own
+  `node_modules` above it), opens a project made by `cat-engine new` with no `node_modules`; the start screen lists
+  it. (electron-builder leaves `node_modules` out of the engine it copies: `desktop/after-pack.cjs` puts them in.) The installer builds (`desktop/dist/`, about 130 MB). Updating itself
   needs a first release on GitHub to be tried.
 
 *Done when:* installed from the `.exe`, the app opens a project folder from the start screen, edits and saves into
