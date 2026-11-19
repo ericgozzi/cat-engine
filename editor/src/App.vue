@@ -8,11 +8,12 @@
 // Along the bottom, the status bar: what's picked, the keys for what you can do now (the view puts them there), how
 // snapping is set. ⚙ Settings (the top bar) covers the work with the editor's own settings: the theme…
 import { computed, ref, reactive, watch, onMounted, onBeforeUnmount } from "vue";
-import { state, start, undo, redo, select, pickMany, picked, hidePicked, hideOthers, showAll } from "./store.js";
+import { state, start, undo, redo, cycleTab, select, pickMany, picked, hidePicked, hideOthers, showAll } from "./store.js";
 import { view } from "./viewapi.js";
 import { mirrorPart, editMesh, setEmode, meshOp, parentPicked, unparentPicked, finishShape } from "./actions.js";
 import { COPY, REMOVE, copyPicked, copyAndMove, removePicked, addItems, allCommands, keyPicked, contextItems } from "./commands.js";
 import TopBar from "./components/TopBar.vue";
+import WorkspaceBar from "./components/WorkspaceBar.vue";
 import Outliner from "./components/Outliner.vue";
 import Viewport from "./components/Viewport.vue";
 import MovesView from "./components/MovesView.vue";
@@ -41,7 +42,7 @@ const timeline = computed(() => (state.doc === "scene" || state.doc === "asset")
 const SIZES = { left: 260, right: 300, bottom: 168, tall: 250 };   // (tall: under the view with the timeline, room for its tracks)
 const sizes = reactive({ ...SIZES, ...(() => { try { return JSON.parse(localStorage.getItem("editor-panels")) || {}; } catch { return {}; } })() });
 const below = computed(() => (timeline.value ? "tall" : "bottom"));
-const grid = computed(() => ({ gridTemplateColumns: `${sizes.left}px minmax(0, 1fr) ${sizes.right}px`, gridTemplateRows: `34px minmax(0, 1fr) ${sizes[below.value]}px 24px` }));
+const grid = computed(() => ({ gridTemplateColumns: `${sizes.left}px minmax(0, 1fr) ${sizes.right}px`, gridTemplateRows: `34px 28px minmax(0, 1fr) ${sizes[below.value]}px 24px` }));
 const clamp = (v, a, b) => Math.round(Math.max(a, Math.min(b, v)));
 const keepSizes = () => { try { localStorage.setItem("editor-panels", JSON.stringify(sizes)); } catch {} };
 function resize(which, e) {
@@ -91,6 +92,8 @@ function keys(e) {
   if (state.emojiPick) return;   // (😀 the emoji picker has the keys)
   // Ctrl O: 📂 the browser (on what's open), again: back
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") { e.preventDefault(); if (state.page === "browse") state.page = null; else { state.browse.kind = state.doc === "script" ? "scene" : state.doc; state.browse.group = null; state.page = "browse"; } return; }
+  // the tabs: Ctrl Tab / Ctrl Shift Tab (the desktop app), Alt Page Down / Alt Page Up (a browser keeps Ctrl Tab)
+  if ((e.ctrlKey && e.key === "Tab") || (e.altKey && (e.key === "PageDown" || e.key === "PageUp"))) { e.preventDefault(); state.page = null; cycleTab(e.shiftKey || e.key === "PageUp" ? -1 : 1); return; }
   if (state.page && e.key === "Escape") { state.page = null; return; }
   if (e.target.matches?.("input, select, textarea")) return;
   if (state.page) { if (e.key === "Escape") state.page = null; return; }   // (⚙ Settings: the work's keys wait)
@@ -135,6 +138,7 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
 <template>
   <div class="app" :style="grid">
     <TopBar class="top" />
+    <WorkspaceBar class="ws" />
     <Outliner v-if="state.doc !== 'script'" class="left" />
     <Viewport v-show="state.doc !== 'move' && state.doc !== 'script'" class="view" />
     <!-- (an animation: its view takes the space under it too, for its keys and curves) -->
@@ -166,11 +170,11 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
   position: relative;
   height: 100vh;
   display: grid;
-  grid-template-areas: "top top top" "left view right" "left bottom right" "status status status";
+  grid-template-areas: "top top top" "ws ws ws" "left view right" "left bottom right" "status status status";
   gap: 1px;
   background: var(--line);
 }
-.page { grid-area: 2 / 1 / 4 / 4; z-index: 10; }
+.page { grid-area: 3 / 1 / 5 / 4; z-index: 10; }
 /* the status bar: what's picked, the keys for now, snapping */
 .status { grid-area: status; display: flex; align-items: center; gap: 14px; padding: 0 10px; background: var(--status); color: var(--status-ink); font-size: 11px; white-space: nowrap; overflow: hidden; }
 .status b { color: var(--status-strong); font-weight: 600; }
@@ -180,14 +184,15 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
 .snapnow.off { opacity: .6; }
 .status :deep(kbd) { background: var(--status-kbd); color: var(--status-strong); border: 0; padding: 0 5px; }
 .gutter { position: absolute; z-index: 5; }
-.gutter.cols { top: 34px; bottom: 24px; width: 6px; cursor: col-resize; }
+.gutter.cols { top: 63px; bottom: 24px; width: 6px; cursor: col-resize; }
 .gutter.rows { height: 6px; cursor: row-resize; }
 .gutter:hover { background: var(--accent-soft); }
 .top { grid-area: top; }
+.ws { grid-area: ws; }
 .left { grid-area: left; }
 .view { grid-area: view; }
-.view.tall { grid-area: 2 / 2 / 4 / 3; }
-.work { grid-area: 2 / 1 / 4 / 4; }
+.view.tall { grid-area: 3 / 2 / 5 / 3; }
+.work { grid-area: 3 / 1 / 5 / 4; }
 .bottom { grid-area: bottom; }
 .right { grid-area: right; }
 </style>

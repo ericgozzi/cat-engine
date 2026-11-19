@@ -3,12 +3,14 @@
 // through change(): it's undoable and saved at once (only the top-level settings that changed), and the viewport
 // rebuilds from the new copy. An asset or a character being edited is also the engine's at once (register): scenes
 // opened next show it as it is now (a cast member's look too).
-import { reactive, markRaw } from "vue";
+import { reactive, markRaw, nextTick } from "vue";
 import * as api from "./api.js";
 import { register, LIBRARY_BY_ID, MATERIALS, MOVE_LIST, MOVES } from "@engine/registry.js";
 import { defaultAnimation, STILL } from "@engine/scene/animations.js";
 import { camerasOf } from "@engine/scene/lighting.js";
 import { M } from "./moves.js";
+import { view } from "./viewapi.js";
+import { defaultWorkspace, applyWorkspace } from "./workspaces.js";
 
 export const state = reactive({
   config: null,
@@ -27,6 +29,9 @@ export const state = reactive({
   tl: { t: 0, cam: false, auto: false },   // the timeline: where the playhead is (s), seen through a camera (true: the live one; a camera's name: that one), ⏺ auto key (a move keys it)
   anim: null,          // an asset: which of its animations is shown and edited (null: still)
   scene: null,         // its working copy (plain JSON)
+  tabs: [],            // the files open in tabs: [{ file, doc, label, emoji, snap }] (snap: the tab put away; null: not read yet, or the one in front)
+  tab: 0,              // the tab in front (its index)
+  look: false,         // Look: the scene as its page shows it (no helpers; only here)
   version: 0,          // bumped on every change (the viewport rebuilds)
   sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot" | "group", name } | { kind: "room", id } | { kind: "route", key, j }
   hidden: [],          // hidden in the view (H; not saved): "item:3", "part:5", "local:1", "group:legs", "spot:sofa0"
@@ -98,7 +103,10 @@ export async function start() {
     onHello: () => say("Connected"),
     onDown: () => say("The server stopped: run npm run editor again", false),
   });
-  const wanted = new URLSearchParams(location.search).get("scene") || localStorage.getItem("editor-scene");
+  // the tabs open last time (only the one in front is read now)
+  const saved = savedTabs();
+  if (saved.files.length) state.tabs = saved.files.map(tabFor);
+  const wanted = new URLSearchParams(location.search).get("scene") || saved.at || localStorage.getItem("editor-scene");
   if (state.assets.some((a) => a.data && a.file === wanted) || state.characters.some((c) => c.file === wanted) || state.materials.some((m) => m.file === wanted) || state.moves.some((m) => m.file === wanted)) return open(wanted).catch(() => open("scenes/house.json"));
   const first = state.scenes.find((s) => s.file === wanted) || state.scenes.find((s) => s.id === "house") || state.scenes[0];
   if (first) await open(first.file);
@@ -179,7 +187,117 @@ export async function refreshScenes() {
   state.scenes = list.sort((a, b) => a.file.split("/").length - b.file.split("/").length || a.label.localeCompare(b.label));
 }
 
+// ── Tabs: each open file keeps its own selection, undo, mode, playhead, floor and camera while another is in front ──
+// (the rest of the editor reads state.sel, state.scene… as before: switching puts the tab in front's away and brings
+// the other's back)
+const PER_TAB = ["file", "doc", "scene", "sel", "multi", "hidden", "locked", "undo", "redo", "tl", "anim", "mesh", "level", "mode",
+  "tool", "draft", "draftNode", "bottom", "lit", "walls", "charPose", "refCat", "placing", "placeInto", "linking", "playing",
+  "error", "look"];
+const tabsKey = () => `editor-tabs:${state.config?.solo ? "engine" : state.config?.name || "project"}`;
+function keepTabs() {
+  try { localStorage.setItem(tabsKey(), JSON.stringify({ files: state.tabs.map((t) => t.file), at: state.tab })); } catch {}
+}
+const tabLabel = (file) => file.split("/").pop().replace(/\.(json|js)$/, "");
+/** A tab for a file not read yet: its name and emoji as the lists and the library have them. */
+function tabFor(file) {
+  const info = fileInfo(file) || state.scripts.find((x) => x.file === file), id = info?.id;
+  const known = info?.data || LIBRARY_BY_ID[id] || MATERIALS[id] || MOVES[id] || info || {};
+  const doc = inFolder("scripts", file) ? "script" : inFolder("assets", file) ? "asset" : inFolder("materials", file) ? "material" : inFolder("characters", file) ? "character" : inFolder("moves", file) ? "move" : "scene";
+  return { file, doc, label: known.label || id || tabLabel(file), emoji: known.emoji || "", snap: null };
+}
+/** The tab in front, put away: everything it was showing, and where the camera was. */
+function putAway() {
+  const t = state.tabs[state.tab];
+  if (!t || t.file !== state.file) return;
+  const fields = {};
+  for (const k of PER_TAB) fields[k] = state[k];
+  t.label = state.scene?.label || state.scene?.id || t.label;
+  t.emoji = state.scene?.emoji ?? t.emoji;
+  t.snap = markRaw({ fields, U: U.slice(), R: R.slice(), lastSaved, M: { key: M.key, t: M.t }, cam: view.vp?.cameraPose?.() || null });
+}
+/** A tab put away, in front again (its file read again if it changed meanwhile). */
+async function bringBack(t) {
+  const { fields, cam } = t.snap;
+  for (const k of PER_TAB) state[k] = fields[k];
+  U.length = 0; U.push(...t.snap.U); R.length = 0; R.push(...t.snap.R);
+  lastSaved = t.snap.lastSaved;
+  M.key = t.snap.M.key; M.t = t.snap.M.t;
+  t.snap = null;
+  if (state.doc !== "script") {
+    const disk = await api.readFile(state.file).catch(() => null);
+    if (disk && JSON.stringify(disk) !== lastSaved) {
+      lastSaved = JSON.stringify(disk); state.scene = disk;
+      if (!stillThere(state.sel, disk)) state.sel = null;
+      state.multi = state.multi.filter((m) => stillThere(m, disk));
+    }
+  }
+  toLibrary();
+  remember(state.file);
+  state.version++;
+  say(`${t.label || state.file} · as you left it`);
+  if (cam) { await nextTick(); view.vp?.setCameraPose?.(cam); }
+}
+/** Tab i in front. */
+export async function switchTab(i) {
+  if (i === state.tab || !state.tabs[i]) return;
+  putAway();
+  state.tab = i;
+  const t = state.tabs[i];
+  if (t.snap) await bringBack(t); else await load(t.file);
+  keepTabs();
+}
+/** Tab i closed (everything is saved already); the one next to it comes in front. */
+export async function closeTab(i) {
+  if (!state.tabs[i] || state.tabs.length === 1) return;
+  if (i === state.tab) {
+    const next = i < state.tabs.length - 1 ? i + 1 : i - 1;
+    const t = state.tabs[next];
+    state.tab = next;
+    if (t.snap) await bringBack(t); else await load(t.file);
+  }
+  state.tabs.splice(i, 1);
+  if (i < state.tab) state.tab--;
+  keepTabs();
+}
+/** A tab moved from i to j (dragged). */
+export function moveTab(i, j) {
+  if (i === j || !state.tabs[i] || !state.tabs[j]) return;
+  const front = state.tabs[state.tab];
+  const [t] = state.tabs.splice(i, 1);
+  state.tabs.splice(j, 0, t);
+  state.tab = state.tabs.indexOf(front);
+  keepTabs();
+}
+/** The next tab in front (by -1: the one before): Ctrl Tab, Ctrl Shift Tab. */
+export const cycleTab = (by = 1) => state.tabs.length > 1 && switchTab((state.tab + by + state.tabs.length) % state.tabs.length);
+/** The tabs open last time in this project (their files, if they're still there), not read until they're in front. */
+function savedTabs() {
+  try {
+    const t = JSON.parse(localStorage.getItem(tabsKey()));
+    const known = (f) => fileInfo(f) || state.scripts.some((x) => x.file === f);
+    return { files: (t?.files || []).filter(known), at: t?.files?.[t.at] };
+  } catch { return { files: [] }; }
+}
+/** A file in a tab: its own tab if it has one, else a new tab next to the one in front. */
 export async function open(file) {
+  const at = state.tabs.findIndex((t) => t.file === file);
+  if (at >= 0 && at !== state.tab) return switchTab(at);
+  if (at < 0) {
+    putAway();
+    const i = state.tabs.length ? state.tab + 1 : 0;
+    state.tabs.splice(i, 0, tabFor(file));
+    state.tab = i;
+  }
+  await load(file);
+  keepTabs();
+}
+function remember(file) {
+  state.recent = [file, ...state.recent.filter((f) => f !== file)].slice(0, 16);
+  try { localStorage.setItem("editor-scene", file); localStorage.setItem("editor-recent", JSON.stringify(state.recent)); } catch {}
+  history.replaceState(null, "", `?scene=${encodeURIComponent(file)}`);
+}
+/** A file read and shown in the tab in front, as it is on disk, with nothing picked and nothing to undo. */
+async function load(file) {
   const script = inFolder("scripts", file), code = script && file.endsWith(".js");
   const json = code ? { id: file.split("/").pop().replace(/\.js$/, ""), code: await api.readText(file) } : await api.readFile(file);
   state.file = file;
@@ -199,10 +317,13 @@ export async function open(file) {
   state.tool = null; state.draft = null;
   state.undo = []; state.redo = []; U.length = 0; R.length = 0;
   state.error = null;
+  state.level = null;
+  state.look = false;
+  applyWorkspace(defaultWorkspace(state.doc, json));
+  const t = state.tabs[state.tab];
+  if (t) Object.assign(t, { file, doc: state.doc, label: json?.label || json?.id || t.label, emoji: json?.emoji || "" });
   state.version++;
-  state.recent = [file, ...state.recent.filter((f) => f !== file)].slice(0, 16);
-  try { localStorage.setItem("editor-scene", file); localStorage.setItem("editor-recent", JSON.stringify(state.recent)); } catch {}
-  history.replaceState(null, "", `?scene=${encodeURIComponent(file)}`);
+  remember(file);
   toLibrary();   // (a new one, or one made from code: the engine has it now)
   say(`Opened ${file}`);
 }
@@ -273,6 +394,7 @@ async function write(a, b, what) {
   try {
     const saved = await api.save(file, props);
     // (the starter pack's: it's your copy in the project now, and that's the one being edited)
+    if (saved.file && saved.file !== file) { const t = state.tabs.find((x) => x.file === file); if (t) { t.file = saved.file; keepTabs(); } }
     if (saved.file && saved.file !== file && state.file === file) {
       state.file = saved.file;
       state.recent = [saved.file, ...state.recent.filter((f) => f !== file && f !== saved.file)].slice(0, 16);

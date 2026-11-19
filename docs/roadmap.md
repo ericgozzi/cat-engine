@@ -74,24 +74,35 @@ as icons).
 `npm test` passes.
 
 ### Phase 2: File tabs and workspace tabs
-- [ ] **Split the store** ([editor/src/store.js](../editor/src/store.js)) into *app-wide* (`config`, the library lists,
+- [x] **Split the store** ([editor/src/store.js](../editor/src/store.js)) into *app-wide* (`config`, the library lists,
       `settings`, `snap`, `planSnap`, `recent`, `page`, `browse`) and *per file*: `file`, `doc`, `scene`, `version`,
       `sel`, `multi`, `hidden`, `locked`, `undo`, `redo`, `tl`, `anim`, `mesh`, `level`, `mode`, `tool`, `draft*`,
       `bottom`, `lit`, `walls`, `charPose`, `refCat`, and the view's camera.
-- [ ] **`state.tabs` / `state.tab`**: switching tabs puts the per-file fields of the tab being left away and brings
+- [x] **`state.tabs` / `state.tab`**: switching tabs puts the per-file fields of the tab being left away and brings
       the other tab's back, so the rest of the code keeps reading `state.sel`, `state.scene` as today.
-- [ ] **File tabs** in the top bar: type icon (or the user's badge) + name, × to close (middle-click too), Ctrl+Tab /
+- [x] **File tabs** in the top bar: type icon (or the user's badge) + name, × to close (middle-click too), Ctrl+Tab /
       Ctrl+Shift+Tab, drag to reorder, the open tabs remembered per project. Closing is always safe: everything is
       saved at once.
-- [ ] **Open in a tab**: double-click a placed asset (or a cast member, a material in a picker) → its file in a new tab;
+- [x] **Open in a tab**: double-click a placed asset (or a cast member, a material in a picker) → its file in a new tab;
       back in the scene, it already shows the change (the registry is live).
-- [ ] **Workspace tabs** under the top bar, per kind of file, each a panel layout of its own (sizes remembered):
+- [x] **Workspace tabs** under the top bar, per kind of file, each a panel layout of its own (sizes remembered):
       - scene: **Layout · Plan · Paths · Lights · Look · Animate · Script** (Plan, Paths and Lights are today's modes;
         Look is new and empty until phase 6)
       - asset: **Layout · Mesh · Animate**
       - material: **Edit · Nodes · Preview** (Nodes from phase 12)
       - character: **Look · Poses · Moves**
-- [ ] Viewports rebuild on switch; cache the last 2–3 if switching feels slow.
+- [x] Viewports rebuild on switch (no cache needed so far); the view's camera comes back where it was.
+
+**Done 2026-11-19, with these differences from the plan:**
+- A scene's workspaces are **Layout · Plan · Ground · Paths · Lights · Cameras · Animate · Look** (Ground and Cameras
+  were modes already; scripts stay files of their own, in their own tabs, so a scene has no Script workspace).
+- Materials, characters, animations and scripts have one workspace each for now (Nodes comes with phase 12).
+- A workspace is what it sets (mode, the panel under the view, Look): the one in use is worked out from those, so a
+  mode picked from the command search moves the tab too. Panel sizes are still shared by all workspaces.
+- Tab keys: Ctrl Tab / Ctrl Shift Tab (the desktop app; a browser keeps them), Alt Page Down / Alt Page Up.
+- A tab back in front is read again from disk if its file changed meanwhile.
+- The top bar's kinds (scenes, assets…) open the last tab of that kind, else its first file in a new tab; Play (the
+  rehearsal page) is now **Rehearse**, so it isn't confused with the view's Play.
 
 *Done when:* five files open in tabs, each comes back with its selection, undo, camera, playhead and workspace as left.
 

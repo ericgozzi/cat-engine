@@ -14,7 +14,7 @@ import { FENCE_KINDS } from "@engine/scene/fences.js";
 import { removeDim } from "../actions.js";
 import { stairsRise, stairsSteps, roadKind, roomPoints, polygonArea } from "@engine/scene/data.js";
 import { computed, ref } from "vue";
-import { state, select, pickFrom, picked, isHidden, isLocked, isPicked, isLitOff, toggleLit } from "../store.js";
+import { state, select, pickFrom, picked, isHidden, isLocked, isPicked, isLitOff, toggleLit, open as openFile } from "../store.js";
 import { view } from "../viewapi.js";
 import { LIBRARY_BY_ID, resolveScene } from "@engine/index.js";
 import { wallLength, addGroup, addRoute, addCamera, addLight, CAST_ROUTES, CHAR_POSES, isMark, parentPicked, unparentPicked } from "../actions.js";
@@ -199,6 +199,8 @@ function drop(target) {
 const dragEnd = () => { dragging.value = null; over.value = null; };
 // a room's row: in walls mode it picks the room, else it opens and closes what's in it
 const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", id }) : toggle(`room:${id}`));
+// a placed thing, double-clicked: its asset in a tab of its own (back here, the scene shows it as it is then)
+function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset && x.data); if (a) openFile(a.file); }
 </script>
 
 <template>
@@ -238,8 +240,8 @@ const roomRow = (id) => (state.mode === "walls" && id ? select({ kind: "room", i
               </button>
               <template v-if="!g.label || roomOpen(g.id)">
                 <template v-for="{ it, i, a } in g.list" :key="i">
-                  <button class="row" :class="{ on: isSel('item', i), dim: isHidden({ kind: 'item', i }) || isLocked({ kind: 'item', i }), in: !!g.label, drop: over === `item:${i}` }" :title="`${it.asset} · x ${it.x}, z ${it.z}`"
-                    @click="pickFrom($event, { kind: 'item', i })" @contextmenu.prevent="rowMenu($event, { kind: 'item', i })"
+                  <button class="row" :class="{ on: isSel('item', i), dim: isHidden({ kind: 'item', i }) || isLocked({ kind: 'item', i }), in: !!g.label, drop: over === `item:${i}` }" :title="`${it.asset} · x ${it.x}, z ${it.z} · double-click: open it in a tab`"
+                    @click="pickFrom($event, { kind: 'item', i })" @dblclick="openAsset(it)" @contextmenu.prevent="rowMenu($event, { kind: 'item', i })"
                     @dragover="dragOver($event, { kind: 'item', i })" @dragleave="dragLeave({ kind: 'item', i })" @drop.prevent="drop({ kind: 'item', i })">
                     <span v-if="ownOf(it, i).length" class="chev" title="Its own spots, places, walking points" @click.stop="toggle(`own:${it.name || i}`)">{{ ownOpen(it, i) ? "▾" : "▸" }}</span>
                     <span class="ic"><Icon :name="a?.emoji || '❓'" /></span> {{ it.name || it.asset }}

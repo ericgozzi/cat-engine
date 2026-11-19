@@ -212,7 +212,7 @@ watch(() => state.version, () => {
   vp.select(state.sel, state.multi);
 });
 watch(() => [state.sel, state.multi], () => vp?.select(state.sel, state.multi), { deep: true });
-watch(() => state.file, () => { state.level = null; });
+// (a file opened: its ground floor, store.js's load(); a tab back in front: its own floor)
 // 🧭 the walk checked: its way drawn, what it found said in the hint line
 const walkResult = ref(null);
 function showWalk() {
@@ -244,7 +244,7 @@ const toggleLinkUse = (u) => { const now = state.linkUse || ["walk", "run", "cyc
 const LAYERS = [["furniture", "🪑", "the furniture"], ["walls", "🧱", "the walls"], ["roofs", "🏠", "the roofs"], ["outdoor", "🌳", "outdoors: columns, terraces, pools, beds, fences, roads"], ["paths", "🚶", "the paths"], ["dims", "📏", "the measurements"]];
 const WALLS = [["up", "⬆", "Walls up: every wall full height"], ["cutaway", "⤵", "Cutaway: each wall as it says (the ones in the way lower)"], ["down", "✂", "Walls down: every wall cut, like a plan"]];
 // Look: the scene as its page shows it (the editor's helpers out of the way; only here, not saved)
-const look = ref(false);
+const look = computed({ get: () => state.look, set: (v) => { state.look = v; } });
 const shown = computed(() => (look.value && state.doc === "scene" ? { ...state.show, paths: false, spots: false, places: false, grid: false, stage: false, dims: false } : state.show));
 const interior = computed(() => (state.version, state.doc === "scene" && !!(state.scene?.walls?.length)));   // (another scene: its ground floor)
 watch(() => [state.level, state.version, state.file], () => { if (vp && state.doc === "scene" && state.scene) vp.setFloor(A.floorView(state.level, state.scene)); });
@@ -346,19 +346,11 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 
 <template>
   <div class="viewport">
-    <!-- the header: the mode (a scene), snapping, play, auto key, what's shown -->
+    <!-- the header: what it is (not a scene: its workspaces are over it), the floor, snapping, play, auto key, what's shown -->
     <div class="vhead">
-      <span v-if="state.doc === 'scene'" class="modes">
-        <button :class="{ on: state.mode === 'things' }" title="What's in the scene" @click="state.mode = 'things'"><Icon name="armchair" /><span class="t">Things</span></button>
-        <button :class="{ on: state.mode === 'walls' }" title="Its architecture: walls, rooms, doors, windows, floors, stairs, roofs, roads" @click="state.mode = 'walls'"><Icon name="landmark" /><span class="t">Architecture</span></button>
-        <button :class="{ on: state.mode === 'paths' }" title="Where people walk and stay: the walking network, the spots, the places, the routes" @click="state.mode = 'paths'"><Icon name="footprints" /><span class="t">Paths</span></button>
-        <button :class="{ on: state.mode === 'ground' }" title="The ground: none or one, its shape or an outline you draw, its size, painted areas, hills and dips" @click="state.mode = 'ground'"><Icon name="earth" /><span class="t">Ground</span></button>
-        <button :class="{ on: state.mode === 'cameras' }" title="Only the cameras: where each one stands, where it points, its type and zoom" @click="state.mode = 'cameras'"><Icon name="camera" /><span class="t">Cameras</span></button>
-        <button :class="{ on: state.mode === 'lights' }" title="Only the lights: the sun, the sky, its own lights and the lamps, with their helpers; switch them on and off, see it at night" @click="state.mode = 'lights'"><Icon name="lightbulb" /><span class="t">Lights</span></button>
-      </span>
-      <span v-else-if="state.doc === 'asset'" class="what"><Icon name="puzzle" /> {{ state.scene?.label }} <small>· the cat shows how big it is · blue: its front</small></span>
+      <span v-if="state.doc === 'asset'" class="what"><Icon name="puzzle" /> {{ state.scene?.label }} <small>· the cat shows how big it is · blue: its front</small></span>
       <span v-else-if="state.doc === 'material'" class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· on a ball, a cube, a pot, a board and a wall · grid squares: 10 cm</small></span>
-      <span v-else class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· {{ CHAR_POSES[state.charPose]?.label }}</small></span>
+      <span v-else-if="state.doc !== 'scene'" class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· {{ CHAR_POSES[state.charPose]?.label }}</small></span>
       <!-- 👁 Architecture's layers: what's in the way, out of it (only here) -->
       <span v-if="state.doc === 'scene' && state.mode === 'walls'" class="grp layers" title="What's shown (only here): click to hide or show">
         <button v-for="[k, ic, tip] in LAYERS" :key="k" class="hb" :class="{ on: state.show[k] !== false }" :title="`${state.show[k] !== false ? 'Hide' : 'Show'} ${tip}`" @click="state.show[k] = state.show[k] === false"><Icon :name="ic" /></button>
@@ -449,7 +441,6 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
           <button v-if="state.hidden.length" @click="state.hidden = []; showMenu = false"><Icon name="eye" /> Show all hidden <kbd>Alt H</kbd></button>
         </span>
       </span>
-      <button v-if="state.doc === 'scene'" class="hb" :class="{ on: look }" title="Look: the scene as its page shows it: no grid, paths, spots or helpers, on the page's own background (only here)" @click="look = !look"><Icon name="monitor" /> Look</button>
     </div>
 
     <div class="stage" :class="{ look: look && state.doc === 'scene' }">

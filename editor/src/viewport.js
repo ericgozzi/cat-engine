@@ -1975,6 +1975,11 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     isLight: (target) => !!current?.find(target)?.isLight,
     /** The camera now, as a timeline key's value: { at, look }. */
     cameraPose: () => ({ at: controls.target.clone().addScaledVector(eyeDir(), eyeDist()).toArray().map(r3), look: controls.target.toArray().map(r3) }),
+    /** The view's camera put back where cameraPose() had it ({ at, look }): a tab in front again. */
+    setCameraPose({ at, look }) {
+      const target = new THREE.Vector3(...look), off = new THREE.Vector3(...at).sub(target), dist = off.length();
+      if (dist > 1e-6) placeEye(target, off.normalize(), dist);
+    },
     /** A named thing's setting now (a timeline key's value): x, y, z, turnX…, scale, show. */
     readProp(target, prop) {
       const o = current?.find(target), P = TIMELINE_PROPS[prop];
