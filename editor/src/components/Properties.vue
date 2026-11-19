@@ -74,6 +74,8 @@ const FINISHES = ["matte", "shiny", "metal", "glass", "glow"];
 const i = () => sel.value.i;
 const num = (e) => { const v = Number(e.target.value); return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : undefined; };
 const toDeg = (r) => Math.round(((r || 0) * 180) / Math.PI);
+// (a knob's degrees: radians, as the files keep them)
+const degToRad = (d) => Math.round(((d * Math.PI) / 180) * 1000) / 1000;
 const toRad = (e) => { const d = Number(e.target.value); return Number.isFinite(d) ? Math.round(((d * Math.PI) / 180) * 1000) / 1000 : undefined; };
 const rename = (e) => {
   const v = e.target.value.trim();
@@ -241,8 +243,8 @@ onBeforeUnmount(() => unfold?.());
         <label>x</label><input type="number" step="0.05" :value="item.x" @change="A.setItem(i(), { x: num($event) ?? 0 })">
         <label>z</label><input type="number" step="0.05" :value="item.z" @change="A.setItem(i(), { z: num($event) ?? 0 })">
         <label>y</label><input type="number" step="0.05" :value="item.y || 0" title="raised (on a stand…)" @change="A.setItem(i(), { y: num($event) })">
-        <label>turn °</label><input type="number" step="15" :value="toDeg(item.turn)" @change="A.setItem(i(), { turn: toRad($event) })">
       </div>
+      <div class="grid knobrow"><label>Turn</label><Knob :value="toDeg(item.turn)" label="Turn" @change="(d) => A.setItem(i(), { turn: degToRad(d) })" /></div>
       <div v-if="itemAnims.length" class="grid">
         <label>Animation</label>
         <select :value="item.anim || ''" title="what it does here (▶ Play to see it)" @change="A.setItem(i(), { anim: $event.target.value || undefined }, 'its animation')">
@@ -262,6 +264,7 @@ onBeforeUnmount(() => unfold?.());
               <option v-for="o in opts(def)" :key="o.value" :value="o.value">{{ o.label }}</option>
             </select>
             <input v-else-if="def.type === 'bool'" type="checkbox" class="check" :checked="!!values[key]" @change="A.setParam(i(), key, paramValue(def, $event))">
+            <Fader v-else-if="def.type === 'number' && def.min != null && def.max != null" :value="Number(values[key]) || 0" :min="def.min" :max="def.max" :step="def.step || 0.05" :label="def.label || key" @change="(v) => A.setParam(i(), key, v)" />
             <input v-else-if="def.type === 'number'" type="number" :min="def.min" :max="def.max" :step="def.step || 0.05" :value="values[key]" @change="A.setParam(i(), key, paramValue(def, $event))">
             <input v-else type="text" :value="values[key]" @change="A.setParam(i(), key, $event.target.value)">
           </template>
@@ -434,8 +437,8 @@ onBeforeUnmount(() => unfold?.());
         <label>x</label><input type="number" step="0.05" :value="local.at?.[0]" @change="setAt(0, $event)">
         <label>z</label><input type="number" step="0.05" :value="local.at?.[1]" @change="setAt(1, $event)">
         <label>y</label><input type="number" step="0.05" :value="local.at?.[2] || 0" @change="setAt(2, $event)">
-        <label>turn °</label><input type="number" step="15" :value="toDeg(local.turn)" @change="A.setLocal(i(), { turn: toRad($event) || undefined })">
       </div>
+      <div class="grid knobrow"><label>Turn</label><Knob :value="toDeg(local.turn)" label="Turn" @change="(d) => A.setLocal(i(), { turn: degToRad(d) || undefined })" /></div>
       <p v-if="local.steps" class="hint pad">They walk a route of {{ local.steps.length }} steps (▶ Play to see it): this is where they stand while you edit.</p>
       <div class="actions">
         <button v-if="local.steps" class="btn" @click="select({ kind: 'route', key: `local:${sel.i}`, j: 0 })"><Icon name="footprints" /> Their route</button>
@@ -733,6 +736,7 @@ onBeforeUnmount(() => unfold?.());
 .rk i { width: 5px; height: 5px; border-radius: 50%; background: var(--line-2); }
 .rk i.lit { background: var(--active); box-shadow: 0 0 6px var(--active); }
 .body { flex: 1; min-width: 0; overflow: auto; padding-bottom: 20px; }
+.knobrow { padding-top: 4px; padding-bottom: 4px; }
 .lib { flex: 1; min-width: 0; }
 .kind { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
 .grid { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; align-items: center; padding: 2px 10px; }

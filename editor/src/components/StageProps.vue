@@ -50,7 +50,7 @@ const AXES = ["x", "y", "z"];
     </div>
     <div class="grid">
       <label title="how wide it sees (degrees, top to bottom): small = a long lens">Field</label>
-      <span class="range"><input type="range" min="10" max="90" step="1" :disabled="cam.projection === 'iso'" :value="cam.fov ?? CAMERA_FOV" @change="A.setCamera(ci, { fov: Number($event.target.value) === CAMERA_FOV ? undefined : Number($event.target.value) }, 'how wide it sees')"><output>{{ cam.fov ?? CAMERA_FOV }}°</output></span>
+      <Fader :value="Number(cam.fov ?? CAMERA_FOV)" :min="10" :max="90" :step="1" unit="°" :class="{ off: cam.projection === 'iso' }" @change="(v) => A.setCamera(ci, { fov: v === CAMERA_FOV ? undefined : v }, 'how wide it sees')" />
     </div>
     <div class="actions">
       <button class="btn" title="Ctrl Alt Numpad 0: this camera where the view is" @click="A.cameraFromView(view.vp?.cameraPose(), ci)">📷 From the view</button>
@@ -78,13 +78,13 @@ const AXES = ["x", "y", "z"];
     </div>
     <div class="grid">
       <label>Colour</label><input type="color" :value="L.sun.color" @change="A.setLighting('sun', { color: $event.target.value.toUpperCase() })">
-      <label>Power</label><span class="range"><input type="range" min="0" max="6" step="0.1" :value="L.sun.power" @change="A.setLighting('sun', { power: Number($event.target.value) })"><output>{{ L.sun.power }}</output></span>
+      <label>Power</label><Fader :value="Number(L.sun.power)" :color="L.sun.color" label="Sun power" :min="0" :max="6" :step="0.1" @change="(v) => A.setLighting('sun', { power: v })" />
     </div>
     <h2>🌤 Sky <small class="kind">a soft light all round</small></h2>
     <div class="grid">
       <label>Above</label><input type="color" :value="L.sky.color" @change="A.setLighting('sky', { color: $event.target.value.toUpperCase() })">
       <label>Below</label><input type="color" :value="L.sky.ground" title="the light from the ground" @change="A.setLighting('sky', { ground: $event.target.value.toUpperCase() })">
-      <label>Power</label><span class="range"><input type="range" min="0" max="4" step="0.1" :value="L.sky.power" @change="A.setLighting('sky', { power: Number($event.target.value) })"><output>{{ L.sky.power }}</output></span>
+      <label>Power</label><Fader :value="Number(L.sky.power)" label="Sky power" :min="0" :max="4" :step="0.1" @change="(v) => A.setLighting('sky', { power: v })" />
     </div>
     <div class="actions">
       <button class="btn" :disabled="!state.scene?.lighting" title="The sun and the sky as the editor always had them" @click="A.setSceneProp('lighting', undefined)">↺ As usual</button>
@@ -103,11 +103,11 @@ const AXES = ["x", "y", "z"];
         <option value="spot">🔦 Spot: a cone</option>
       </select>
       <label>Colour</label><input type="color" :value="light.color || '#FFE2B0'" @change="A.setLight(sel.i, { color: $event.target.value.toUpperCase() })">
-      <label>Power</label><span class="range"><input type="range" min="0" max="30" step="0.5" :value="light.power ?? 3" @change="A.setLight(sel.i, { power: Number($event.target.value) })"><output>{{ light.power ?? 3 }}</output></span>
-      <label>Reach</label><span class="range"><input type="range" min="0.5" max="20" step="0.5" :value="light.reach ?? 6" @change="A.setLight(sel.i, { reach: Number($event.target.value) })"><output>{{ light.reach ?? 6 }} m</output></span>
+      <label>Power</label><Fader :value="Number(light.power ?? 3)" :color="light.color || '#FFE2B0'" label="Power" :min="0" :max="30" :step="0.5" @change="(v) => A.setLight(sel.i, { power: v })" />
+      <label>Reach</label><Fader :value="Number(light.reach ?? 6)" :min="0.5" :max="20" :step="0.5" unit="m" @change="(v) => A.setLight(sel.i, { reach: v })" />
       <template v-if="light.type === 'spot'">
-        <label>Cone</label><span class="range"><input type="range" min="5" max="85" step="1" :value="light.angle ?? 35" @change="A.setLight(sel.i, { angle: Number($event.target.value) })"><output>{{ light.angle ?? 35 }}°</output></span>
-        <label>Edge</label><span class="range"><input type="range" min="0" max="1" step="0.05" :value="light.soft ?? 0.3" title="0: sharp, 1: soft" @change="A.setLight(sel.i, { soft: Number($event.target.value) })"><output>{{ light.soft ?? 0.3 }}</output></span>
+        <label>Cone</label><Fader :value="Number(light.angle ?? 35)" :min="5" :max="85" :step="1" unit="°" @change="(v) => A.setLight(sel.i, { angle: v })" />
+        <label>Edge</label><Fader :value="Number(light.soft ?? 0.3)" :min="0" :max="1" :step="0.05" @change="(v) => A.setLight(sel.i, { soft: v })" />
       </template>
       <label>Shadows</label><input type="checkbox" class="check" :checked="!!light.shadow" title="it casts shadows (costs a little)" @change="A.setLight(sel.i, { shadow: $event.target.checked || undefined })">
     </div>
@@ -132,6 +132,7 @@ const AXES = ["x", "y", "z"];
 .grid.vec input { min-width: 0; }
 .grid label { font-weight: 600; font-size: 12px; color: var(--ink-2); }
 .range { display: flex; gap: 6px; align-items: center; }
+.off { opacity: .4; pointer-events: none; }
 .range input { flex: 1; min-width: 0; }
 .range output { font-size: 12px; color: var(--ink-2); min-width: 38px; text-align: right; }
 .check { justify-self: start; }
