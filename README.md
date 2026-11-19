@@ -151,6 +151,7 @@ buttons, examples and a script of your own to run and keep.
 | `scene/view.js` | `createSceneView(el, { scenes })` → `show(id, kinds, looks)`: one scene at a time on a stage, day and night |
 | `docs/scene-format.md` | the scene file format |
 | `docs/architecture.md` | building with the editor's 🏛 Architecture mode: walls, rooms, doors, floors, stairs, roofs, roads, outdoors |
+| `docs/roadmap.md` | where the engine and editor go next: the decisions, the rules, the phases (UI, desktop app, rendering) |
 | `content/` | the starter pack |
 | `editor/` | **the scene editor** (Vite + Vue): build any scene with the mouse ([its guide](editor/README.md)) |
 | `workshops/`, `server.mjs` | the workshops and their server (only on your computer); `workshops/api.mjs` is what both save with |

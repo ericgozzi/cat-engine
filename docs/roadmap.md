@@ -1,0 +1,234 @@
+# Roadmap: from little worlds to a creative 3D tool
+
+Where the Cat engine and its editor go next: a serious, Blender-like editor you install and point at a folder, and a
+rendering layer that puts most of three.js (sky, HDRI, filters, physical materials, water, rigging, node shaders)
+behind the engine's friendly scene files. This is the guide for that work: the decisions taken, the rules every step
+follows, and the phases in order, each with what it changes and when it's done.
+
+Written 2026-11-19. Tick the boxes as phases land; when a decision changes, change it here first.
+
+---
+
+## Decisions
+
+| Topic | Decision | Why |
+|---|---|---|
+| Icons | **Lucide** (`lucide-vue-next`), behind our own `<Icon>` component | Clean, consistent at 14–16 px, ISC license, tree-shaken. The wrapper means a swap later is one file |
+| Themes | **Pro gray** (dark, the default) **+ Storybook** (today's cream light theme, kept) | A serious default; the storybook look stays for those who like it. Today's navy dark theme goes |
+| Emojis | Gone from the UI chrome. **User things** (assets, scenes, materials, characters…) keep an optional badge: **an emoji or a Lucide icon**; none: a neutral icon for their type | The tool looks serious, the creations stay personal |
+| Tabs | **File tabs** (open files) + **workspace tabs** per file (Layout, Plan, Paths, Lights, Look, Animate, Script) | Keeps things organised; workspaces replace today's `mode` buttons |
+| Desktop app | **Electron**, **Windows first** (macOS and Linux later), **auto-update** from GitHub Releases | Reuses our Node server unchanged; one Chromium (and WebGPU) everywhere |
+| Renderer | **`WebGPURenderer` + TSL now** (it falls back to WebGL2 by itself) | Opens node materials and the new post-processing; cheap now (no custom shaders yet) |
+| Materials | Simple materials stay; a **node graph is a layer on top** (any material can be opened as one) | Easy by default, deep when wanted; old materials unchanged |
+| Water | **Stylized by default**, three's reflective `Water` as an option | Fits the look; realism when a scene wants it |
+| Physics | **Last and optional** (Rapier, loaded only by scenes that use it) | Big dependency; nothing before it needs it |
+| Old files | **Always open, upgraded on save** (`format` + `upgradeScene()`, as [scene-format.md](scene-format.md) has it) | Nobody's scenes break |
+| Order | **UI first** (phases 1–4), then rendering (5–14) | The Look workspace is ready when the rendering features arrive |
+
+---
+
+## Rules for every phase
+
+1. **Data first, friendly words.** Every new feature is a field in a scene, asset or material file, named the engine's
+   way (`power`, `reach`, `soft`, `blur`), with a default so files that leave it out stay as they were. No three.js
+   names in files unless there's no friendlier one.
+2. **An editor panel for everything.** If a file can say it, the editor can set it, with a live preview.
+3. **Everything keyable.** Any number in the Look, light, filter or material panels can go on the timeline (a track
+   by the thing's name, as lights and cameras already work in [scene/lighting.js](../scene/lighting.js)).
+4. **Old files open.** A format change bumps `format` and adds a step to `upgradeScene()`, with a test that opens an
+   older file.
+5. **Pay only for what you use.** three.js addons (Sky, Water, HDR loaders, Rapier, post-processing passes) are loaded
+   when a scene uses them, so a page with a plain scene stays as light as today (`npm run build` ≈ 3.5 MB).
+6. **Phones are real users.** The engine also draws small dioramas in other apps' pages (the stage in
+   [core/stage.js](../core/stage.js)). Every costly feature (filters, shadows, water, AO) obeys a **quality** level
+   (`low | medium | high | auto`), and `auto` picks by device.
+7. **Docs and tests with the code.** Each phase updates [scene-format.md](scene-format.md), the
+   [API guide](api-guide.md) or a guide of its own, and adds `test/*.test.mjs` cases.
+8. **A screenshot to check.** UI phases end with screenshots in both themes and at a narrow and a wide window.
+
+---
+
+## Part A: the editor
+
+### Phase 1: Pro gray theme and icons
+- [ ] **Theme tokens** in [editor/src/style.css](../editor/src/style.css): the `:root[data-theme="dark"]` set becomes
+      *Pro gray*:
+      ground `#1D1D1D`, panels `#2B2B2B`, section bars `#323232`, wells `#252525`, fields `#3A3A3A`,
+      text `#D4D4D4` / `#9A9A9A` / `#6E6E6E`, hairlines `#1A1A1A`, one muted blue accent for selection (`#4A7FC1`),
+      orange for the active object (`#E39B3C`); `--x --y --z` stay. Light stays the Storybook theme as it is.
+      Settings: *Pro gray* (default), *Storybook*, *As the computer*.
+- [ ] **Denser layout**: 11 px UI text, 20 px rows, 3 px corners, collapsible panel sections (a chevron in `h2`),
+      number fields you drag left/right to change (Shift: finer, Ctrl: snapped).
+- [ ] **Viewport ground** follows the theme (a gray gradient and grid in Pro gray; cream in Storybook). A **Look**
+      toggle in the view header shows the scene as its page will draw it.
+- [ ] **`<Icon name size>`** in `editor/src/components/Icon.vue` over `lucide-vue-next`, stroke 1.5; and
+      `editor/src/icons.js`: one table from today's emoji to its icon name (`"📂" → "folder-open"`, `"🧲" → "magnet"`…),
+      reviewed in one place.
+- [ ] The top bar, toolbar, outliner, properties and status bar use icons.
+
+*Done when:* the main editor screen has no emoji in its chrome, both themes are checked by screenshot, and
+`npm test` passes.
+
+### Phase 2: File tabs and workspace tabs
+- [ ] **Split the store** ([editor/src/store.js](../editor/src/store.js)) into *app-wide* (`config`, the library lists,
+      `settings`, `snap`, `planSnap`, `recent`, `page`, `browse`) and *per file*: `file`, `doc`, `scene`, `version`,
+      `sel`, `multi`, `hidden`, `locked`, `undo`, `redo`, `tl`, `anim`, `mesh`, `level`, `mode`, `tool`, `draft*`,
+      `bottom`, `lit`, `walls`, `charPose`, `refCat`, and the view's camera.
+- [ ] **`state.tabs` / `state.tab`**: switching tabs puts the per-file fields of the tab being left away and brings
+      the other tab's back, so the rest of the code keeps reading `state.sel`, `state.scene` as today.
+- [ ] **File tabs** in the top bar: type icon (or the user's badge) + name, × to close (middle-click too), Ctrl+Tab /
+      Ctrl+Shift+Tab, drag to reorder, the open tabs remembered per project. Closing is always safe: everything is
+      saved at once.
+- [ ] **Open in a tab**: double-click a placed asset (or a cast member, a material in a picker) → its file in a new tab;
+      back in the scene, it already shows the change (the registry is live).
+- [ ] **Workspace tabs** under the top bar, per kind of file, each a panel layout of its own (sizes remembered):
+      - scene: **Layout · Plan · Paths · Lights · Look · Animate · Script** (Plan, Paths and Lights are today's modes;
+        Look is new and empty until phase 6)
+      - asset: **Layout · Mesh · Animate**
+      - material: **Edit · Nodes · Preview** (Nodes from phase 12)
+      - character: **Look · Poses · Moves**
+- [ ] Viewports rebuild on switch; cache the last 2–3 if switching feels slow.
+
+*Done when:* five files open in tabs, each comes back with its selection, undo, camera, playhead and workspace as left.
+
+### Phase 3: The desktop app
+- [ ] **`desktop/`** in the repo: `main.mjs` (Electron's main process), `preload.mjs`, `electron-builder` config.
+      The editor is prebuilt (`vite build`); no dev server inside the app.
+- [ ] **A project folder per window.** [workshops/api.mjs](../workshops/api.mjs) fixes `ROOT` and `CONFIG` when it's
+      imported; it becomes `createApi(root)` so each window serves its own folder. [server.mjs](../server.mjs) and the
+      CLI call it with the current folder, as today.
+- [ ] Each window starts the server on a private `127.0.0.1` port and opens the editor on it (the workshops and live
+      reload work as now).
+- [ ] **Start screen**: recent projects (with a thumbnail of their main scene), **New project…** (an empty folder gets
+      what `cat-engine new` makes), **Open folder…** (a folder without `engine.config.json` is offered to become a
+      project), the version and what's new.
+- [ ] **Menus**: File → New Project, Open Project, Open Recent, New Window, Reveal in Explorer; Help → Docs, Report a
+      problem.
+- [ ] **The engine ships inside the app**: a project needs no `node_modules` to be edited. `engine.config.json` gets an
+      `engineVersion`; the app warns when a project expects another one. `npm run build` keeps making the website from
+      the npm package.
+- [ ] **Windows installer** (NSIS `.exe`) built by a GitHub Action on a tag; **auto-update** from GitHub Releases
+      (`electron-updater`). macOS (`.dmg`, needs signing and notarisation) and Linux (AppImage) later.
+- [ ] `cat-engine open <folder>` opens the app on a folder when it's installed.
+
+*Done when:* installed from the `.exe`, the app opens a project folder from the start screen, edits and saves into
+it, and updates itself from a newer release.
+
+### Phase 4: Icons everywhere and badges
+- [ ] The rest of the editor's panels, browsers, menus and the command palette; then the workshops
+      ([workshops/](../workshops/)); labels like `"🪵 Wood grain"` in [core/materials.js](../core/materials.js) become an
+      icon name + text (the engine keeps no emoji in UI strings).
+- [ ] **Badges** on user things: `badge: { emoji: "🦊" }` or `badge: { icon: "flame" }`. The old `emoji` field still
+      reads as a badge (upgraded on save). Picker: today's emoji picker plus a Lucide tab. Without a badge: the type's
+      icon.
+- [ ] Emojis keep working **inside the 3D scenes** (speech bubbles, signs): that's content, not chrome.
+
+*Done when:* a search of `editor/src` and `workshops/` finds emoji only in content, the emoji picker and tests.
+
+---
+
+## Part B: rendering
+
+All of it lives in a scene's new **`look`** block (and per camera, for filters), set in the **Look** workspace:
+
+```json
+"look": {
+  "quality": "auto",
+  "sky": { "kind": "painted", "clouds": 0.4 },
+  "environment": { "hdri": "park", "power": 1 },
+  "fog": { "near": 20, "far": 80 },
+  "preset": "golden-hour"
+},
+"cameras": [{ "name": "main", "at": [8, 6, 8], "look": [0, 0, 0],
+              "filters": [{ "kind": "tiltShift", "focus": "fox", "blur": 0.6 }, { "kind": "bloom", "power": 0.8 }] }]
+```
+
+### Phase 5: The renderer switch
+- [ ] One place makes the renderer (`core/renderer.js`): `WebGPURenderer` (WebGL2 fallback), the colour space, tone
+      mapping and shadows as today; [core/stage.js](../core/stage.js), the scene view and the editor viewport use it.
+- [ ] Renderer creation is async (`await renderer.init()`): the stage and `open()` wait for it.
+- [ ] Check what changes: clipping planes (interiors), `ShadowMaterial`, line materials, canvas textures, sprites,
+      the editor's helpers and `TransformControls`.
+- [ ] **Quality levels** (rule 6) start here: pixel ratio, shadow map size, shadow type.
+
+*Done when:* every starter scene and workshop looks as before (compared by screenshot) in Chrome with WebGPU and with
+WebGPU turned off.
+
+### Phase 6: Environment
+- [ ] **Sky**: `physical` (three's `Sky`, with the sun from [core/sun.js](../core/sun.js) so sky and sun agree) and
+      `painted` (a gradient with drawn clouds, the cartoon one); `color` (one colour, as now).
+- [ ] **HDRI**: `.hdr` / `.exr` via `PMREMGenerator` into `scene.environment` (and optionally the background, blurred).
+      A few small ones ship (Studio, Park, Sunset, Overcast, Night); a project can add its own (`content/hdri/`).
+- [ ] **Fog**: `near`/`far` or `density`, colour from the sky unless set.
+- [ ] **Night**: stars, a moon, fireflies; tied to the editor's night preview (`state.lit.night`).
+- [ ] The **Look** workspace: these settings with a live view.
+
+### Phase 7: Lights
+- [ ] **Area lights** (`type: "area"`, a width and height: windows, screens, a soft box).
+- [ ] **Shadows**: `soft` (PCF soft / VSM), contact shadows under characters, cascaded shadows for big islands.
+- [ ] **Look presets**: *Golden hour*, *Rainy day*, *Party night*, *Candle dinner*, *Studio*: each bundles sky, sun,
+      fog, lamps and filters; a project can save its own (`content/looks/`).
+- [ ] **Light probes**: a room's bounce light baked on demand, so interiors stop looking flat.
+
+### Phase 8: Camera filters
+- [ ] With the renderer's post-processing (TSL): **tilt-shift / depth of field** (focus on a thing or a distance),
+      **bloom**, **ambient occlusion** (GTAO), **outlines** (cartoon lines, and the editor's selection), **colour
+      grading** (LUT), vignette, film grain, pixelate, halftone.
+- [ ] Per camera, in order, each one on/off; every number keyable (a timeline track `camera-name.filter.key`).
+- [ ] Quality: AO and DOF at half resolution on `medium`, off on `low`.
+
+### Phase 9: Physical materials
+- [ ] `MeshPhysicalMaterial` behind new finishes: **velvet** (sheen: wool, fur), **glazed** (clearcoat: ceramic, car
+      paint), **glass** for real (transmission, IOR, thickness), **bubble** (iridescence), **brushed** (anisotropy:
+      steel), **toon** (cel-shaded). Existing finishes keep their look.
+- [ ] **Relief from patterns**: the canvas patterns ([core/materials.js](../core/materials.js)) also make a normal map
+      and a roughness map (bricks, planks, tiles, weave get depth). `relief: 0 … 1`.
+- [ ] Image textures: a material can take a colour, normal and roughness image (`content/textures/`).
+- [ ] The material panel gets a **preview** (sphere, cube, cloth, a cat) under the scene's HDRI.
+
+### Phase 10: Rigging and kinematics
+Characters are rigid parts on bones moved by channels ([characters/skeleton.js](../characters/skeleton.js)); all of
+this works on top of channels, so moves and poses keep working.
+- [ ] **Look-at**: head and eyes follow a thing, a character or the camera (`lookAt` in scripts, a weight to blend).
+- [ ] **Spring bones**: tails, ears, scarves, neckties, balloons swing and settle (a stiffness and a drag per bone,
+      set in the skeleton file and the wardrobe).
+- [ ] **Two-bone IK** (solved directly) for arms and legs: feet planted on stairs and uneven ground; hands **reach**
+      and **hold** a thing (`reach(thing)`, `hold(thing)`, `letGo()` in the API and as script boxes).
+- [ ] **Constraints**: attach to a bone, aim at, keep a distance.
+- [ ] **GLTF characters** with their skin and animations can join a scene (a cast member that isn't one of ours).
+
+### Phase 11: Water
+- [ ] **Stylized water** (TSL): depth colour, foam where it meets edges and things, waves, ripples where someone walks
+      or something falls in.
+- [ ] `style: "real"`: three's `Water` (reflections) for a lake or the sea.
+- [ ] Shapes: pools (today's, upgraded), ponds (an outline), rivers (along a curve, flowing), a sea round an island,
+      waterfalls.
+
+### Phase 12: Node materials, plugin kinds, code
+- [ ] **Node material editor** (the material's *Nodes* workspace) on Vue Flow, like the script graph: noise, gradient,
+      time, position, normal, fresnel, mix, maths, the material's own colour/finish as inputs; compiles to TSL.
+      A material with `nodes` uses the graph; one without stays simple. Save as a library material (`@lava`).
+- [ ] **Plugin kinds**: `registerKind("lava-lamp", { build, props, editor })` gives a project's own kind of thing a
+      panel, a timeline track and saving, like the built-in ones (in `content/kinds/`).
+- [ ] **Escape hatches**: a *code* script box, and `world.three` (the scene, renderer, camera) for raw three.js.
+
+### Phase 13: Particles
+- [ ] Particles as data: confetti, leaves, rain, snow, steam, sparkles, smoke; an emitter (a point, a shape, a thing)
+      with a rate, a life, a speed, gravity, colours over life. Presets; keyable; quality-aware.
+- [ ] The existing weather uses them.
+
+### Phase 14: Physics (optional)
+- [ ] Rapier (WASM), loaded only by scenes that use it: things that fall and roll, a ball you can kick, doors that
+      swing, ropes; later ragdoll characters (on the springs and IK of phase 10).
+- [ ] Per thing: `physics: { kind: "dynamic" | "fixed", mass, bounce }`.
+
+---
+
+## Open questions (decide when the phase starts)
+- **Phase 2:** can a file be open in two tabs at once (two views of one scene)? Proposed: no, the tab is focused instead.
+- **Phase 3:** where the app keeps its own settings and recent projects (Electron's `userData`), and whether the
+  workshops open as tabs or in their own windows.
+- **Phase 5:** what to do on a browser with neither WebGPU nor WebGL2 (proposed: a message, no 3D).
+- **Phase 8:** whether the editor viewport shows filters all the time or only in *Look* view (proposed: only in Look).
+- **Phase 12:** whether node graphs can also drive water, sky and particles (proposed: yes, later, with the same
+  editor).
