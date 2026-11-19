@@ -3,7 +3,7 @@
 // Layout, Animate), then where the file is, and a scene's Rehearse (its play page: alive, to tell it what to do) and
 // Export.
 import { computed, ref } from "vue";
-import { state, isStarter } from "../store.js";
+import { state, isStarter, shownPath } from "../store.js";
 import { workspacesOf, workspaceNow, applyWorkspace } from "../workspaces.js";
 import ExportDialog from "./ExportDialog.vue";
 
@@ -21,7 +21,7 @@ const scene = computed(() => state.doc === "scene" && !!state.scene);
     </nav>
     <span class="spacer" />
     <span v-if="state.file && isStarter(state.file)" class="starter" title="The starter pack's: your first change makes your own copy in the project (theirs stays as it was)">starter pack · a change makes it yours</span>
-    <code v-if="state.file" class="file" :title="state.file">{{ state.file }}</code>
+    <code v-if="state.file" class="file" :title="state.file">{{ shownPath(state.file) }}</code>
     <button v-if="scene" class="btn" :class="{ on: state.page === 'play' }" title="Rehearse: the scene alive, on a page of its own, to tell it what to do (buttons, examples, a script of your own, kept next to the scene). The view's Play only runs it where it is" @click="state.page = state.page === 'play' ? null : 'play'"><Icon name="clapperboard" :size="12" /> Rehearse</button>
     <button v-if="scene" class="btn" title="A picture, a video, a web page that plays it" @click="exporting = true"><Icon name="download" :size="12" /> Export</button>
     <ExportDialog v-if="exporting" @close="exporting = false" />

@@ -119,6 +119,8 @@ export const fileInfo = (file) => [state.scenes, state.assets, state.materials, 
 export const moveFile = (id) => state.moves.find((m) => m.id === id)?.file || `${state.config?.content?.moves}/${id}.json`;
 /** Is it the starter pack's (in a project: changing it makes your copy)? */
 export const isStarter = (file) => !state.config?.solo && fileInfo(file)?.layer === "starter";
+/** A file's path to show: the starter pack's as "starter pack › content/…" (the engine may be far from the project). */
+export const shownPath = (file) => String(file || "").replace(/^(?:\.\.\/)+(?:.*\/)?(content\/)/, "starter pack › $1");
 /** The cast (engine.config.json): the characters the app is about (their looks are the app's default ones). */
 export const isCast = (id) => !!state.config?.cast?.some((c) => c.id === id);
 // an asset or a character edited here is the engine's at once (the scenes use it, the palettes show its name)
@@ -325,7 +327,7 @@ async function load(file) {
   state.version++;
   remember(file);
   toLibrary();   // (a new one, or one made from code: the engine has it now)
-  say(`Opened ${file}`);
+  say(`Opened ${shownPath(file)}`);
 }
 
 /**

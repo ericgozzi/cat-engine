@@ -127,6 +127,16 @@ async function own(rel) {
   }
   return rel;
 }
+/**
+ * A starter pack's data file, by its path from the project: its folder (a key of STARTER), or null. The path may climb
+ * out of the project (../…) when the engine isn't in it (the desktop app's, in its install folder): what counts is
+ * that it ends up inside one of the starter pack's folders, nowhere else.
+ */
+function starterOf(rel) {
+  if (SOLO || typeof rel !== "string" || !rel.endsWith(".json")) return null;
+  const file = normalize(join(ROOT, rel));
+  return Object.keys(STARTER).find((k) => { const dir = normalize(join(ROOT, STARTER[k])); return file.startsWith(dir + sep) && !relative(dir, file).includes(".."); }) || null;
+}
 const STARTER_ONLY = "That's the starter pack's, read-only in a project: change it in the engine (cat run engine)";
 
 const clients = new Set();
@@ -192,9 +202,9 @@ async function sceneList({ worlds = false } = {}) {
 async function readProjectFile(req, res) {
   const rel = new URL(req.url, "http://x").searchParams.get("path") || "";
   const file = normalize(join(ROOT, rel));
-  // (only scenes and content, the starter pack's too: never the project's other files)
-  const starter = !SOLO && /\.json$/.test(rel) && Object.values(STARTER).some((d) => rel.startsWith(`${d}/`));
-  if (!file.startsWith(ROOT) || rel.includes("..") || !(isScene(rel) || editable(rel) || starter)) return answer(res, 403, { error: "not a scene or content file" });
+  // (only scenes and content, the starter pack's too, wherever the engine is: never the project's other files)
+  const ours = file.startsWith(ROOT) && !rel.includes("..") && (isScene(rel) || editable(rel));
+  if (!ours && !starterOf(rel)) return answer(res, 403, { error: "not a scene or content file" });
   try { const body = await readFile(file); res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); res.end(body); }
   catch { answer(res, 404, { error: "no such file" }); }
 }
@@ -302,7 +312,7 @@ async function setProps(req, res) {
   try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
   // header: a new first comment line; atEnd: new settings go last (not after the id line)
   const { file: asked, props, header, atEnd } = body || {};
-  if (typeof asked !== "string" || asked.includes("..") || !props || typeof props !== "object") return answer(res, 400, { error: "bad file or props" });
+  if (typeof asked !== "string" || (asked.includes("..") && !starterOf(asked)) || !props || typeof props !== "object") return answer(res, 400, { error: "bad file or props" });
   // (a starter pack's thing: yours from now on, a copy in the project; what's saved and where says so: file)
   let rel;
   try { rel = await own(asked); } catch (e) { return answer(res, e.status || 400, { error: e.message }); }
