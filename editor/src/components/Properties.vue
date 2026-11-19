@@ -11,6 +11,7 @@ import { ANIMALS, TOPS, PANTS, HATS, ACCS, TOP_COLORS, PANTS_COLORS, animalOf, n
 import * as A from "../actions.js";
 import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, paramsDef, paramsOf, validateScene, resolveScene, animationsOf, defaultAnimation, animationLength, STILL } from "@engine/index.js";
 import PlanProps from "./PlanProps.vue";
+import AssetBrowser from "./AssetBrowser.vue";
 import ArchProps from "./ArchProps.vue";
 import LinkProps from "./LinkProps.vue";
 import StageProps from "./StageProps.vue";
@@ -26,12 +27,15 @@ import EmojiField from "./EmojiField.vue";
 import { MATERIALS } from "@engine/index.js";
 
 // the side tabs: "picked" (what's picked) or "doc" (the file's own settings); picking something shows it
-const propTab = ref("picked");
-watch(() => state.sel, (s) => { if (s) propTab.value = "picked"; });
+const propTab = ref("picked");   // the rail's key down: "picked" | "doc" (the file's own) | "library"
+// (something picked: shown, unless the library is open: placing one picks it, and the library stays)
+watch(() => state.sel, (s) => { if (s && propTab.value === "doc") propTab.value = "picked"; });
+const railOn = (k) => (k === "picked" ? !!state.sel && propTab.value === "picked" : k === "doc" ? propTab.value === "doc" || (!state.sel && propTab.value === "picked") : propTab.value === k);
 const sel = computed(() => (propTab.value === "doc" ? null : state.sel));
 const SEL_ICON = { part: "🧩", group: "▣", local: "🙂", spot: "🪑", place: "📍", node: "•", route: "🚶", wall: "🧱", room: "⬜", roof: "🏠", stairs: "🪜", camera: "📷", sun: "☀️", light: "💡", track: "🎞", clip: "🎞", tkey: "◆" };
 const pickedIcon = computed(() => (state.sel?.kind === "item" ? LIBRARY_BY_ID[state.scene?.layout?.[state.sel.i]?.asset]?.emoji || "🪑" : SEL_ICON[state.sel?.kind] || "🎯"));
-const DOC_TAB = { scene: ["🎬", "The scene's own settings"], asset: ["🧩", "The asset's own settings"], material: ["🎨", "The material"], character: ["🙂", "The character"], move: ["🕺", "The animation"] };
+const LIBRARY_TIP = { scene: "The library: things to place, shapes, materials", asset: "The library: shapes and materials for its parts", material: "The other materials", character: "The wardrobe", move: "The other animations" };
+const DOC_TAB = { scene: ["clapperboard", "The scene's own settings"], asset: ["box", "The asset's own settings"], material: ["palette", "The material"], character: ["cat", "The character"], move: ["person", "The animation"] };
 const item = computed(() => (sel.value?.kind === "item" ? state.scene?.layout?.[sel.value.i] : null));
 const part = computed(() => (sel.value?.kind === "part" ? state.scene?.parts?.[sel.value.i] : null));
 const local = computed(() => (sel.value?.kind === "local" ? state.scene?.locals?.[sel.value.i] : null));
@@ -205,11 +209,14 @@ onBeforeUnmount(() => unfold?.());
 
 <template>
   <aside class="panel props">
-    <nav class="side" aria-label="What the panel shows">
-      <button :class="{ on: state.sel && propTab === 'picked' }" :disabled="!state.sel" :title="state.sel ? 'What is picked' : 'Nothing picked'" @click="propTab = 'picked'"><Icon :name="state.sel ? pickedIcon : '🎯'" /></button>
-      <button :class="{ on: !state.sel || propTab === 'doc' }" :title="DOC_TAB[state.doc]?.[1]" @click="propTab = 'doc'"><Icon :name="DOC_TAB[state.doc]?.[0] || '🎬'" /></button>
+    <!-- the rail: round keys for what the inspector shows, a light under the one in use -->
+    <nav class="side" aria-label="What the inspector shows">
+      <span class="rk"><button :class="{ on: railOn('picked') }" :disabled="!state.sel" :title="state.sel ? 'What is picked' : 'Nothing picked'" :aria-label="state.sel ? 'What is picked' : 'Nothing picked'" @click="propTab = 'picked'"><Icon name="crosshair" :size="16" /></button><i :class="{ lit: railOn('picked') }" /></span>
+      <span class="rk"><button :class="{ on: railOn('doc') }" :title="DOC_TAB[state.doc]?.[1]" :aria-label="DOC_TAB[state.doc]?.[1]" @click="propTab = 'doc'"><Icon :name="DOC_TAB[state.doc]?.[0] || 'clapperboard'" :size="16" /></button><i :class="{ lit: railOn('doc') }" /></span>
+      <span class="rk"><button :class="{ on: railOn('library') }" :title="LIBRARY_TIP[state.doc] || 'The library'" :aria-label="LIBRARY_TIP[state.doc] || 'The library'" @click="propTab = 'library'"><Icon name="library" :size="16" /></button><i :class="{ lit: railOn('library') }" /></span>
     </nav>
-    <div ref="bodyEl" class="body">
+    <AssetBrowser v-if="propTab === 'library'" class="lib" />
+    <div v-show="propTab !== 'library'" ref="bodyEl" class="body">
     <!-- 🌍 ground mode: the ground -->
     <GroundProps v-if="state.doc === 'scene' && state.mode === 'ground' && !sel" />
     <!-- a placed thing -->
@@ -703,7 +710,7 @@ onBeforeUnmount(() => unfold?.());
           <input type="color" :value="state.scene.ground.color || '#8FBF6A'" @change="A.setSceneProp('ground', { ...state.scene.ground, color: $event.target.value.toUpperCase() })">
         </div>
       </template>
-      <p class="hint pad">Click something in the view or the list to change it; pick something in the library below to place it.</p>
+      <p class="hint pad">Click something in the view or the list to change it; pick something in the library (the Library key, on the left of this panel) to place it.</p>
       <template v-if="problems.length">
         <h2><Icon name="warning" /> Problems · {{ problems.length }}</h2>
         <p v-for="(p, k) in problems" :key="k" class="problem" :class="{ warn: p.warn }"><code>{{ p.path || "the file" }}</code> {{ p.message }}</p>
@@ -716,11 +723,17 @@ onBeforeUnmount(() => unfold?.());
 
 <style scoped>
 .props { display: flex; overflow: hidden; }
-.side { width: 32px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 3px; padding-top: 5px; background: var(--panel-2); border-right: 1px solid var(--line); }
-.side button { width: 26px; height: 26px; border: 0; border-radius: 4px; background: none; cursor: pointer; font-size: 14px; }
-.side button.on { background: var(--panel); box-shadow: 0 0 0 1px var(--line-2), inset 2px 0 0 var(--hot); }
+/* the rail: round keys, the one in use a light cap with its light on under it */
+.side { width: 54px; flex: none; display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 12px; border-right: 1px solid var(--line); }
+.rk { display: grid; justify-items: center; gap: 5px; }
+.side button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); cursor: pointer; }
+.side button:hover:not(:disabled) { filter: brightness(1.1); }
+.side button.on { background: var(--cap); color: var(--cap-ink); box-shadow: var(--cap-shadow); }
 .side button:disabled { opacity: .35; cursor: default; }
+.rk i { width: 5px; height: 5px; border-radius: 50%; background: var(--line-2); }
+.rk i.lit { background: var(--active); box-shadow: 0 0 6px var(--active); }
 .body { flex: 1; min-width: 0; overflow: auto; padding-bottom: 20px; }
+.lib { flex: 1; min-width: 0; }
 .kind { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
 .grid { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; align-items: center; padding: 2px 10px; }
 .grid.xyz { grid-template-columns: 22px 1fr 44px 1fr; }

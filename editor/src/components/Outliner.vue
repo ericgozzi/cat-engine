@@ -260,7 +260,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
                 </template>
               </template>
             </template>
-            <p v-if="!(s.layout || []).length" class="hint pad">Nothing placed yet: Shift A, or pick something in the library below, then click where it goes.</p>
+            <p v-if="!(s.layout || []).length" class="hint pad">Nothing placed yet: Shift A, or pick something in the library (the inspector's Library key), then click where it goes.</p>
           </template>
         </template>
 
@@ -483,12 +483,12 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
 </template>
 
 <style scoped>
-.outliner { padding-bottom: 20px; }
+.outliner { padding: 0 6px 20px; }
 .search { padding: 6px 8px; }
-.search input { background: var(--panel-3); border-color: transparent; }
-.row { display: flex; gap: 5px; align-items: center; width: 100%; height: 20px; text-align: left; border: 0; background: none; padding: 0 6px 0 10px; cursor: pointer; border-radius: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.search input { height: 28px; border-radius: 9px; }
+.row { display: flex; gap: 5px; align-items: center; width: 100%; height: 24px; text-align: left; border: 0; background: none; padding: 0 6px 0 10px; cursor: pointer; border-radius: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row:hover { background: var(--panel-2); }
-.row.on { background: var(--pick); color: var(--pick-ink); font-weight: 600; }
+.row.on { background: var(--cap); color: var(--cap-ink); box-shadow: var(--cap-shadow); font-weight: 600; }
 .row.static { cursor: default; color: var(--ink-2); }
 .row.static:hover { background: none; }
 .row small { color: var(--ink-2); font-weight: 400; margin-left: auto; }

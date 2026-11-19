@@ -4,9 +4,9 @@
 import { state } from "../store.js";
 
 const THEMES = [
-  { id: "dark", label: "Pro gray", hint: "neutral grays like a 3D tool, the scene on a gray stage, blue for what's picked" },
+  { id: "dark", label: "Graphite", hint: "a graphite device: hardware keys, black screens for the fields, a light cap for what's picked" },
   { id: "light", label: "Storybook", hint: "white panels on cream, navy for what's picked" },
-  { id: "auto", label: "As the computer", hint: "Pro gray or Storybook, as the computer is set (dark or light)" },
+  { id: "auto", label: "As the computer", hint: "Graphite or Storybook, as the computer is set (dark or light)" },
 ];
 const SNAPS = { increment: "By steps (5 cm, 15°)", grid: "The grid (every 5 cm)", surface: "A surface (under the mouse)", corner: "A corner (under the mouse)" };
 const emit = defineEmits(["reset-panels"]);
@@ -61,9 +61,9 @@ h2 { margin: 20px 0 10px; }
 .swatch.light i:nth-child(1) { background: #FFFFFF; border-bottom: 1px solid #E6DCC8; }
 .swatch.light i:nth-child(2) { background: #FFFFFF; border-right: 1px solid #E6DCC8; box-shadow: inset 0 14px 0 -10px #E7ECF8; }
 .swatch.light i:nth-child(3) { background: #FAF5EC; }
-.swatch.dark i:nth-child(1) { background: #232323; }
-.swatch.dark i:nth-child(2) { background: #2B2B2B; box-shadow: inset 0 14px 0 -10px #334D80; }
-.swatch.dark i:nth-child(3) { background: #393939; }
+.swatch.dark i:nth-child(1) { background: #141415; }
+.swatch.dark i:nth-child(2) { background: #252527; box-shadow: inset 0 14px 0 -10px #E6E6E9; }
+.swatch.dark i:nth-child(3) { background: #2A2A2C; }
 .swatch.auto i:nth-child(1) { background: linear-gradient(90deg, #232323 50%, #FFFFFF 50%); }
 .swatch.auto i:nth-child(2) { background: linear-gradient(90deg, #2B2B2B 50%, #FFFFFF 50%); }
 .swatch.auto i:nth-child(3) { background: linear-gradient(90deg, #393939 50%, #FAF5EC 50%); }

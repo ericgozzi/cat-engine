@@ -98,13 +98,16 @@ const PROPS = Object.entries(TIMELINE_PROPS);
   <section class="panel timeline">
     <div class="head">
       <span class="tabs">
-        <button title="Things to place" @click="state.bottom = 'library'">📚 Library</button>
-        <button class="on">🎬 {{ isAsset ? "Animation" : "Timeline" }}</button>
+        <button class="on"><Icon name="film" /> {{ isAsset ? "Animation" : "Timeline" }}</button>
       </span>
       <b v-if="isAsset && tl" class="anim">{{ state.anim }}</b>
+      <button class="btn close" title="Close the timeline (the Layout workspace): the view goes down to the bottom" aria-label="Close the timeline" @click="state.bottom = 'library'"><Icon name="x" :size="13" /></button>
       <template v-if="tl">
-        <button class="btn" :title="state.playing ? 'Pause (it stays there)' : 'Play from the playhead (Space)'" @click="play">{{ state.playing ? "⏸" : "▶" }}</button>
-        <button class="btn" title="Back to the start" @click="toStart">⏮</button>
+        <!-- the transport: hardware keys -->
+        <span class="transport">
+          <button class="tk first" title="Back to the start" aria-label="Back to the start" @click="toStart"><Icon name="skip-back" :size="15" /></button>
+          <button class="tk last" :class="{ on: state.playing }" :title="state.playing ? 'Pause (it stays there)' : 'Play from the playhead (Space)'" :aria-label="state.playing ? 'Pause' : 'Play'" @click="play"><Icon :name="state.playing ? 'pause' : 'play'" :size="15" /></button>
+        </span>
         <code class="time">{{ now.toFixed(1) }} / {{ L }} s</code>
         <label>Length <input type="number" :min="isAsset ? 0.1 : 1" max="600" :step="isAsset ? 0.1 : 1" :value="L" @change="A.setTimeline({ length: Math.max(0.1, Number($event.target.value) || 2) }, 'its length')"> s</label>
         <label title="Off: it plays once"><input type="checkbox" :checked="tl.loop !== false" @change="A.setTimeline({ loop: $event.target.checked ? undefined : false }, 'looping')"> Loop</label>
@@ -169,7 +172,7 @@ const PROPS = Object.entries(TIMELINE_PROPS);
 
 <style scoped>
 .timeline { display: flex; flex-direction: column; min-height: 0; }
-.head { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 0 10px 0 0; margin-bottom: 4px; flex-wrap: wrap; font-size: 12px; font-weight: 600; background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.head { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 8px; margin-bottom: 4px; flex-wrap: wrap; font-size: 12px; font-weight: 600; background: none; border-bottom: 1px solid var(--line); }
 .head .btn { padding: 2px 10px; }
 .head input[type=number] { width: 60px; }
 .head label { display: flex; gap: 4px; align-items: center; color: var(--ink-2); }
@@ -177,8 +180,7 @@ const PROPS = Object.entries(TIMELINE_PROPS);
 .anim { color: var(--accent); }
 .add { width: auto; max-width: 220px; }
 .tabs { display: flex; align-self: stretch; flex: none; }
-.tabs button { border: 0; border-right: 1px solid var(--line); background: none; padding: 0 10px; font-weight: 600; font-size: 11.5px; cursor: pointer; color: var(--ink-2); white-space: nowrap; }
-.tabs button.on { background: var(--panel); color: var(--ink); box-shadow: inset 0 -2px 0 var(--hot); }
+.tabs button { display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0 6px; font-weight: 600; font-size: 11.5px; cursor: default; color: var(--ink); white-space: nowrap; }
 .empty { padding: 10px 12px; }
 .lanes { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 8px; user-select: none; }
 .ruler, .row { display: flex; align-items: stretch; }
@@ -198,4 +200,10 @@ const PROPS = Object.entries(TIMELINE_PROPS);
 .key.cut { transform: none; width: auto; height: 16px; top: 4px; margin-left: 0; padding: 0 5px; border-radius: 3px; background: var(--yellow); color: #1F2433; font: 600 10px/16px system-ui, sans-serif; white-space: nowrap; }
 .key.cut.on { background: var(--red); color: #FFF; }   /* (a cut: the camera it cuts to, from there) */
 .pad { padding: 4px 0; margin: 0; }
+.transport { display: flex; gap: 3px; }
+.tk { display: grid; place-items: center; width: 40px; height: 28px; border: 0; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); cursor: pointer; border-radius: 4px; }
+.tk.first { border-radius: 10px 4px 4px 10px; }
+.tk.last { border-radius: 4px 10px 10px 4px; }
+.tk.on { background: var(--key-down); box-shadow: var(--key-down-shadow); color: var(--active); }
+.close { order: 99; margin-left: auto; width: 28px; height: 26px; padding: 0; border-radius: 50%; }
 </style>

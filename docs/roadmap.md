@@ -14,7 +14,7 @@ Written 2026-11-19. Tick the boxes as phases land; when a decision changes, chan
 | Topic | Decision | Why |
 |---|---|---|
 | Icons | **Lucide** (`lucide-vue-next`), behind our own `<Icon>` component | Clean, consistent at 14–16 px, ISC license, tree-shaken. The wrapper means a swap later is one file |
-| Themes | **Pro gray** (dark, the default) **+ Storybook** (today's cream light theme, kept) | A serious default; the storybook look stays for those who like it. Today's navy dark theme goes |
+| Themes | **Graphite** (dark, the default; it replaced Pro gray on 2026-11-19) **+ Storybook** (the cream light theme, kept) | Picked from four looks on the design canvas (HUD, hardware, synth, hybrid): the panels are modules of a graphite device, the controls hardware keys and faders, the fields and readouts black OLED screens, orange for the active one, glass only on the view's floating toolbar. The library moved into the inspector (its rail's Library key); under the view there is only the timeline |
 | Emojis | Gone from the UI chrome. **User things** (assets, scenes, materials, characters…) keep an optional badge: **an emoji or a Lucide icon**; none: a neutral icon for their type | The tool looks serious, the creations stay personal |
 | Tabs | **File tabs** (open files) + **workspace tabs** per file (Layout, Plan, Paths, Lights, Look, Animate, Script) | Keeps things organised; workspaces replace today's `mode` buttons |
 | Desktop app | **Electron**, **Windows first** (macOS and Linux later), **auto-update** from GitHub Releases | Reuses our Node server unchanged; one Chromium (and WebGPU) everywhere |

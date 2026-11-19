@@ -6,7 +6,7 @@ import { state } from "./store.js";
 
 export const WORKSPACES = {
   scene: [
-    { id: "layout", label: "Layout", icon: "armchair", tip: "What's in the scene: place, move and change things, with the library under the view", set: { mode: "things", bottom: "library", look: false } },
+    { id: "layout", label: "Layout", icon: "armchair", tip: "What's in the scene: place, move and change things (the library: the inspector's Library key)", set: { mode: "things", bottom: "library", look: false } },
     { id: "plan", label: "Plan", icon: "landmark", tip: "Its architecture: walls, rooms, doors, windows, floors, stairs, roofs, roads", set: { mode: "walls", look: false } },
     { id: "ground", label: "Ground", icon: "mountain", tip: "The ground: its shape or an outline you draw, its size, painted areas, hills and dips", set: { mode: "ground", look: false } },
     { id: "paths", label: "Paths", icon: "footprints", tip: "Where people walk and stay: the walking network, the spots, the places, the routes", set: { mode: "paths", look: false } },

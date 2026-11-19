@@ -43,7 +43,7 @@ const toggle = (page) => { state.page = state.page === page ? null : page; };
 
 <template>
   <header class="bar">
-    <strong class="name" :title="where.tip"><Icon name="cat" :size="16" /></strong>
+    <strong class="name" :title="where.tip"><Icon name="cat" :size="19" /></strong>
     <span v-if="state.config" class="where" :class="{ solo: state.config.solo }" :title="where.tip"><Icon :name="where.icon" :size="12" /> {{ where.text }}</span>
     <span class="kinds">
       <template v-for="k in KINDS" :key="k.doc">
@@ -57,28 +57,29 @@ const toggle = (page) => { state.page = state.page === page ? null : page; };
     <span class="spacer" />
     <button class="ib" :disabled="!state.undo.length" :title="lastUndo ? `Undo: ${lastUndo} (Ctrl Z)` : 'Nothing to undo'" aria-label="Undo" @click="undo"><Icon name="undo" :size="15" /></button>
     <button class="ib" :disabled="!state.redo.length" :title="lastRedo ? `Redo: ${lastRedo} (Ctrl Y)` : 'Nothing to redo'" aria-label="Redo" @click="redo"><Icon name="redo" :size="15" /></button>
-    <span class="status" :class="{ off: !state.status.ok }" :title="state.status.text">{{ state.status.text }}</span>
+    <!-- how saving is going: an OLED readout -->
+    <span class="status" role="status" :class="{ off: !state.status.ok }" :title="state.status.text"><i />{{ state.status.text }}</span>
     <button class="ib" title="Find anything to do: a tool, a mode, a floor, a scene to open… (F3 · Ctrl K)" aria-label="Find" @click="view.search?.()"><Icon name="search" :size="15" /></button>
     <button class="ib" :class="{ on: state.page === 'settings' }" title="The editor's own settings: its theme, hints, snapping" aria-label="Settings" @click="toggle('settings')"><Icon name="settings" :size="15" /></button>
   </header>
 </template>
 
 <style scoped>
-.bar { display: flex; align-items: stretch; gap: 6px; min-width: 0; overflow: hidden; padding: 0 6px 0 10px; background: var(--chrome); color: var(--chrome-ink); border-bottom: 1px solid var(--chrome-line); }
-.bar > * { align-self: center; }
-.name { display: flex; align-items: center; color: var(--chrome-ink); }
-.where { display: flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 3px; background: var(--panel-3); white-space: nowrap; cursor: default; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
-.where.solo { background: var(--hot); color: var(--hot-ink); }
-.kinds { display: flex; gap: 1px; }
-.files { align-self: stretch; flex: 0 1 auto; min-width: 0; }
+.bar { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px 0 14px; color: var(--chrome-ink); }
+.name { display: flex; align-items: center; color: var(--chrome-ink); margin-right: 2px; }
+.where { display: flex; align-items: center; gap: 6px; height: 28px; font-size: 11px; font-weight: 600; padding: 0 10px; border-radius: 8px; background: var(--screen); color: var(--screen-ink-2); box-shadow: var(--screen-shadow); white-space: nowrap; cursor: default; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.where.solo { color: var(--active); }
+.kinds { display: flex; gap: 5px; }
+.files { align-self: center; flex: 0 1 auto; min-width: 0; }
 .spacer { flex: 1; }
-.sep { width: 1px; height: 18px; background: var(--line-2); opacity: .8; }
-.ib { display: grid; place-items: center; flex: none; border: 0; background: none; width: 28px; height: 26px; border-radius: 3px; cursor: pointer; color: var(--chrome-ink-2); }
-.ib:hover:not(:disabled) { background: var(--panel-3); color: var(--chrome-ink); }
-.ib.on { color: var(--chrome-ink); background: var(--panel-3); box-shadow: inset 0 -2px 0 var(--chrome-tab); }
-.ib:disabled { opacity: .35; cursor: default; }
-.status { font-size: 11px; font-weight: 500; color: var(--chrome-ink-2); max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 4px; }
-.status::before { content: "● "; color: var(--good); }
-.status.off::before { color: var(--red); }
-@media (max-width: 1250px) { .where { display: none; } .status { max-width: 140px; } }
+.sep { width: 1px; height: 22px; background: var(--line); }
+/* round hardware keys; the one in use a light cap */
+.ib { display: grid; place-items: center; flex: none; border: 0; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); }
+.ib:hover:not(:disabled) { filter: brightness(1.1); }
+.ib.on { background: var(--cap); color: var(--cap-ink); box-shadow: var(--cap-shadow); }
+.ib:disabled { opacity: .4; cursor: default; }
+.status { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border-radius: 8px; background: var(--screen); color: var(--screen-ink); box-shadow: var(--screen-shadow); font: 500 10.5px var(--mono); max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 2px; }
+.status i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--good); box-shadow: 0 0 6px var(--good); }
+.status.off i { background: var(--red); box-shadow: 0 0 6px var(--red); }
+@media (max-width: 1250px) { .where { display: none; } .status { max-width: 150px; } }
 </style>

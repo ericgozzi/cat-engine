@@ -18,7 +18,6 @@ import Outliner from "./components/Outliner.vue";
 import Viewport from "./components/Viewport.vue";
 import MovesView from "./components/MovesView.vue";
 import Properties from "./components/Properties.vue";
-import AssetBrowser from "./components/AssetBrowser.vue";
 import TimelinePanel from "./components/TimelinePanel.vue";
 import Palette from "./components/Palette.vue";
 import Settings from "./components/Settings.vue";
@@ -36,22 +35,24 @@ dark.addEventListener("change", applyTheme);
 const SNAP_LABEL = { increment: "by steps", grid: "grid", surface: "surface", corner: "corner" };
 const pickedText = computed(() => { const n = picked().length; return n > 1 ? `${n} picked` : n ? "1 picked" : ""; });
 
-// under the view: a scene's timeline, or an asset's animation (else the library)
+// under the view: a scene's timeline, or an asset's animation (else nothing: the view goes down to the bottom; the
+// library is the inspector's, its rail's Library key)
 const timeline = computed(() => (state.doc === "scene" || state.doc === "asset") && state.bottom === "timeline");
 // the panels' sizes: drag the lines between them (double-click: back as they were); kept for next time
-const SIZES = { left: 260, right: 300, bottom: 168, tall: 250 };   // (tall: under the view with the timeline, room for its tracks)
+const SIZES = { left: 260, right: 340, bottom: 168, tall: 250 };   // (tall: under the view with the timeline, room for its tracks)
 const sizes = reactive({ ...SIZES, ...(() => { try { return JSON.parse(localStorage.getItem("editor-panels")) || {}; } catch { return {}; } })() });
 const below = computed(() => (timeline.value ? "tall" : "bottom"));
-const grid = computed(() => ({ gridTemplateColumns: `${sizes.left}px minmax(0, 1fr) ${sizes.right}px`, gridTemplateRows: `34px 28px minmax(0, 1fr) ${sizes[below.value]}px 24px` }));
+// (the modules: 8 px apart and from the edge; the top bar 50, the workspaces 38, the status line 22)
+const grid = computed(() => ({ gridTemplateColumns: `${sizes.left}px minmax(0, 1fr) ${sizes.right}px`, gridTemplateRows: `50px 38px minmax(0, 1fr) ${timeline.value ? sizes.tall : 0}px 22px` }));
 const clamp = (v, a, b) => Math.round(Math.max(a, Math.min(b, v)));
 const keepSizes = () => { try { localStorage.setItem("editor-panels", JSON.stringify(sizes)); } catch {} };
 function resize(which, e) {
   const el = e.currentTarget;
   el.setPointerCapture(e.pointerId);
   const move = (ev) => {
-    if (which === "left") sizes.left = clamp(ev.clientX, 160, innerWidth * 0.4);
-    else if (which === "right") sizes.right = clamp(innerWidth - ev.clientX, 220, innerWidth * 0.45);
-    else sizes[below.value] = clamp(innerHeight - ev.clientY, 80, innerHeight * 0.7);
+    if (which === "left") sizes.left = clamp(ev.clientX - 12, 160, innerWidth * 0.4);
+    else if (which === "right") sizes.right = clamp(innerWidth - ev.clientX - 12, 240, innerWidth * 0.45);
+    else sizes[below.value] = clamp(innerHeight - ev.clientY - 42, 80, innerHeight * 0.7);
   };
   const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); keepSizes(); };
   el.addEventListener("pointermove", move);
@@ -137,24 +138,23 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
 
 <template>
   <div class="app" :style="grid">
-    <TopBar class="top" />
+    <TopBar class="top module" />
     <WorkspaceBar class="ws" />
-    <Outliner v-if="state.doc !== 'script'" class="left" />
-    <Viewport v-show="state.doc !== 'move' && state.doc !== 'script'" class="view" />
+    <Outliner v-if="state.doc !== 'script'" class="left module" />
+    <Viewport v-show="state.doc !== 'move' && state.doc !== 'script'" class="view module" :class="{ tall: !timeline }" />
     <!-- (an animation: its view takes the space under it too, for its keys and curves) -->
     <!-- (a script: its page takes all of the work's space: its list and boxes, the graph, its code) -->
-    <ScriptView v-if="state.doc === 'script'" :key="state.file" class="work" />
-    <MovesView v-else-if="state.doc === 'move'" class="view tall" />
-    <TimelinePanel v-else-if="timeline" class="bottom" />
-    <AssetBrowser v-else class="bottom" />
-    <Properties v-if="state.doc !== 'script'" class="right" />
-    <div v-if="state.doc !== 'script'" class="gutter cols" :style="{ left: `${sizes.left - 3}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('left', $event)" @dblclick="unsize('left')" />
-    <div v-if="state.doc !== 'script'" class="gutter cols" :style="{ right: `${sizes.right - 3}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('right', $event)" @dblclick="unsize('right')" />
-    <div v-if="state.doc !== 'move' && state.doc !== 'script'" class="gutter rows" :style="{ left: `${sizes.left}px`, right: `${sizes.right}px`, bottom: `${sizes[below] + 22}px` }" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resize('bottom', $event)" @dblclick="unsize('bottom')" />
-    <Settings v-if="state.page === 'settings'" class="page" @reset-panels="resetSizes" />
-    <Browser v-else-if="state.page === 'browse'" class="page" />
-    <PlayPage v-else-if="state.page === 'play' && state.doc === 'scene' && state.scene" :key="state.file" class="page" />
-    <WorldPage v-else-if="state.page === 'world'" class="page" />
+    <ScriptView v-if="state.doc === 'script'" :key="state.file" class="work module" />
+    <MovesView v-else-if="state.doc === 'move'" class="view tall module" />
+    <TimelinePanel v-else-if="timeline" class="bottom module" />
+    <Properties v-if="state.doc !== 'script'" class="right module" />
+    <div v-if="state.doc !== 'script'" class="gutter cols" :style="{ left: `${sizes.left + 6}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('left', $event)" @dblclick="unsize('left')" />
+    <div v-if="state.doc !== 'script'" class="gutter cols" :style="{ right: `${sizes.right + 6}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('right', $event)" @dblclick="unsize('right')" />
+    <div v-if="timeline" class="gutter rows" :style="{ left: `${sizes.left + 16}px`, right: `${sizes.right + 16}px`, bottom: `${sizes[below] + 36}px` }" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resize('bottom', $event)" @dblclick="unsize('bottom')" />
+    <Settings v-if="state.page === 'settings'" class="page module" @reset-panels="resetSizes" />
+    <Browser v-else-if="state.page === 'browse'" class="page module" />
+    <PlayPage v-else-if="state.page === 'play' && state.doc === 'scene' && state.scene" :key="state.file" class="page module" />
+    <WorldPage v-else-if="state.page === 'world'" class="page module" />
     <footer class="status">
       <b v-if="pickedText">{{ pickedText }}</b>
       <span id="hints" class="hints" />
@@ -171,12 +171,16 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
   height: 100vh;
   display: grid;
   grid-template-areas: "top top top" "ws ws ws" "left view right" "left bottom right" "status status status";
-  gap: 1px;
-  background: var(--line);
+  gap: 8px;
+  padding: 8px;
+  box-sizing: border-box;
+  background: var(--bg);
 }
+/* the modules: rounded, their insides kept in */
+.module { overflow: hidden; min-width: 0; min-height: 0; }
 .page { grid-area: 3 / 1 / 5 / 4; z-index: 10; }
 /* the status bar: what's picked, the keys for now, snapping */
-.status { grid-area: status; display: flex; align-items: center; gap: 14px; padding: 0 10px; background: var(--status); color: var(--status-ink); font-size: 11px; white-space: nowrap; overflow: hidden; }
+.status { grid-area: status; display: flex; align-items: center; gap: 14px; padding: 0 6px; background: var(--status); color: var(--status-ink); font-size: 11px; white-space: nowrap; overflow: hidden; }
 .status b { color: var(--status-strong); font-weight: 600; }
 .hints { display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; }
 .status .right { margin-left: auto; }
@@ -184,8 +188,8 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
 .snapnow.off { opacity: .6; }
 .status :deep(kbd) { background: var(--status-kbd); color: var(--status-strong); border: 0; padding: 0 5px; }
 .gutter { position: absolute; z-index: 5; }
-.gutter.cols { top: 63px; bottom: 24px; width: 6px; cursor: col-resize; }
-.gutter.rows { height: 6px; cursor: row-resize; }
+.gutter.cols { top: 112px; bottom: 38px; width: 6px; cursor: col-resize; border-radius: 3px; }
+.gutter.rows { height: 6px; cursor: row-resize; border-radius: 3px; }
 .gutter:hover { background: var(--accent-soft); }
 .top { grid-area: top; }
 .ws { grid-area: ws; }

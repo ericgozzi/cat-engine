@@ -447,13 +447,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <div ref="el" class="canvas" />
       <!-- the tool column: move / turn / size what's picked, the mode's tools -->
       <div class="toolcol">
-        <template v-if="state.sel && state.sel.kind !== 'scene'">
-          <button :class="{ on: gizmo === 'translate' }" title="Arrows: move (G)" @click="setGizmo('translate')"><Icon name="move" /></button>
-          <button :class="{ on: gizmo === 'rotate' }" title="Rings: turn (R)" @click="setGizmo('rotate')"><Icon name="rotate-cw" /></button>
-          <button :class="{ on: gizmo === 'scale' }" title="Handles: size, parts and groups (S)" @click="setGizmo('scale')"><Icon name="scaling" /></button>
-        </template>
         <template v-if="state.doc === 'scene' && state.mode === 'walls'">
-          <i v-if="state.sel && state.sel.kind !== 'scene'" />
           <button :class="{ on: state.tool === 'wall' }" title="Draw walls: click where one starts, then where it ends; it goes on from there (Esc stops)" @click="tool('wall')"><Icon name="brick-wall" /></button>
           <button :class="{ on: state.tool === 'room' }" title="Draw a room: click two opposite corners" @click="tool('room')"><Icon name="square" /></button>
           <button :class="{ on: state.tool === 'door' }" title="Doors: click on a wall where one goes (Esc stops)" @click="tool('door')"><Icon name="door-open" /></button>
@@ -480,26 +474,29 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
           <button :class="{ on: state.tool === 'sculpt' }" title="Sculpt: drag on the ground (raise, lower, smooth, flatten: on the right)" @click="tool('sculpt')"><Icon name="mountain" /></button>
         </template>
         <template v-else-if="state.doc === 'scene' && state.mode === 'cameras'">
-          <i v-if="state.sel && state.sel.kind !== 'scene'" />
           <button title="A camera where the view is now" @click="addCamera(vp?.cameraPose())"><Icon name="camera" /></button>
         </template>
         <template v-else-if="state.doc === 'scene' && state.mode === 'lights'">
-          <i v-if="state.sel && state.sel.kind !== 'scene'" />
           <button title="A light: a bulb 2 m over the 3D cursor (Shift right-click puts the cursor)" @click="newLight('point')"><Icon name="lightbulb" /></button>
           <button title="A spot light: shining down on the 3D cursor" @click="newLight('spot')"><Icon name="spotlight" /></button>
         </template>
         <template v-else-if="state.doc === 'scene' && state.mode === 'paths'">
-          <i v-if="state.sel && state.sel.kind !== 'scene'" />
           <button :class="{ on: state.tool === 'node' }" title="Walking points, click by click: each is linked to the one before (click one that's there to link to it; Esc ends a line)" @click="tool('node')"><Icon name="dot" /></button>
           <button :class="{ on: state.tool === 'walkcheck' }" title="Check a walk: click a walking point, then another: the way someone would go, there and back" @click="tool('walkcheck')"><Icon name="compass" /></button>
           <button :class="{ on: state.tool === 'link' }" title="Link: click a walking point (or a place), then the next one… (Esc ends)" @click="tool('link')"><Icon name="link" /></button>
           <button :class="{ on: state.placing === '@spot' }" title="A spot: where someone stays (click where; it comes from the nearest walking point)" @click="placeNew('@spot')"><Icon name="armchair" /></button>
           <button :class="{ on: state.placing === '@place' }" title="A place: a named point the app puts things at (click where: on the floor or on something)" @click="placeNew('@place')"><Icon name="map-pin" /></button>
         </template>
-        <template v-else-if="state.doc === 'scene' || state.doc === 'asset'">
-          <i v-if="state.sel && state.sel.kind !== 'scene'" />
-          <button title="Add something at the 3D cursor (Shift A)" @click="view3.add?.()"><Icon name="plus" /></button>
+      </div>
+      <!-- the view's floating toolbar (the one glass thing): move, turn, size what's picked; add at the 3D cursor -->
+      <div v-if="(state.sel && state.sel.kind !== 'scene') || state.doc === 'scene' || state.doc === 'asset'" class="glassbar" role="toolbar" aria-label="Move, turn, size, add">
+        <template v-if="state.sel && state.sel.kind !== 'scene'">
+          <button :class="{ on: gizmo === 'translate' }" title="Arrows: move (G)" aria-label="Move (G)" @click="setGizmo('translate')"><Icon name="move" :size="17" /></button>
+          <button :class="{ on: gizmo === 'rotate' }" title="Rings: turn (R)" aria-label="Turn (R)" @click="setGizmo('rotate')"><Icon name="rotate-cw" :size="17" /></button>
+          <button :class="{ on: gizmo === 'scale' }" title="Handles: size, parts and groups (S)" aria-label="Size (S)" @click="setGizmo('scale')"><Icon name="scaling" :size="17" /></button>
+          <i v-if="state.doc === 'scene' || state.doc === 'asset'" />
         </template>
+        <button v-if="state.doc === 'scene' || state.doc === 'asset'" title="Add something at the 3D cursor (Shift A)" aria-label="Add (Shift A)" @click="view3.add?.()"><Icon name="plus" :size="18" /></button>
       </div>
       <div v-if="outlined" class="outline">
         <b>{{ outlined.md.kind === "lathe" ? "Its outline: spun round the dashed line" : "Its outline, seen from the front" }}</b>
@@ -566,9 +563,9 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 </template>
 
 <style scoped>
-.viewport { position: relative; overflow: hidden; display: flex; flex-direction: column; background: var(--panel); min-height: 0; }
+.viewport { position: relative; overflow: hidden; display: flex; flex-direction: column; min-height: 0; padding: 0 8px 8px; }
 /* the header strip */
-.vhead { display: flex; align-items: center; gap: 3px; height: 30px; flex: none; padding: 0 6px 0 0; container-type: inline-size; overflow: hidden; background: var(--panel); border-bottom: 1px solid var(--line); }
+.vhead { display: flex; align-items: center; gap: 4px; height: 42px; flex: none; padding: 0 2px; container-type: inline-size; overflow: hidden; background: none; }
 .modes { display: flex; align-self: stretch; }
 .modes button { display: flex; align-items: center; gap: 6px; flex: none; border: 0; border-right: 1px solid var(--line); background: none; padding: 0 12px; font-weight: 600; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
 /* (a narrow view: the modes as icons only; their names in the tooltips) */
@@ -582,11 +579,11 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 .sp { flex: 1; }
 .grp { display: inline-flex; gap: 2px; }
 .drop { position: relative; }
-.hb { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 22px; min-width: 24px; padding: 0 7px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--ink); font-weight: 500; cursor: pointer; white-space: nowrap; }
-.hb.bd { border-color: var(--line-2); background: var(--field); }
-.hb.on { background: var(--hot); color: var(--hot-ink); border-color: var(--hot); }
+.hb { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 28px; min-width: 28px; padding: 0 9px; border: 0; border-radius: 8px; background: none; color: var(--ink); font-weight: 500; cursor: pointer; white-space: nowrap; }
+.hb.bd { background: var(--key); box-shadow: var(--key-shadow); }
+.hb.on { background: var(--cap); color: var(--cap-ink); box-shadow: var(--cap-shadow); }
 .hb.rec { color: var(--red); }
-.hb.rec.on { background: var(--red); color: #FFF; border-color: var(--red); }
+.hb.rec.on { background: var(--key-down); box-shadow: var(--key-down-shadow); color: var(--active); }
 .dd { color: var(--ink-3); font-size: 10px; }
 .sepv { width: 1px; height: 16px; background: var(--line); margin: 0 4px; }
 .dropmenu.right { right: 0; top: calc(100% + 4px); }
@@ -603,15 +600,24 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 .dropmenu input[type=checkbox] { accent-color: var(--accent); }
 /* the scene, and what floats over it */
 .stage.look { background: #F4EFE6; }   /* (the page's: a project page made by `cat-engine new`) */
-.stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: radial-gradient(circle at 50% 40%, var(--stage-2), var(--stage)); }
+/* the stage: a window set into the device */
+.stage { position: relative; flex: 1; min-height: 0; overflow: hidden; border-radius: 11px; background: radial-gradient(circle at 50% 40%, var(--stage-2), var(--stage)); box-shadow: inset 0 3px 10px rgba(0,0,0,.45), inset 0 0 0 1px rgba(0,0,0,.25); }
 .canvas { position: absolute; inset: 0; }
 .canvas :deep(canvas) { display: block; width: 100%; height: 100%; }
-.toolcol { position: absolute; left: 8px; top: 8px; display: flex; flex-direction: column; gap: 2px; padding: 3px; background: var(--float); border: 1px solid var(--line-2); border-radius: 4px; box-shadow: 0 2px 6px rgba(31,36,51,.1); }
+/* the mode's tools: a column of keys */
+.toolcol { position: absolute; left: 10px; top: 10px; display: flex; flex-direction: column; gap: 4px; padding: 5px; border-radius: 12px; background: var(--float); box-shadow: var(--module-shadow); }
 .toolcol:empty { display: none; }
-.toolcol button { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 3px; background: none; font-size: 14px; color: var(--ink); cursor: pointer; }
-.toolcol button:hover { background: var(--panel-2); }
-.toolcol button.on { background: var(--hot); color: var(--hot-ink); }
+.toolcol button { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); font-size: 14px; cursor: pointer; }
+.toolcol button:hover { filter: brightness(1.1); }
+.toolcol button.on { background: var(--cap); color: var(--cap-ink); box-shadow: var(--cap-shadow); }
 .toolcol i { height: 1px; background: var(--line); margin: 2px 3px; }
+/* the floating toolbar: glass, at the bottom of the view */
+.glassbar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 14px;
+  background: var(--glass); backdrop-filter: blur(16px) saturate(130%); -webkit-backdrop-filter: blur(16px) saturate(130%); border: 1px solid var(--glass-line); box-shadow: 0 10px 26px rgba(0,0,0,.3); }
+.glassbar button { display: grid; place-items: center; width: 36px; height: 34px; border: 0; border-radius: 9px; background: none; color: var(--ink); cursor: pointer; }
+.glassbar button:hover { background: rgba(255,255,255,.1); }
+.glassbar button.on { background: var(--cap); color: var(--cap-ink); box-shadow: var(--cap-shadow); }
+.glassbar i { width: 1px; height: 20px; background: var(--glass-line); margin: 0 2px; }
 .outline { position: absolute; right: 12px; top: 12px; width: 300px; display: grid; gap: 6px; padding: 10px; background: var(--panel);
   border: 1px solid var(--line-2); border-radius: 4px; box-shadow: var(--shadow); font-size: 12px; }
 .outline canvas { width: 100%; height: 300px; border: 1px solid var(--line); border-radius: 3px; background: #FFFDF8; cursor: crosshair; }
