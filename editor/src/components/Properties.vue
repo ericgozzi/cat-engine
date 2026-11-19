@@ -200,8 +200,8 @@ const usedBy = computed(() => {
 <template>
   <aside class="panel props">
     <nav class="side" aria-label="What the panel shows">
-      <button :class="{ on: state.sel && propTab === 'picked' }" :disabled="!state.sel" :title="state.sel ? 'What is picked' : 'Nothing picked'" @click="propTab = 'picked'">{{ state.sel ? pickedIcon : "🎯" }}</button>
-      <button :class="{ on: !state.sel || propTab === 'doc' }" :title="DOC_TAB[state.doc]?.[1]" @click="propTab = 'doc'">{{ DOC_TAB[state.doc]?.[0] || "🎬" }}</button>
+      <button :class="{ on: state.sel && propTab === 'picked' }" :disabled="!state.sel" :title="state.sel ? 'What is picked' : 'Nothing picked'" @click="propTab = 'picked'"><Icon :name="state.sel ? pickedIcon : '🎯'" /></button>
+      <button :class="{ on: !state.sel || propTab === 'doc' }" :title="DOC_TAB[state.doc]?.[1]" @click="propTab = 'doc'"><Icon :name="DOC_TAB[state.doc]?.[0] || '🎬'" /></button>
     </nav>
     <div class="body">
     <!-- 🌍 ground mode: the ground -->
@@ -234,7 +234,7 @@ const usedBy = computed(() => {
         <label>Animation</label>
         <select :value="item.anim || ''" title="what it does here (▶ Play to see it)" @change="A.setItem(i(), { anim: $event.target.value || undefined }, 'its animation')">
           <option value="">{{ itemDefault === STILL ? "🧊 still" : `▶ ${itemDefault}` }} (its default)</option>
-          <option value="still">🧊 still</option>
+          <option value="still">still</option>
           <option v-for="n in itemAnims" :key="n" :value="n">{{ animationsOf(asset)[n].loop === false ? "▶" : "🔁" }} {{ n }}</option>
         </select>
       </div>
@@ -260,8 +260,8 @@ const usedBy = computed(() => {
         <p class="hint pad">These move and turn with it. People and the app use them by name.</p>
       </template>
       <div class="actions">
-        <button class="btn" title="Ctrl D" @click="A.copyItem(i())">⧉ Copy</button>
-        <button class="btn danger" title="Del" @click="A.removeItem(i())">🗑 Delete</button>
+        <button class="btn" title="Ctrl D" @click="A.copyItem(i())"><Icon name="copy" /> Copy</button>
+        <button class="btn danger" title="Del" @click="A.removeItem(i())"><Icon name="trash" /> Delete</button>
       </div>
     </template>
 
@@ -275,7 +275,7 @@ const usedBy = computed(() => {
         <span class="inline">
           <select :value="part.in || ''" title="in a group, it moves with it (it stays where it is)" @change="A.setPartGroup(i(), $event.target.value)">
             <option value="">—</option>
-            <option v-for="g in groupNames" :key="g" :value="g">▣ {{ g }}</option>
+            <option v-for="g in groupNames" :key="g" :value="g">{{ g }}</option>
           </select>
           <button v-if="part.in" class="btn small" title="Pick its group" @click="select({ kind: 'group', name: part.in })">⤴</button>
           <button v-else class="btn small" title="A new group where it is, with it in it" @click="A.groupPart(i())">⊞ New</button>
@@ -285,7 +285,7 @@ const usedBy = computed(() => {
           <label>Material</label>
           <span class="inline">
             <MaterialPick :value="part.material || ''" none="— none: a colour, a finish" :settings="state.doc === 'asset' ? materialSettings.map(([id, d]) => [id, d.label || id]) : []" :tint="isHex(part.color) ? part.color : ''" title="what it's made of (its finish, its pattern); a colour of its own tints it" @pick="(v) => A.setPartMaterial(i(), v)" />
-            <button v-if="state.doc === 'asset' && part.material?.startsWith('@')" class="btn small" title="Make this material a setting each placed copy can change (every part of it joins it)" @click="makeMaterialSetting">⚙</button>
+            <button v-if="state.doc === 'asset' && part.material?.startsWith('@')" class="btn small" title="Make this material a setting each placed copy can change (every part of it joins it)" @click="makeMaterialSetting"><Icon name="settings" /></button>
           </span>
         </template>
         <template v-if="part.shape !== 'character'">
@@ -294,11 +294,11 @@ const usedBy = computed(() => {
             <select v-if="colorSettings.length || part.material" class="from" :value="colorMode" title="its own, or a setting each placed copy can change" @change="colorFrom($event.target.value)">
               <option v-if="part.material" value="@mat">the material's</option>
               <option value="">its own</option>
-              <option v-for="[id, d] in colorSettings" :key="id" :value="id">⚙ {{ d.label || id }}</option>
+              <option v-for="[id, d] in colorSettings" :key="id" :value="id">{{ d.label || id }}</option>
             </select>
             <input v-if="ownColor" type="color" :value="part.color || '#C8B8A0'" @change="A.setPart(i(), { color: $event.target.value.toUpperCase() })">
             <code v-else-if="!colorSettings.length && !part.material" :title="'one of the settings'">{{ part.color }}</code>
-            <button v-if="state.doc === 'asset' && (isHex(part.color) || (!part.color && part.material?.startsWith('@')))" class="btn small" title="Make this colour a setting each placed copy can change (every part of this colour joins it)" @click="makeSetting">⚙ Setting</button>
+            <button v-if="state.doc === 'asset' && (isHex(part.color) || (!part.color && part.material?.startsWith('@')))" class="btn small" title="Make this colour a setting each placed copy can change (every part of this colour joins it)" @click="makeSetting"><Icon name="settings" /> Setting</button>
           </span>
         </template>
         <template v-if="madeOf && !part.material">
@@ -334,25 +334,25 @@ const usedBy = computed(() => {
       </div>
       <MeshProps v-if="part.shape === 'mesh'" :i="sel.i" />
       <p class="hint pad">The arrows move it, <kbd>R</kbd> turns it, <kbd>S</kbd> sizes it.{{ part.in ? ` Its numbers are in ${part.in}'s.` : "" }}</p>
-      <p v-if="part.name && motionsOf(part.name).length" class="hint pad">↻ It moves on its own: {{ motionsOf(part.name).map(motionText).join(" · ") }} (▶ Play).</p>
+      <p v-if="part.name && motionsOf(part.name).length" class="hint pad"><Icon name="rotate-cw" /> It moves on its own: {{ motionsOf(part.name).map(motionText).join(" · ") }} (▶ Play).</p>
       <div class="actions">
-        <button class="btn" title="Ctrl D" @click="A.copyPart(i())">⧉ Copy</button>
-        <button v-if="state.doc === 'asset'" class="btn" title="The same on the other side (M): a left leg from a right one" @click="A.mirrorPart(i())">⇋ Mirror</button>
-        <button class="btn" title="Down (or up) so it stands on the floor" @click="A.floorPart(i())">⤓ Floor</button>
-        <button v-if="['box', 'cylinder', 'ball', 'dome', 'ring', 'wedge'].includes(part.shape)" class="btn" title="The same shape as points and faces, to model (Tab edits it)" @click="A.toMeshPart(i())">🔨 Mesh</button>
-        <button class="btn danger" title="Del" @click="A.removePart(i())">🗑 Delete</button>
+        <button class="btn" title="Ctrl D" @click="A.copyPart(i())"><Icon name="copy" /> Copy</button>
+        <button v-if="state.doc === 'asset'" class="btn" title="The same on the other side (M): a left leg from a right one" @click="A.mirrorPart(i())"><Icon name="move-horizontal" /> Mirror</button>
+        <button class="btn" title="Down (or up) so it stands on the floor" @click="A.floorPart(i())"><Icon name="download" /> Floor</button>
+        <button v-if="['box', 'cylinder', 'ball', 'dome', 'ring', 'wedge'].includes(part.shape)" class="btn" title="The same shape as points and faces, to model (Tab edits it)" @click="A.toMeshPart(i())"><Icon name="hammer" /> Mesh</button>
+        <button class="btn danger" title="Del" @click="A.removePart(i())"><Icon name="trash" /> Delete</button>
       </div>
     </template>
 
     <!-- a group of the scene's own parts -->
     <template v-else-if="group">
-      <h2>▣ {{ sel.name }} <small class="kind">a group · {{ inGroup.length }} part{{ inGroup.length === 1 ? "" : "s" }}</small></h2>
+      <h2><Icon name="group" /> {{ sel.name }} <small class="kind">a group · {{ inGroup.length }} part{{ inGroup.length === 1 ? "" : "s" }}</small></h2>
       <div class="grid">
         <label>Name</label><input type="text" :value="sel.name" title="motions and code find it by it" @change="A.renameGroup(sel.name, $event.target.value.trim())">
         <label>In</label>
         <select :value="group.in || ''" title="a group in a group moves with it" @change="A.setGroupParent(sel.name, $event.target.value)">
           <option value="">—</option>
-          <option v-for="g in groupNames.filter((x) => x !== sel.name)" :key="g" :value="g">▣ {{ g }}</option>
+          <option v-for="g in groupNames.filter((x) => x !== sel.name)" :key="g" :value="g">{{ g }}</option>
         </select>
       </div>
       <h2>Where · turn · size</h2>
@@ -367,35 +367,35 @@ const usedBy = computed(() => {
         <input v-for="k in 3" :key="`s${k}`" type="number" step="0.1" min="0.01" :value="(group.scale || [1, 1, 1])[k - 1]" @change="setGroupVec('scale', k - 1, $event, [1, 1, 1])">
       </div>
       <p class="hint pad">The arrows move all of it, <kbd>R</kbd> turns it round its middle (at), <kbd>S</kbd> sizes it.</p>
-      <p v-if="motionsOf(sel.name).length" class="hint pad">↻ It moves on its own: {{ motionsOf(sel.name).map(motionText).join(" · ") }} (▶ Play).</p>
+      <p v-if="motionsOf(sel.name).length" class="hint pad"><Icon name="rotate-cw" /> It moves on its own: {{ motionsOf(sel.name).map(motionText).join(" · ") }} (▶ Play).</p>
       <h2>In it</h2>
-      <button v-for="g in subGroups" :key="g" class="row" @click="select({ kind: 'group', name: g })">▣ {{ g }}</button>
+      <button v-for="g in subGroups" :key="g" class="row" @click="select({ kind: 'group', name: g })"><Icon name="group" /> {{ g }}</button>
       <button v-for="{ p, j } in inGroup" :key="j" class="row" @click="select({ kind: 'part', i: j })">{{ p.name || (p.shape === "text" ? `“${p.text}”` : `${p.shape} ${j + 1}`) }}</button>
       <p v-if="!inGroup.length && !subGroups.length" class="hint pad">Nothing yet.</p>
       <div class="pad">
         <select class="add" @change="addShapeTo">
-          <option value="">＋ A shape in it…</option>
-          <option v-for="sh in A.NEW_SHAPES" :key="sh.id" :value="sh.id">{{ sh.emoji }} {{ sh.label }}</option>
+          <option value="">A shape in it…</option>
+          <option v-for="sh in A.NEW_SHAPES" :key="sh.id" :value="sh.id">{{ sh.label }}</option>
         </select>
       </div>
       <p class="hint pad">Or give a part this group (its Group setting): it stays where it is.</p>
       <div class="actions">
-        <button class="btn" title="Ctrl D" @click="A.copyGroup(sel.name)">⧉ Copy</button>
+        <button class="btn" title="Ctrl D" @click="A.copyGroup(sel.name)"><Icon name="copy" /> Copy</button>
         <button class="btn" title="Its parts stay, out of the group" @click="A.ungroup(sel.name)">⊟ Ungroup</button>
-        <button class="btn danger" title="Del: it and what's in it" @click="A.removeGroup(sel.name)">🗑</button>
+        <button class="btn danger" title="Del: it and what's in it" @click="A.removeGroup(sel.name)"><Icon name="trash" /></button>
       </div>
     </template>
 
     <!-- a local -->
     <template v-else-if="local">
-      <h2>🙂 {{ local.name || `local ${sel.i + 1}` }} <small class="kind">lives here</small></h2>
+      <h2><Icon name="smile" /> {{ local.name || `local ${sel.i + 1}` }} <small class="kind">lives here</small></h2>
       <div class="grid">
         <label>Name</label><input type="text" :value="local.name || ''" placeholder="(for motions)" @change="A.setLocal(i(), { name: $event.target.value.trim() })">
         <label>Look</label>
         <select :value="lookKind(local.look)" title="who they are" @change="setLocalLook($event.target.value)">
-          <option value="number">🎲 a made-up look</option>
+          <option value="number">a made-up look</option>
           <option v-for="c in lookChoices" :key="c.id" :value="`@${c.id}`">{{ c.emoji }} {{ c.label }}</option>
-          <option value="own">👕 their very own look</option>
+          <option value="own">their very own look</option>
         </select>
         <template v-if="lookKind(local.look) === 'number'">
           <span /><input type="number" min="0" step="1" :value="local.look ?? 0" title="a number: a made-up look (another number, someone else)" @change="A.setLocal(i(), { look: Math.round(num($event) || 0) })">
@@ -404,7 +404,7 @@ const usedBy = computed(() => {
           <span /><code>{{ local.look.animal }} · in this scene only</code>
         </template>
         <template v-else>
-          <span /><button class="btn small" title="Their look is the character's: change it there (every scene they're in follows)" @click="editCharacter(local.look)">🙂 Edit {{ local.look.slice(1) }}</button>
+          <span /><button class="btn small" title="Their look is the character's: change it there (every scene they're in follows)" @click="editCharacter(local.look)"><Icon name="smile" /> Edit {{ local.look.slice(1) }}</button>
         </template>
         <label>Does</label>
         <select :value="local.act || 'idle'" @change="A.setLocal(i(), { act: $event.target.value === 'idle' ? undefined : $event.target.value })">
@@ -425,10 +425,10 @@ const usedBy = computed(() => {
       </div>
       <p v-if="local.steps" class="hint pad">They walk a route of {{ local.steps.length }} steps (▶ Play to see it): this is where they stand while you edit.</p>
       <div class="actions">
-        <button v-if="local.steps" class="btn" @click="select({ kind: 'route', key: `local:${sel.i}`, j: 0 })">🚶 Their route</button>
-        <button v-else class="btn" title="Round and round the scene's spots, the nearest first (no spots: its walking points)" @click="A.addRoute(`local:${sel.i}`)">＋ 🚶 A route</button>
-        <button class="btn" title="Ctrl D" @click="A.copyLocal(i())">⧉ Copy</button>
-        <button class="btn danger" title="Del" @click="A.removeLocal(i())">🗑 Delete</button>
+        <button v-if="local.steps" class="btn" @click="select({ kind: 'route', key: `local:${sel.i}`, j: 0 })"><Icon name="footprints" /> Their route</button>
+        <button v-else class="btn" title="Round and round the scene's spots, the nearest first (no spots: its walking points)" @click="A.addRoute(`local:${sel.i}`)"><Icon name="plus" /> <Icon name="footprints" /> A route</button>
+        <button class="btn" title="Ctrl D" @click="A.copyLocal(i())"><Icon name="copy" /> Copy</button>
+        <button class="btn danger" title="Del" @click="A.removeLocal(i())"><Icon name="trash" /> Delete</button>
       </div>
     </template>
 
@@ -446,7 +446,7 @@ const usedBy = computed(() => {
 
     <!-- a spot or a place -->
     <template v-else-if="spotOrPlace">
-      <h2>{{ spotOrPlace.kind === "spot" ? "🪑" : "📍" }} {{ spotOrPlace.name }}</h2>
+      <h2><Icon :name="spotOrPlace.kind === 'spot' ? 'armchair' : 'map-pin'" /> {{ spotOrPlace.name }}</h2>
       <p class="hint pad">{{ resolved?.on ? `On ${resolved.on}: it moves and turns with it.` : `The scene's own ${spotOrPlace.kind}.` }}
         {{ spotOrPlace.kind === "spot" ? "Where someone goes to sit, stand or sleep." : "The app puts something here, by this name." }}</p>
       <div v-if="spotOrPlace.k === undefined && !pointOwners.length || pointOwners.length === 1" class="grid">
@@ -474,20 +474,20 @@ const usedBy = computed(() => {
           <template v-if="resolved.raw.act"><label>Does</label><code>{{ resolved.raw.act }}</code></template>
           <template v-if="usedBy.length">
             <label>Steps</label>
-            <span class="inline"><button v-for="u in usedBy" :key="u.label" class="btn small" title="Pick that step" @click="select({ kind: 'route', key: u.key, j: u.j })">⏸ {{ u.label }}</button></span>
+            <span class="inline"><button v-for="u in usedBy" :key="u.label" class="btn small" title="Pick that step" @click="select({ kind: 'route', key: u.key, j: u.j })"><Icon name="pause" /> {{ u.label }}</button></span>
           </template>
         </div>
-        <p v-if="!resolved.raw.node" class="hint pad">⚠ Not on the walking network: nobody walks here from another spot (only by a go step of their own). Give it a walking point.</p>
+        <p v-if="!resolved.raw.node" class="hint pad"><Icon name="warning" /> Not on the walking network: nobody walks here from another spot (only by a go step of their own). Give it a walking point.</p>
       </template>
       <!-- a place: it can be a point of the walking network too -->
       <template v-if="placeLinks">
         <h2>Walking · {{ placeLinks.length ? `linked to ${placeLinks.length}` : "not a walking point" }}</h2>
         <div v-for="n in placeLinks" :key="n" class="link-row">
           <button class="name" @click="select({ kind: isPlace(n) ? 'place' : 'node', name: n })">{{ isPlace(n) ? "📍" : "•" }} {{ n }}</button>
-          <button class="x" title="Unlink" @click="A.unlinkNodes(spotOrPlace.name, n)">✕</button>
+          <button class="x" title="Unlink" @click="A.unlinkNodes(spotOrPlace.name, n)"><Icon name="x" /></button>
         </div>
         <div class="pad row2">
-          <button class="btn small" :class="{ on: state.linking }" title="Then click a walking point (or another place) in the view: people can walk between them" @click="state.linking = spotOrPlace.name">🔗 Link: click one</button>
+          <button class="btn small" :class="{ on: state.linking }" title="Then click a walking point (or another place) in the view: people can walk between them" @click="state.linking = spotOrPlace.name"><Icon name="link" /> Link: click one</button>
           <select @change="linkPlace">
             <option value="">or pick it…</option>
             <option v-for="n in walkable.filter((x) => x !== spotOrPlace.name && !placeLinks.includes(x))" :key="n" :value="n">{{ isPlace(n) ? "📍" : "•" }} {{ n }}</option>
@@ -500,8 +500,8 @@ const usedBy = computed(() => {
           <div class="room">{{ o.label }}</div>
           <div v-for="(v, k) in o.pts" :key="k" class="pt" :class="{ on: spotOrPlace.owner === o.owner && spotOrPlace.k === k }" @click="select({ kind: 'place', name: spotOrPlace.name, owner: o.owner, k })">
             <b>{{ k + 1 }}</b> <span>{{ ptText(v) }}</span>
-            <button title="Another one like it, after it" @click.stop="A.addPlacePoint(spotOrPlace.name, o.owner, k)">＋</button>
-            <button title="Take it out (Del)" @click.stop="A.removePlacePoint(spotOrPlace.name, o.owner, k)">✕</button>
+            <button title="Another one like it, after it" @click.stop="A.addPlacePoint(spotOrPlace.name, o.owner, k)"><Icon name="plus" /></button>
+            <button title="Take it out (Del)" @click.stop="A.removePlacePoint(spotOrPlace.name, o.owner, k)"><Icon name="x" /></button>
           </div>
         </template>
         <p class="hint pad">Click a point (here, or a yellow one in the view with Places on), drag it with the arrows.{{ pointOwners.some((o) => o.owner !== null) ? " On a thing, its numbers stay the thing's own." : "" }}</p>
@@ -511,7 +511,7 @@ const usedBy = computed(() => {
         <p class="hint pad">Drag the red dot to move it, R to turn it. Its numbers are kept in the form they have.</p>
       </template>
       <div class="actions">
-        <button class="btn danger" :title="`Delete this ${spotOrPlace.kind} (Del)`" @click="spotOrPlace.kind === 'spot' ? A.removeSpot(spotOrPlace.name) : A.removePlace(spotOrPlace.name)">🗑</button>
+        <button class="btn danger" :title="`Delete this ${spotOrPlace.kind} (Del)`" @click="spotOrPlace.kind === 'spot' ? A.removeSpot(spotOrPlace.name) : A.removePlace(spotOrPlace.name)"><Icon name="trash" /></button>
       </div>
     </template>
 
@@ -533,7 +533,7 @@ const usedBy = computed(() => {
         <label>Emoji</label><EmojiField :value="state.scene.emoji" :title="`An emoji for ${state.scene.label}`" @change="A.setSceneProp('emoji', $event)" />
       </div>
       <p v-if="isCast(state.scene.id)" class="hint pad">The app's {{ state.scene.label }}: this is their look until it's changed in the app (each phone can dress them its own way).</p>
-      <h2>Their look <button class="btn small dice" title="Another outfit (the same animal)" @click="A.randomOutfit()">🎲</button></h2>
+      <h2>Their look <button class="btn small dice" title="Another outfit (the same animal)" @click="A.randomOutfit()"><Icon name="dices" /></button></h2>
       <div class="grid">
         <label>Animal</label>
         <select :value="look.animal" @change="A.setLook({ animal: $event.target.value })">
@@ -596,41 +596,41 @@ const usedBy = computed(() => {
         </select>
         <label>Stretch</label><input type="checkbox" class="check" :checked="!!state.scene.stretch" title="where it's placed it can be made wider, taller or deeper on its own" @change="A.setSceneProp('stretch', $event.target.checked || undefined)">
       </div>
-      <h2>Colour settings · {{ colorSettings.length }} <button class="btn small add" title="A new colour setting; then a part's Colour (or Tint) can be it" @click="addSetting('color')">＋</button></h2>
+      <h2>Colour settings · {{ colorSettings.length }} <button class="btn small add" title="A new colour setting; then a part's Colour (or Tint) can be it" @click="addSetting('color')"><Icon name="plus" /></button></h2>
       <div v-for="[id, d] in colorSettings" :key="id" class="setting">
         <input type="color" :value="d.default" title="its colour unless a placed copy says otherwise" @change="A.setSetting(id, { default: $event.target.value.toUpperCase() })">
         <input type="text" :value="d.label" :title="id" @change="A.setSetting(id, { label: $event.target.value.trim() || id })">
-        <button class="x" title="Not a setting any more: its parts keep the colour" @click="A.removeSetting(id)">✕</button>
+        <button class="x" title="Not a setting any more: its parts keep the colour" @click="A.removeSetting(id)"><Icon name="x" /></button>
       </div>
       <p class="hint pad">{{ colorSettings.length ? "Each copy placed in a scene can have its own." : "None yet: ＋ here (then pick it in a part's Colour), or pick a part and ⚙ Setting next to its colour: every part of that colour joins it." }} Every asset also gets a Size where it's placed.</p>
-      <h2>Material settings · {{ materialSettings.length }} <button class="btn small add" title="A new material setting; then a part's Material can be it" @click="addSetting('material')">＋</button></h2>
+      <h2>Material settings · {{ materialSettings.length }} <button class="btn small add" title="A new material setting; then a part's Material can be it" @click="addSetting('material')"><Icon name="plus" /></button></h2>
       <template v-if="materialSettings.length">
         <div v-for="[id, d] in materialSettings" :key="id" class="setting">
           <MaterialPick class="grow" :value="d.default" :none="null" title="what it's made of unless a placed copy says otherwise" @pick="(v) => A.setSetting(id, { default: v })" />
           <input type="text" :value="d.label" :title="id" @change="A.setSetting(id, { label: $event.target.value.trim() || id })">
-          <button class="x" title="Not a setting any more: its parts keep the material" @click="A.removeSetting(id)">✕</button>
+          <button class="x" title="Not a setting any more: its parts keep the material" @click="A.removeSetting(id)"><Icon name="x" /></button>
         </div>
       </template>
       <p v-else class="hint pad">None yet: ＋ here, or pick a part made of a material and ⚙ next to it. Each placed copy can then be made of another (a sofa in linen or wool).</p>
       <h2>Animations · {{ anims.length }}</h2>
       <div class="anims">
         <div class="anim" :class="{ on: !state.anim }">
-          <button class="pick" title="Nothing moves" @click="A.showAnimation(null)">🧊 Still</button>
-          <button class="star" :class="{ on: !placedAnim }" title="Where it's placed it stays still (unless the place says otherwise)" @click="A.setDefaultAnimation(null)">{{ placedAnim ? "☆" : "⭐" }}</button>
+          <button class="pick" title="Nothing moves" @click="A.showAnimation(null)"><Icon name="cuboid" /> Still</button>
+          <button class="star" :class="{ on: !placedAnim }" title="Where it's placed it stays still (unless the place says otherwise)" @click="A.setDefaultAnimation(null)"><Icon :name="placedAnim ? '☆' : '⭐'" /></button>
         </div>
         <div v-for="[n, a] in anims" :key="n" class="anim" :class="{ on: state.anim === n }">
           <button class="pick" :title="a.loop === false ? 'Plays once' : 'Over and over'" @click="A.showAnimation(n)">{{ a.loop === false ? "▶" : "🔁" }} {{ n }}</button>
-          <button class="star" :class="{ on: placedAnim === n }" title="What it plays where it's placed (unless the place says otherwise)" @click="A.setDefaultAnimation(n)">{{ placedAnim === n ? "⭐" : "☆" }}</button>
+          <button class="star" :class="{ on: placedAnim === n }" title="What it plays where it's placed (unless the place says otherwise)" @click="A.setDefaultAnimation(n)"><Icon :name="placedAnim === n ? '⭐' : '☆'" /></button>
         </div>
       </div>
-      <div class="actions"><button class="btn small" @click="A.addAnimation()">＋ New animation</button></div>
+      <div class="actions"><button class="btn small" @click="A.addAnimation()"><Icon name="plus" /> New animation</button></div>
       <template v-if="anim">
         <div class="grid">
           <label>Name</label><input type="text" :value="state.anim" @change="renameAnim">
           <label>Plays</label>
           <select :value="anim.loop === false ? 'once' : 'loop'" @change="A.setAnimation(state.anim, { loop: $event.target.value === 'loop' ? undefined : false }, 'loops or once')">
-            <option value="loop">🔁 over and over</option>
-            <option value="once">▶ once</option>
+            <option value="loop">over and over</option>
+            <option value="once">once</option>
           </select>
           <template v-if="anim.loop === false">
             <label>Then</label>
@@ -654,20 +654,20 @@ const usedBy = computed(() => {
             <input v-if="m.wave" type="number" step="0.01" :value="m.by ?? 0.1" title="how far: metres, a turn in radians, times its size, or how bright" @change="A.setMotion(state.anim, j, { by: num($event) }, 'how far')">
           </template>
           <code v-else :title="JSON.stringify(m)">{{ [].concat(m.what).join(", ") }}: {{ motionText(m) }}</code>
-          <button class="x" title="Take it out" @click="A.removeMotion(state.anim, j)">✕</button>
+          <button class="x" title="Take it out" @click="A.removeMotion(state.anim, j)"><Icon name="x" /></button>
         </div>
         <select v-if="targetNames.length" class="add-motion" @change="newMotion">
-          <option value="">＋ Something that moves on its own…</option>
+          <option value="">Something that moves on its own…</option>
           <option v-for="n in targetNames" :key="n" :value="n">{{ n }}</option>
         </select>
         <p class="hint pad">The timeline below: keys that move its named parts and groups at given moments. Moving on its own: round and round (a fan's blades, a flame), with the keys. ⭐: what it plays where it's placed.{{ targetNames.length ? "" : " To move a part, give it a name first (click it: Name)." }}</p>
         <div class="actions">
-          <button class="btn small" @click="A.copyAnimation(state.anim)">⧉ Copy</button>
-          <button class="btn small danger" @click="A.removeAnimation(state.anim)">🗑 Delete</button>
+          <button class="btn small" @click="A.copyAnimation(state.anim)"><Icon name="copy" /> Copy</button>
+          <button class="btn small danger" @click="A.removeAnimation(state.anim)"><Icon name="trash" /> Delete</button>
         </div>
       </template>
       <div class="actions">
-        <label class="btn" title="A model from another program (Blender…): .glb, .gltf (one file) or .obj; a part per colour">📥 Import a model…
+        <label class="btn" title="A model from another program (Blender…): .glb, .gltf (one file) or .obj; a part per colour"><Icon name="download" /> Import a model…
           <input type="file" accept=".glb,.gltf,.obj" hidden @change="(e) => { const f = e.target.files[0]; e.target.value = ''; if (f) A.importModel(f); }">
         </label>
       </div>
@@ -699,10 +699,10 @@ const usedBy = computed(() => {
       </template>
       <p class="hint pad">Click something in the view or the list to change it; pick something in the library below to place it.</p>
       <template v-if="problems.length">
-        <h2>⚠ Problems · {{ problems.length }}</h2>
+        <h2><Icon name="warning" /> Problems · {{ problems.length }}</h2>
         <p v-for="(p, k) in problems" :key="k" class="problem" :class="{ warn: p.warn }"><code>{{ p.path || "the file" }}</code> {{ p.message }}</p>
       </template>
-      <p v-else class="hint pad ok">✓ Nothing that doesn't add up.</p>
+      <p v-else class="hint pad ok"><Icon name="check" /> Nothing that doesn't add up.</p>
     </template>
   </div>
   </aside>

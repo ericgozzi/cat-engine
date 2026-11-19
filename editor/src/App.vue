@@ -27,12 +27,12 @@ import WorldPage from "./components/WorldPage.vue";
 import ScriptView from "./components/ScriptView.vue";
 import EmojiPicker from "./components/EmojiPicker.vue";
 
-// ⚙ the theme (light, dark, as the computer), kept in the browser with the other settings
+// the theme (Pro gray, Storybook, as the computer), kept in the browser with the other settings
 const dark = matchMedia("(prefers-color-scheme: dark)");
 const applyTheme = () => { const t = state.settings.theme; document.documentElement.dataset.theme = t === "auto" ? (dark.matches ? "dark" : "light") : t; };
 watch(() => state.settings, (s) => { applyTheme(); try { localStorage.setItem("editor-settings", JSON.stringify(s)); } catch {} }, { deep: true, immediate: true });
 dark.addEventListener("change", applyTheme);
-const SNAP_LABEL = { increment: "⋯ by steps", grid: "# grid", surface: "▁ surface", corner: "◣ corner" };
+const SNAP_LABEL = { increment: "by steps", grid: "grid", surface: "surface", corner: "corner" };
 const pickedText = computed(() => { const n = picked().length; return n > 1 ? `${n} picked` : n ? "1 picked" : ""; });
 
 // under the view: a scene's timeline, or an asset's animation (else the library)
@@ -154,7 +154,7 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
     <footer class="status">
       <b v-if="pickedText">{{ pickedText }}</b>
       <span id="hints" class="hints" />
-      <span class="right">🧲 {{ state.snap.on ? SNAP_LABEL[state.snap.to] : "off" }}</span>
+      <span class="right snapnow" :class="{ off: !state.snap.on }"><Icon name="magnet" :size="12" /> {{ state.snap.on ? SNAP_LABEL[state.snap.to] : "off" }}</span>
     </footer>
     <Palette v-if="palette" v-bind="palette" @close="palette = null" />
     <EmojiPicker v-if="state.emojiPick" />
@@ -176,6 +176,8 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
 .status b { color: var(--status-strong); font-weight: 600; }
 .hints { display: flex; align-items: center; gap: 4px; overflow: hidden; text-overflow: ellipsis; }
 .status .right { margin-left: auto; }
+.snapnow { display: flex; align-items: center; gap: 4px; }
+.snapnow.off { opacity: .6; }
 .status :deep(kbd) { background: var(--status-kbd); color: var(--status-strong); border: 0; padding: 0 5px; }
 .gutter { position: absolute; z-index: 5; }
 .gutter.cols { top: 34px; bottom: 24px; width: 6px; cursor: col-resize; }

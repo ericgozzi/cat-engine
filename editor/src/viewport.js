@@ -85,7 +85,14 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   renderer.domElement.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });   // (not the browser's scrolling)
 
   const lighting = createLighting(scene);   // (the scene's sun and sky: set when it's shown)
-  const grid = new THREE.GridHelper(40, 40, "#C9BBA3", "#E3D9C6");
+  // (its colours: the theme's, --grid and --grid-2; again when the theme changes)
+  const themed = (k, d) => getComputedStyle(document.documentElement).getPropertyValue(k).trim() || d;
+  const gridGeometry = () => new THREE.GridHelper(40, 40, themed("--grid", "#C9BBA3"), themed("--grid-2", "#E3D9C6")).geometry;
+  const grid = new THREE.GridHelper(40, 40);
+  grid.geometry.dispose();
+  grid.geometry = gridGeometry();
+  const themeWatch = new MutationObserver(() => { grid.geometry.dispose(); grid.geometry = gridGeometry(); });
+  themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   grid.position.y = -0.005;
   grid.userData.overlay = true;
   scene.add(grid);
@@ -2020,6 +2027,6 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       removeEventListener("keydown", modalKey, { capture: true }); removeEventListener("keyup", modalKeyUp, { capture: true });
       removeEventListener("pointermove", trackMouse, { capture: true }); removeEventListener("pointerdown", modalDown, { capture: true });
       removeEventListener("pointerup", modalUp, { capture: true }); removeEventListener("contextmenu", noMenu, { capture: true });
-      renderer.setAnimationLoop(null); ro.disconnect(); mover.dispose(); controls.dispose(); current?.dispose(); renderer.dispose(); renderer.domElement.remove(); },
+      renderer.setAnimationLoop(null); ro.disconnect(); themeWatch.disconnect(); mover.dispose(); controls.dispose(); current?.dispose(); renderer.dispose(); renderer.domElement.remove(); },
   };
 }

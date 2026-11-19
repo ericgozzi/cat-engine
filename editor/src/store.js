@@ -65,11 +65,11 @@ export const state = reactive({
   browse: { kind: "scene", group: null },   // 📂 what the browser shows: a kind ("recent" | "scene" | "asset" | "material" | "character" | "move") and one of its groups
   emojiPick: null,     // 😀 the emoji picker, open (pickEmoji): { value (the emoji now), title, done(emoji | null) }
   recent: (() => { try { return JSON.parse(localStorage.getItem("editor-recent")) || []; } catch { return []; } })(),   // the files opened last, newest first
-  // the editor's own settings (kept in the browser): theme "light" | "dark" | "auto" (as the computer), hints: the
-  // key hints in the status bar
+  // the editor's own settings (kept in the browser): theme "dark" (Pro gray) | "light" (Storybook) | "auto" (as the
+  // computer), hints: the key hints in the status bar. (look 2: Pro gray came; settings from before it start on it)
   settings: (() => {
-    const d = { theme: "light", hints: true };
-    try { return { ...d, ...JSON.parse(localStorage.getItem("editor-settings")) }; } catch { return d; }
+    const d = { theme: "dark", hints: true, look: 2 };
+    try { const s = JSON.parse(localStorage.getItem("editor-settings")) || {}; return { ...d, ...s, ...(s.look ? {} : { theme: "dark", look: 2 }) }; } catch { return d; }
   })(),
   // 🧲 drawing the plan: onto a grid this fine (m), round by this many degrees (remembered on this computer)
   planSnap: (() => { try { const c = JSON.parse(localStorage.getItem("editor-plan-snap")) || {}; return { grid: c.grid > 0 ? c.grid : 0.05, angle: c.angle > 0 ? c.angle : 15 }; } catch { return { grid: 0.05, angle: 15 }; } })(),

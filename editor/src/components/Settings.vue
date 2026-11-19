@@ -1,22 +1,22 @@
 <script setup>
-// ⚙ The editor's own settings (kept in this browser, not in the files): its theme, the key hints in the status bar,
+// The editor's own settings (kept in this browser, not in the files): its theme, the key hints in the status bar,
 // snapping, the panels' sizes. More can go here as sections.
 import { state } from "../store.js";
 
 const THEMES = [
-  { id: "light", label: "☀️ Light", hint: "white panels on cream, navy for what's picked" },
-  { id: "dark", label: "🌙 Dark", hint: "a quiet dark frame, the scene stays cream, yellow for what's picked" },
-  { id: "auto", label: "🖥 As the computer", hint: "light or dark, as the computer is set" },
+  { id: "dark", label: "Pro gray", hint: "neutral grays like a 3D tool, the scene on a gray stage, blue for what's picked" },
+  { id: "light", label: "Storybook", hint: "white panels on cream, navy for what's picked" },
+  { id: "auto", label: "As the computer", hint: "Pro gray or Storybook, as the computer is set (dark or light)" },
 ];
-const SNAPS = { increment: "⋯ By steps (5 cm, 15°)", grid: "# The grid (every 5 cm)", surface: "▁ A surface (under the mouse)", corner: "◣ A corner (under the mouse)" };
+const SNAPS = { increment: "By steps (5 cm, 15°)", grid: "The grid (every 5 cm)", surface: "A surface (under the mouse)", corner: "A corner (under the mouse)" };
 const emit = defineEmits(["reset-panels"]);
 </script>
 
 <template>
   <section class="settings">
-    <div class="ptabs"><span class="ptab on">⚙ Settings</span><span style="flex: 1" /><button class="close" title="Back to the work (Esc)" @click="state.page = null">✕ Close</button></div>
+    <div class="ptabs"><span class="ptab on"><Icon name="settings" /> Settings</span><span style="flex: 1" /><button class="close" title="Back to the work (Esc)" @click="state.page = null"><Icon name="x" /> Close</button></div>
     <div class="body">
-      <h1>⚙ Settings</h1>
+      <h1>Settings</h1>
       <p class="hint">The editor's own, kept in this browser (not in the scene files).</p>
 
       <h2>Theme</h2>
@@ -47,7 +47,7 @@ const emit = defineEmits(["reset-panels"]);
 
 <style scoped>
 .settings { display: flex; flex-direction: column; background: var(--panel); min-height: 0; }
-.close { border: 0; background: none; color: var(--ink-2); cursor: pointer; padding: 0 12px; font-weight: 600; }
+.close { display: flex; align-items: center; gap: 5px; border: 0; background: none; color: var(--ink-2); cursor: pointer; padding: 0 12px; font-weight: 600; }
 .body { overflow: auto; padding: 18px 28px 40px; max-width: 760px; }
 h1 { font-size: 18px; margin: 0 0 4px; }
 h2 { margin: 20px 0 10px; }
@@ -61,12 +61,12 @@ h2 { margin: 20px 0 10px; }
 .swatch.light i:nth-child(1) { background: #FFFFFF; border-bottom: 1px solid #E6DCC8; }
 .swatch.light i:nth-child(2) { background: #FFFFFF; border-right: 1px solid #E6DCC8; box-shadow: inset 0 14px 0 -10px #E7ECF8; }
 .swatch.light i:nth-child(3) { background: #FAF5EC; }
-.swatch.dark i:nth-child(1) { background: #1C2030; }
-.swatch.dark i:nth-child(2) { background: #242938; box-shadow: inset 0 14px 0 -10px rgba(240,190,30,.4); }
-.swatch.dark i:nth-child(3) { background: #FAF5EC; }
-.swatch.auto i:nth-child(1) { background: linear-gradient(90deg, #FFFFFF 50%, #1C2030 50%); }
-.swatch.auto i:nth-child(2) { background: linear-gradient(90deg, #FFFFFF 50%, #242938 50%); }
-.swatch.auto i:nth-child(3) { background: #FAF5EC; }
+.swatch.dark i:nth-child(1) { background: #232323; }
+.swatch.dark i:nth-child(2) { background: #2B2B2B; box-shadow: inset 0 14px 0 -10px #334D80; }
+.swatch.dark i:nth-child(3) { background: #393939; }
+.swatch.auto i:nth-child(1) { background: linear-gradient(90deg, #232323 50%, #FFFFFF 50%); }
+.swatch.auto i:nth-child(2) { background: linear-gradient(90deg, #2B2B2B 50%, #FFFFFF 50%); }
+.swatch.auto i:nth-child(3) { background: linear-gradient(90deg, #393939 50%, #FAF5EC 50%); }
 .line { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .line small { color: var(--ink-2); }
 input[type=checkbox] { accent-color: var(--accent); }

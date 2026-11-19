@@ -3,7 +3,10 @@ import "@setup";
 import "@project";
 import { createApp } from "vue";
 import App from "./App.vue";
+import Icon from "./components/Icon.vue";
+import Label from "./components/Label.vue";
 import "@engine/fonts/emoji.css";
 import "./style.css";
 
-createApp(App).mount("#app");
+// (an icon and a label with its icon: everywhere, no import needed)
+createApp(App).component("Icon", Icon).component("Label", Label).mount("#app");

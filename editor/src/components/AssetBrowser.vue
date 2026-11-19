@@ -52,8 +52,8 @@ const pick = (id) => {
   <section class="panel library">
     <div class="head">
       <span v-if="state.doc === 'scene' || state.doc === 'asset'" class="tabs">
-        <button class="on">📚 Library</button>
-        <button :title="state.doc === 'asset' ? 'Its animations: what moves, when' : `The scene's timeline: who goes where and does what, when`" @click="state.bottom = 'timeline'">🎬 {{ state.doc === "asset" ? "Animation" : "Timeline" }}</button>
+        <button class="on"><Icon name="library" /> Library</button>
+        <button :title="state.doc === 'asset' ? 'Its animations: what moves, when' : `The scene's timeline: who goes where and does what, when`" @click="state.bottom = 'timeline'"><Icon name="clapperboard" /> {{ state.doc === "asset" ? "Animation" : "Timeline" }}</button>
       </span>
       <h2 v-else>{{ { character: "Wardrobe", move: "Animations", asset: "Library", material: "Materials" }[state.doc] }}</h2>
       <input v-model="find" type="text" :placeholder="state.doc === 'character' ? 'Find something to wear…' : 'Find a thing…'" aria-label="Find in the library">
@@ -62,7 +62,7 @@ const pick = (id) => {
     <!-- an animation: the others -->
     <div v-if="state.doc === 'move'" class="groups">
       <div class="group">
-        <div class="glabel">🕺 Animations</div>
+        <div class="glabel"><Icon name="person" /> Animations</div>
         <div class="tiles">
           <button v-for="m in moveList" :key="m.id" class="tile" :class="{ on: state.scene?.id === m.id }" :title="m.label" @click="openMove(m.id)">
             <span class="em">{{ m.emoji }}</span><small>{{ m.label }}</small>
@@ -94,15 +94,15 @@ const pick = (id) => {
     </div>
     <div v-else class="groups">
       <div v-if="state.doc === 'scene'" class="group">
-        <div class="glabel">🙂 Someone</div>
+        <div class="glabel"><Icon name="smile" /> Someone</div>
         <div class="tiles">
           <button class="tile" :class="{ on: state.placing === '@local' }" title="A local: someone who lives there (a made-up look; change what they do on the right)" @click="pick('@local')">
-            <span class="em">🧍</span><small>A local</small>
+            <span class="em"><Icon name="person" /></span><small>A local</small>
           </button>
         </div>
       </div>
       <div class="group">
-        <div class="glabel">🧩 Shapes <small v-if="state.placeInto">→ {{ state.placeInto }}</small></div>
+        <div class="glabel"><Icon name="puzzle" /> Shapes <small v-if="state.placeInto"><Icon name="arrow-right" /> {{ state.placeInto }}</small></div>
         <div class="tiles">
           <button v-for="sh in NEW_SHAPES" :key="sh.id" class="tile" :class="{ on: state.placing === `@shape:${sh.id}` }" :title="`${sh.label}: one of the scene's own parts (pick a group first to put it in it)`" @click="pick(`@shape:${sh.id}`)">
             <span class="em">{{ sh.emoji }}</span><small>{{ sh.label }}</small>
@@ -110,7 +110,7 @@ const pick = (id) => {
         </div>
       </div>
       <div class="group">
-        <div class="glabel">🔷 Meshes</div>
+        <div class="glabel"><Icon name="shapes" /> Meshes</div>
         <div class="tiles">
           <button v-for="sh in NEW_MESHES" :key="sh.id" class="tile" :class="{ on: state.placing === `@shape:${sh.id}` }" :title="`${sh.label}: ${sh.hint} (Tab edits its shape)`" @click="pick(`@shape:${sh.id}`)">
             <span class="em">{{ sh.emoji }}</span><small>{{ sh.label }}</small>
@@ -121,7 +121,7 @@ const pick = (id) => {
         </div>
       </div>
       <div class="group">
-        <div class="glabel">🎨 Materials <small>then click parts</small></div>
+        <div class="glabel"><Icon name="palette" /> Materials <small>then click parts</small></div>
         <div class="tiles">
           <button v-for="m in materials.flatMap((x) => x.items)" :key="m.id" class="tile" :class="{ on: state.placing === `@mat:${m.id}` }" :title="`${m.label}: click it, then the parts to make of it (Esc stops)`" @click="pick(`@mat:${m.id}`)">
             <img class="sw" :src="swatchOf(m)" alt=""><small>{{ m.label }}</small>

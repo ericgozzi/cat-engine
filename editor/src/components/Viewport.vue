@@ -27,8 +27,8 @@ const modal = ref(null);   // G / R / S going on: { op, axis, typed, text, axes 
 const gizmo = ref("translate");
 const setGizmo = (m) => { gizmo.value = m; vp?.setGizmo(m); };
 // 🧲 snapping: on / off (Shift Tab), and onto what
-const SNAP_TO = { increment: ["⋯", "By steps", "5 cm, 15°, ×0.1 from where it was"], grid: ["#", "Onto the grid", "every 5 cm"],
-  surface: ["▁", "Onto a surface", "what's under the mouse: set down on a table, a shelf, the floor"], corner: ["◣", "Onto a corner", "the nearest corner of what's under the mouse"] };
+const SNAP_TO = { increment: ["ruler", "By steps", "5 cm, 15°, ×0.1 from where it was"], grid: ["grid", "Onto the grid", "every 5 cm"],
+  surface: ["align-end-horizontal", "Onto a surface", "what's under the mouse: set down on a table, a shelf, the floor"], corner: ["triangle-right", "Onto a corner", "the nearest corner of what's under the mouse"] };
 const snapMenu = ref(false), showMenu = ref(false), catMenu = ref(false), floorMenu = ref(false);
 // 🏢 the scene's floors (lowest first), and the one being worked on (state.level; null: the ground floor)
 const floors = computed(() => (state.version, state.doc === "scene" && state.scene ? A.floorsOf(state.scene) : []));
@@ -346,69 +346,69 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
     <!-- the header: the mode (a scene), snapping, play, auto key, what's shown -->
     <div class="vhead">
       <span v-if="state.doc === 'scene'" class="modes">
-        <button :class="{ on: state.mode === 'things' }" title="What's in the scene" @click="state.mode = 'things'">🪑 Things</button>
-        <button :class="{ on: state.mode === 'walls' }" title="Its architecture: walls, rooms, doors, windows, floors, stairs, roofs, roads" @click="state.mode = 'walls'">🏛 Architecture</button>
-        <button :class="{ on: state.mode === 'paths' }" title="Where people walk and stay: the walking network, the spots, the places, the routes" @click="state.mode = 'paths'">🚶 Paths</button>
-        <button :class="{ on: state.mode === 'ground' }" title="The ground: none or one, its shape or an outline you draw, its size, painted areas, hills and dips" @click="state.mode = 'ground'">🌍 Ground</button>
-        <button :class="{ on: state.mode === 'cameras' }" title="Only the cameras: where each one stands, where it points, its type and zoom" @click="state.mode = 'cameras'">📷 Cameras</button>
-        <button :class="{ on: state.mode === 'lights' }" title="Only the lights: the sun, the sky, its own lights and the lamps, with their helpers; switch them on and off, see it at night" @click="state.mode = 'lights'">💡 Lights</button>
+        <button :class="{ on: state.mode === 'things' }" title="What's in the scene" @click="state.mode = 'things'"><Icon name="armchair" /><span class="t">Things</span></button>
+        <button :class="{ on: state.mode === 'walls' }" title="Its architecture: walls, rooms, doors, windows, floors, stairs, roofs, roads" @click="state.mode = 'walls'"><Icon name="landmark" /><span class="t">Architecture</span></button>
+        <button :class="{ on: state.mode === 'paths' }" title="Where people walk and stay: the walking network, the spots, the places, the routes" @click="state.mode = 'paths'"><Icon name="footprints" /><span class="t">Paths</span></button>
+        <button :class="{ on: state.mode === 'ground' }" title="The ground: none or one, its shape or an outline you draw, its size, painted areas, hills and dips" @click="state.mode = 'ground'"><Icon name="earth" /><span class="t">Ground</span></button>
+        <button :class="{ on: state.mode === 'cameras' }" title="Only the cameras: where each one stands, where it points, its type and zoom" @click="state.mode = 'cameras'"><Icon name="camera" /><span class="t">Cameras</span></button>
+        <button :class="{ on: state.mode === 'lights' }" title="Only the lights: the sun, the sky, its own lights and the lamps, with their helpers; switch them on and off, see it at night" @click="state.mode = 'lights'"><Icon name="lightbulb" /><span class="t">Lights</span></button>
       </span>
-      <span v-else-if="state.doc === 'asset'" class="what">🧩 {{ state.scene?.label }} <small>· the 🐱 shows how big it is · blue: its front</small></span>
+      <span v-else-if="state.doc === 'asset'" class="what"><Icon name="puzzle" /> {{ state.scene?.label }} <small>· the cat shows how big it is · blue: its front</small></span>
       <span v-else-if="state.doc === 'material'" class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· on a ball, a cube, a pot, a board and a wall · grid squares: 10 cm</small></span>
       <span v-else class="what">{{ state.scene?.emoji }} {{ state.scene?.label }} <small>· {{ CHAR_POSES[state.charPose]?.label }}</small></span>
       <!-- 👁 Architecture's layers: what's in the way, out of it (only here) -->
       <span v-if="state.doc === 'scene' && state.mode === 'walls'" class="grp layers" title="What's shown (only here): click to hide or show">
-        <button v-for="[k, ic, tip] in LAYERS" :key="k" class="hb" :class="{ on: state.show[k] !== false }" :title="`${state.show[k] !== false ? 'Hide' : 'Show'} ${tip}`" @click="state.show[k] = state.show[k] === false">{{ ic }}</button>
+        <button v-for="[k, ic, tip] in LAYERS" :key="k" class="hb" :class="{ on: state.show[k] !== false }" :title="`${state.show[k] !== false ? 'Hide' : 'Show'} ${tip}`" @click="state.show[k] = state.show[k] === false"><Icon :name="ic" /></button>
       </span>
       <!-- 🧱 the walls in the view: all up, each as it says, all cut (only here: the file keeps each wall's own) -->
       <span v-if="interior" class="grp walls" title="The walls in the view (only here: each wall says how the app shows it)">
-        <button v-for="[id, ic, tip] in WALLS" :key="id" class="hb" :class="{ on: state.walls === id }" :title="tip" @click="state.walls = id">{{ ic }}</button>
+        <button v-for="[id, ic, tip] in WALLS" :key="id" class="hb" :class="{ on: state.walls === id }" :title="tip" @click="state.walls = id"><Icon :name="ic" /></button>
       </span>
       <!-- 🏢 the floor being worked on: what's drawn goes on it, what's above it is cut away -->
       <span v-if="state.doc === 'scene' && floorNow" class="grp drop" title="The floor you're working on: walls, rooms, roofs and stairs you draw go on it, and what's above it is cut away so you see into it">
-        <button class="hb bd" @click="floorMenu = !floorMenu; snapMenu = false; showMenu = false">🏢 {{ floorNow.label }} <span class="dd">▾</span></button>
+        <button class="hb bd" @click="floorMenu = !floorMenu; snapMenu = false; showMenu = false"><Icon name="building" /> {{ floorNow.label }} <Icon name="chevron-down" :size="11" class="dd" /></button>
         <span v-if="floorMenu" class="dropmenu left floors" @mouseleave="floorMenu = false">
           <span class="mh">Floors · top to bottom</span>
           <button v-for="f in [...floors].reverse()" :key="f.id" class="two" :class="{ on: f.id === floorNow.id }" @click="pickFloor(f)">
-            <span class="ic">{{ f.ground ? "🏠" : f.y > 0 ? "⬆" : "⬇" }}</span><span><b>{{ f.label }}</b><br><small>at {{ f.y }} m · {{ f.count }} {{ f.count === 1 ? "thing" : "things" }} of the plan</small></span>
+            <span class="ic"><Icon :name="f.ground ? 'house' : f.y > 0 ? 'arrow-up' : 'arrow-down'" /></span><span><b>{{ f.label }}</b><br><small>at {{ f.y }} m · {{ f.count }} {{ f.count === 1 ? "thing" : "things" }} of the plan</small></span>
           </button>
-          <button @click="A.addFloor('above')">＋ A floor above</button>
-          <button @click="A.addFloor('below')">＋ A floor below</button>
-          <button title="A new floor on top, with this floor's walls, rooms, landings and fences" @click="A.copyFloor(floorNow.id, 'above')">⧉ Copy this floor above</button>
-          <button title="A new floor under the others, with this floor's walls, rooms, landings and fences" @click="A.copyFloor(floorNow.id, 'below')">⧉ Copy this floor below</button>
+          <button @click="A.addFloor('above')"><Icon name="plus" /> A floor above</button>
+          <button @click="A.addFloor('below')"><Icon name="plus" /> A floor below</button>
+          <button title="A new floor on top, with this floor's walls, rooms, landings and fences" @click="A.copyFloor(floorNow.id, 'above')"><Icon name="copy" /> Copy this floor above</button>
+          <button title="A new floor under the others, with this floor's walls, rooms, landings and fences" @click="A.copyFloor(floorNow.id, 'below')"><Icon name="copy" /> Copy this floor below</button>
           <hr>
           <span class="mh">{{ floorNow.label }}</span>
           <label class="fl">Name<input :value="floorNow.label" @change="A.setFloor(floorNow.id, { label: $event.target.value.trim() || floorNow.label })"></label>
           <label class="fl" :title="floorNow.ground ? 'The ground floor is at 0' : 'Where its floor is, from the ground floor (m)'">Height<input type="number" step="0.05" :value="floorNow.y" :disabled="floorNow.ground" @change="floorNum(floorNow.id, 'y', $event.target.value)"> m</label>
           <label class="fl" title="How high its outside walls are (empty: as the scene's walls)">Walls<input type="number" step="0.05" min="0.5" :value="floorNow.h ?? ''" placeholder="usual" @change="floorNum(floorNow.id, 'h', $event.target.value, 0.4)"> m</label>
-          <button v-if="!floorNow.ground" :disabled="floorNow.count > 0" :title="floorNow.count ? 'Move or delete what\'s on it first' : ''" @click="A.removeFloor(floorNow.id)">🗑 Delete this floor</button>
+          <button v-if="!floorNow.ground" :disabled="floorNow.count > 0" :title="floorNow.count ? 'Move or delete what\'s on it first' : ''" @click="A.removeFloor(floorNow.id)"><Icon name="trash" /> Delete this floor</button>
         </span>
       </span>
       <span v-if="state.doc === 'asset'" class="grp drop" title="The cat: how they stand, sit or lie by it, and where">
-        <button class="hb bd" @click="catMenu = !catMenu; snapMenu = false; showMenu = false">🐱 {{ REF_POSES[state.refCat.pose]?.label }} <span class="dd">▾</span></button>
+        <button class="hb bd" @click="catMenu = !catMenu; snapMenu = false; showMenu = false"><Icon name="cat" /> {{ REF_POSES[state.refCat.pose]?.label }} <Icon name="chevron-down" :size="11" class="dd" /></button>
         <span v-if="catMenu" class="dropmenu left"@mouseleave="catMenu = false">
           <span class="mh">Where</span>
-          <button :class="{ on: !state.refCat.inside }" @click="state.refCat.inside = false">⬅ Beside it</button>
+          <button :class="{ on: !state.refCat.inside }" @click="state.refCat.inside = false"><Icon name="arrow-left" /> Beside it</button>
           <button :class="{ on: state.refCat.inside }" title="In its middle, facing its front: to sit on it, lie in it" @click="state.refCat.inside = true">⊙ In its middle</button>
           <span class="mh">Pose</span>
           <button v-for="(p, id) in REF_POSES" :key="id" :class="{ on: state.refCat.pose === id }" @click="state.refCat.pose = id; catMenu = false">{{ p.label }}</button>
         </span>
       </span>
       <span v-if="state.doc === 'scene' && (state.mode === 'lights' || state.lit.night > 0)" class="night" title="See it by day or at night (only here: the file keeps its own light)">
-        <span>☀️</span><input v-model.number="state.lit.night" type="range" min="0" max="1" step="0.05" aria-label="Day to night"><span>🌙</span>
-        <button v-if="state.lit.night > 0" class="hb" title="Back to day" @click="state.lit.night = 0">✕</button>
-        <button v-if="state.lit.off.length" class="hb bd" title="Every light on again (only here)" @click="state.lit.off = []">💡 All on</button>
+        <span><Icon name="sun" /></span><input v-model.number="state.lit.night" type="range" min="0" max="1" step="0.05" aria-label="Day to night"><span><Icon name="moon" /></span>
+        <button v-if="state.lit.night > 0" class="hb" title="Back to day" @click="state.lit.night = 0"><Icon name="x" /></button>
+        <button v-if="state.lit.off.length" class="hb bd" title="Every light on again (only here)" @click="state.lit.off = []"><Icon name="lightbulb" /> All on</button>
       </span>
       <label v-if="state.tool === 'room' || state.tool === 'roomPoly'" class="opt" title="Inside walls round it too (not where there's one already)"><input v-model="state.roomWalls" type="checkbox"> with walls</label>
       <span class="sp" />
       <span v-if="state.doc !== 'character' && state.doc !== 'material'" class="grp drop" title="Snapping (Shift Tab: on / off · while moving: Ctrl the other way, Shift free)">
-        <button class="hb" :class="{ on: state.snap.on }" aria-label="Snapping on or off" @click="state.snap.on = !state.snap.on">🧲</button>
-        <button class="hb bd" @click="snapMenu = !snapMenu; showMenu = false">{{ SNAP_TO[state.snap.to][0] }} {{ SNAP_TO[state.snap.to][1] }} <span class="dd">▾</span></button>
+        <button class="hb" :class="{ on: state.snap.on }" aria-label="Snapping on or off" @click="state.snap.on = !state.snap.on"><Icon name="magnet" /></button>
+        <button class="hb bd" @click="snapMenu = !snapMenu; showMenu = false"><Icon :name="SNAP_TO[state.snap.to][0]" /> {{ SNAP_TO[state.snap.to][1] }} <Icon name="chevron-down" :size="11" class="dd" /></button>
         <span v-if="snapMenu" class="dropmenu right" @mouseleave="snapMenu = false">
           <label><input v-model="state.snap.on" type="checkbox"> Snapping <kbd>Shift Tab</kbd></label>
           <span class="mh">Onto</span>
           <button v-for="(t, k) in SNAP_TO" :key="k" class="two" :class="{ on: state.snap.to === k }" @click="state.snap.to = k; state.snap.on = true; snapMenu = false">
-            <span class="ic">{{ t[0] }}</span><span><b>{{ t[1] }}</b><br><small>{{ t[2] }}</small></span>
+            <span class="ic"><Icon :name="t[0]" /></span><span><b>{{ t[1] }}</b><br><small>{{ t[2] }}</small></span>
           </button>
           <span class="mh">While moving</span>
           <span class="note"><kbd>Ctrl</kbd> the other way · <kbd>Shift</kbd> free</span>
@@ -420,30 +420,30 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
         </span>
       </span>
       <span class="sepv" />
-      <button class="hb bd" :class="{ on: state.playing }" title="Run the scene: the locals, what moves on its own (Space)" @click="state.playing = !state.playing">{{ state.playing ? "⏸ Stop" : "▶ Play" }}</button>
-      <button v-if="tlOf() && (state.doc === 'scene' || state.doc === 'asset')" class="hb rec" :class="{ on: state.tl.auto }" title="Auto key: moving a named thing keys it at the playhead (I keys what's picked by hand)" aria-label="Auto key" @click="state.tl.auto = !state.tl.auto">⏺</button>
+      <button class="hb bd" :class="{ on: state.playing }" title="Run the scene: the locals, what moves on its own (Space)" @click="state.playing = !state.playing"><Icon :name="state.playing ? 'pause' : 'play'" /> {{ state.playing ? "Stop" : "Play" }}</button>
+      <button v-if="tlOf() && (state.doc === 'scene' || state.doc === 'asset')" class="hb rec" :class="{ on: state.tl.auto }" title="Auto key: moving a named thing keys it at the playhead (I keys what's picked by hand)" aria-label="Auto key" @click="state.tl.auto = !state.tl.auto"><Icon name="circle-dot" /></button>
       <span class="sepv" />
       <span class="grp drop">
-        <button class="hb bd" title="What's shown in the view, and framing" @click="showMenu = !showMenu; snapMenu = false">👁 <span class="dd">▾</span></button>
+        <button class="hb bd" title="What's shown in the view, and framing" @click="showMenu = !showMenu; snapMenu = false"><Icon name="eye" /> <Icon name="chevron-down" :size="11" class="dd" /></button>
         <span v-if="showMenu" class="dropmenu right" @mouseleave="showMenu = false">
           <template v-if="state.doc === 'scene' && state.mode !== 'paths'">
-            <label><input v-model="state.show.paths" type="checkbox"> 🚶 Paths</label>
-            <label><input v-model="state.show.spots" type="checkbox"> 🪑 Spots</label>
-            <label><input v-model="state.show.places" type="checkbox"> 📍 Places</label>
+            <label><input v-model="state.show.paths" type="checkbox"> <Icon name="footprints" /> Paths</label>
+            <label><input v-model="state.show.spots" type="checkbox"> <Icon name="armchair" /> Spots</label>
+            <label><input v-model="state.show.places" type="checkbox"> <Icon name="map-pin" /> Places</label>
           </template>
-          <label v-if="state.doc === 'scene' && state.mode === 'things'" title="The cameras, the sun, the lights"><input v-model="state.show.stage" type="checkbox"> 🎬 Stage</label>
-          <label v-if="state.scene?.roofs" title="Hidden: look in from above"><input v-model="state.show.roofs" type="checkbox"> 🏠 Roofs</label>
+          <label v-if="state.doc === 'scene' && state.mode === 'things'" title="The cameras, the sun, the lights"><input v-model="state.show.stage" type="checkbox"> <Icon name="clapperboard" /> Stage</label>
+          <label v-if="state.scene?.roofs" title="Hidden: look in from above"><input v-model="state.show.roofs" type="checkbox"> <Icon name="house" /> Roofs</label>
           <template v-if="state.doc === 'scene'">
-            <label><input v-model="state.show.furniture" type="checkbox"> 🪑 Furniture</label>
-            <label><input v-model="state.show.walls" type="checkbox"> 🧱 Walls</label>
-            <label title="Columns, beams, terraces, pools, beds, fences, roads"><input v-model="state.show.outdoor" type="checkbox"> 🌳 Outdoors</label>
-            <label><input v-model="state.show.dims" type="checkbox"> 📏 Measurements</label>
+            <label><input v-model="state.show.furniture" type="checkbox"> <Icon name="armchair" /> Furniture</label>
+            <label><input v-model="state.show.walls" type="checkbox"> <Icon name="brick-wall" /> Walls</label>
+            <label title="Columns, beams, terraces, pools, beds, fences, roads"><input v-model="state.show.outdoor" type="checkbox"> <Icon name="tree" /> Outdoors</label>
+            <label><input v-model="state.show.dims" type="checkbox"> <Icon name="ruler" /> Measurements</label>
           </template>
           <label><input v-model="state.show.grid" type="checkbox"> # Grid</label>
           <hr>
-          <button @click="frame(); showMenu = false">⛶ Frame what's picked <kbd>F</kbd></button>
-          <button @click="vp?.frameAll(); showMenu = false">⛶ Frame all of it <kbd>Home</kbd></button>
-          <button v-if="state.hidden.length" @click="state.hidden = []; showMenu = false">👁 Show all hidden <kbd>Alt H</kbd></button>
+          <button @click="frame(); showMenu = false"><Icon name="focus" /> Frame what's picked <kbd>F</kbd></button>
+          <button @click="vp?.frameAll(); showMenu = false"><Icon name="focus" /> Frame all of it <kbd>Home</kbd></button>
+          <button v-if="state.hidden.length" @click="state.hidden = []; showMenu = false"><Icon name="eye" /> Show all hidden <kbd>Alt H</kbd></button>
         </span>
       </span>
     </div>
@@ -453,91 +453,91 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <!-- the tool column: move / turn / size what's picked, the mode's tools -->
       <div class="toolcol">
         <template v-if="state.sel && state.sel.kind !== 'scene'">
-          <button :class="{ on: gizmo === 'translate' }" title="Arrows: move (G)" @click="setGizmo('translate')">✥</button>
-          <button :class="{ on: gizmo === 'rotate' }" title="Rings: turn (R)" @click="setGizmo('rotate')">⟳</button>
-          <button :class="{ on: gizmo === 'scale' }" title="Handles: size, parts and groups (S)" @click="setGizmo('scale')">⤢</button>
+          <button :class="{ on: gizmo === 'translate' }" title="Arrows: move (G)" @click="setGizmo('translate')"><Icon name="move" /></button>
+          <button :class="{ on: gizmo === 'rotate' }" title="Rings: turn (R)" @click="setGizmo('rotate')"><Icon name="rotate-cw" /></button>
+          <button :class="{ on: gizmo === 'scale' }" title="Handles: size, parts and groups (S)" @click="setGizmo('scale')"><Icon name="scaling" /></button>
         </template>
         <template v-if="state.doc === 'scene' && state.mode === 'walls'">
           <i v-if="state.sel && state.sel.kind !== 'scene'" />
-          <button :class="{ on: state.tool === 'wall' }" title="Draw walls: click where one starts, then where it ends; it goes on from there (Esc stops)" @click="tool('wall')">🧱</button>
-          <button :class="{ on: state.tool === 'room' }" title="Draw a room: click two opposite corners" @click="tool('room')">⬜</button>
-          <button :class="{ on: state.tool === 'door' }" title="Doors: click on a wall where one goes (Esc stops)" @click="tool('door')">🚪</button>
-          <button :class="{ on: state.tool === 'window' }" title="Windows: click on a wall where one goes (Esc stops)" @click="tool('window')">🪟</button>
-          <button :class="{ on: state.tool === 'arch' }" title="Arches (an opening with a round top, no door): click on a wall where one goes (Esc stops)" @click="tool('arch')">🌉</button>
-          <button :class="{ on: state.tool === 'roofPoly' }" title="A roof of any shape: click its corners (round the walls), the first one again (or Enter) to close it" @click="tool('roofPoly')">⛺</button>
-          <button :class="{ on: state.tool === 'roof' }" title="A roof: click two opposite corners (over the outside walls)" @click="tool('roof')">🏠</button>
-          <button :class="{ on: state.tool === 'measure' }" title="📏 The tape measure: click where it starts and where it ends: the measurement stays on the plan (the outline lists them)" @click="tool('measure')">📏</button>
-          <button :class="{ on: state.tool === 'roomPoly' }" title="A room of any shape: click its corners one by one, the first one again (or Enter) to close it" @click="tool('roomPoly')">⬠</button>
-          <button :class="{ on: state.tool === 'roomFill' }" title="A room from the walls: click inside walls that close it off all round" @click="tool('roomFill')">🪣</button>
-          <button :class="{ on: state.tool === 'slab' }" title="A floor with no room (a landing, a terrace): click two opposite corners" @click="tool('slab')">⬛</button>
-          <button :class="{ on: state.tool === 'column' }" title="Columns: click where each one stands (Esc stops)" @click="tool('column')">🏛</button>
-          <button :class="{ on: state.tool === 'beam' }" title="A beam: click where it starts and where it ends (under the floor above)" @click="tool('beam')">➖</button>
-          <button :class="{ on: state.tool === 'terrace' }" title="A terrace: click its corners, the first one again (or Enter) to close it" @click="tool('terrace')">🪵</button>
-          <button :class="{ on: state.tool === 'pool' }" title="A pool: click its corners, the first one again (or Enter) to close it" @click="tool('pool')">🏊</button>
-          <button :class="{ on: state.tool === 'bed' }" title="A garden bed: click its corners, the first one again (or Enter) to close it" @click="tool('bed')">🌷</button>
-          <button :class="{ on: state.tool === 'fence' }" title="A railing, a fence, a hedge or a garden wall: click point by point, Enter (or the last point again) to finish" @click="tool('fence')">🚧</button>
-          <button :class="{ on: state.tool === 'road' }" title="A road (a walkway, a path, a small road, a street): click point by point, Enter (or the last point again) to finish" @click="tool('road')">🛣</button>
-          <button :class="{ on: state.tool === 'stairs' }" title="Stairs: click where their foot is (then turn them: R)" @click="tool('stairs')">🪜</button>
+          <button :class="{ on: state.tool === 'wall' }" title="Draw walls: click where one starts, then where it ends; it goes on from there (Esc stops)" @click="tool('wall')"><Icon name="brick-wall" /></button>
+          <button :class="{ on: state.tool === 'room' }" title="Draw a room: click two opposite corners" @click="tool('room')"><Icon name="square" /></button>
+          <button :class="{ on: state.tool === 'door' }" title="Doors: click on a wall where one goes (Esc stops)" @click="tool('door')"><Icon name="door-open" /></button>
+          <button :class="{ on: state.tool === 'window' }" title="Windows: click on a wall where one goes (Esc stops)" @click="tool('window')"><Icon name="app-window" /></button>
+          <button :class="{ on: state.tool === 'arch' }" title="Arches (an opening with a round top, no door): click on a wall where one goes (Esc stops)" @click="tool('arch')"><Icon name="frame" /></button>
+          <button :class="{ on: state.tool === 'roofPoly' }" title="A roof of any shape: click its corners (round the walls), the first one again (or Enter) to close it" @click="tool('roofPoly')"><Icon name="tent" /></button>
+          <button :class="{ on: state.tool === 'roof' }" title="A roof: click two opposite corners (over the outside walls)" @click="tool('roof')"><Icon name="house" /></button>
+          <button :class="{ on: state.tool === 'measure' }" title="The tape measure: click where it starts and where it ends: the measurement stays on the plan (the outline lists them)" @click="tool('measure')"><Icon name="ruler" /></button>
+          <button :class="{ on: state.tool === 'roomPoly' }" title="A room of any shape: click its corners one by one, the first one again (or Enter) to close it" @click="tool('roomPoly')"><Icon name="pentagon" /></button>
+          <button :class="{ on: state.tool === 'roomFill' }" title="A room from the walls: click inside walls that close it off all round" @click="tool('roomFill')"><Icon name="paint-bucket" /></button>
+          <button :class="{ on: state.tool === 'slab' }" title="A floor with no room (a landing, a terrace): click two opposite corners" @click="tool('slab')"><Icon name="square-dashed" /></button>
+          <button :class="{ on: state.tool === 'column' }" title="Columns: click where each one stands (Esc stops)" @click="tool('column')"><Icon name="landmark" /></button>
+          <button :class="{ on: state.tool === 'beam' }" title="A beam: click where it starts and where it ends (under the floor above)" @click="tool('beam')"><Icon name="minus" /></button>
+          <button :class="{ on: state.tool === 'terrace' }" title="A terrace: click its corners, the first one again (or Enter) to close it" @click="tool('terrace')"><Icon name="rectangle" /></button>
+          <button :class="{ on: state.tool === 'pool' }" title="A pool: click its corners, the first one again (or Enter) to close it" @click="tool('pool')"><Icon name="pool" /></button>
+          <button :class="{ on: state.tool === 'bed' }" title="A garden bed: click its corners, the first one again (or Enter) to close it" @click="tool('bed')"><Icon name="flower" /></button>
+          <button :class="{ on: state.tool === 'fence' }" title="A railing, a fence, a hedge or a garden wall: click point by point, Enter (or the last point again) to finish" @click="tool('fence')"><Icon name="construction" /></button>
+          <button :class="{ on: state.tool === 'road' }" title="A road (a walkway, a path, a small road, a street): click point by point, Enter (or the last point again) to finish" @click="tool('road')"><Icon name="road" /></button>
+          <button :class="{ on: state.tool === 'stairs' }" title="Stairs: click where their foot is (then turn them: R)" @click="tool('stairs')"><Icon name="stairs" /></button>
         </template>
         <template v-else-if="state.doc === 'scene' && state.mode === 'ground'">
-          <button :class="{ on: state.tool === 'outline' }" title="Draw its outline: click point by point; click the first one again (or Enter) to close it" @click="tool('outline')">✏️</button>
-          <button :class="{ on: state.tool === 'paint' }" title="Paint an area (sand, a path, a pond…): click its outline point by point; the first one again (or Enter) closes it" @click="tool('paint')">🖌</button>
-          <button :class="{ on: state.tool === 'sculpt' }" title="Sculpt: drag on the ground (raise, lower, smooth, flatten: on the right)" @click="tool('sculpt')">⛰</button>
+          <button :class="{ on: state.tool === 'outline' }" title="Draw its outline: click point by point; click the first one again (or Enter) to close it" @click="tool('outline')"><Icon name="pencil" /></button>
+          <button :class="{ on: state.tool === 'paint' }" title="Paint an area (sand, a path, a pond…): click its outline point by point; the first one again (or Enter) closes it" @click="tool('paint')"><Icon name="paintbrush" /></button>
+          <button :class="{ on: state.tool === 'sculpt' }" title="Sculpt: drag on the ground (raise, lower, smooth, flatten: on the right)" @click="tool('sculpt')"><Icon name="mountain" /></button>
         </template>
         <template v-else-if="state.doc === 'scene' && state.mode === 'cameras'">
           <i v-if="state.sel && state.sel.kind !== 'scene'" />
-          <button title="A camera where the view is now" @click="addCamera(vp?.cameraPose())">📷</button>
+          <button title="A camera where the view is now" @click="addCamera(vp?.cameraPose())"><Icon name="camera" /></button>
         </template>
         <template v-else-if="state.doc === 'scene' && state.mode === 'lights'">
           <i v-if="state.sel && state.sel.kind !== 'scene'" />
-          <button title="A light: a bulb 2 m over the 3D cursor (Shift right-click puts the cursor)" @click="newLight('point')">💡</button>
-          <button title="A spot light: shining down on the 3D cursor" @click="newLight('spot')">🔦</button>
+          <button title="A light: a bulb 2 m over the 3D cursor (Shift right-click puts the cursor)" @click="newLight('point')"><Icon name="lightbulb" /></button>
+          <button title="A spot light: shining down on the 3D cursor" @click="newLight('spot')"><Icon name="spotlight" /></button>
         </template>
         <template v-else-if="state.doc === 'scene' && state.mode === 'paths'">
           <i v-if="state.sel && state.sel.kind !== 'scene'" />
-          <button :class="{ on: state.tool === 'node' }" title="Walking points, click by click: each is linked to the one before (click one that's there to link to it; Esc ends a line)" @click="tool('node')">•</button>
-          <button :class="{ on: state.tool === 'walkcheck' }" title="🧭 Check a walk: click a walking point, then another: the way someone would go, there and back" @click="tool('walkcheck')">🧭</button>
-          <button :class="{ on: state.tool === 'link' }" title="Link: click a walking point (or a place), then the next one… (Esc ends)" @click="tool('link')">🔗</button>
-          <button :class="{ on: state.placing === '@spot' }" title="A spot: where someone stays (click where; it comes from the nearest walking point)" @click="placeNew('@spot')">🪑</button>
-          <button :class="{ on: state.placing === '@place' }" title="A place: a named point the app puts things at (click where: on the floor or on something)" @click="placeNew('@place')">📍</button>
+          <button :class="{ on: state.tool === 'node' }" title="Walking points, click by click: each is linked to the one before (click one that's there to link to it; Esc ends a line)" @click="tool('node')"><Icon name="dot" /></button>
+          <button :class="{ on: state.tool === 'walkcheck' }" title="Check a walk: click a walking point, then another: the way someone would go, there and back" @click="tool('walkcheck')"><Icon name="compass" /></button>
+          <button :class="{ on: state.tool === 'link' }" title="Link: click a walking point (or a place), then the next one… (Esc ends)" @click="tool('link')"><Icon name="link" /></button>
+          <button :class="{ on: state.placing === '@spot' }" title="A spot: where someone stays (click where; it comes from the nearest walking point)" @click="placeNew('@spot')"><Icon name="armchair" /></button>
+          <button :class="{ on: state.placing === '@place' }" title="A place: a named point the app puts things at (click where: on the floor or on something)" @click="placeNew('@place')"><Icon name="map-pin" /></button>
         </template>
         <template v-else-if="state.doc === 'scene' || state.doc === 'asset'">
           <i v-if="state.sel && state.sel.kind !== 'scene'" />
-          <button title="Add something at the 3D cursor (Shift A)" @click="view3.add?.()">＋</button>
+          <button title="Add something at the 3D cursor (Shift A)" @click="view3.add?.()"><Icon name="plus" /></button>
         </template>
       </div>
       <div v-if="outlined" class="outline">
-        <b>{{ outlined.md.kind === "lathe" ? "🏺 Its outline: spun round the dashed line" : "💗 Its outline, seen from the front" }}</b>
+        <b>{{ outlined.md.kind === "lathe" ? "Its outline: spun round the dashed line" : "Its outline, seen from the front" }}</b>
         <canvas :key="`${outlined.name}/${outlined.md.kind}`" ref="outlineEl" />
         <small>Drag a point · click the line: a new one · double-click: corner ↔ round · right-click: delete it · <kbd>Shift</kbd> free</small>
       </div>
       <p v-if="modal" class="live">{{ modal.op }} <b>{{ modal.text }}</b>{{ modal.typed ? ` (typed ${modal.typed})` : "" }}</p>
-      <p v-if="state.tl.cam && state.doc === 'scene'" class="through">📷 Through {{ typeof state.tl.cam === "string" ? state.tl.cam : "the camera" }} (at the playhead, as keyed) · <kbd>Numpad 0</kbd> back</p>
+      <p v-if="state.tl.cam && state.doc === 'scene'" class="through"><Icon name="camera" /> Through {{ typeof state.tl.cam === "string" ? state.tl.cam : "the camera" }} (at the playhead, as keyed) · <kbd>Numpad 0</kbd> back</p>
       <pre v-if="state.error || failed" class="error">{{ state.error || failed }}</pre>
     </div>
 
     <!-- the keys for what you can do now: in the status bar -->
     <Teleport defer to="#hints">
-      <span v-if="modal" class="hint-line"><kbd v-for="a in modal.axes" :key="a" :class="{ on: modal.axis === a }">{{ a.toUpperCase() }}</kbd> along one · type a number · {{ modal.snap ? `🧲 ${SNAP_TO[modal.snap][1].toLowerCase()} · ` : "" }}<kbd>Ctrl</kbd> {{ modal.snap ? "no snapping" : "snap" }} · <kbd>Shift</kbd> free · click / <kbd>Enter</kbd> done · right-click / <kbd>Esc</kbd> back</span>
-      <span v-else-if="state.mesh?.emode === 'sculpt' && !outlined" class="hint-line">🖌 Sculpting: drag on it ({{ state.mesh.brush }}) · <kbd>Alt</kbd>-drag or middle-drag turns the view · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> pick again · <kbd>Tab</kbd> done</span>
-      <span v-else-if="state.mesh && !outlined" class="hint-line">✏️ Its shape: click {{ state.mesh.emode }}s (<kbd>Shift</kbd> more, drag a box) · drag the arrows (<kbd>G</kbd> <kbd>R</kbd> <kbd>S</kbd>) · <kbd>E</kbd> extrude · <kbd>Tab</kbd> done</span>
-      <span v-else-if="state.mesh" class="hint-line">✏️ Its shape: draw its outline on the right · <kbd>Tab</kbd> done</span>
+      <span v-if="modal" class="hint-line"><kbd v-for="a in modal.axes" :key="a" :class="{ on: modal.axis === a }">{{ a.toUpperCase() }}</kbd> along one · type a number · {{ modal.snap ? `snapping ${SNAP_TO[modal.snap][1].toLowerCase()} · ` : "" }}<kbd>Ctrl</kbd> {{ modal.snap ? "no snapping" : "snap" }} · <kbd>Shift</kbd> free · click / <kbd>Enter</kbd> done · right-click / <kbd>Esc</kbd> back</span>
+      <span v-else-if="state.mesh?.emode === 'sculpt' && !outlined" class="hint-line"><Icon name="paintbrush" /> Sculpting: drag on it ({{ state.mesh.brush }}) · <kbd>Alt</kbd>-drag or middle-drag turns the view · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> pick again · <kbd>Tab</kbd> done</span>
+      <span v-else-if="state.mesh && !outlined" class="hint-line"><Icon name="pencil" /> Its shape: click {{ state.mesh.emode }}s (<kbd>Shift</kbd> more, drag a box) · drag the arrows (<kbd>G</kbd> <kbd>R</kbd> <kbd>S</kbd>) · <kbd>E</kbd> extrude · <kbd>Tab</kbd> done</span>
+      <span v-else-if="state.mesh" class="hint-line"><Icon name="pencil" /> Its shape: draw its outline on the right · <kbd>Tab</kbd> done</span>
       <span v-else-if="state.tool === 'outline' || state.tool === 'paint'" class="hint-line">{{ state.draft?.length ? `${state.draft.length} point${state.draft.length === 1 ? "" : "s"}: click the next one · the first one again or ` : `Click the first point of ${state.tool === "outline" ? "the ground's outline" : "the painted area"} · then the next ones · ` }}<kbd>Enter</kbd> closes it · <kbd>Esc</kbd> {{ state.draft ? "drops it" : "stops" }}</span>
-      <span v-else-if="state.tool === 'sculpt'" class="hint-line">⛰ Drag on the ground: {{ state.brush.kind }} ({{ state.brush.radius }} m wide) · settings on the right · middle-drag turns the view · <kbd>Esc</kbd> stops</span>
+      <span v-else-if="state.tool === 'sculpt'" class="hint-line"><Icon name="mountain" /> Drag on the ground: {{ state.brush.kind }} ({{ state.brush.radius }} m wide) · settings on the right · middle-drag turns the view · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'wall'" class="hint-line">{{ state.draft ? "Click where the wall ends (it goes on from there)" : "Click where the wall starts" }} · snaps to the walls' ends and by 15° (<kbd>Shift</kbd>: any way) · <kbd>Esc</kbd> {{ state.draft ? "ends it" : "stops" }}</span>
-      <span v-else-if="state.tool === 'node'" class="hint-line"><span class="linkset" title="The links you draw now"><button class="hb" :class="{ on: !state.linkOneWay }" title="Both ways" @click="state.linkOneWay = false">↔</button><button class="hb" :class="{ on: state.linkOneWay }" title="One way: from the point before to the next" @click="state.linkOneWay = true">→</button><button v-for="[u, ic] in [['walk', '🚶'], ['run', '🏃'], ['cycle', '🚲'], ['drive', '🚗']]" :key="u" class="hb" :class="{ on: (state.linkUse || ['walk', 'run', 'cycle']).includes(u) }" :title="`For ${u === 'drive' ? 'cars' : u === 'cycle' ? 'bikes' : u === 'walk' ? 'walking' : 'running'}`" @click="toggleLinkUse(u)">{{ ic }}</button></span> {{ state.draftNode ? `Click where the next walking point goes (linked to ${state.draftNode}), or an existing one to link to it` : "Click where the first walking point goes (or an existing one, to go on from it)" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends the line" : "stops" }}</span>
+      <span v-else-if="state.tool === 'node'" class="hint-line"><span class="linkset" title="The links you draw now"><button class="hb" :class="{ on: !state.linkOneWay }" title="Both ways" @click="state.linkOneWay = false"><Icon name="arrow-left-right" /></button><button class="hb" :class="{ on: state.linkOneWay }" title="One way: from the point before to the next" @click="state.linkOneWay = true"><Icon name="arrow-right" /></button><button v-for="[u, ic] in [['walk', '🚶'], ['run', '🏃'], ['cycle', '🚲'], ['drive', '🚗']]" :key="u" class="hb" :class="{ on: (state.linkUse || ['walk', 'run', 'cycle']).includes(u) }" :title="`For ${u === 'drive' ? 'cars' : u === 'cycle' ? 'bikes' : u === 'walk' ? 'walking' : 'running'}`" @click="toggleLinkUse(u)"><Icon :name="ic" /></button></span> {{ state.draftNode ? `Click where the next walking point goes (linked to ${state.draftNode}), or an existing one to link to it` : "Click where the first walking point goes (or an existing one, to go on from it)" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends the line" : "stops" }}</span>
       <span v-else-if="state.tool === 'walkcheck'" class="hint-line walkcheck">
-        <button v-for="[u, ic] in [['walk', '🚶'], ['run', '🏃'], ['cycle', '🚲'], ['drive', '🚗']]" :key="u" class="hb" :class="{ on: state.walkCheck.by === u }" :title="`Going by ${u}`" @click="state.walkCheck.by = u">{{ ic }}</button>
+        <button v-for="[u, ic] in [['walk', '🚶'], ['run', '🏃'], ['cycle', '🚲'], ['drive', '🚗']]" :key="u" class="hb" :class="{ on: state.walkCheck.by === u }" :title="`Going by ${u}`" @click="state.walkCheck.by = u"><Icon :name="ic" /></button>
         <template v-if="walkResult">
-          <b v-if="walkResult.there">✓ {{ state.walkCheck.from }} → {{ state.walkCheck.to }}: {{ walkResult.length.toFixed(1) }} m, {{ walkResult.there.length }} points</b>
-          <b v-else class="bad">✗ No way from {{ state.walkCheck.from }} to {{ state.walkCheck.to }}</b>
-          · back: <b :class="{ bad: !walkResult.back }">{{ walkResult.back ? "✓" : "✗ no way back (a one-way link?)" }}</b>
+          <b v-if="walkResult.there"><Icon name="check" /> {{ state.walkCheck.from }} → {{ state.walkCheck.to }}: {{ walkResult.length.toFixed(1) }} m, {{ walkResult.there.length }} points</b>
+          <b v-else class="bad"><Icon name="x" /> No way from {{ state.walkCheck.from }} to {{ state.walkCheck.to }}</b>
+          · back: <b :class="{ bad: !walkResult.back }">{{ walkResult.back ? "yes" : "no way back (a one-way link?)" }}</b>
         </template>
         <span v-else-if="networkResult">{{ networkResult }}</span>
         <span v-else>{{ state.walkCheck.from ? `From ${state.walkCheck.from}: click where to` : "Click the walking point to start from" }}</span>
-        · <button class="hb" title="Check the whole network: points cut off, one-way links with no way back" @click="checkNetwork">🩺 Check it all</button>
+        · <button class="hb" title="Check the whole network: points cut off, one-way links with no way back" @click="checkNetwork"><Icon name="stethoscope" /> Check it all</button>
       </span>
-      <span v-else-if="state.tool === 'link'" class="hint-line"><span class="linkset" title="The links you draw now"><button class="hb" :class="{ on: !state.linkOneWay }" title="Both ways" @click="state.linkOneWay = false">↔</button><button class="hb" :class="{ on: state.linkOneWay }" title="One way: from the point before to the next" @click="state.linkOneWay = true">→</button><button v-for="[u, ic] in [['walk', '🚶'], ['run', '🏃'], ['cycle', '🚲'], ['drive', '🚗']]" :key="u" class="hb" :class="{ on: (state.linkUse || ['walk', 'run', 'cycle']).includes(u) }" :title="`For ${u === 'drive' ? 'cars' : u === 'cycle' ? 'bikes' : u === 'walk' ? 'walking' : 'running'}`" @click="toggleLinkUse(u)">{{ ic }}</button></span> {{ state.draftNode ? `Click the point to link ${state.draftNode} to` : "Click a walking point (or a place) to link from" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends" : "stops" }}</span>
+      <span v-else-if="state.tool === 'link'" class="hint-line"><span class="linkset" title="The links you draw now"><button class="hb" :class="{ on: !state.linkOneWay }" title="Both ways" @click="state.linkOneWay = false"><Icon name="arrow-left-right" /></button><button class="hb" :class="{ on: state.linkOneWay }" title="One way: from the point before to the next" @click="state.linkOneWay = true"><Icon name="arrow-right" /></button><button v-for="[u, ic] in [['walk', '🚶'], ['run', '🏃'], ['cycle', '🚲'], ['drive', '🚗']]" :key="u" class="hb" :class="{ on: (state.linkUse || ['walk', 'run', 'cycle']).includes(u) }" :title="`For ${u === 'drive' ? 'cars' : u === 'cycle' ? 'bikes' : u === 'walk' ? 'walking' : 'running'}`" @click="toggleLinkUse(u)"><Icon :name="ic" /></button></span> {{ state.draftNode ? `Click the point to link ${state.draftNode} to` : "Click a walking point (or a place) to link from" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends" : "stops" }}</span>
       <span v-else-if="state.tool === 'room'" class="hint-line">{{ state.draft ? "Click the opposite corner" : "Click one corner of the room" }}{{ state.roomWalls ? " (its walls too)" : "" }} · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'column'" class="hint-line">Click where a column stands · it goes up to the floor above · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'beam'" class="hint-line">{{ state.draft ? "Click where it ends" : "Click where the beam starts" }} · it sits under the floor above · <kbd>Esc</kbd> stops</span>
@@ -547,10 +547,10 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span v-else-if="state.tool === 'measure'" class="hint-line">{{ state.draft ? "Click where it ends" : "Click where it starts" }} · it stays on the plan (the outline lists them) · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'roomFill'" class="hint-line">Click inside walls that close it off all round: the room is made from them · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'fence'" class="hint-line">
-        <select v-model="state.fenceKind" class="kindpick" title="What it is"><option v-for="(k, id) in FENCE_KINDS" :key="id" :value="id">{{ k.emoji }} {{ k.label }}</option></select>
+        <select v-model="state.fenceKind" class="kindpick" title="What it is"><option v-for="(k, id) in FENCE_KINDS" :key="id" :value="id">{{ k.label }}</option></select>
         {{ state.draft?.length ? `${state.draft.length} point${state.draft.length === 1 ? "" : "s"}: click the next one · the last one again or ` : "Click where it starts · then the next points · " }}<kbd>Enter</kbd> finishes it · <kbd>Esc</kbd> {{ state.draft ? "drops it" : "stops" }}</span>
       <span v-else-if="state.tool === 'road'" class="hint-line">
-        <select v-model="state.roadKind" class="kindpick" title="What it is"><option v-for="(k, id) in ROAD_KINDS" :key="id" :value="id">{{ k.emoji }} {{ k.label }}</option></select>
+        <select v-model="state.roadKind" class="kindpick" title="What it is"><option v-for="(k, id) in ROAD_KINDS" :key="id" :value="id">{{ k.label }}</option></select>
         {{ state.draft?.length ? `${state.draft.length} point${state.draft.length === 1 ? "" : "s"}: click the next one · the last one again or ` : "Click where it starts · then the next points · " }}<kbd>Enter</kbd> finishes it · <kbd>Esc</kbd> {{ state.draft ? "drops it" : "stops" }}</span>
       <span v-else-if="state.tool === 'slab'" class="hint-line">{{ state.draft ? "Click the opposite corner" : "Click one corner of the floor (a landing, a terrace)" }} · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'roof'" class="hint-line">{{ state.draft ? "Click the opposite corner" : "Click one corner of the roof (over the outside walls)" }} · <kbd>Esc</kbd> stops</span>
@@ -560,7 +560,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span v-else-if="state.placing === '@spot'" class="hint-line">Click where the spot goes{{ state.placeInto ? ` (they come from ${state.placeInto})` : "" }} · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.placing === '@place'" class="hint-line">Click where the place goes (on the floor or on something) · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.placing === '@node'" class="hint-line">Click where the walking point goes{{ state.placeInto ? ` (linked to ${state.placeInto})` : "" }} · <kbd>Esc</kbd> stops</span>
-      <span v-else-if="state.placing?.startsWith('@mat:')" class="hint-line">🎨 Click a part: it's made of {{ state.placing.slice(5) }} · <kbd>Esc</kbd> stops</span>
+      <span v-else-if="state.placing?.startsWith('@mat:')" class="hint-line"><Icon name="palette" /> Click a part: it's made of {{ state.placing.slice(5) }} · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.placing" class="hint-line">Click where it goes{{ state.placeInto ? ` (in ${state.placeInto})` : "" }} · <kbd>Esc</kbd> to stop</span>
       <template v-else-if="state.settings.hints">
         <span v-if="state.sel && state.sel.kind !== 'scene'" class="hint-line"><kbd>G</kbd> move · <kbd>R</kbd> turn{{ state.sel.kind === "part" || state.sel.kind === "group" ? " · S size" : "" }} · <kbd>Shift</kbd>-click / drag a box: more · <kbd>Ctrl</kbd> <kbd>P</kbd> onto the last one picked · <kbd>Alt</kbd> <kbd>P</kbd> off</span>
@@ -573,9 +573,11 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 <style scoped>
 .viewport { position: relative; overflow: hidden; display: flex; flex-direction: column; background: var(--panel); min-height: 0; }
 /* the header strip */
-.vhead { display: flex; align-items: center; gap: 3px; height: 30px; flex: none; padding: 0 6px 0 0; background: var(--panel); border-bottom: 1px solid var(--line); }
+.vhead { display: flex; align-items: center; gap: 3px; height: 30px; flex: none; padding: 0 6px 0 0; container-type: inline-size; overflow: hidden; background: var(--panel); border-bottom: 1px solid var(--line); }
 .modes { display: flex; align-self: stretch; }
-.modes button { border: 0; border-right: 1px solid var(--line); background: none; padding: 0 12px; font-weight: 600; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+.modes button { display: flex; align-items: center; gap: 6px; flex: none; border: 0; border-right: 1px solid var(--line); background: none; padding: 0 12px; font-weight: 600; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
+/* (a narrow view: the modes as icons only; their names in the tooltips) */
+@container (max-width: 1180px) { .modes .t { display: none; } .modes button { padding: 0 9px; } }
 .modes button.on { color: var(--ink); background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--hot); }
 .what { padding: 0 10px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .what small { color: var(--ink-2); font-weight: 400; }
@@ -585,7 +587,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 .sp { flex: 1; }
 .grp { display: inline-flex; gap: 2px; }
 .drop { position: relative; }
-.hb { display: inline-flex; align-items: center; gap: 4px; height: 22px; min-width: 24px; padding: 0 7px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--ink); font-weight: 500; cursor: pointer; white-space: nowrap; }
+.hb { display: inline-flex; flex: none; align-items: center; gap: 4px; height: 22px; min-width: 24px; padding: 0 7px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--ink); font-weight: 500; cursor: pointer; white-space: nowrap; }
 .hb.bd { border-color: var(--line-2); background: var(--field); }
 .hb.on { background: var(--hot); color: var(--hot-ink); border-color: var(--hot); }
 .hb.rec { color: var(--red); }
