@@ -8,6 +8,7 @@ import * as api from "./api.js";
 import { register, LIBRARY_BY_ID, MATERIALS, MOVE_LIST, MOVES } from "@engine/registry.js";
 import { defaultAnimation, STILL } from "@engine/scene/animations.js";
 import { camerasOf } from "@engine/scene/lighting.js";
+import { badgeOf, upgradeBadge } from "@engine/core/badge.js";
 import { M } from "./moves.js";
 import { view } from "./viewapi.js";
 import { defaultWorkspace, applyWorkspace } from "./workspaces.js";
@@ -20,55 +21,55 @@ export const state = reactive({
   characters: [],      // the characters' files: [{ id, file, layer }]
   materials: [],       // the materials' files: [{ id, file, layer }]
   moves: [],           // the animations' files: [{ id, file, layer }]
-  scripts: [],         // the scripts (scripts/): [{ id, file, layer, emoji, label, code }] (code: a .js, else a graph)
+  scripts: [],         // the scripts (scripts/): [{ id, file, layer, badge, label, code }] (code: a .js, else a graph)
   file: null,          // the file being edited ("scenes/house.json", "engine/content/assets/stool.json", "characters/cat.json")
-  doc: "scene",        // what it is: "scene" | "asset" | "material" | "character" | "move" (an animation) | "script" (🧩: a graph; a .js: { id, code })
+  doc: "scene",        // what it is: "scene" | "asset" | "material" | "character" | "move" (an animation) | "script" (:puzzle:: a graph; a .js: { id, code })
   charPose: "stand",   // a character: how it's shown (a pose of CHAR_POSES)
   refCat: { pose: "stand", inside: false },   // an asset: the cat by it (a pose of REF_POSES; inside: in its middle, to sit on it, else beside it)
   bottom: "library",   // a scene: what's under the view: "library" (things to place) | "timeline" (its timeline)
-  tl: { t: 0, cam: false, auto: false },   // the timeline: where the playhead is (s), seen through a camera (true: the live one; a camera's name: that one), ⏺ auto key (a move keys it)
+  tl: { t: 0, cam: false, auto: false },   // the timeline: where the playhead is (s), seen through a camera (true: the live one; a camera's name: that one), :circle-dot: auto key (a move keys it)
   anim: null,          // an asset: which of its animations is shown and edited (null: still)
   scene: null,         // its working copy (plain JSON)
-  tabs: [],            // the files open in tabs: [{ file, doc, label, emoji, snap }] (snap: the tab put away; null: not read yet, or the one in front)
+  tabs: [],            // the files open in tabs: [{ file, doc, label, badge, snap }] (snap: the tab put away; null: not read yet, or the one in front)
   tab: 0,              // the tab in front (its index)
   look: false,         // Look: the scene as its page shows it (no helpers; only here)
   version: 0,          // bumped on every change (the viewport rebuilds)
   sel: null,           // { kind: "item" | "part" | "local" | "wall", i } | { kind: "place" | "spot" | "group", name } | { kind: "room", id } | { kind: "route", key, j }
   hidden: [],          // hidden in the view (H; not saved): "item:3", "part:5", "local:1", "group:legs", "spot:sofa0"
-  // 💡 the lights, previewed (not saved): night 0 (as the file has it) … 1 (the sun a moon, the sky dark, the lamps on);
+  // :lightbulb: the lights, previewed (not saved): night 0 (as the file has it) … 1 (the sun a moon, the sky dark, the lamps on);
   // off: the lights switched off in the view ("sun", "sky", "light:2" its own, "item:3" a placed thing's lamps, "part:5")
   lit: { night: 0, off: [] },
-  locked: [],          // 🔒 not picked in the view (a click goes through it, a box leaves it out; the outliner still picks it; not saved): the same keys
+  locked: [],          // :lock: not picked in the view (a click goes through it, a box leaves it out; the outliner still picks it; not saved): the same keys
   multi: [],           // picked too (Shift-click, a box, A), besides sel (the active one): MULTI kinds only
   placing: null,       // an asset id while placing one (click in the viewport); "@local": a new local; "@shape:box": a new part
   placeInto: null,     // a new part goes in this group; a new walking point ("@node") is linked from this one
   linking: null,       // a walking point's name: the next one clicked gets linked to it
-  mesh: null,          // ✏️ a mesh part's shape being edited: { part, emode: "point" | "face", sel: [numbers], sym, xray }
-  playing: false,      // ▶ the scene runs (locals, motions); stopped while editing
-  walkCheck: { from: null, to: null, by: "walk" },   // 🧭 the walk being checked (paths mode's 🧭)
-  linkOneWay: false,   // 🔗 links drawn (• and 🔗 tools): one way (from the point before to the next)
+  mesh: null,          // :pencil: a mesh part's shape being edited: { part, emode: "point" | "face", sel: [numbers], sym, xray }
+  playing: false,      // :play: the scene runs (locals, motions); stopped while editing
+  walkCheck: { from: null, to: null, by: "walk" },   // :compass: the walk being checked (paths mode's :compass:)
+  linkOneWay: false,   // :link: links drawn (• and :link: tools): one way (from the point before to the next)
   linkUse: null,       //    who goes along them: [walk, run, cycle, drive] (null: people)
-  fenceKind: "railing", // 🚧 what the fence tool draws: railing | fence | hedge | wall
-  roadKind: "walkway", // 🛣 what the road tool draws: walkway | path | road | street
-  walls: "cutaway",    // 🧱 the walls in the view: "up" (all full height), "cutaway" (each as it says) or "down" (all cut); only here, not in the file
-  level: null,         // 🏢 the floor being worked on (its id in the scene's levels; null: the ground floor): drawn on, and what's above it cut away
+  fenceKind: "railing", // :construction: what the fence tool draws: railing | fence | hedge | wall
+  roadKind: "walkway", // :road: what the road tool draws: walkway | path | road | street
+  walls: "cutaway",    // :brick-wall: the walls in the view: "up" (all full height), "cutaway" (each as it says) or "down" (all cut); only here, not in the file
+  level: null,         // :building: the floor being worked on (its id in the scene's levels; null: the ground floor): drawn on, and what's above it cut away
   mode: "things",      // "things" (what's in the scene) | "walls" (its plan: rooms, walls, doors, windows) | "paths" (network, spots, places, routes) | "lights" (only the lights, with their helpers)
   tool: null,          // drawing in walls mode: "wall" | "room"; in paths mode: "node" (walking points, linked one by one) | "link"
   draftNode: null,     // paths mode's tools: the walking point the next one gets linked to
   draft: null,         // the first point of what's being drawn ([x, z]); an outline or a painted area: its points so far ([[x, z], …])
-  // ⛰ ground mode's brush (sculpting its heights): raise | lower | smooth | flatten, how wide (m), how strong (0 … 1)
+  // :mountain: ground mode's brush (sculpting its heights): raise | lower | smooth | flatten, how wide (m), how strong (0 … 1)
   brush: { kind: "raise", radius: 0.8, strength: 0.5 },
   status: { ok: true, text: "Loading…" },
   error: null,         // a problem with the file (from the server's check), or a failed save
   undo: [], redo: [],  // what each step was ("moved sofa"): the scenes themselves are kept outside (U, R)
-  show: { paths: true, spots: true, places: false, grid: true, roofs: true, stage: true, furniture: true, walls: true, outdoor: true, dims: true },   // (the last four: 🏛 Architecture's layers)   // (stage: the camera, the sun, the lights)
+  show: { paths: true, spots: true, places: false, grid: true, roofs: true, stage: true, furniture: true, walls: true, outdoor: true, dims: true },   // (the last four: :landmark: Architecture's layers)   // (stage: the camera, the sun, the lights)
   roomWalls: true,     // walls mode's ＋ Room: its walls too
-  // 🧲 snapping (moving with G or the arrows; kept in the browser): on (Shift Tab; Ctrl while moving: the other way,
+  // :magnet: snapping (moving with G or the arrows; kept in the browser): on (Shift Tab; Ctrl while moving: the other way,
   // Shift: free), to: "increment" (by 5 cm, 15°, ×0.1 from where it was) | "grid" (onto the 5 cm grid) | "surface" (onto
   // what's under the mouse: set down on a table, a shelf) | "corner" (onto the nearest corner of what's under the mouse)
-  page: null,          // over the work (the file stays open under it): "browse" (📂 the browser) | "settings" (⚙ the editor's own) | "play" (▶ the scene alive)
-  browse: { kind: "scene", group: null },   // 📂 what the browser shows: a kind ("recent" | "scene" | "asset" | "material" | "character" | "move") and one of its groups
-  emojiPick: null,     // 😀 the emoji picker, open (pickEmoji): { value (the emoji now), title, done(emoji | null) }
+  page: null,          // over the work (the file stays open under it): "browse" (:folder-open: the browser) | "settings" (:settings: the editor's own) | "play" (:play: the scene alive)
+  browse: { kind: "scene", group: null },   // :folder-open: what the browser shows: a kind ("recent" | "scene" | "asset" | "material" | "character" | "move") and one of its groups
+  badgePick: null,     // the badge picker, open (pickBadge): { value (the badge now), title, kind, done(badge | null) }
   recent: (() => { try { return JSON.parse(localStorage.getItem("editor-recent")) || []; } catch { return []; } })(),   // the files opened last, newest first
   // the editor's own settings (kept in the browser): theme "dark" (Pro gray) | "light" (Storybook) | "auto" (as the
   // computer), hints: the key hints in the status bar. (look 2: Pro gray came; settings from before it start on it)
@@ -76,7 +77,7 @@ export const state = reactive({
     const d = { theme: "dark", hints: true, look: 2 };
     try { const s = JSON.parse(localStorage.getItem("editor-settings")) || {}; return { ...d, ...s, ...(s.look ? {} : { theme: "dark", look: 2 }) }; } catch { return d; }
   })(),
-  // 🧲 drawing the plan: onto a grid this fine (m), round by this many degrees (remembered on this computer)
+  // :magnet: drawing the plan: onto a grid this fine (m), round by this many degrees (remembered on this computer)
   planSnap: (() => { try { const c = JSON.parse(localStorage.getItem("editor-plan-snap")) || {}; return { grid: c.grid > 0 ? c.grid : 0.05, angle: c.angle > 0 ? c.angle : 15 }; } catch { return { grid: 0.05, angle: 15 }; } })(),
   snap: (() => {
     try { const c = JSON.parse(localStorage.getItem("editor-snap")) || {}; return { on: c.on !== false, to: ["increment", "grid", "surface", "corner"].includes(c.to) ? c.to : "increment" }; } catch { return { on: true, to: "increment" }; }
@@ -132,27 +133,30 @@ function toLibrary() {
   if (state.doc === "character") register({ characters: [clone(d)], ...(isCast(d.id) ? { cast: { [d.id]: { look: clone(d.look || {}), ...(d.book ? { book: d.book } : {}) } } } : {}) });
   if (state.doc === "move") register({ moves: [{ ...clone(d), keys: [...(d.keys || [])].map(clone).sort((a, b) => a.at - b.at) }] });
 }
-/** A new asset or character (a file of its own, listed in its folder's index.js), opened. */
-export async function newItem(kind, id, emoji, label) {
-  const { file } = await api.newItem(kind, id, emoji, label);
+/** A new asset or character (a file of its own, listed in its folder's index.js), opened. badge: { emoji } | { icon } | none. */
+export async function newItem(kind, id, badge, label) {
+  const { file } = await api.newItem(kind, id, badge, label);
   await refreshScenes();
   await open(file);
   toLibrary();
 }
-export const newAsset = (id, emoji, label) => newItem("asset", id, emoji, label);
-/** ＋ New: asks for its name and an emoji, then makes it (a file of its own) and opens it. */
+export const newAsset = (id, badge, label) => newItem("asset", id, badge, label);
+/** ＋ New: asks for its name and a badge (an emoji, an icon, or none: its kind's icon), then makes it (a file of its own) and opens it. */
 export async function askNew(kind) {
   const label = prompt({ scene: "A new scene: its name (The beach, Grandma's kitchen…)", asset: "A new asset: its name (a stool, a lamp…)", material: "A new material: its name (Cherry wood, Blue velvet…)", character: "A new character: their name (Grandma, the baker…)", move: "A new animation: its name (Cheer, Jump…)", script: "A new script: its name (Greet, The evening, Coming home…)" }[kind])?.trim();
   if (!label) return;
   const id = label.toLowerCase().replace(/[^a-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : "")).replace(/^[^a-z]+/, "");
-  const plain = { scene: "🎬", asset: "🧩", material: "🎨", character: "🙂", move: "🕺", script: "📜" }[kind] || "🧩";
-  const emoji = (await pickEmoji(plain, `An emoji for ${label}`)) || plain;
-  try { await newItem(kind, id, emoji, label); } catch (e) { say(`Couldn't make it: ${e.message}`, false); }
+  const badge = await pickBadge(null, `A badge for ${label}: an emoji or an icon`, kind);
+  if (badge === null) return;   // (closed: nothing made)
+  try { await newItem(kind, id, badgeOf({ badge }) || undefined, label); } catch (e) { say(`Couldn't make it: ${e.message}`, false); }
 }
-/** 😀 The emoji picker (EmojiPicker.vue), open: the emoji picked, or null (closed without one). */
-export const pickEmoji = (value = "", title = "Pick an emoji") => new Promise((done) => {
-  state.emojiPick?.done(null);
-  state.emojiPick = { value, title, done: (e) => { state.emojiPick = null; done(e); } };
+/**
+ * The badge picker (BadgePicker.vue), open for a thing (its badge now; kind: "scene"…, for the none case) → the badge
+ * picked: { emoji } | { icon } | {} (none), or null (closed without one).
+ */
+export const pickBadge = (thing = null, title = "Pick a badge", kind = "") => new Promise((done) => {
+  state.badgePick?.done(null);
+  state.badgePick = { value: badgeOf(thing), title, kind, done: (b) => { state.badgePick = null; done(b); } };
 });
 /** An animation deleted (its file and its lines in index.js; git has it back): gone from the lists, idle opened. */
 export async function deleteMove(id) {
@@ -200,12 +204,12 @@ function keepTabs() {
   try { localStorage.setItem(tabsKey(), JSON.stringify({ files: state.tabs.map((t) => t.file), at: state.tab })); } catch {}
 }
 const tabLabel = (file) => file.split("/").pop().replace(/\.(json|js)$/, "");
-/** A tab for a file not read yet: its name and emoji as the lists and the library have them. */
+/** A tab for a file not read yet: its name and badge as the lists and the library have them. */
 function tabFor(file) {
   const info = fileInfo(file) || state.scripts.find((x) => x.file === file), id = info?.id;
   const known = info?.data || LIBRARY_BY_ID[id] || MATERIALS[id] || MOVES[id] || info || {};
   const doc = inFolder("scripts", file) ? "script" : inFolder("assets", file) ? "asset" : inFolder("materials", file) ? "material" : inFolder("characters", file) ? "character" : inFolder("moves", file) ? "move" : "scene";
-  return { file, doc, label: known.label || id || tabLabel(file), emoji: known.emoji || "", snap: null };
+  return { file, doc, label: known.label || id || tabLabel(file), badge: badgeOf(known), snap: null };
 }
 /** The tab in front, put away: everything it was showing, and where the camera was. */
 function putAway() {
@@ -214,7 +218,7 @@ function putAway() {
   const fields = {};
   for (const k of PER_TAB) fields[k] = state[k];
   t.label = state.scene?.label || state.scene?.id || t.label;
-  t.emoji = state.scene?.emoji ?? t.emoji;
+  t.badge = state.scene ? badgeOf(state.scene) : t.badge;
   t.snap = markRaw({ fields, U: U.slice(), R: R.slice(), lastSaved, M: { key: M.key, t: M.t }, cam: view.vp?.cameraPose?.() || null });
 }
 /** A tab put away, in front again (its file read again if it changed meanwhile). */
@@ -323,7 +327,7 @@ async function load(file) {
   state.look = false;
   applyWorkspace(defaultWorkspace(state.doc, json));
   const t = state.tabs[state.tab];
-  if (t) Object.assign(t, { file, doc: state.doc, label: json?.label || json?.id || t.label, emoji: json?.emoji || "" });
+  if (t) Object.assign(t, { file, doc: state.doc, label: json?.label || json?.id || t.label, badge: badgeOf(json) });
   state.version++;
   remember(file);
   toLibrary();   // (a new one, or one made from code: the engine has it now)
@@ -341,6 +345,7 @@ export function change(what, fn) {
   const before = clone(state.scene);
   fn(state.scene);
   if (JSON.stringify(before) === JSON.stringify(state.scene)) return Promise.resolve();
+  upgradeBadge(state.scene);   // (an older file's emoji: its badge from now on, saved with this change)
   if (scrub.on && scrub.stepped) { toLibrary(); state.version++; return write(before, state.scene, what); }   // (the drag's step is there)
   scrub.stepped = scrub.on;
   U.push(before); state.undo.push(what);
@@ -532,13 +537,13 @@ export function hideOthers(all) {
 }
 /** Alt H: all shown again. */
 export const showAll = () => { state.hidden = []; };
-// ── 🔒 locked (Blender's "disable selection"): only here, never saved ──
+// ── :lock: locked (Blender's "disable selection"): only here, never saved ──
 export const isLocked = (sel) => state.locked.includes(hideKey(sel));
 export function toggleLocked(sel) {
   const k = hideKey(sel);
   state.locked = state.locked.includes(k) ? state.locked.filter((h) => h !== k) : [...state.locked, k];
 }
-// ── 💡 a light on or off in the view (only here, never saved) ──
+// ── :lightbulb: a light on or off in the view (only here, never saved) ──
 export const isLitOff = (key) => state.lit.off.includes(key);
 /** Switch one light (its key) on or off; solo: only it on (again: all on). all: every light's key (for solo). */
 export function toggleLit(key, solo = false, all = []) {

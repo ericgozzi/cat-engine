@@ -7,7 +7,7 @@
 // scriptToJs(script) writes the same as plain JavaScript (the editor's ⤓ As code): scripts/greet.js.
 //
 //   {
-//     "id": "greet", "emoji": "👋", "label": "Greet",
+//     "id": "greet", "badge": { "emoji": "👋" }, "label": "Greet",
 //     "nodes": [
 //       { "id": "start1", "type": "start", "at": [0, 0] },
 //       { "id": "walk1", "type": "walk", "who": "fox", "to": "bench", "at": [0, 140] },
@@ -23,6 +23,8 @@
 //   "inputs": [{ "name": "friend", "kind": "who", "default": "cat" }, { "name": "greeting", "kind": "text", "default": "Hi" }]
 // A box's setting uses one with $: "who": "$friend" (the input itself), "text": "$greeting, $friend!" (in the text).
 
+import { badgeText } from "../core/badge.js";
+
 const F = (key, label, kind, more = {}) => ({ key, label, kind, ...more });
 /** "hat: cowboy, top: hawaiian" → { hat: "cowboy", top: "hawaiian" } (a Wear box's clothes). */
 export function clothesOf(text) {
@@ -31,7 +33,7 @@ export function clothesOf(text) {
   return out;
 }
 /**
- * What a box can be: its emoji, label, group (its colour: when / someone / world / camera / flow), its settings
+ * What a box can be: its icon (Lucide's name), label, group (its colour: when / someone / world / camera / flow), its settings
  * (fields: key, label, kind, default; optional: it may be left empty; more: shown only when the box is opened up),
  * its ways out (outs: [{ id, label }]; none said: one, "next") and in (ins; none said: one, "in"; a "when": none).
  * A field's kind says what goes in it: "who" (someone: a cast member, an animal's name, anyone), "where" (a spot, a
@@ -40,56 +42,56 @@ export function clothesOf(text) {
  */
 export const SCRIPT_NODES = {
   // ── when: a chain starts ──
-  start: { group: "when", emoji: "▶", label: "When it starts", fields: [] },
-  tap: { group: "when", emoji: "👆", label: "When tapped", fields: [F("on", "What (empty: anything)", "tappable", { optional: true })] },
-  every: { group: "when", emoji: "🔁", label: "Every…", fields: [F("seconds", "Seconds", "number", { default: 10 })] },
-  heard: { group: "when", emoji: "📡", label: "When a signal comes", fields: [F("signal", "Signal", "text", { default: "go" })] },
+  start: { group: "when", icon: "play", label: "When it starts", fields: [] },
+  tap: { group: "when", icon: "pointer", label: "When tapped", fields: [F("on", "What (empty: anything)", "tappable", { optional: true })] },
+  every: { group: "when", icon: "repeat", label: "Every…", fields: [F("seconds", "Seconds", "number", { default: 10 })] },
+  heard: { group: "when", icon: "radio", label: "When a signal comes", fields: [F("signal", "Signal", "text", { default: "go" })] },
 
   // ── someone ──
   appear: {
-    group: "someone", only: "script", emoji: "✨", label: "Someone comes in",
+    group: "someone", only: "script", icon: "sparkles", label: "Someone comes in",
     fields: [F("who", "Who", "who"), F("at", "Where (empty: by the door)", "where", { optional: true }), F("animal", "As (an animal)", "animal", { optional: true, more: true })],
   },
   walk: {
-    group: "someone", only: "script", emoji: "🚶", label: "Walk to",
+    group: "someone", only: "script", icon: "footprints", label: "Walk to",
     fields: [F("who", "Who", "who"), F("to", "Where", "where"), F("run", "Run", "bool", { default: false }),
       F("by", "Going by", "choice", { options: ["walk", "run", "cycle", "drive"], optional: true, more: true })],   // (by: the paths and lanes for it; empty: as Run says)
     outs: [{ id: "next", label: "there" }, { id: "off", label: "setting off" }],
   },
   wear: {
-    group: "someone", only: "script", emoji: "👗", label: "Wear",
+    group: "someone", only: "script", icon: "shirt", label: "Wear",
     fields: [F("who", "Who", "who"), F("clothes", "Clothes (hat: cowboy, top: hawaiian…)", "text", { default: "hat: cowboy" }), F("animal", "As (an animal)", "animal", { optional: true, more: true })],
   },
-  leave: { group: "someone", only: "script", emoji: "👋", label: "Leaves", fields: [F("who", "Who", "who"), F("to", "Walking to (empty: just goes)", "where", { optional: true })] },
+  leave: { group: "someone", only: "script", icon: "hand", label: "Leaves", fields: [F("who", "Who", "who"), F("to", "Walking to (empty: just goes)", "where", { optional: true })] },
   do: {
-    group: "someone", only: "script", emoji: "🕺", label: "Do a move",
+    group: "someone", only: "script", icon: "music", label: "Do a move",
     fields: [F("who", "Who", "who"), F("move", "Move", "move", { default: "wave" }), F("for", "For (s; empty: keeps at it)", "number", { default: 2, optional: true })],
   },
-  say: { group: "someone", only: "script", emoji: "💬", label: "Say", fields: [F("who", "Who", "who"), F("text", "What", "text", { default: "Hello!", optional: true })] },
-  face: { group: "someone", only: "script", emoji: "👀", label: "Look at", fields: [F("who", "Who", "who"), F("to", "At", "where")] },
+  say: { group: "someone", only: "script", icon: "message-circle", label: "Say", fields: [F("who", "Who", "who"), F("text", "What", "text", { default: "Hello!", optional: true })] },
+  face: { group: "someone", only: "script", icon: "eye", label: "Look at", fields: [F("who", "Who", "who"), F("to", "At", "where")] },
 
   // ── the world ──
-  show: { group: "world", emoji: "🎈", label: "Show / hide a thing", fields: [F("thing", "Thing", "thing"), F("show", "Shown", "bool", { default: true })] },
-  play: { group: "world", emoji: "🎞", label: "Play its animation", fields: [F("thing", "Thing", "thing"), F("animation", "Animation", "text")] },
+  show: { group: "world", icon: "eye-off", label: "Show / hide a thing", fields: [F("thing", "Thing", "thing"), F("show", "Shown", "bool", { default: true })] },
+  play: { group: "world", icon: "film", label: "Play its animation", fields: [F("thing", "Thing", "thing"), F("animation", "Animation", "text")] },
   lamp: {
-    group: "world", emoji: "💡", label: "A lamp",
+    group: "world", icon: "lightbulb", label: "A lamp",
     fields: [F("lamp", "Lamp", "lamp"), F("on", "On", "bool", { default: true }), F("color", "Colour (empty: as it is)", "color", { optional: true, more: true })],
   },
   door: {
-    group: "world", emoji: "🚪", label: "A door",
+    group: "world", icon: "door-open", label: "A door",
     fields: [F("door", "Door (or gate, shutters)", "door"), F("act", "It", "choice", { options: ["open", "close", "toggle"], default: "open" })],
   },
   move: {
-    group: "world", emoji: "🧳", label: "Move a thing",
+    group: "world", icon: "move", label: "Move a thing",
     fields: [F("thing", "Thing", "thing"), F("to", "To (empty: where it is)", "where", { optional: true }), F("turn", "Turned (degrees)", "number", { optional: true, more: true }),
       F("size", "Size (1: as built)", "number", { optional: true, more: true }), F("color", "Colour", "color", { optional: true, more: true }), F("over", "Over (s)", "number", { default: 1 })],
   },
-  weather: { group: "world", emoji: "☁️", label: "Weather", fields: [F("clouds", "Clouds (0 clear … 1 overcast)", "number", { default: 0.8 }), F("over", "Over (s)", "number", { default: 3, more: true })] },
-  time: { group: "world", emoji: "🕘", label: "Time of day", fields: [F("at", "Time", "text", { default: "21:30" }), F("over", "Over (s)", "number", { default: 3, more: true })] },
+  weather: { group: "world", icon: "cloud", label: "Weather", fields: [F("clouds", "Clouds (0 clear … 1 overcast)", "number", { default: 0.8 }), F("over", "Over (s)", "number", { default: 3, more: true })] },
+  time: { group: "world", icon: "clock", label: "Time of day", fields: [F("at", "Time", "text", { default: "21:30" }), F("over", "Over (s)", "number", { default: 3, more: true })] },
 
   // ── the camera ──
   camera: {
-    group: "camera", emoji: "🎥", label: "The camera",
+    group: "camera", icon: "video", label: "The camera",
     fields: [F("shot", "A camera (empty: follow)", "camera", { optional: true }), F("follow", "Follow (someone; neither: home)", "who", { optional: true }),
       F("on", "Close on (someone)", "who", { optional: true, more: true }), F("frame", "How close", "choice", { options: ["closeup", "portrait", "full", "wide"], optional: true, more: true }),
       F("zoom", "Zoom (times)", "number", { optional: true, more: true }), F("turn", "Go round (degrees)", "number", { optional: true, more: true })],
@@ -97,17 +99,17 @@ export const SCRIPT_NODES = {
 
   // ── a world's story: the scripts, one after the other ──
   script: {
-    group: "story", only: "world", emoji: "📜", label: "Play a script",
+    group: "story", only: "world", icon: "scroll-text", label: "Play a script",
     fields: [F("script", "Script", "script")],   // (ways out: how it can end; the editor writes them in, ends: [names])
   },
 
   // ── wait / choose ──
-  signal: { group: "flow", emoji: "📣", label: "Send a signal", fields: [F("signal", "Signal", "text", { default: "go" })] },
-  wait: { group: "flow", emoji: "⏳", label: "Wait", fields: [F("seconds", "Seconds", "number", { default: 1 })] },
-  chance: { group: "flow", emoji: "🎲", label: "By chance", fields: [F("percent", "Yes, % of the time", "number", { default: 50 })], outs: [{ id: "yes", label: "yes" }, { id: "no", label: "no" }] },
-  night: { group: "flow", emoji: "🌙", label: "If it's night", fields: [], outs: [{ id: "yes", label: "yes" }, { id: "no", label: "no" }] },
-  all: { group: "flow", emoji: "⏸", label: "Wait for all", fields: [F("count", "Ways in", "number", { default: 2 })], ins: "count" },
-  end: { group: "flow", emoji: "🏁", label: "End", fields: [F("as", "How it ended (empty: done)", "text", { optional: true })], outs: [] },
+  signal: { group: "flow", icon: "megaphone", label: "Send a signal", fields: [F("signal", "Signal", "text", { default: "go" })] },
+  wait: { group: "flow", icon: "hourglass", label: "Wait", fields: [F("seconds", "Seconds", "number", { default: 1 })] },
+  chance: { group: "flow", icon: "dices", label: "By chance", fields: [F("percent", "Yes, % of the time", "number", { default: 50 })], outs: [{ id: "yes", label: "yes" }, { id: "no", label: "no" }] },
+  night: { group: "flow", icon: "moon", label: "If it's night", fields: [], outs: [{ id: "yes", label: "yes" }, { id: "no", label: "no" }] },
+  all: { group: "flow", icon: "pause", label: "Wait for all", fields: [F("count", "Ways in", "number", { default: 2 })], ins: "count" },
+  end: { group: "flow", icon: "flag", label: "End", fields: [F("as", "How it ended (empty: done)", "text", { optional: true })], outs: [] },
 };
 export const SCRIPT_GROUPS = { when: "When", story: "Scripts", someone: "Someone", world: "The world", camera: "The camera", flow: "Wait / choose" };
 /** The boxes a script has (for: "script"), or a world's story ("world"): only says which, else both. */
@@ -431,7 +433,7 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
     if (!n) return;
     if (seen.has(id)) { lines.push(`${ind}await ${fn(id)}();   // (again)`); own.add(id); return; }
     seen = new Set(seen).add(id);
-    lines.push(`${ind}// ${SCRIPT_NODES[n.type]?.emoji || ""} ${SCRIPT_NODES[n.type]?.label || n.type}`);
+    lines.push(`${ind}// ${SCRIPT_NODES[n.type]?.label || n.type}`);
     const outs = after.get(id) || {};
     if (n.type === "chance" || n.type === "night") {
       lines.push(`${ind}if (${n.type === "night" ? "world.night > 0.5" : `Math.random() * 100 < ${refsOf(v(n).percent).length ? `Number(${S(v(n).percent)})` : Number(v(n).percent)}`}) {`);
@@ -475,10 +477,10 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
   const main = body(() => { for (const n of starts) next(after.get(n.id)?.next, "    ", new Set([n.id])); });
   const listen = triggers.flatMap((n) => {
     const s = v(n), b = body(() => next(after.get(n.id)?.next, "      ", new Set([n.id])));
-    if (n.type === "heard") return [`  // 📡 When the signal ${S(s.signal || "go")} comes`, `  offs.push(world.on("signal", (e) => {`, `    if (e?.name !== ${S(s.signal || "go")}) return;`, "    (async () => {", ...b, "    })().catch(fail);", "  }));"];
-    if (n.type === "tap") return [`  // 👆 When tapped${s.on ? `: ${s.on}` : ""}`, `  offs.push(world.on("tap", (e) => {`,
+    if (n.type === "heard") return [`  // When the signal ${S(s.signal || "go")} comes`, `  offs.push(world.on("signal", (e) => {`, `    if (e?.name !== ${S(s.signal || "go")}) return;`, "    (async () => {", ...b, "    })().catch(fail);", "  }));"];
+    if (n.type === "tap") return [`  // When tapped${s.on ? `: ${s.on}` : ""}`, `  offs.push(world.on("tap", (e) => {`,
       ...(s.on ? [`    if (e.thing?.name !== ${S(s.on)} && e.character?.name !== ${S(s.on)}) return;`] : []), "    (async () => {", ...b, "    })().catch(fail);", "  }));"];
-    return [`  // 🔁 Every ${Number(s.seconds) || 10} s`, "  {", "    let t = 0;", `    offs.push(world.every((dt) => {`, `      t += dt;`, `      if (t < ${Number(s.seconds) || 10}) return;`, `      t -= ${Number(s.seconds) || 10};`,
+    return [`  // Every ${Number(s.seconds) || 10} s`, "  {", "    let t = 0;", `    offs.push(world.every((dt) => {`, `      t += dt;`, `      if (t < ${Number(s.seconds) || 10}) return;`, `      t -= ${Number(s.seconds) || 10};`,
       "      (async () => {", ...b.map((l) => "  " + l), "      })().catch(fail);", "    }));", "  }"];
   });
   // (a function's body can find a loop, and so another box with a function of its own: until there's none left)
@@ -488,7 +490,7 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
 
   const label = script?.label || name;
   return [
-    `// ${script?.emoji || "📜"} ${label} · a script, as code (from ${name}.json: the editor's ⤓ As code). It does what the`,
+    `// ${badgeText(script) ? `${badgeText(script)} ` : ""}${label} · a script, as code (from ${name}.json: the editor's ⤓ As code). It does what the`,
     "// boxes do, with the engine's easy API (engine/api/README.md): change it as you like. A world plays it:",
     `//   import ${jsName(name)} from "./scripts/${name}.js";`,
     `//   const how = await ${jsName(name)}(world);   // ("done", or how its end box says it ended)`,

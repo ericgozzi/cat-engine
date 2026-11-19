@@ -8,6 +8,7 @@ import { execFile } from "node:child_process";
 import { basename, join, normalize, relative, sep } from "node:path";
 import { setJson, writeJson } from "./jsonfile.mjs";
 import { validateScene } from "../scene/data.js";
+import { badgeOf, badgeFrom, badgeText } from "../core/badge.js";
 import { isWorld, validateWorld } from "../scene/worldfile.js";
 import { validateScript } from "../scene/script.js";
 import { engineDir, NAME } from "./three.mjs";
@@ -34,7 +35,7 @@ const inPackage = (d) => !SOLO && (d === ENGINE || d.startsWith(`${ENGINE}/`) ||
  *   content: { moves, assets, meshes, materials, characters, islands, scripts }: the project's folders, if not the usual ones (OWN),
  *   workshops: [{ emoji, label, page, edits: [folders] }]: the project's own workshops (in the menu; they can edit those),
  *   watch: [folders]: saving there rebuilds the workshops (default: the engine; the content folders always),
- *   cast: [{ id, emoji, label, look? }]: the two people the island workshop puts on an island,
+ *   cast: [{ id, badge, label, look? }]: the two people the island workshop puts on an island,
  *   scenes: [folders]: where scene files are, subfolders too (checked on every save; default: scenes/) }
  */
 export const CONFIG = (() => {
@@ -47,10 +48,10 @@ export const CONFIG = (() => {
   }));
   const content = SOLO ? { ...STARTER, ...own } : { ...OWN, wardrobe: STARTER.wardrobe, ...own };
   const workshops = c.workshops || [];
-  const edits = [...Object.values(content), ...workshops.flatMap((w) => w.edits || [])].filter((d) => !inPackage(d));
+  const edits = [...Object.values(content), ...(c.scenes || (SOLO ? [] : ["scenes"])), ...workshops.flatMap((w) => w.edits || [])].filter((d) => !inPackage(d));   // (a project's scenes/ too: `cat-engine new` puts its first scene there)
   const watch = [...new Set([...(c.watch || [ENGINE]), ...edits, ...(SOLO ? [] : ["content", "scenes"])])];
   // the island workshop's two people (an island's steps and steps2): who they are, and their look if their kind has none
-  const cast = c.cast || [{ id: "one", emoji: "🔵", label: "The first one" }, { id: "two", emoji: "🩷", label: "The second one", look: { animal: "fox", topColor: "#D2453A" } }];
+  const cast = c.cast || [{ id: "one", badge: { icon: "circle" }, label: "The first one" }, { id: "two", badge: { icon: "heart" }, label: "The second one", look: { animal: "fox", topColor: "#D2453A" } }];
   const scenes = c.scenes || [...new Set([content.islands, ...(SOLO ? [] : ["scenes"])])];
   return { engine: ENGINE, solo: SOLO, name: basename(ROOT), setup: c.setup || null, project: SOLO ? null : PROJECT_INDEX,
     content, starter: SOLO ? null : STARTER, workshops, edits, watch, cast, scenes };
@@ -176,7 +177,7 @@ export async function handle(req, res) {
 }
 
 // GET /__scenes: every scene file (engine.config.json "scenes", their subfolders too; in a project, the starter pack's
-// islands as well, unless you have your own of one) → [{ file, id, emoji, label, layer: "yours" | "starter" }]
+// islands as well, unless you have your own of one) → [{ file, id, badge, label, layer: "yours" | "starter" }]
 // GET /__worlds: the world files among them (engine/scene/worldfile.js), which aren't scenes.
 async function sceneList({ worlds = false } = {}) {
   const out = new Map();
@@ -190,7 +191,7 @@ async function sceneList({ worlds = false } = {}) {
       if (!SOLO && layer === "starter" && existsSync(join(ROOT, CONFIG.content.islands, e.name))) continue;   // (yours of it instead)
       try {
         const j = JSON.parse(await readFile(join(ROOT, file), "utf8"));
-        if (j && j.format && isWorld(j) === worlds) out.set(file, { file, id: j.id, emoji: j.emoji || "", label: j.label || j.id, layer });
+        if (j && j.format && isWorld(j) === worlds) out.set(file, { file, id: j.id, badge: badgeOf(j), label: j.label || j.id, layer });
       } catch { /* not readable: the watcher says so */ }
     }
   }
@@ -209,7 +210,7 @@ async function readProjectFile(req, res) {
   catch { answer(res, 404, { error: "no such file" }); }
 }
 
-// ▶ A scene's rehearsals (the editor's Play): scripts that tell its world what to do (`world` is the scene), one file
+// :play: A scene's rehearsals (the editor's Play): scripts that tell its world what to do (`world` is the scene), one file
 // each in <scene>.play/ next to the scene (house.json → house.play/coming-home.js). A starter pack's island, in a
 // project: in your islands folder (nothing of yours goes in the engine).
 function playDir(scene) {
@@ -378,23 +379,23 @@ async function setProps(req, res) {
   answer(res, 200, { ok: true, file: rel });
 }
 
-// POST /__new { kind, id: "picnic", emoji: "🧺", label: "Picnic" }: a new file from a workshop, added to its folder's
+// POST /__new { kind, id: "picnic", badge: { emoji: ":shopping-basket:" }, label: "Picnic" } (or { icon: "tent" }; none: its kind's icon): a new file from a workshop, added to its folder's
 // index.js (an import + a line in its list). It shows in the workshop at once. Each is a .json file.
 // island: a ground and an empty layout · scene: the same, in scenes/ (no list: a page opens it by its file) · asset:
 // no parts yet · move: no keys yet · mesh: a shared mesh, its shape saved right after (/__set) · material: plain, a
 // colour. Each in the project's folder for it (the engine on its own: the starter pack's).
 const ISLAND = { format: 1, ground: { shape: "disc", color: "#8FBF6A" }, layout: [] };
 const KINDS = {
-  island: { key: "islands", a: "an island", emoji: "🏝️", json: ISLAND },
-  scene: SOLO ? { key: "islands", a: "a scene", emoji: "🎬", json: ISLAND } : { dir: "scenes", a: "a scene", emoji: "🎬", json: ISLAND },
-  asset: { key: "assets", a: "an asset", emoji: "🧩", json: { params: {}, parts: [] } },
-  mesh: { key: "meshes", a: "a shared mesh", emoji: "🔷", json: { kind: "poly", verts: [], faces: [] } },
-  material: { key: "materials", a: "a material", emoji: "🎨", json: { color: "#C8B8A0" } },
-  move: { key: "moves", a: "an animation", emoji: "🕺", suffix: "Move", json: { pose: "stand", loop: 2, keys: [] } },   // (throw, …: not names JS allows)
+  island: { key: "islands", a: "an island", json: ISLAND },
+  scene: SOLO ? { key: "islands", a: "a scene", json: ISLAND } : { dir: "scenes", a: "a scene", json: ISLAND },
+  asset: { key: "assets", a: "an asset", json: { params: {}, parts: [] } },
+  mesh: { key: "meshes", a: "a shared mesh", json: { kind: "poly", verts: [], faces: [] } },
+  material: { key: "materials", a: "a material", json: { color: "#C8B8A0" } },
+  move: { key: "moves", a: "an animation", suffix: "Move", json: { pose: "stand", loop: 2, keys: [] } },   // (throw, …: not names JS allows)
   // (a script: boxes and arrows, engine/scene/script.js; no list, a world plays it by its file)
-  script: { dir: CONFIG.content.scripts, a: "a script", emoji: "🧩", json: { nodes: [], links: [] } },
+  script: { dir: CONFIG.content.scripts, a: "a script", json: { nodes: [], links: [] } },
   // (characters: a project's, in its own folder)
-  ...(CONFIG.content.characters ? { character: { key: "characters", a: "a character", emoji: "🙂", json: { look: { animal: "dog" } } } } : {}),
+  ...(CONFIG.content.characters ? { character: { key: "characters", a: "a character", json: { look: { animal: "dog" } } } } : {}),
 };
 for (const K of Object.values(KINDS)) if (K.key) Object.assign(K, { dir: CONFIG.content[K.key], list: LISTS[K.key][0] });
 const exists = (f) => readFile(f).then(() => true, () => false);
@@ -416,7 +417,8 @@ async function addToIndex(K, id, ext) {
 async function newItem(req, res) {
   let body;
   try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
-  const K = KINDS[body?.kind], { kind, id, emoji = K?.emoji, label = id } = body || {};
+  const K = KINDS[body?.kind], { kind, id, label = id } = body || {};
+  const badge = badgeFrom(body?.badge ?? body?.emoji);
   if (!K || typeof id !== "string" || !/^[a-z][A-Za-z0-9]{1,30}$/.test(id)) return answer(res, 400, { error: "the name: letters and numbers, starting with a small letter" });
   const file = join(ROOT, K.dir, `${id}.json`);
   if (await exists(join(ROOT, K.dir, `${id}.js`)) || await exists(file)) return answer(res, 409, { error: `there's already ${K.a} called ${id}` });
@@ -426,7 +428,7 @@ async function newItem(req, res) {
   if (K.list) await ensureFolder(K.key);
   else { await mkdir(join(ROOT, K.dir), { recursive: true }); watchDir(K.dir); }
   const one = (s) => String(s).replace(/[\r\n]/g, " ").slice(0, 60);
-  await writeJson(file, { ...(K.json.format ? { format: K.json.format } : {}), id, emoji: one(emoji), label: one(label), ...K.json });
+  await writeJson(file, { ...(K.json.format ? { format: K.json.format } : {}), id, ...(badge ? { badge: badge.emoji ? { emoji: one(badge.emoji) } : badge } : {}), label: one(label), ...K.json });
   if (K.list) await addToIndex(K, id, "json");
   console.log(`✚ new ${kind} ${id}`);
   answer(res, 200, { ok: true, file: `${K.dir}/${id}.json` });
@@ -541,7 +543,7 @@ async function exportScene(req, res) {
     await writeFile(join(out, "scene.json"), JSON.stringify(json, null, 1));
     const three = (() => { try { return readFileSync(join(ROOT, "index.html"), "utf8").match(/three@([\d.]+)/)?.[1]; } catch { return null; } })() || "0.186.1";
     const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-    const title = `${json.emoji || ""} ${json.label || id}`.trim();
+    const title = `${badgeText(json)} ${json.label || id}`.trim();
     await writeFile(join(out, "index.html"), [
       "<!doctype html>",
       '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
@@ -588,7 +590,7 @@ function filesOf(kind, test = (f) => f.endsWith(".json")) {
   if (CONFIG.content[kind]) read(CONFIG.content[kind], SOLO ? "starter" : "yours");
   return [...out.values()];
 }
-// GET /__scripts: [{ id, file, layer, emoji, label, code }] the scripts (scripts/): a graph (.json: the editor's 🧩) or
+// GET /__scripts: [{ id, file, layer, badge, label, code }] the scripts (scripts/): a graph (.json: the editor's :puzzle:) or
 // code (.js: one written by hand, or a graph's ⤓ As code). Both can have the same name: greet.json and greet.js.
 async function scriptFiles() {
   const out = [];
@@ -597,13 +599,13 @@ async function scriptFiles() {
     try { names = readdirSync(join(ROOT, dir)).filter((f) => /\.(json|js)$/.test(f) && f !== "index.js").sort(); } catch { return; }
     for (const f of names) {
       const code = f.endsWith(".js"), file = `${dir}/${f}`, id = f.replace(/\.\w+$/, "");
-      let emoji = code ? "📜" : "🧩", label = id;
+      let badge = null, label = id;
       try {
         const text = await readFile(join(ROOT, file), "utf8");
-        if (code) label = text.match(/^\/\/ \S+ (.+?)(?: ·|$)/m)?.[1] || id;
-        else { const j = JSON.parse(text); emoji = j.emoji || emoji; label = j.label || id; }
+        if (code) { const m = text.match(/^\/\/ (?:(\p{Extended_Pictographic}\S*) )?(.+?)(?: ·|$)/mu); label = m?.[2] || id; badge = m?.[1] ? { emoji: m[1] } : null; }
+        else { const j = JSON.parse(text); badge = badgeOf(j); label = j.label || id; }
       } catch { /* not readable: the watcher says so */ }
-      out.push({ id, file, layer, emoji, label, code });
+      out.push({ id, file, layer, badge, label, code });
     }
   };
   if (!SOLO && STARTER.scripts) await read(STARTER.scripts, "starter");

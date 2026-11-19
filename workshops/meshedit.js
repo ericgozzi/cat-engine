@@ -121,7 +121,7 @@ export function neighbours(P) {
 /** Its box: { c, e } (like fitOf). */
 export const fitPoly = (P) => { const g = rawGeometry(toData(P), false), f = fitOf(g); g.dispose(); return f; };
 
-/** Symmetry (left ↔ right, x = 0): each point's twin on the other side (itself in the middle), or -1. */
+/** Symmetry (left :arrow-left-right: right, x = 0): each point's twin on the other side (itself in the middle), or -1. */
 export function twins(P, eps = 1e-3) {
   const at = new Map(), k = (p) => p.map((x) => Math.round(x / eps)).join(",");
   P.v.forEach((p, i) => at.set(k(p), i));
@@ -353,12 +353,12 @@ export function clay(levels = 3) {
 
 /** The mesh shapes in the workshop's palette (after the plain ones): a new part and its new mesh. */
 export const MESH_SHAPES = [
-  { id: "lathe", emoji: "🏺", label: "Turned", hint: "an outline spun round (a vase, a pot)",
+  { id: "lathe", icon: "spline", label: "Turned", hint: "an outline spun round (a vase, a pot)",
     mesh: () => ({ kind: "lathe", points: [[0, 0], [0.09, 0], [0.12, 0.08], [0.07, 0.2], [0.06, 0.26], [0.08, 0.3]], sides: 24, curve: true, double: true }) },
-  { id: "cutout", emoji: "💗", label: "Cut-out", hint: "an outline made thick (a heart, a leaf, a sign)",
+  { id: "cutout", icon: "heart", label: "Cut-out", hint: "an outline made thick (a heart, a leaf, a sign)",
     mesh: () => ({ kind: "extrude", points: [[0, -0.12, 1], [0.12, 0.02], [0.09, 0.1], [0.03, 0.11], [0, 0.07, 1], [-0.03, 0.11], [-0.09, 0.1], [-0.12, 0.02]], depth: 0.04, bevel: 0.006, curve: true }) },
-  { id: "model", emoji: "🧊", label: "Model", hint: "a cube to model: pull faces out, cut them",
+  { id: "model", icon: "cuboid", label: "Model", hint: "a cube to model: pull faces out, cut them",
     mesh: () => toData(cube(0.3)) },
-  { id: "clay", emoji: "🫧", label: "Clay", hint: "a lump to sculpt with the brushes",
+  { id: "clay", icon: "egg", label: "Clay", hint: "a lump to sculpt with the brushes",
     mesh: () => { const C = clay(3); return toData({ ...C, v: C.v.map((p) => p.map((x) => x * 0.3)) }); } },
 ];

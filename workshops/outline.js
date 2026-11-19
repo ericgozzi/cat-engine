@@ -1,5 +1,5 @@
-// The outline editor (asset workshop → a turned or cut-out mesh → ✏️ Edit shape): draw the outline the mesh is made
-// from, with the mouse. Drag a point; click the line to add one there; double-click a point: corner ↔ round (with
+// The outline editor (asset workshop → a turned or cut-out mesh → :pencil: Edit shape): draw the outline the mesh is made
+// from, with the mouse. Drag a point; click the line to add one there; double-click a point: corner :arrow-left-right: round (with
 // "Smooth curve"); right-click a point: delete it. Snaps to the grid (Shift: free). Numbers in metres.
 //   turned (lathe): [radius, height] points from the bottom up, spun round the dashed line (the middle)
 //   cut-out (extrude): [x, y] points all the way round, seen from the front

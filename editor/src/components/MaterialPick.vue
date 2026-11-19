@@ -1,10 +1,11 @@
 <script setup>
-// Pick a material (engine/core/materials.js): a swatch, the library by shelf, and ✏️ to open it (🎨 Materials).
+// Pick a material (engine/core/materials.js): a swatch, the library by shelf, and :pencil: to open it (:palette: Materials).
 // value: "@oak", a setting's name or "" · none: what "" is called (null: no "" choice) · settings: [[name, label]],
 // the asset's material settings, offered first. Emits pick(value).
 import { computed } from "vue";
 import { state, open } from "../store.js";
 import { MATERIAL_LIST, MATERIALS, MATERIAL_GROUPS, materialSwatch } from "@engine/index.js";
+import { badgeText } from "@engine/core/badge.js";
 
 const props = defineProps({ value: { type: String, default: "" }, none: { type: String, default: "— none" }, settings: { type: Array, default: () => [] }, tint: { type: String, default: "" } });
 const emit = defineEmits(["pick"]);
@@ -19,15 +20,15 @@ const edit = () => { const f = state.materials.find((m) => m.id === current.valu
     <img v-if="swatch" :src="swatch" alt="">
     <select :value="value || ''" @change="emit('pick', $event.target.value)">
       <option v-if="none !== null" value="">{{ none }}</option>
-      <optgroup v-if="settings.length" label="⚙ A setting (each placed copy picks)">
-        <option v-for="[id, label] in settings" :key="id" :value="id">⚙ {{ label }}</option>
+      <optgroup v-if="settings.length" label="A setting (each placed copy picks)">
+        <option v-for="[id, label] in settings" :key="id" :value="id">{{ label }}</option>
       </optgroup>
       <optgroup v-for="[label, list] in shelves" :key="label" :label="label">
-        <option v-for="m in list" :key="m.id" :value="`@${m.id}`">{{ m.emoji }} {{ m.label }}</option>
+        <option v-for="m in list" :key="m.id" :value="`@${m.id}`">{{ badgeText(m) }} {{ m.label }}</option>
       </optgroup>
-      <option v-if="value && value.startsWith('@') && !current" :value="value">⚠ {{ value }} (no such material)</option>
+      <option v-if="value && value.startsWith('@') && !current" :value="value">{{ value }} (no such material)</option>
     </select>
-    <button v-if="current" class="btn small" :title="`Change ${current.label} (everything made of it changes)`" @click="edit">✏️</button>
+    <button v-if="current" class="btn small" :title="`Change ${current.label} (everything made of it changes)`" @click="edit"><Icon name="pencil" /></button>
   </span>
 </template>
 

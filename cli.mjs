@@ -12,6 +12,7 @@ import { join, dirname, relative, resolve, sep } from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { NAME, threeDir, importsFor, withImportMap } from "./workshops/three.mjs";
+import { upgradeBadge } from "./core/badge.js";
 
 const ENGINE = dirname(fileURLToPath(import.meta.url));
 const HERE = process.cwd();
@@ -21,7 +22,7 @@ process.env.ENGINE_PROJECT ??= HERE;
 // ---- new: what a project starts with
 function start() {
   const park = JSON.parse(readFileSync(join(ENGINE, "content/islands/park.json"), "utf8"));
-  write("scenes/first.json", JSON.stringify({ ...park, id: "first", emoji: "🌳", label: "My first scene" }, null, 2) + "\n");
+  write("scenes/first.json", JSON.stringify(upgradeBadge({ ...park, id: "first", emoji: "🌳", label: "My first scene" }), null, 2) + "\n");
   // (your own assets, materials, moves… go in content/: the dev server and the editor fill this in as they appear)
   write("content/index.js", [
     "// Your project's own content, on top of the starter pack (the same id is yours instead). The engine's server writes",

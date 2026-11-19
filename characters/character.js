@@ -208,7 +208,7 @@ export function showHolds(c, act) {
   for (const [name, o] of Object.entries(c.props)) o.visible = holds.includes(name);
 }
 /** The things an animation can say they hold (holds: […]), on everyone. */
-export const HOLDS = { book: "📖 A book", spoon: "🥄 A spoon", knife: "🔪 A knife", glass: "🍷 A glass" };
+export const HOLDS = { book: ":book-open: A book", spoon: ":utensils: A spoon", knife: ":utensils: A knife", glass: ":wine: A glass" };
 
 // ── Animations (engine/content/moves/, the editor's 🕺 Moves): key poses, blended in a loop, plus waves on top ──
 /** A pose's value of a channel, as an animation writes it (base: the pose it starts from; body.up is from there). */

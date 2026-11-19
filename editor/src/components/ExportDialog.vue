@@ -1,5 +1,5 @@
 <script setup>
-// ⤓ Export a scene: 📸 a picture, 🎬 a video (it plays, recorded: .webm), 🌐 a web page (a folder that plays it, with the
+// ⤓ Export a scene: :camera: a picture, :clapperboard: a video (it plays, recorded: .webm), :globe: a web page (a folder that plays it, with the
 // engine: exports/<id>/). The preview is the engine's own player (engine/scene/player.js): no grid, no handles, the cast
 // in it, its timeline playing, through the scene's camera (the live one: keyed, cut to), or from the view.
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
@@ -40,20 +40,20 @@ function download(blob, name) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
-// 📸 the scene at the moment chosen, as the preview shows it
+// :camera: the scene at the moment chosen, as the preview shows it
 function picture() {
   player.pause();
   player.seek(Number(from.value) || 0);
-  player.canvas.toBlob((b) => { download(b, `${id()}-${(+from.value).toFixed(1)}s.png`); status(`📸 ${id()}.png`); }, "image/png");
+  player.canvas.toBlob((b) => { download(b, `${id()}-${(+from.value).toFixed(1)}s.png`); status(`:camera: ${id()}.png`); }, "image/png");
 }
-// 🎬 it plays from the moment chosen, recorded as it goes (real time)
+// :clapperboard: it plays from the moment chosen, recorded as it goes (real time)
 function video() {
   const kind = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m));
   if (!kind) return status("This browser can't record a video", false);
   player.seek(Number(from.value) || 0);
   const rec = new MediaRecorder(player.canvas.captureStream(30), { mimeType: kind, videoBitsPerSecond: 8e6 }), chunks = [];
   rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  rec.onstop = () => { busy.value = ""; player.pause(); download(new Blob(chunks, { type: "video/webm" }), `${id()}.webm`); status(`🎬 ${id()}.webm · ${seconds.value} s`); };
+  rec.onstop = () => { busy.value = ""; player.pause(); download(new Blob(chunks, { type: "video/webm" }), `${id()}.webm`); status(`:clapperboard: ${id()}.webm · ${seconds.value} s`); };
   const len = Math.max(1, Number(seconds.value) || 10), t0 = performance.now();
   busy.value = "video";
   rec.start(250);
@@ -64,10 +64,10 @@ function video() {
   };
   tick();
 }
-// 🌐 a folder that plays it, with the engine (exports/<id>/)
+// :globe: a folder that plays it, with the engine (exports/<id>/)
 async function webPage() {
   busy.value = "page";
-  try { page.value = await api.exportScene(state.file); status(`🌐 ${page.value.dir}/`); }
+  try { page.value = await api.exportScene(state.file); status(`:globe: ${page.value.dir}/`); }
   catch (e) { status(`Couldn't export it: ${e.message}`, false); }
   busy.value = "";
 }
@@ -77,8 +77,8 @@ async function webPage() {
   <div class="veil" @click.self="emit('close')">
     <div class="dialog">
       <header>
-        <b>⤓ Export {{ state.scene?.emoji }} {{ state.scene?.label }}</b>
-        <button class="x" title="Close (Esc)" @click="emit('close')">✕</button>
+        <b><Icon name="download" /> Export <Badge :of="state.scene" kind="scene" /> {{ state.scene?.label }}</b>
+        <button class="x" title="Close (Esc)" @click="emit('close')"><Icon name="x" /></button>
       </header>
       <div ref="box" class="preview" />
       <div class="grid">
@@ -88,26 +88,26 @@ async function webPage() {
         <span class="inline"><input v-model.number="from" type="number" min="0" step="0.5"> s <small>(the scene at that moment)</small></span>
         <template v-if="hasCam">
           <label>Camera</label>
-          <label class="check"><input v-model="follow" type="checkbox"> 📷 through the scene's camera (as keyed and cut; else from the view, as it is now)</label>
+          <label class="check"><input v-model="follow" type="checkbox"> <Icon name="camera" /> through the scene's camera (as keyed and cut; else from the view, as it is now)</label>
         </template>
       </div>
       <div class="ways">
         <section>
-          <h3>📸 A picture</h3>
+          <h3><Icon name="camera" /> A picture</h3>
           <p>The scene at that moment, from the camera above (drag the preview to look round), as a .png.</p>
-          <button class="btn" :disabled="!!busy" @click="picture">📸 Save the picture</button>
+          <button class="btn" :disabled="!!busy" @click="picture"><Icon name="camera" /> Save the picture</button>
         </section>
         <section>
-          <h3>🎬 A video</h3>
+          <h3><Icon name="clapperboard" /> A video</h3>
           <p>It plays from that moment, recorded as it goes (.webm): <input v-model.number="seconds" type="number" min="1" max="600" step="1" class="secs"> s{{ tl ? " (the timeline's length)" : "" }}.</p>
-          <button class="btn" :disabled="!!busy" @click="video">{{ busy === "video" ? `Recording… ${Math.round(progress * 100)} %` : "🎬 Record it" }}</button>
+          <button class="btn" :disabled="!!busy" @click="video"><Label :text="busy === 'video' ? `Recording… ${Math.round(progress * 100)} %` : ':clapperboard: Record it'" /></button>
           <div v-if="busy === 'video'" class="bar"><i :style="{ width: `${progress * 100}%` }" /></div>
         </section>
         <section>
-          <h3>🌐 A web page</h3>
+          <h3><Icon name="globe" /> A web page</h3>
           <p>A folder that plays it (the engine, its content, the scene): open it with any static server, or put it online.</p>
-          <button class="btn" :disabled="!!busy" @click="webPage">{{ busy === "page" ? "Making it…" : "🌐 Make the page" }}</button>
-          <p v-if="page" class="done">✓ <code>{{ page.dir }}/</code> · <a :href="`/${page.page}`" target="_blank">open it</a> · elsewhere: <code>npx serve {{ page.dir }}</code></p>
+          <button class="btn" :disabled="!!busy" @click="webPage"><Label :text="busy === 'page' ? 'Making it…' : ':globe: Make the page'" /></button>
+          <p v-if="page" class="done"><Icon name="check" /> <code>{{ page.dir }}/</code> · <a :href="`/${page.page}`" target="_blank">open it</a> · elsewhere: <code>npx serve {{ page.dir }}</code></p>
         </section>
       </div>
     </div>

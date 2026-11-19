@@ -1,5 +1,5 @@
-// Boxes and arrows, edited (ScriptGraph.vue draws them): a script's (the open file, 🧩 Scripts: each change through
-// the store's change(), undoable, saved at once) or a world's story (🌍 World's 🎬 Story: its own change). The format
+// Boxes and arrows, edited (ScriptGraph.vue draws them): a script's (the open file, :puzzle: Scripts: each change through
+// the store's change(), undoable, saved at once) or a world's story (:earth: World's :clapperboard: Story: its own change). The format
 // and what each box does: engine/scene/script.js. makeEditor({ get, change }) → the edits, on the graph get() gives.
 import { state, change } from "./store.js";
 import * as api from "./api.js";
@@ -7,7 +7,7 @@ import { SCRIPT_NODES, outsOf, insOf, resolveScene, camerasOf, MOVE_LIST, ANIMAL
 
 const lists = (s) => { s.nodes ??= []; s.links ??= []; return s; };
 const r = (v) => Math.round(v);
-const label = (type) => `${SCRIPT_NODES[type]?.emoji || ""} ${SCRIPT_NODES[type]?.label || type}`.trim();
+const label = (type) => `:${SCRIPT_NODES[type]?.icon || "dot"}: ${SCRIPT_NODES[type]?.label || type}`;
 const sameLink = (a, b) => a.from === b.from && a.to === b.to && (a.out ?? "next") === (b.out ?? "next") && (a.in ?? "in") === (b.in ?? "in");
 /** About how tall a box is drawn (its title, its settings, its ways out' names): where the next one down goes. */
 export function heightOf(type) {
@@ -31,7 +31,7 @@ export function makeEditor({ get, change }) {
     get,
   };
 }
-/** A script's edits: the open file (🧩 Scripts). */
+/** A script's edits: the open file (:puzzle: Scripts). */
 export const scriptEditor = makeEditor({ get: () => state.scene, change });
 
 /** A box's id: its type and a number no other box has ("walk3"). */
@@ -115,7 +115,7 @@ export function scriptNames(scene) {
     camera: scene ? camerasOf(scene).map((c) => c.name).filter(Boolean) : [],
     where: [...new Set([...Object.keys(data.spots || {}), ...Object.keys(data.places || {}), ...Object.keys(data.rooms || {}), ...things])],
     tappable: [...new Set([...things, ...cast, ...locals])],
-    // 🚪 the doors that open (a styled door, a window's shutters, a fence's gate), by their names
+    // :door-open: the doors that open (a styled door, a window's shutters, a fence's gate), by their names
     door: [
       ...(scene?.walls || []).flatMap((w, i) => (w.openings || []).map((o, j) => ((o.type === "door" && o.style) || o.shutters ? o.name || `wall${i}.${j}` : null))),
       ...(scene?.fences || []).flatMap((f, i) => (f.gates || []).map((g, j) => g.name || `fence${i}.${j}`)),
@@ -128,10 +128,10 @@ export async function codeOf(text) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
   try { return (await import(/* @vite-ignore */ url)).default; } finally { URL.revokeObjectURL(url); }
 }
-/** A script by its file, as it is now (what ▶ plays in the editor): a graph's JSON, or a .js's function. */
+/** A script by its file, as it is now (what :play: plays in the editor): a graph's JSON, or a .js's function. */
 export const editorScript = async (file) => (file.endsWith(".js") ? codeOf(await api.readText(file)) : api.readFile(file));
 
-// ── a script's inputs: what the one who plays it says (a world's story, in its 📜 box), each with a default ──
+// ── a script's inputs: what the one who plays it says (a world's story, in its :script: box), each with a default ──
 const inputList = (doc) => (doc.inputs ??= []);
 /** A new input (friend, friend2…). */
 export function addInput(kind = "who") {

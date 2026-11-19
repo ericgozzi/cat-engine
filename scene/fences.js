@@ -9,10 +9,10 @@ import { groundHeight } from "./ground.js";
 import { groundOf } from "./outdoor.js";
 
 export const FENCE_KINDS = {
-  railing: { emoji: "🛡", label: "Railing", height: 1, color: "#5C5F66" },
-  fence: { emoji: "🪵", label: "Fence", height: 1, color: "#F2EFE8" },
-  hedge: { emoji: "🌳", label: "Hedge", height: 1.2, color: "#4E7D3E" },
-  wall: { emoji: "🧱", label: "Garden wall", height: 1.1, color: "#C9B79C" },
+  railing: { icon: "fence", label: "Railing", height: 1, color: "#5C5F66" },
+  fence: { icon: "fence", label: "Fence", height: 1, color: "#F2EFE8" },
+  hedge: { icon: "shrub", label: "Hedge", height: 1.2, color: "#4E7D3E" },
+  wall: { icon: "brick-wall", label: "Garden wall", height: 1.1, color: "#C9B79C" },
 };
 export const fenceKind = (f) => FENCE_KINDS[f?.kind] || FENCE_KINDS.railing;
 

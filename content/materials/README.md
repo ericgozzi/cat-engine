@@ -9,7 +9,7 @@ npm run editor      # then 🎨 Materials at the top
 
 ## Make one, change one
 
-**＋ New material** (at the top): a name and an emoji. It gets its own file here and a line in [index.js](index.js).
+**＋ New material** (at the top): a name and a badge (an emoji or an icon; or none). It gets its own file here and a line in [index.js](index.js).
 It's shown on a ball, a cube, a pot, a board and a wall, so you see how it lies on round, flat and upright things.
 
 - **Colour**, and **Finish**: matte, shiny, metal, glass (see-through) or glow (lights up in the evening). Then exactly:
@@ -41,7 +41,7 @@ A material, `oak.json`:
 ```json
 {
   "id": "oak",
-  "emoji": "🪵",
+  "badge": { "emoji": "🪵" },
   "label": "Oak",
   "group": "wood",
   "color": "#C99A66",

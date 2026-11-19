@@ -1,7 +1,7 @@
 <script setup>
 // An animation's settings (part of the properties panel): its name, emoji, one round's length, what it starts from,
 // what they hold, who shows it; its waves (a sway on top of the keys); and the picked key: when, how it goes on to
-// the next, ⧉ ⇋ 🗑; and always every joint of the skeleton, bone by bone, with its number now (the playhead, or the
+// the next, ⧉ ⇋ :trash:; and always every joint of the skeleton, bone by bone, with its number now (the playhead, or the
 // picked key: ticked, this key sets it; the others follow the keys around it): a slider and its number to type (R / L:
 // their right / left); a joint that goes all the way round (arm forward): a dial. Live: the numbers run as it plays and
 // follow a ring dragged on them; a slider or a dial shows at once while dragged, saved when let go; with no key
@@ -11,7 +11,7 @@ import { state, deleteMove, status } from "../store.js";
 import { M, live, shown, draftAt } from "../moves.js";
 import * as A from "../actions.js";
 import Dial from "./Dial.vue";
-import EmojiField from "./EmojiField.vue";
+import BadgeField from "./BadgeField.vue";
 import { CHANNELS, SKELETONS, ANIMALS, HOLDS } from "@engine/index.js";
 
 const mv = computed(() => state.scene);
@@ -54,7 +54,7 @@ function setAmp(i, w, j, e) {
   pair[j] = v;
   A.setMoveWave(i, { amp: pair });
 }
-// 🗑 the whole animation: its file goes (idle and walk stay: everyone stands about and walks with them)
+// :trash: the whole animation: its file goes (idle and walk stay: everyone stands about and walks with them)
 const kept = computed(() => ["idle", "walk"].includes(mv.value.id));
 async function remove() {
   if (!confirm(`Delete the animation "${mv.value.label}" (${mv.value.id}.json)? Anyone who does it will stand about instead. (Ctrl Z can't bring it back; git can.)`)) return;
@@ -65,11 +65,11 @@ const newWave = () => A.addMoveWave(Object.keys(CHANNELS).find((n) => CHANNELS[n
 </script>
 
 <template>
-  <h2>{{ mv.emoji }} {{ mv.label }} <small class="kind">an animation</small></h2>
+  <h2><Badge :of="mv" kind="move" /> {{ mv.label }} <small class="kind">an animation</small></h2>
   <div class="grid">
     <label>Id</label><code :title="'what they do: act ' + mv.id">{{ mv.id }}</code>
     <label>Name</label><input type="text" :value="mv.label" @change="A.setSceneProp('label', $event.target.value)">
-    <label>Emoji</label><EmojiField :value="mv.emoji" :title="`An emoji for ${mv.label}`" @change="A.setSceneProp('emoji', $event)" />
+    <label>Badge</label><BadgeField :of="mv" kind="move" :title="`A badge for ${mv.label}`" @change="A.setBadge($event)" />
     <label>One round</label><span class="inline"><input type="number" min="0.2" max="60" step="0.1" :value="mv.loop" @change="A.setMoveLoop(Number($event.target.value))"> s</span>
     <label>From</label>
     <select :value="mv.pose || 'stand'" title="what it starts from (a key only sets the joints that are ticked)" @change="A.setSceneProp('pose', $event.target.value)">
@@ -77,7 +77,7 @@ const newWave = () => A.addMoveWave(Object.keys(CHANNELS).find((n) => CHANNELS[n
     </select>
     <label>Holds</label>
     <span class="holds">
-      <label v-for="(t, h) in HOLDS" :key="h" class="check"><input type="checkbox" :checked="(mv.holds || []).includes(h)" @change="A.toggleMoveHold(h, $event.target.checked)"> {{ t }}</label>
+      <label v-for="(t, h) in HOLDS" :key="h" class="check"><input type="checkbox" :checked="(mv.holds || []).includes(h)" @change="A.toggleMoveHold(h, $event.target.checked)"> <Label :text="t" /></label>
     </span>
     <label>Shown by</label>
     <select v-model="M.animal" title="only to look at it">
@@ -86,16 +86,16 @@ const newWave = () => A.addMoveWave(Object.keys(CHANNELS).find((n) => CHANNELS[n
   </div>
   <p class="hint pad">{{ mv.keys.length }} keys. Anyone can do it: <code>{{ mv.id }}</code> in a step's or a local's <i>Does</i>.</p>
   <div class="actions">
-    <button class="btn danger" :disabled="kept" :title="kept ? 'Everyone uses this one: it stays' : 'Delete this animation (its file)'" @click="remove">🗑 Delete animation</button>
+    <button class="btn danger" :disabled="kept" :title="kept ? 'Everyone uses this one: it stays' : 'Delete this animation (its file)'" @click="remove"><Icon name="trash" /> Delete animation</button>
   </div>
 
-  <h2>〰️ Waves <small class="kind">a sway on top of the keys</small></h2>
+  <h2><Icon name="audio-waveform" /> Waves <small class="kind">a sway on top of the keys</small></h2>
   <div v-for="(w, i) in mv.waves || []" :key="i" class="ch wave">
     <div class="row">
       <select :value="w.joint" @change="A.setMoveWave(i, { joint: $event.target.value })">
         <option v-for="j in JOINTS" :key="j.name" :value="j.name">{{ j.label }}</option>
       </select>
-      <button class="btn danger" title="Take it out" @click="A.removeMoveWave(i)">🗑</button>
+      <button class="btn danger" title="Take it out" @click="A.removeMoveWave(i)"><Icon name="trash" /></button>
     </div>
     <div class="row nums">
       <template v-if="pairOf(w)">
@@ -107,7 +107,7 @@ const newWave = () => A.addMoveWave(Object.keys(CHANNELS).find((n) => CHANNELS[n
       <span>from</span><input type="number" min="0" max="1" step="0.05" :value="w.phase || 0" title="where it starts (0 … 1 of a round)" @change="A.setMoveWave(i, { phase: Number($event.target.value) })">
     </div>
   </div>
-  <div class="actions"><button class="btn" title="A joint swaying back and forth on its own, on top of the keys" @click="newWave">＋ Wave</button></div>
+  <div class="actions"><button class="btn" title="A joint swaying back and forth on its own, on top of the keys" @click="newWave"><Icon name="plus" /> Wave</button></div>
 
   <template v-if="key">
     <h2>Key {{ M.key + 1 }} of {{ mv.keys.length }}</h2>
@@ -115,16 +115,16 @@ const newWave = () => A.addMoveWave(Object.keys(CHANNELS).find((n) => CHANNELS[n
       <label>At</label><span class="inline"><input type="number" min="0" step="0.05" :value="key.at" @change="A.setMoveKeyAt(Number($event.target.value))"> s</span>
       <label>Then</label>
       <select :value="key.ease || 'smooth'" title="how it goes on to the next key" @change="A.setMoveKeyEase($event.target.value)">
-        <option value="smooth">Eases (stops at each key)</option><option value="auto">Passes through (no stop)</option><option value="linear">Steadily</option><option value="hold">Holds, then jumps</option><option value="bezier">Bézier (shape it in 〰 Curves)</option>
+        <option value="smooth">Eases (stops at each key)</option><option value="auto">Passes through (no stop)</option><option value="linear">Steadily</option><option value="hold">Holds, then jumps</option><option value="bezier">Bézier (shape it in Curves)</option>
       </select>
     </div>
     <div class="actions">
-      <button class="btn" title="The same key where the playhead is" @click="A.moveKeyOp('copy')">⧉ Copy</button>
-      <button class="btn" title="Right ↔ left (M): a wave with the other hand" @click="A.moveKeyOp('mirror')">⇋ Mirror</button>
-      <button class="btn danger" title="Del" @click="A.moveKeyOp('del')">🗑</button>
+      <button class="btn" title="The same key where the playhead is" @click="A.moveKeyOp('copy')"><Icon name="copy" /> Copy</button>
+      <button class="btn" title="Right and left swapped (M): a wave with the other hand" @click="A.moveKeyOp('mirror')"><Icon name="move-horizontal" /> Mirror</button>
+      <button class="btn danger" title="Del" @click="A.moveKeyOp('del')"><Icon name="trash" /></button>
     </div>
   </template>
-  <h2>🦴 Joints <small class="kind">{{ key ? `in key ${M.key + 1}, at ${key.at} s` : `at ${M.now.toFixed(2)} s (the playhead)` }}</small></h2>
+  <h2><Icon name="bone" /> Joints <small class="kind">{{ key ? `in key ${M.key + 1}, at ${key.at} s` : `at ${M.now.toFixed(2)} s (the playhead)` }}</small></h2>
   <p class="hint pad">{{ key ? "Ticked: this key sets it; the others follow the keys around it." : "What they show now. Set a number: a key of it here." }} R / L: their right / left.</p>
   <details v-for="b in bones" :key="b.id + (b.open ? '+' : '')" class="bone" :open="b.open">
     <summary :class="{ picked: M.joint === b.id }" title="Its rings on them" @click="M.joint = b.id">{{ b.label }}<small v-if="b.rows.some((r) => r.on)"> ●</small></summary>
@@ -138,7 +138,7 @@ const newWave = () => A.addMoveWave(Object.keys(CHANNELS).find((n) => CHANNELS[n
         <input v-if="!r.c.loop" type="number" class="num" :step="r.c.step" :value="j < 0 ? r.v : r.v[j]" :aria-label="r.c.label" @focus="M.playing = false" @change="set(r.name, j, $event)">
       </div>
     </div>
-    <button v-if="b.folded.length && !unfolded[b.id]" class="btn small more" title="How the arm is turned round itself (most poses don't need it)" @click="unfolded[b.id] = true">＋ twist</button>
+    <button v-if="b.folded.length && !unfolded[b.id]" class="btn small more" title="How the arm is turned round itself (most poses don't need it)" @click="unfolded[b.id] = true"><Icon name="plus" /> twist</button>
   </details>
   <p v-if="!key" class="hint pad">{{ mv.keys.length ? "Click a ◆ on the timeline, or a joint on them (a key is made where the playhead is)." : "No keys yet: pause, then click a joint, or ＋ Key." }}</p>
 </template>

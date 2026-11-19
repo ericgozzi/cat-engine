@@ -10,7 +10,7 @@ import { floorHeight } from "@engine/scene/data.js";
 
 const sel = computed(() => state.sel);
 const KEY = { column: "columns", beam: "beams", terrace: "terraces", pool: "pools", bed: "beds" };
-const LABEL = { column: "🏛 Column", beam: "➖ Beam", terrace: "🪵 Terrace", pool: "🏊 Pool", bed: "🌷 Garden bed" };
+const LABEL = { column: ":landmark: Column", beam: ":minus: Beam", terrace: ":rectangle: Terrace", pool: ":pool: Pool", bed: ":flower: Garden bed" };
 const x = computed(() => state.scene?.[KEY[sel.value?.kind]]?.[sel.value.i] || null);
 const floors = computed(() => (state.version, A.floorsOf(state.scene)));
 const floorOf = (o) => o?.level ?? floors.value.find((f) => f.ground)?.id;
@@ -27,7 +27,7 @@ const upTo = computed(() => Math.round(floorHeight(state.scene, x.value?.level) 
 
       <template v-if="sel.kind === 'column'">
         <label>x · z</label><span class="two"><input type="number" step="0.05" :value="x.at[0]" @change="set({ at: [num($event), x.at[1]] })"><input type="number" step="0.05" :value="x.at[1]" @change="set({ at: [x.at[0], num($event)] })"></span>
-        <label>Shape</label><select :value="x.shape || 'round'" @change="set({ shape: $event.target.value === 'round' ? undefined : 'square' })"><option value="round">⚪ Round</option><option value="square">⬜ Square</option></select>
+        <label>Shape</label><select :value="x.shape || 'round'" @change="set({ shape: $event.target.value === 'round' ? undefined : 'square' })"><option value="round">Round</option><option value="square">Square</option></select>
         <label>Thick</label><input type="number" step="0.05" min="0.05" :value="x.size ?? 0.3" @change="set({ size: num($event) })">
         <label title="Empty: up to the floor above">High</label><input type="number" step="0.05" min="0.2" :value="x.h ?? ''" :placeholder="`up to the floor above: ${upTo} m`" @change="set({ h: $event.target.value === '' ? undefined : num($event) })">
       </template>
@@ -60,7 +60,7 @@ const upTo = computed(() => Math.round(floorHeight(state.scene, x.value?.level) 
       <template v-if="sel.kind !== 'pool'"><label>Colour</label><input type="color" :value="x.color || { column: '#ECE7DE', beam: '#8A6A4A', terrace: '#B98A5E', bed: '#8A6A4A' }[sel.kind]" @change="set({ color: $event.target.value.toUpperCase() })"></template>
     </div>
     <p v-if="x.points" class="hint pad">Drag the arrows to move it; click a corner's dot to move that corner. On hilly ground, the ground is made flat under it.</p>
-    <div class="actions"><button class="btn danger" title="Del" @click="A.removeArch(sel.kind, sel.i)">🗑 Delete it</button></div>
+    <div class="actions"><button class="btn danger" title="Del" @click="A.removeArch(sel.kind, sel.i)"><Icon name="trash" /> Delete it</button></div>
   </template>
 </template>
 

@@ -54,3 +54,7 @@ input[type=range] { width: 100%; }
 .prm label { font-weight: 600; }
 .prm output { font: 11px ui-monospace, Consolas, monospace; color: var(--ink-2); text-align: right; }
 .prm input[type=text] { width: 100%; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 7px; }
+
+/* the Lucide icons (common.js draws :name: in the text as one) */
+svg.icon { flex: none; vertical-align: -2px; }
+svg.icon:not(:last-child) { margin-right: 5px; }

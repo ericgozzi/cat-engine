@@ -1,4 +1,4 @@
-// Little pictures for the 📂 browser: a scene, an asset, a material, a character, an animation, each built with the
+// Little pictures for the :folder-open: browser: a scene, an asset, a material, a character, an animation, each built with the
 // engine and drawn once by one shared renderer (one at a time, as the browser asks), then kept in the browser
 // (IndexedDB "editor-thumbs") by what it shows: changed, it's drawn again.
 import * as THREE from "three";

@@ -2,7 +2,7 @@
 // The timeline's picked track, clip or key (part of the properties panel). A clip: when; going somewhere (a spot, a
 // place, a walking point, or a point: drag the red dot in the view) or doing something there (what, how long, sitting
 // or standing, the way they face, what they hold). A key: when, its value (a thing's: what it is in the view now, or
-// a number; a camera's: 📷 from the view; a cut: which camera, from then on).
+// a number; a camera's: :camera: from the view; a cut: which camera, from then on).
 import { computed } from "vue";
 import { state, select, tlOf } from "../store.js";
 import * as A from "../actions.js";
@@ -43,21 +43,21 @@ const props = (e) => { const l = e.target.value.split(",").map((x) => x.trim()).
   <template v-if="track">
     <!-- a clip -->
     <template v-if="clip">
-      <h2>{{ clip.go !== undefined ? "🚶" : "🎬" }} {{ label }} <small class="kind">a clip</small></h2>
+      <h2><Icon :name="clip.go !== undefined ? 'footprints' : 'clapperboard'" /> {{ label }} <small class="kind">a clip</small></h2>
       <div class="grid">
         <label>At</label><span class="inline"><input type="number" min="0" step="0.1" :value="clip.at" @change="setC({ at: num($event) ?? 0 }, 'its moment')"> s</span>
         <label>It's</label>
         <select :value="clip.go !== undefined ? 'go' : 'act'" @change="A.setClipType(sel.t, sel.i, $event.target.value)">
-          <option value="go">🚶 Going somewhere</option>
-          <option value="act">🎬 Doing something</option>
+          <option value="go">Going somewhere</option>
+          <option value="act">Doing something</option>
         </select>
         <template v-if="clip.go !== undefined">
           <label>To</label>
           <select :value="Array.isArray(clip.go) ? '@point' : clip.go" @change="goTo($event.target.value)">
-            <option value="@point">📍 a point (drag the red dot)</option>
-            <optgroup v-if="names.spots.length" label="Spots (they sit, stand… there)"><option v-for="n in names.spots" :key="n" :value="n">🪑 {{ n }}</option></optgroup>
-            <optgroup v-if="names.places.length" label="Places"><option v-for="n in names.places" :key="n" :value="n">📍 {{ n }}</option></optgroup>
-            <optgroup v-if="names.nodes.length" label="Walking points"><option v-for="n in names.nodes" :key="n" :value="n">• {{ n }}</option></optgroup>
+            <option value="@point">a point (drag the red dot)</option>
+            <optgroup v-if="names.spots.length" label="Spots (they sit, stand… there)"><option v-for="n in names.spots" :key="n" :value="n">{{ n }}</option></optgroup>
+            <optgroup v-if="names.places.length" label="Places"><option v-for="n in names.places" :key="n" :value="n">{{ n }}</option></optgroup>
+            <optgroup v-if="names.nodes.length" label="Walking points"><option v-for="n in names.nodes" :key="n" :value="n">{{ n }}</option></optgroup>
           </select>
           <template v-if="Array.isArray(clip.go)">
             <label>x · z</label>
@@ -84,18 +84,18 @@ const props = (e) => { const l = e.target.value.split(",").map((x) => x.trim()).
         <label>Faces °</label><input type="number" step="15" :value="toDeg(clip.face)" placeholder="(the way they go)" @change="setC({ face: toRad($event) }, 'the way they face')">
       </div>
       <p class="hint pad">{{ clip.go !== undefined ? "Walking takes as long as walking that far takes (the block on the timeline)." : "Then they stay there, until their next clip." }} A clip whose moment comes before the last one is done starts as soon as it can.</p>
-      <div class="actions"><button class="btn danger" title="Del" @click="A.removeClip(sel.t, sel.i)">🗑 Take it out</button></div>
+      <div class="actions"><button class="btn danger" title="Del" @click="A.removeClip(sel.t, sel.i)"><Icon name="trash" /> Take it out</button></div>
     </template>
 
     <!-- a key -->
     <template v-else-if="key">
-      <h2>◆ {{ label }} <small class="kind">{{ isCuts ? "a cut" : isCamera ? "a camera key" : TIMELINE_PROPS[track.prop]?.label }}</small></h2>
+      <h2><Icon name="diamond" /> {{ label }} <small class="kind">{{ isCuts ? "a cut" : isCamera ? "a camera key" : TIMELINE_PROPS[track.prop]?.label }}</small></h2>
       <div class="grid">
         <label>At</label><span class="inline"><input type="number" min="0" step="0.1" :value="key[0]" @change="A.setTlKey(sel.t, sel.i, num($event) ?? 0, key[1], 'its moment')"> s</span>
         <template v-if="isCuts">
           <label>Cut to</label>
           <select :value="key[1]" @change="setKeyValue($event.target.value)">
-            <option v-for="n in cameras" :key="n" :value="n">📷 {{ n }}</option>
+            <option v-for="n in cameras" :key="n" :value="n">{{ n }}</option>
           </select>
         </template>
         <template v-else-if="isCamera">
@@ -107,9 +107,9 @@ const props = (e) => { const l = e.target.value.split(",").map((x) => x.trim()).
         </template>
       </div>
       <div class="actions">
-        <button v-if="isCamera" class="btn" title="Where the view's camera is now" @click="setKeyValue(view.vp.cameraPose())">📷 From the view</button>
-        <button v-else-if="!isCuts" class="btn" :title="`What ${track.target} is in the view now (move it there first)`" @click="setKeyValue(view.vp.readProp(track.target, track.prop))">⤓ What it is now</button>
-        <button class="btn danger" title="Del" @click="A.removeTlKey(sel.t, sel.i)">🗑</button>
+        <button v-if="isCamera" class="btn" title="Where the view's camera is now" @click="setKeyValue(view.vp.cameraPose())"><Icon name="camera" /> From the view</button>
+        <button v-else-if="!isCuts" class="btn" :title="`What ${track.target} is in the view now (move it there first)`" @click="setKeyValue(view.vp.readProp(track.target, track.prop))"><Icon name="download" /> What it is now</button>
+        <button class="btn danger" title="Del" @click="A.removeTlKey(sel.t, sel.i)"><Icon name="trash" /></button>
       </div>
       <p class="hint pad">{{ isCuts ? "From this moment on, the scene is seen through that camera (till the next cut)." : "Between two keys, it goes smoothly from one to the other; before the first and after the last, it stays." }}</p>
     </template>
@@ -132,9 +132,9 @@ const props = (e) => { const l = e.target.value.split(",").map((x) => x.trim()).
       </div>
       <p class="hint pad">{{ person ? `${(track.clips || []).length} clips. Double-click their lane to add one; with a track, they follow it instead of their own steps.` : `${(track.keys || []).length} keys. Double-click its lane to add one (what it is in the view now).` }}</p>
       <div class="actions">
-        <button class="btn danger" @click="A.removeTrack(sel.t)">🗑 Take the track out</button>
-        <button v-if="state.doc === 'asset'" class="btn danger" :title="`The animation ${state.anim}, all of it`" @click="A.removeTimeline()">🗑 The whole animation</button>
-        <button v-else class="btn danger" title="All of it: the scene lives on its own again" @click="A.removeTimeline()">🗑 The whole timeline</button>
+        <button class="btn danger" @click="A.removeTrack(sel.t)"><Icon name="trash" /> Take the track out</button>
+        <button v-if="state.doc === 'asset'" class="btn danger" :title="`The animation ${state.anim}, all of it`" @click="A.removeTimeline()"><Icon name="trash" /> The whole animation</button>
+        <button v-else class="btn danger" title="All of it: the scene lives on its own again" @click="A.removeTimeline()"><Icon name="trash" /> The whole timeline</button>
       </div>
     </template>
   </template>

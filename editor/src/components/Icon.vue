@@ -1,6 +1,6 @@
 <script setup>
-// An icon of the editor's (icons.js): by Lucide name ("folder-open") or by the emoji that used to stand for it ("📂").
-// One it doesn't know (a user's own emoji): shown as it is, the same size.
+// An icon by its Lucide name ("folder-open"; icons.js). Anything else (a user's own emoji, a badge): shown as it is,
+// the same size.
 import { computed } from "vue";
 import { iconFor } from "../icons.js";
 

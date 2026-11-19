@@ -23,19 +23,19 @@ export { MESHES };
 
 // What the workshop's palette offers: a shape and how a new one starts.
 export const SHAPES = [
-  { id: "box", emoji: "🟫", label: "Box", part: { shape: "box", size: [0.3, 0.3, 0.3], round: 0.02 } },
-  { id: "plank", emoji: "➖", label: "Plank", part: { shape: "box", size: [0.6, 0.04, 0.3], round: 0.01 } },
-  { id: "cylinder", emoji: "🛢️", label: "Cylinder", part: { shape: "cylinder", size: [0.3, 0.3, 0.3] } },
-  { id: "stick", emoji: "🥢", label: "Stick", part: { shape: "cylinder", size: [0.04, 0.45, 0.04], sides: 10 } },
-  { id: "cone", emoji: "🔺", label: "Cone", part: { shape: "cylinder", size: [0.3, 0.3, 0.3], top: 0 } },
-  { id: "hex", emoji: "⬢", label: "Hexagon", part: { shape: "cylinder", size: [0.3, 0.1, 0.3], sides: 6 } },
-  { id: "ball", emoji: "⚪", label: "Ball", part: { shape: "ball", size: [0.3, 0.3, 0.3] } },
-  { id: "dome", emoji: "◓", label: "Dome", part: { shape: "dome", size: [0.3, 0.15, 0.3] } },
-  { id: "ring", emoji: "⭕", label: "Ring", part: { shape: "ring", size: [0.3, 0.05, 0.3] } },
-  { id: "wedge", emoji: "📐", label: "Wedge", part: { shape: "wedge", size: [0.3, 0.3, 0.3] } },
-  { id: "light", emoji: "💡", label: "Light", part: { shape: "light", size: [0.08, 0.08, 0.08], color: "#FFD9A0", power: 2, reach: 3.5 } },
-  { id: "text", emoji: "🔤", label: "Text", part: { shape: "text", size: [0.5, 0.18, 0.01], text: "Hello!", color: "#3D7DCA", fg: "#FFFFFF" } },
-  { id: "character", emoji: "🙂", label: "Someone", part: { shape: "character", size: [0.5, 1.1, 0.4], look: 1, act: "idle", pose: "stand" } },
+  { id: "box", icon: "box", label: "Box", part: { shape: "box", size: [0.3, 0.3, 0.3], round: 0.02 } },
+  { id: "plank", icon: "minus", label: "Plank", part: { shape: "box", size: [0.6, 0.04, 0.3], round: 0.01 } },
+  { id: "cylinder", icon: "cylinder", label: "Cylinder", part: { shape: "cylinder", size: [0.3, 0.3, 0.3] } },
+  { id: "stick", icon: "slash", label: "Stick", part: { shape: "cylinder", size: [0.04, 0.45, 0.04], sides: 10 } },
+  { id: "cone", icon: "cone", label: "Cone", part: { shape: "cylinder", size: [0.3, 0.3, 0.3], top: 0 } },
+  { id: "hex", icon: "hexagon", label: "Hexagon", part: { shape: "cylinder", size: [0.3, 0.1, 0.3], sides: 6 } },
+  { id: "ball", icon: "circle", label: "Ball", part: { shape: "ball", size: [0.3, 0.3, 0.3] } },
+  { id: "dome", icon: "circle-dashed", label: "Dome", part: { shape: "dome", size: [0.3, 0.15, 0.3] } },
+  { id: "ring", icon: "torus", label: "Ring", part: { shape: "ring", size: [0.3, 0.05, 0.3] } },
+  { id: "wedge", icon: "triangle-right", label: "Wedge", part: { shape: "wedge", size: [0.3, 0.3, 0.3] } },
+  { id: "light", icon: "lightbulb", label: "Light", part: { shape: "light", size: [0.08, 0.08, 0.08], color: "#FFD9A0", power: 2, reach: 3.5 } },
+  { id: "text", icon: "type", label: "Text", part: { shape: "text", size: [0.5, 0.18, 0.01], text: "Hello!", color: "#3D7DCA", fg: "#FFFFFF" } },
+  { id: "character", icon: "user", label: "Someone", part: { shape: "character", size: [0.5, 1.1, 0.4], look: 1, act: "idle", pose: "stand" } },
 ];
 export const FINISHES = ["matte", "shiny", "metal", "glass", "glow"];
 
@@ -106,8 +106,8 @@ export function partMesh(p, color, glow, mesh, material = null) {
 }
 // ── Worn by a character: wear says where (0, 0, 0 of the asset = that point; +z = their front) ──
 export const WEAR = {
-  head: "🎩 On the head (a hat)", face: "👓 On the face", chest: "👔 On the chest", back: "🎒 On the back",
-  hand: "✋ In the hand", waist: "👖 At the waist",
+  head: ":crown: On the head (a hat)", face: ":glasses: On the face", chest: ":shirt: On the chest", back: ":backpack: On the back",
+  hand: ":hand-grab: In the hand", waist: ":shirt: At the waist",
 };
 /** A group on character c where an asset worn there goes (head: on top of the skull, like the hats). */
 export function wearGroup(c, wear) {
@@ -122,7 +122,7 @@ export function wearGroup(c, wear) {
 }
 /** The colours a worn asset can take from the look: color: "topColor" | "pantsColor" | "fur". */
 export const lookColors = (L) => ({ topColor: L.topColor, pantsColor: L.pantsColor, fur: L.fur });
-export const LOOK_COLORS = { topColor: "👕 Their top's colour", pantsColor: "👖 Their trousers' colour", fur: "🐾 Their fur" };
+export const LOOK_COLORS = { topColor: ":shirt: Their top's colour", pantsColor: ":shirt: Their trousers' colour", fur: ":paw-print: Their fur" };
 
 /** A part's colour: a colour (#…) or the name of one of the asset's colour settings (p, else its default). */
 export const colorOf = (model, part, p = {}, key = "color") => (typeof part[key] !== "string" ? "#C8B8A0" : part[key].startsWith("#") ? part[key] : p[part[key]] ?? model.params?.[part[key]]?.default ?? "#C8B8A0");

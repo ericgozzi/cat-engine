@@ -1,9 +1,9 @@
 <script setup>
-// Boxes and arrows, read top to bottom: a script's (ScriptView.vue) or a world's story (WorldPage.vue's 🎬 Story).
+// Boxes and arrows, read top to bottom: a script's (ScriptView.vue) or a world's story (WorldPage.vue's :clapperboard: Story).
 // On the left the boxes this kind of graph has (click one: under the picked box, joined to it; or drag it in); in
 // the middle the graph: drag a box's bottom dot onto another's top dot to join them, drag the boxes about, Del takes
 // out what's picked. Each box's settings are on it (ScriptNode.vue). editor: the edits (script.js makeEditor), on doc.
-// live: the boxes going now (▶): they light up, and the graph follows them (followAt: how far down the graph's own
+// live: the boxes going now (:play:): they light up, and the graph follows them (followAt: how far down the graph's own
 // area the box is kept, 0.5 the middle).
 import { ref, computed, watch, provide } from "vue";
 import { VueFlow, useVueFlow, MarkerType } from "@vue-flow/core";
@@ -45,7 +45,7 @@ const problems = computed(() => {
   }
   for (const n of nodesOf.value) {
     if (out[n.id]) continue;
-    if (SCRIPT_NODES[n.type] && !allowed.value.has(n.type)) { out[n.id] = props.kind === "world" ? "a script's box: put it in a script, and ▶ play that" : "a world's box: it goes in a world's story"; continue; }
+    if (SCRIPT_NODES[n.type] && !allowed.value.has(n.type)) { out[n.id] = props.kind === "world" ? "a script's box: put it in a script, and play that" : "a world's box: it goes in a world's story"; continue; }
     const miss = missingFields(n);
     if (miss.length) out[n.id] = `needs: ${miss.join(", ")}`;
   }
@@ -70,7 +70,7 @@ watch([() => props.doc, () => props.live, () => props.names], () => { sync(); if
 let wantFit = true;
 function ready() { if (wantFit && nodes.value.length) { wantFit = false; setTimeout(() => fitView({ padding: 0.2, maxZoom: 1 }), 30); } }
 const pane = ref(null);
-// (▶: the graph follows the box that's going)
+// (:play:: the graph follows the box that's going)
 watch(() => props.live, (on) => {
   const n = nodesOf.value.find((x) => on.has(x.id) && SCRIPT_NODES[x.type]?.group !== "when");
   if (!n || !props.follow || !pane.value) return;
@@ -129,7 +129,7 @@ function example() {
         <h3>{{ grp.title }}</h3>
         <button v-for="[type, n] in grp.items" :key="type" class="add" :class="grp.g" draggable="true"
           :title="grp.g === 'when' ? 'Starts a chain: click, or drag it in' : pickedNode ? `Under ${pickedNode.id}, joined to it (or drag it in)` : 'Click: in the middle; or drag it where it goes'"
-          @click="add(type)" @dragstart="dragStart($event, type)">{{ n.emoji }} {{ n.label }}</button>
+          @click="add(type)" @dragstart="dragStart($event, type)"><Icon :name="n.icon" /> {{ n.label }}</button>
       </template>
     </aside>
     <div ref="pane" class="graph" @dragover.prevent @drop.prevent="drop">
@@ -142,9 +142,9 @@ function example() {
         <Controls :show-interactive="false" />
       </VueFlow>
       <div v-if="!nodesOf.length" class="empty">
-        <p v-if="kind === 'world'">No story yet. Start with <b>▶ When it starts</b>, then <b>📜 Play a script</b> boxes, one under the other: each one plays once the one before has ended (a script that can end more than one way has a way out for each).</p>
-        <p v-else>Nothing happens yet. Start with <b>▶ When it starts</b> on the left, then the boxes for what's done, one under the other. Drag a box's bottom dot onto another's top dot to join them.</p>
-        <button class="btn go" @click="example">＋ Start with an example</button>
+        <p v-if="kind === 'world'">No story yet. Start with <b><Icon name="play" /> When it starts</b>, then <b><Icon name="script" /> Play a script</b> boxes, one under the other: each one plays once the one before has ended (a script that can end more than one way has a way out for each).</p>
+        <p v-else>Nothing happens yet. Start with <b><Icon name="play" /> When it starts</b> on the left, then the boxes for what's done, one under the other. Drag a box's bottom dot onto another's top dot to join them.</p>
+        <button class="btn go" @click="example"><Icon name="plus" /> Start with an example</button>
       </div>
       <slot />
     </div>

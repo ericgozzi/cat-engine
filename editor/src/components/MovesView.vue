@@ -1,5 +1,5 @@
 <script setup>
-// 🕺 An animation, played by someone on their own (the engine's own player: playMove on basePose), with the timeline
+// :music: An animation, played by someone on their own (the engine's own player: playMove on basePose), with the timeline
 // under it: its keys (◆), the playhead, and a track per joint movement (shoulder in front, to the side, round itself…:
 // its own keys, coloured like its ring; drag one in time, double-click the track: a key of it alone, Del: out). Click a ◆ (or a joint on them: a key is made at the playhead) and bend the
 // joints with the rings: one per way it turns (its numbers: the shoulder's red ring raises the arm in front, the blue one
@@ -17,6 +17,7 @@ import { state, clone, open, moveFile } from "../store.js";
 import { M, live, shown, draftAt } from "../moves.js";
 import * as A from "../actions.js";
 import CurveEditor from "./CurveEditor.vue";
+import { badgeText } from "@engine/core/badge.js";
 
 const el = ref(null), track = ref(null);
 const head = ref(0), time = ref(0);
@@ -288,7 +289,7 @@ const LETTER = { x: "#D33A2C", y: "#2E7D4F", z: "#3D6FC4" };
 const allLanes = ref(false), selLane = ref(null);
 
 // ── the panel under them: how tall (drag its top edge), and in it what the tracks leave the curve (drag the line
-// between); what's shown: "both" (◆ the tracks above 〰 the picked one's curve) | "tracks" | "curves"; kept for next time ──
+// between); what's shown: "both" (◆ the tracks above :audio-waveform: the picked one's curve) | "tracks" | "curves"; kept for next time ──
 const PANEL = { edit: 340, lanes: 130, view: "both" };
 const P = reactive({ ...PANEL, ...(() => { try { return JSON.parse(localStorage.getItem("moves-panels")) || {}; } catch { return {}; } })() });
 const view = computed({ get: () => P.view, set: (v) => { P.view = v; keepPanel(); } });
@@ -307,7 +308,7 @@ function resizePanel(which, e) {
   g.addEventListener("pointerup", up);
 }
 const unsizePanel = (which) => { P[which] = PANEL[which]; keepPanel(); };
-// another animation, from here (the list under the view is gone: this, or 📂 at the top)
+// another animation, from here (the list under the view is gone: this, or :folder-open: at the top)
 const moveList = computed(() => (state.version, MOVE_LIST));
 const openMove = (id) => open(moveFile(id));
 const curveLane = computed(() => lanes.value.find((l) => l.name === selLane.value) || lanes.value[0] || null);
@@ -482,18 +483,18 @@ onBeforeUnmount(() => {
   <div ref="root" class="moves" :style="{ gridTemplateRows: `minmax(0, 1fr) ${P.edit}px` }">
     <div class="stage">
       <div ref="el" class="canvas" />
-      <p class="banner soft">Click a joint, drag a ring (the arm: <b style="color: #D33A2C">in front</b> · <b style="color: #3D6FC4">to the side</b> · <b style="color: #2E7D4F">round itself</b>; <kbd>Shift</kbd> free) · <kbd>Space</kbd> play · <kbd>←</kbd> <kbd>→</kbd> keys · <kbd>M</kbd> mirror</p>
+      <p class="banner soft">Click a joint, drag a ring (the arm: <b style="color: #D33A2C">in front</b> · <b style="color: #3D6FC4">to the side</b> · <b style="color: #2E7D4F">round itself</b>; <kbd>Shift</kbd> free) · <kbd>Space</kbd> play · <kbd><Icon name="arrow-left" /></kbd> <kbd><Icon name="arrow-right" /></kbd> keys · <kbd>M</kbd> mirror</p>
     </div>
     <div class="tools">
-      <select class="which" :value="mv.id" title="Another animation (or 📂 at the top)" aria-label="Which animation" @change="openMove($event.target.value)">
-        <option v-for="m in moveList" :key="m.id" :value="m.id">{{ m.emoji || "🕺" }} {{ m.label || m.id }}</option>
+      <select class="which" :value="mv.id" title="Another animation (or at the top)" aria-label="Which animation" @change="openMove($event.target.value)">
+        <option v-for="m in moveList" :key="m.id" :value="m.id">{{ badgeText(m) }} {{ m.label || m.id }}</option>
       </select>
       <span class="what"><small>anyone does it as <code>{{ mv.id }}</code></small></span>
-      <button class="btn" :class="{ on: M.playing }" title="Space" @click="M.playing = !M.playing">{{ M.playing ? "⏸ Pause" : "▶ Play" }}</button>
+      <button class="btn" :class="{ on: M.playing }" title="Space" @click="M.playing = !M.playing"><Label :text="M.playing ? ':pause: Pause' : ':play: Play'" /></button>
       <span class="seg">
         <button v-for="s in [0.25, 0.5, 1]" :key="s" :class="{ on: M.speed === s }" @click="M.speed = s">{{ s === 1 ? "1 ×" : s === 0.5 ? "½ ×" : "¼ ×" }}</button>
       </span>
-      <button class="btn" title="A key where the playhead is (K)" @click="A.addMoveKey(now())">＋ Key <kbd>K</kbd></button>
+      <button class="btn" title="A key where the playhead is (K)" @click="A.addMoveKey(now())"><Icon name="plus" /> Key <kbd>K</kbd></button>
     </div>
     <div class="editor">
     <div class="gutter" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resizePanel('edit', $event)" @dblclick="unsizePanel('edit')" />
@@ -510,9 +511,9 @@ onBeforeUnmount(() => {
       <label class="all" title="Every joint movement, not only the ones this animation moves (double-click a track: a key of it alone)"><input v-model="allLanes" type="checkbox"> all</label>
     </div>
     <div class="views">
-      <button :class="{ on: view === 'both' }" title="The tracks, and under them the picked one's curve" @click="view = 'both'">◆ + 〰 Both</button>
-      <button :class="{ on: view === 'tracks' }" title="Each joint movement's keys" @click="view = 'tracks'">◆ Tracks</button>
-      <button :class="{ on: view === 'curves' }" title="The picked track's curve: how it goes from key to key (ease, auto, bézier…)" @click="view = 'curves'">〰 Curves</button>
+      <button :class="{ on: view === 'both' }" title="The tracks, and under them the picked one's curve" @click="view = 'both'"><Icon name="diamond" /><Icon name="audio-waveform" /> Both</button>
+      <button :class="{ on: view === 'tracks' }" title="Each joint movement's keys" @click="view = 'tracks'"><Icon name="diamond" /> Tracks</button>
+      <button :class="{ on: view === 'curves' }" title="The picked track's curve: how it goes from key to key (ease, auto, bézier…)" @click="view = 'curves'"><Icon name="audio-waveform" /> Curves</button>
       <select v-if="view !== 'tracks' && lanes.length" :value="curveLane?.name" title="Whose curve (or click a track)" aria-label="Which joint's curve" @change="selLane = $event.target.value">
         <option v-for="l in lanes" :key="l.name" :value="l.name">{{ l.label }}</option>
       </select>

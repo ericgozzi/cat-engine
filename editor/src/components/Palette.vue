@@ -3,6 +3,7 @@
 // go through them, Enter or a click does it, Esc (or a click elsewhere) closes it. at: where it opens (the mouse),
 // else at the top in the middle.
 import { computed, ref, watch, onMounted, nextTick } from "vue";
+import { plainLabel } from "../icons.js";
 
 const props = defineProps({ items: { type: Array, required: true }, title: { type: String, default: "" }, at: { type: Object, default: null }, placeholder: { type: String, default: "Find…" } });
 const emit = defineEmits(["close"]);
@@ -10,7 +11,7 @@ const q = ref(""), on = ref(0), input = ref(null), listEl = ref(null), box = ref
 
 const shown = computed(() => {
   const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
-  const hit = (it) => { const t = `${it.group} ${it.label} ${it.hint || ""} ${it.keys || ""}`.toLowerCase(); return words.every((w) => t.includes(w)); };
+  const hit = (it) => { const t = `${plainLabel(it.group)} ${it.label} ${it.hint || ""} ${it.keys || ""}`.toLowerCase(); return words.every((w) => t.includes(w)); };
   // (each group together, in the order the groups first come)
   const order = new Map();
   for (const it of props.items) if (!order.has(it.group)) order.set(it.group, order.size);
@@ -58,9 +59,9 @@ onMounted(async () => {
       <input ref="input" v-model="q" type="text" :placeholder="placeholder" :aria-label="placeholder" @keydown="keys">
       <div ref="listEl" class="list">
         <template v-for="g in groups" :key="g.name">
-          <div class="group">{{ g.name }}</div>
+          <div class="group"><Label :text="g.name" :size="12" /></div>
           <button v-for="{ it, k } in g.items" :key="k" class="item" :class="{ on: k === on }" @pointerenter="on = k" @click="run(it)">
-            <span class="em">{{ it.emoji }}</span><span class="label">{{ it.label }}</span><small v-if="it.hint || it.keys">{{ it.keys || it.hint }}</small>
+            <span class="em"><Badge v-if="it.badge" :of="it" :size="14" /><Icon v-else :name="it.icon" :size="14" /></span><span class="label">{{ it.label }}</span><small v-if="it.hint || it.keys">{{ it.keys || it.hint }}</small>
           </button>
         </template>
         <p v-if="!shown.length" class="none">Nothing like that</p>

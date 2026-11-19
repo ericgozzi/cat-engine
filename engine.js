@@ -7,6 +7,7 @@ export * from "./core/mesh.js";
 export * from "./core/parts.js";
 export * from "./core/materials.js";
 export * from "./core/sun.js";
+export * from "./core/badge.js";
 export * from "./characters/character.js";
 export * from "./characters/walker.js";
 export { createSceneView, createIslandView } from "./scene/view.js";

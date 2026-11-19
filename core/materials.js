@@ -12,10 +12,10 @@ import * as THREE from "three";
 import { MATERIALS } from "../registry.js";
 
 export const PATTERNS = {
-  none: "— plain", grain: "🪵 Wood grain", planks: "🟫 Planks", tiles: "🔲 Tiles", bricks: "🧱 Bricks", stripes: "🟰 Stripes",
-  checks: "🏁 Checks", dots: "🔴 Dots", weave: "🧶 Woven", speckle: "✨ Speckled",
+  none: "— plain", grain: ":rectangle-horizontal: Wood grain", planks: ":rows-3: Planks", tiles: ":grid-2x2: Tiles", bricks: ":brick-wall: Bricks", stripes: ":equal: Stripes",
+  checks: ":grid-3x3: Checks", dots: ":circle-dot: Dots", weave: ":spool: Woven", speckle: ":sparkles: Speckled",
 };
-export const MATERIAL_GROUPS = { wood: "🪵 Wood", fabric: "🧶 Fabric", metal: "🔩 Metal", stone: "🪨 Stone & tiles", glass: "🫙 Glass & glaze", nature: "🌿 Nature", paint: "🎨 Paint", made: "🧩 Made" };
+export const MATERIAL_GROUPS = { wood: ":rectangle-horizontal: Wood", fabric: ":spool: Fabric", metal: ":wrench: Metal", stone: ":mountain: Stone & tiles", glass: ":glass-water: Glass & glaze", nature: ":leaf: Nature", paint: ":palette: Paint", made: ":puzzle: Made" };
 
 /**
  * The material a part is made of (its definition, or null): part.material is "@oak" (the scene's own materials, then

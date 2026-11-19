@@ -16,7 +16,7 @@ async function show() {
   document.getElementById("version").textContent = version;
   const ul = document.getElementById("recent");
   ul.innerHTML = recent.map((r, i) => `<li data-i="${i}" title="${esc(r.folder)}">
-      <span class="badge">${r.emoji ? esc(r.emoji) : svg("clapperboard", 18)}</span>
+      <span class="badge">${r.badge?.emoji ? esc(r.badge.emoji) : svg(ICONS[r.badge?.icon] ? r.badge.icon : "clapperboard", 18)}</span>
       <span class="what"><b>${esc(r.name)}</b><small>${r.scenes} scene${r.scenes === 1 ? "" : "s"}${r.label ? ` · ${esc(r.label)}` : ""} · ${esc(r.folder)}</small></span>
       <span class="when">${ago(r.opened)}</span>
       <button class="tool" data-reveal="${i}" title="Show the folder">${svg("folder", 15)}</button>

@@ -1,6 +1,6 @@
 // The editor's 3D view: the scene as the engine builds it (loadScene), a camera that goes like Blender's (middle-drag
 // to turn round, Shift + middle-drag or right-drag to pan, wheel to zoom; Alt + left-drag stands in for the middle
-// button; the numpad's 1 3 7 look from the front, the side, the top (Ctrl: the other side), 5 flat ↔ in perspective,
+// button; the numpad's 1 3 7 look from the front, the side, the top (Ctrl: the other side), 5 flat :arrow-left-right: in perspective,
 // 2 4 6 8 turn it, . frames what's picked, Home all of it; or click the axes in the corner, drag them to turn), a grid,
 // and on top: the walking network, the spots and the places. Click something to pick it: a placed thing, one of the
 // scene's own parts, a local, a spot or a place; Shift-click or drag a box for more (Ctrl + a box: fewer). Picked: G
@@ -12,7 +12,7 @@
 // its sun and its lights, drawn and picked like things (each moves with the gizmo or G; a camera and a spot light have
 // a second handle: where they look). The scene's sun and sky light the view; Numpad 0 looks through the camera that's
 // live (the main one, or the cuts', at the playhead, as keyed), or through one of them.
-// The scene stands still while you edit; ▶ Play runs it (locals, what moves on its own).
+// The scene stands still while you edit; :play: Play runs it (locals, what moves on its own).
 // A route picked: its steps joined in order, a dot each (a stay: a ring, with the way they face); drag the picked one.
 // Walls mode: the plan instead (walls stand up, a wall or a room's floor can be picked, a wall's ends dragged; the
 // drawing tools: a wall click by click, a room corner to corner; snaps to 5 cm and to the walls' ends).
@@ -32,8 +32,9 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { loadScene, buildGround, groundHeight, placer, defaultLook, TIMELINE_PROPS, restOf, animationLength, walkRoute, createLighting, lightingOf, CAMERA_FOV, camerasOf, cameraPose, cameraAt } from "@engine/index.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { createMeshView } from "./meshview.js";
+import { iconSvg } from "./icons.js";
 
-const ARCH_KINDS = ["column", "beam", "terrace", "pool", "bed"];   // (🏗 engine/scene/outdoor.js)
+const ARCH_KINDS = ["column", "beam", "terrace", "pool", "bed"];   // (:construction: engine/scene/outdoor.js)
 const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C", BLUE = "#3D7DCA";
 // the routes, in paths mode: the cast's first one, the second, alone; the locals'
 const ROUTE_COLORS = { steps: RED, steps2: BLUE, solo: "#B0407A", local: GREEN };
@@ -96,9 +97,9 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   grid.position.y = -0.005;
   grid.userData.overlay = true;
   scene.add(grid);
-  // 🏢 the floor being worked on (setFloor): its height, where what's above it is cut away, its id and the ground floor's
-  const planSnap = { grid: 0.05, angle: 15 };   // (🧲 drawing the plan: setPlanSnap)
-  let wallsShown = "cutaway";   // (🧱 the walls: setWalls)
+  // :building: the floor being worked on (setFloor): its height, where what's above it is cut away, its id and the ground floor's
+  const planSnap = { grid: 0.05, angle: 15 };   // (:magnet: drawing the plan: setPlanSnap)
+  let wallsShown = "cutaway";   // (:brick-wall: the walls: setWalls)
   const floor = { y: 0, cut: null, level: null, ground: null, levels: [] }, cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
 
   const world = new THREE.Group();      // the scene being edited (loadScene's root) and the overlays
@@ -166,7 +167,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     (onBatch || ((_, fn) => fn()))(`moved ${list.length} things`, () => list.forEach(([s, o]) => commitOne(s, o)));
   }
 
-  // ✏️ a mesh part's shape being edited (meshview.js): meshCfg = { part, emode, sel, sym, xray } or null
+  // :pencil: a mesh part's shape being edited (meshview.js): meshCfg = { part, emode, sel, sym, xray } or null
   let meshCfg = null;
   const meshView = createMeshView({ scene, cam: () => camera, renderer, controls, mover, onPick: (ids, add, box) => onMeshPick?.(ids, add, box), onMoved: (pts, what) => onMeshMoved?.(pts, what) });
 
@@ -283,7 +284,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     controls.update();
   }
 
-  // ── the camera: in perspective ↔ flat, the views along the axes (the numpad), turning by steps ──
+  // ── the camera: in perspective :arrow-left-right: flat, the views along the axes (the numpad), turning by steps ──
   const HALF = THREE.MathUtils.degToRad(persp.fov / 2);
   const eyeDir = () => { const v = camera.position.clone().sub(controls.target); return v.lengthSq() > 1e-12 ? v.normalize() : new THREE.Vector3(0.62, 0.72, 0.62).normalize(); };
   /** How far the eye is (flat: as far as the perspective one would be to see as much). */
@@ -367,7 +368,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     const cs = camerasOf(j), cam = typeof i === "string" ? cs.find((c) => c.name === i) : cs[i];
     return cam ? cameraPose(j, cam, t) : null;
   }
-  // a camera: the same one as in 🌍 World (cameramark.js), pointing along +z
+  // a camera: the same one as in :earth: World (cameramark.js), pointing along +z
   function cameraMark(fov, i, color, projection) {
     const g = cameraShape({ fov, projection, color, size: mode === "cameras" ? 1.7 : 0.7 });
     for (const m of g.userData.solids) m.userData.pick = { kind: "camera", i };
@@ -426,7 +427,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       m.line.geometry.setFromPoints([vA.set(...cam.at), vB.set(...cam.look)]);
       m.line.computeLineDistances();
     }
-    // (📷 cameras mode: only the cameras)
+    // (:camera: cameras mode: only the cameras)
     const others = mode !== "cameras";
     if (marks3.sun) marks3.sun.visible = marks3.sunLine.visible = others;
     for (const m of marks3.lights) { m.g.visible = others; if (m.look) m.look.visible = m.line.visible = others; }
@@ -451,7 +452,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     return l && (s.look ? l.look : l.at);
   }
 
-  // ── 💡 the lights: a preview (night, which are off; never saved) and three.js's helpers ──
+  // ── :lightbulb: the lights: a preview (night, which are off; never saved) and three.js's helpers ──
   let lit = { night: 0, off: [] };
   const litOff = (key) => lit.off.includes(key);
   const MOON = { sun: new THREE.Color("#9DB4FF"), sky: new THREE.Color("#3A4A80"), ground: new THREE.Color("#22222E"), bg: new THREE.Color("#1B2340"), day: new THREE.Color("#D9E2EC") };
@@ -542,10 +543,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     labels.push({ d, at });
   }
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
-  // 🏢 on the floor being worked on? (no level: the ground floor), and the height of what's on a floor
+  // :building: on the floor being worked on? (no level: the ground floor), and the height of what's on a floor
   const onThisFloor = (x) => (x?.level ?? floor.ground) === (floor.level ?? floor.ground);
   const yOf = (x) => (x?.level == null ? 0 : (current?.json.levels || []).find((l) => l.id === x.level)?.y ?? 0);
-  // 📏 the measurements kept on the plan: a line with a tick at each end, its length in its middle (this floor's)
+  // :ruler: the measurements kept on the plan: a line with a tick at each end, its length in its middle (this floor's)
   const dimLines = new THREE.Group();
   dimLines.userData.overlay = true;
   world.add(dimLines);
@@ -559,10 +560,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: "#3A3F4A", depthTest: false }));
       line.renderOrder = 7;
       dimLines.add(line);
-      label(`📏 ${l.toFixed(2)} m`, new THREE.Vector3((ax + bx) / 2, y, (az + bz) / 2));
+      label(`${iconSvg("ruler", 11)} ${l.toFixed(2)} m`, new THREE.Vector3((ax + bx) / 2, y, (az + bz) / 2));
     }
   }
-  // 👁 the layers (Architecture's eye bar): the furniture, the walls, outdoors, the measurements, each shown or not
+  // :eye: the layers (Architecture's eye bar): the furniture, the walls, outdoors, the measurements, each shown or not
   function layerOf(o) {
     const u = o.userData;
     if (u.wall !== undefined) return "walls";
@@ -618,7 +619,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     draftLabel.style.left = `${((v.x + 1) / 2) * w}px`; draftLabel.style.top = `${((1 - v.y) / 2) * h}px`;
   }
 
-  // 🧭 a walk: a thick orange line along it, an arrow at its end; the points it can't reach, red rings
+  // :compass: a walk: a thick orange line along it, an arrow at its end; the points it can't reach, red rings
   const walkLine = new THREE.Group();
   walkLine.userData.overlay = true;
   world.add(walkLine);
@@ -700,12 +701,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       marks.add(m);
     }
   }
-  // the axes in the corner: click one to look along it, drag them to turn round; under them, how you look (click: flat ↔ perspective)
+  // the axes in the corner: click one to look along it, drag them to turn round; under them, how you look (click: flat :arrow-left-right: perspective)
   const NAV = 96, NAV_H = 112;
   const nav = document.createElement("canvas");
   nav.width = NAV * devicePixelRatio; nav.height = NAV_H * devicePixelRatio;
   Object.assign(nav.style, { position: "absolute", top: "56px", right: "10px", width: `${NAV}px`, height: `${NAV_H}px`, cursor: "pointer", touchAction: "none" });
-  nav.title = "Click an axis: look along it · drag: turn round · click the words: flat ↔ in perspective";
+  nav.title = "Click an axis: look along it · drag: turn round · click the words: flat or in perspective";
   el.appendChild(nav);
   const navCtx = nav.getContext("2d");
   const NAV_AXES = [
@@ -794,14 +795,14 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (on("paths")) {
       for (const [a, b, meta] of data.edges) {
         const A = data.nodes[a], B = data.nodes[b];
-        if (A && B && !onShownFloor(A[2] ?? 0) && !onShownFloor(B[2] ?? 0)) continue;   // (🏢 another floor's: a stair down from here still shows)
+        if (A && B && !onShownFloor(A[2] ?? 0) && !onShownFloor(B[2] ?? 0)) continue;   // (:building: another floor's: a stair down from here still shows)
         if (!A || !B) continue;
-        const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(A[0], Y + (A[2] ?? 0), A[1]), new THREE.Vector3(B[0], Y + (B[2] ?? 0), B[1])]);   // (at their heights: 🏢 a floor, a stair)
-        const color = meta?.crossing ? YELLOW : meta?.use?.includes("drive") ? RED : meta?.use && !meta.use.includes("walk") ? GREEN : NAVY;   // (🛣 who uses it)
+        const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(A[0], Y + (A[2] ?? 0), A[1]), new THREE.Vector3(B[0], Y + (B[2] ?? 0), B[1])]);   // (at their heights: :building: a floor, a stair)
+        const color = meta?.crossing ? YELLOW : meta?.use?.includes("drive") ? RED : meta?.use && !meta.use.includes("walk") ? GREEN : NAVY;   // (:road: who uses it)
         const picked = sel?.kind === "link" && ((sel.a === a && sel.b === b) || (sel.a === b && sel.b === a));
         const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: picked ? YELLOW : color, depthTest: false }));
         l.renderOrder = picked ? 7 : 5;
-        if (mode === "paths") l.userData.pick = { kind: "link", a, b };   // (🔗 click it)
+        if (mode === "paths") l.userData.pick = { kind: "link", a, b };   // (:link: click it)
         if (meta?.oneWay) {   // (one way: an arrow in its middle, from a to b)
           const hA = A[2] ?? 0, hB = B[2] ?? 0, len = Math.hypot(B[0] - A[0], B[1] - A[1]);
           const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 10), flat(color));
@@ -824,7 +825,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     }
     if (on("spots")) {
       for (const [name, s] of Object.entries(data.spots)) {
-        if (!onShownFloor(s.y || 0)) continue;   // (🏢 another floor's)
+        if (!onShownFloor(s.y || 0)) continue;   // (:building: another floor's)
         if (off("spot", name)) continue;
         const m = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 3), flat(GREEN));
         m.rotation.set(Math.PI / 2, 0, 0);
@@ -954,7 +955,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   drawing.visible = false;
   world.add(drawing);
   /** Where a point goes: on a wall's end within 15 cm, else on the 5 cm grid. */
-  // 🧲 Snapping the plan: what's on the floor worked on (walls' ends, rooms' and landings' corners: points; walls and
+  // :magnet: Snapping the plan: what's on the floor worked on (walls' ends, rooms' and landings' corners: points; walls and
   // rooms' edges: lines), how near counts (some pixels on the screen, whatever the zoom), and where it snapped last (shown)
   let lastSnap = null;   // { at: [x, z], kind: "point" | "line" | "aligned" | null, guides: [[[x, z], [x, z]]] }
   const SNAP_PX = 14;
@@ -1013,7 +1014,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   function snap(x, z) { lastSnap = snapPoint(x, z); return lastSnap.at; }
   // a link drawn by hand (in the file's paths), not one a road, the stairs or a placed thing make
   const ownLink = ({ a, b }) => (current?.json.paths?.edges || []).some(([p, q]) => (p === a && q === b) || (p === b && q === a));
-  // 🧲 dragging a wall's end or a room's corner: it snaps as drawing does (not onto itself, nor what moves with it)
+  // :magnet: dragging a wall's end or a room's corner: it snaps as drawing does (not onto itself, nor what moves with it)
   function planDrag(o) {
     if (mode !== "walls" || !current || !sel || mouse.shift) return;
     let opts = null;
@@ -1059,14 +1060,14 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     draftLine.geometry.dispose();
     draftLine.geometry = new THREE.BufferGeometry().setFromPoints(pts.map(([x, z]) => new THREE.Vector3(x, (poly ? groundY(x, z) : floor.y) + 0.06, z)));
   }
-  // ── 🌍 ground mode: the brush (⛰ sculpt: drag on the ground), its ring; the ground's height under a point ──
+  // ── :earth: ground mode: the brush (:mountain: sculpt: drag on the ground), its ring; the ground's height under a point ──
   let brush = { kind: "raise", radius: 0.8, strength: 0.5 }, stroke = null;
   const brushRing = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 48 }, (_, k) => new THREE.Vector3(Math.cos((k / 48) * Math.PI * 2), 0, Math.sin((k / 48) * Math.PI * 2)))),
     new THREE.LineBasicMaterial({ color: YELLOW, depthTest: false }));
   brushRing.renderOrder = 9;
   brushRing.visible = false;
   drawing.add(brushRing);
-  const groundY = (x, z) => (current?.json.ground ? groundHeight(stroke ? { relief: stroke.relief } : groundOf(current.json), x, z) : floor.y);   // (🌄 flattened under what's built)
+  const groundY = (x, z) => (current?.json.ground ? groundHeight(stroke ? { relief: stroke.relief } : groundOf(current.json), x, z) : floor.y);   // (:sunrise: flattened under what's built)
   // one dab of the brush at x, z: the heights near it (within its radius, softer to its edge) go up, down, even out, or level
   function dab(x, z) {
     const r = stroke.relief, step = r.step, R = brush.radius, h = r.h, key = (i, j) => `${i},${j}`;
@@ -1141,7 +1142,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (p) { drawPreview(p); drawAt = p; }
     if (stroke && p) dab(p[0], p[1]);
   });
-  // ⛰ sculpting: a stroke from the press to the release (the ground's heights then saved, one step)
+  // :mountain: sculpting: a stroke from the press to the release (the ground's heights then saved, one step)
   renderer.domElement.addEventListener("pointerdown", (e) => {
     if (tool !== "sculpt" || e.button !== 0 || e.altKey || !current?.json.ground) return;
     const p = floorPoint(e, false);
@@ -1224,7 +1225,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   }
   // ── hidden in the view (H): their objects not shown (nor picked: shown() leaves them out) ──
   let hiddenKeys = [], hiddenObjs = [], lockedKeys = [];
-  // 🔒 locked: a click goes through it, a box leaves it out
+  // :lock: locked: a click goes through it, a box leaves it out
   const locked = (s) => !!s && lockedKeys.includes(`${s.kind}:${s.i ?? s.name}`);
   function applyHidden() {
     for (const o of hiddenObjs) o.visible = true;
@@ -1243,7 +1244,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const partBase = (s, o) => { if (s.kind === "part") bases.set(o, { scale: o.scale.clone(), size: current.json.parts?.[s.i]?.size || [0.3, 0.3, 0.3] }); };
   /** Pick sel (the active one: its gizmo) and others (things) with it. */
   function select(next, others = more) {
-    const relink = sel?.kind === "link" || next?.kind === "link";   // (🔗 the picked link drawn yellow)
+    const relink = sel?.kind === "link" || next?.kind === "link";   // (:link: the picked link drawn yellow)
     more = others || [];
     for (const p of proxies.splice(0)) world.remove(p);
     selectOne(next);
@@ -1339,7 +1340,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (sel.kind === "node") {
       const n = current.data.nodes[sel.name];
       if (!n) return;
-      handle.position.set(n[0], n[2] ?? 0, n[1]);   // (where it is: 🏢 on its floor, up a stair)
+      handle.position.set(n[0], n[2] ?? 0, n[1]);   // (where it is: :building: on its floor, up a stair)
       handle.rotation.set(0, 0, 0);
       handle.visible = true;
       mover.attach(handle, { move: true, lift: true, turn: false });
@@ -1439,7 +1440,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const shown = (o) => { for (let x = o; x; x = x.parent) if (!x.visible || x.userData.overlay) return false; return true; };
-  // 🏢 the floor being worked on: drawing is on it (the ground plane at its height), and what's above it is cut away,
+  // :building: the floor being worked on: drawing is on it (the ground plane at its height), and what's above it is cut away,
   // like a plan: you see into it from above. A ray goes through what's cut away.
   const worldY = (y) => (current ? current.root.localToWorld(new THREE.Vector3(0, y, 0)).y : y);
   const notCut = (h) => !h.object.userData.faint;   // (a floor below, faint: seen through, not picked)
@@ -1450,7 +1451,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     renderer.clippingPlanes = [];   // (no section: what isn't on the floor is hidden, showFloors)
     showFloors();
   }
-  // 🏢 Only the floor worked on: what's above it hidden, what's below it faint. A wall, a room, a landing, stairs, a roof
+  // :building: Only the floor worked on: what's above it hidden, what's below it faint. A wall, a room, a landing, stairs, a roof
   // say their floor; anything else (furniture, its own parts) is on the highest floor at or under it.
   const faints = new Map();   // a material → its faint copy
   const floorIndexAt = (y) => { let k = 0; floor.levels.forEach((l, i) => { if (l.y - 0.1 <= y) k = i; }); return k; };
@@ -1544,7 +1545,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (!p) return;
       current.root.worldToLocal(p);
       const r2 = (v) => Math.round(v * 100) / 100;
-      onPlace({ x: r2(p.x), y: Math.abs(p.y - floor.y) > 0.05 ? r2(p.y) : floor.y, z: r2(p.z) });   // (🏢 on the floor worked on: at its height)
+      onPlace({ x: r2(p.x), y: Math.abs(p.y - floor.y) > 0.05 ? r2(p.y) : floor.y, z: r2(p.z) });   // (:building: on the floor worked on: at its height)
       return;
     }
     if (mode === "walls") {   // (through the furniture: the first wall or floor)
@@ -1640,7 +1641,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     cursor3d.scale.setScalar(across * 0.022);
   }
 
-  // ── 🧲 snapping: { on, to: "increment" | "grid" | "surface" | "corner" } (Shift: free, Ctrl: the other way) ──
+  // ── :magnet: snapping: { on, to: "increment" | "grid" | "surface" | "corner" } (Shift: free, Ctrl: the other way) ──
   let snapCfg = { on: true, to: "increment" }, dragStart = null;
   const GRID = 0.05;
   const snapping = (shift, ctrl) => snapCfg.on !== !!ctrl && !shift;
@@ -1913,7 +1914,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     },
     /** Look along an axis: "front" | "back" | "right" | "left" | "top" | "bottom" (flat, till you turn away). */
     view: setView,
-    /** Flat ↔ in perspective (the numpad's 5). */
+    /** Flat :arrow-left-right: in perspective (the numpad's 5). */
     toggleOrtho() { autoOrtho = false; setOrtho(camera !== ortho); },
     /** Turn round by steps (the numpad's 4 6 8 2): degrees round the up axis, up / down. */
     orbit: (round, up) => orbitBy(THREE.MathUtils.degToRad(round), THREE.MathUtils.degToRad(up)),
@@ -1923,7 +1924,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     everything: () => things().map((t) => t.sel),
     /** Hidden in the view: ["item:3", "group:legs"…]. */
     setHidden(keys) { hiddenKeys = [...keys]; applyHidden(); drawOverlay(); select(sel); },
-    /** 🔒 Not picked in the view: ["item:3", "spot:sofa0"…]. */
+    /** :lock: Not picked in the view: ["item:3", "spot:sofa0"…]. */
     setLocked(keys) { lockedKeys = [...keys]; },
     /** The 3D cursor, in the scene's numbers: { x, y, z }. */
     get cursor() {
@@ -1939,7 +1940,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       for (const o of objs) b.expandByObject(o);
       if (!b.isEmpty()) cursor3d.position.set(...b.getCenter(new THREE.Vector3()).setY(b.min.y).toArray().map((v) => Math.round(v * 100) / 100));
     },
-    /** ✏️ Editing a mesh part's shape: { part, emode, sel, sym, xray } (or null: not). */
+    /** :pencil: Editing a mesh part's shape: { part, emode, sel, sym, xray } (or null: not). */
     setMeshEdit(cfg) {
       const same = meshView.active && meshCfg?.part === cfg?.part;
       meshCfg = cfg;
@@ -1948,7 +1949,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     /** A mesh being edited shown with this shape, not saved yet (its outline while it's drawn). */
     liveMesh: (md) => meshView.live(md),
     setShow(s) { show = { ...show, ...s }; grid.visible = show.grid; current?.showRoofs?.(show.roofs !== false); applyLayers(); drawOverlay(); drawLabels(); },
-    /** 🧭 A walk to show: its points ([x, z, y]), ok (found: orange; else nothing), or null: none. */
+    /** :compass: A walk to show: its points ([x, z, y]), ok (found: orange; else nothing), or null: none. */
     setWalk(points, bad = []) { drawWalk(points, bad); },
     /** Placing: true (on what is clicked), "floor" (on the floor, through what stands there), or false. */
     setPlacing(on) { placing = on; renderer.domElement.style.cursor = on ? "crosshair" : ""; },
@@ -1992,10 +1993,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       const v = plain ? e[P.path[1]] : o[P.path[0]][P.path[1]];
       return P.deg ? Math.round(v * D * 10) / 10 : r3(v);
     },
-    /** The scene's time (▶, or where it was sought). */
+    /** The scene's time (:play:, or where it was sought). */
     get time() { return t; },
     setGizmo: (m) => mover.setMode(m),
-    /** 🧲 Snapping: { on, to: "increment" | "grid" | "surface" | "corner" }. */
+    /** :magnet: Snapping: { on, to: "increment" | "grid" | "surface" | "corner" }. */
     setSnap(cfg) { snapCfg = { ...snapCfg, ...cfg }; mover.setSnap(snapCfg.on, { move: snapCfg.to === "increment" }); },
     /** "things" (what's in the scene), "walls" (its plan), "paths", "lights" or "cameras". */
     setMode(m) {
@@ -2009,20 +2010,20 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       }
       mode = m; showFloors(); drawOverlay(); drawLabels(); drawHelpers(); select(sel);
     },
-    /** 🧲 Drawing the plan: { grid (m), angle (degrees) }. */
+    /** :magnet: Drawing the plan: { grid (m), angle (degrees) }. */
     setPlanSnap(s) { Object.assign(planSnap, s); },
-    /** 🧱 The walls: "up" (all full height), "cutaway" (each as it says) or "down" (all cut). */
+    /** :brick-wall: The walls: "up" (all full height), "cutaway" (each as it says) or "down" (all cut). */
     setWalls(m) { wallsShown = m; current?.showWalls?.(m); },
-    /** 🏢 The floor being worked on: { y: its height, cut: where what's above it is cut away (null: nothing is) }. */
+    /** :building: The floor being worked on: { y: its height, cut: where what's above it is cut away (null: nothing is) }. */
     setFloor({ y = 0, cut = null, level = null, ground = null, levels = [] } = {}) {
       Object.assign(floor, { y, cut, level, ground, levels });
       applyFloor();
       drawLabels();
       drawOverlay();   // (the walking network, the spots: this floor's)
     },
-    /** ⛰ The ground brush: { kind: "raise" | "lower" | "smooth" | "flatten", radius (m), strength (0 … 1) }. */
+    /** :mountain: The ground brush: { kind: "raise" | "lower" | "smooth" | "flatten", radius (m), strength (0 … 1) }. */
     setBrush(b) { brush = { ...brush, ...b }; brushRing.scale.setScalar(brush.radius); },
-    /** 💡 The lights, previewed (not saved): { night: 0 … 1, off: ["sun", "sky", "light:2", "item:3", "part:5"] }. */
+    /** :lightbulb: The lights, previewed (not saved): { night: 0 … 1, off: ["sun", "sky", "light:2", "item:3", "part:5"] }. */
     setLit(l) { lit = { night: l.night || 0, off: [...(l.off || [])] }; applyLit(); },
     /** Drawing: tool null | "wall" | "room", draft = the first point ([x, z]) or null. */
     setTool(t, d) { if (!t) showSnap(null); tool = t; draft = d; drawing.visible = !!t; brushRing.visible = t === "sculpt"; cursor.visible = t !== "sculpt"; brushRing.scale.setScalar(brush.radius); renderer.domElement.style.cursor = t ? "crosshair" : placing ? "crosshair" : ""; if (!d) drawPreview(cursor.position ? [cursor.position.x, cursor.position.z] : [0, 0]); },

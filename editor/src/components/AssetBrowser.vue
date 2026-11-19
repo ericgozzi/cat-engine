@@ -9,13 +9,13 @@ import { LIBRARY, ANIMALS, TOPS, PANTS, HATS, ACCS, normalizeLook } from "@engin
 import { NEW_SHAPES, NEW_MESHES, sharedMeshes, setLook } from "../actions.js";
 import { MOVE_LIST, MATERIAL_LIST, MATERIAL_GROUPS, materialSwatch } from "@engine/index.js";
 import { open, moveFile } from "../store.js";
-import { plainLabel } from "../icons.js";
+import { plainLabel, splitLabel } from "../icons.js";
 // an animation: the others (the engine's)
 const moveList = computed(() => (state.version, MOVE_LIST.filter((m) => !find.value || `${m.label} ${m.id}`.toLowerCase().includes(find.value.toLowerCase()))));
 const openMove = (id) => open(moveFile(id));
 // a character: what they can wear (a hat or an extra clicked again comes off)
 const look = computed(() => (state.doc === "character" ? normalizeLook(state.scene?.look, state.scene?.id) : null));
-const wardrobe = computed(() => [["animal", "🐾 Animals", ANIMALS], ["top", "👕 Tops", TOPS], ["pants", "👖 Trousers", PANTS], ["hat", "🎩 Hats", HATS], ["acc", "✨ Extras", ACCS]]
+const wardrobe = computed(() => [["animal", ":paw-print: Animals", ANIMALS], ["top", ":shirt: Tops", TOPS], ["pants", ":shirt: Trousers", PANTS], ["hat", ":crown: Hats", HATS], ["acc", ":sparkles: Extras", ACCS]]
   .map(([key, label, list]) => ({ key, label, items: list.filter((t) => !find.value || `${t.label} ${t.id}`.toLowerCase().includes(find.value.toLowerCase())) }))
   .filter((w) => w.items.length));
 const wear = (key, id) => setLook({ [key]: (key === "hat" || key === "acc") && look.value?.[key] === id ? "none" : id }, `wears ${id}`);
@@ -28,7 +28,7 @@ const kind = ref("all");
 const show = (k) => kind.value === "all" || kind.value === k;
 const KINDS = computed(() => (state.doc === "scene"
   ? [["all", "All", "boxes"], ["someone", "Someone", "person"], ["shapes", "Shapes", "shapes"], ["meshes", "Meshes", "spline"], ["materials", "Materials", "palette"],
-    ...Object.keys(groups.value).map((g) => [g, plainLabel(GROUPS[g] || g[0].toUpperCase() + g.slice(1)), (GROUPS[g] || "").split(" ")[0] || "box"])]
+    ...Object.keys(groups.value).map((g) => [g, plainLabel(GROUPS[g] || g[0].toUpperCase() + g.slice(1)), splitLabel(GROUPS[g] || "").icon || "box"])]
   : state.doc === "asset" ? [["all", "All", "boxes"], ["shapes", "Shapes", "shapes"], ["meshes", "Meshes", "spline"], ["materials", "Materials", "palette"]] : []));
 // the materials, by shelf, each with its swatch (drawn again only when it changes)
 const swatches = new Map();
@@ -37,7 +37,7 @@ const materials = computed(() => (state.version, Object.entries(MATERIAL_GROUPS)
   .map(([g, label]) => ({ g, label, items: MATERIAL_LIST.filter((m) => (m.group || "made") === g && (!find.value || `${m.label} ${m.id}`.toLowerCase().includes(find.value.toLowerCase()))) }))
   .filter((x) => x.items.length)));
 const openMaterial = (id) => { const f = state.materials.find((m) => m.id === id)?.file; if (f) open(f); };
-const GROUPS = { nature: "🌳 Nature", furniture: "🪑 Furniture", home: "🏠 Home", lights: "💡 Lights", people: "🙂 People", made: "🧩 Made" };
+const GROUPS = { nature: ":tree: Nature", furniture: ":armchair: Furniture", home: ":house: Home", lights: ":lightbulb: Lights", people: ":smile: People", made: ":puzzle: Made" };
 const groups = computed(() => {
   const g = {};
   for (const a of LIBRARY) {
@@ -70,7 +70,7 @@ const pick = (id) => {
         <div class="glabel"><Icon name="person" /> Animations</div>
         <div class="tiles">
           <button v-for="m in moveList" :key="m.id" class="tile" :class="{ on: state.scene?.id === m.id }" :title="m.label" @click="openMove(m.id)">
-            <span class="scr"><span class="em">{{ m.emoji }}</span></span><small>{{ m.label }}</small>
+            <span class="scr"><Badge :of="m" kind="move" :size="22" /></span><small>{{ m.label }}</small>
           </button>
         </div>
       </div>
@@ -92,7 +92,7 @@ const pick = (id) => {
         <div class="glabel"><Label :text="w.label" /></div>
         <div class="tiles">
           <button v-for="t in w.items" :key="t.id" class="tile" :class="{ on: look?.[w.key] === t.id }" :title="t.label" @click="wear(w.key, t.id)">
-            <span class="scr"><span class="em">{{ t.emoji }}</span></span><small>{{ t.label }}</small>
+            <span class="scr"><Badge :of="t" kind="asset" :size="22" /></span><small>{{ t.label }}</small>
           </button>
         </div>
       </div>
@@ -110,7 +110,7 @@ const pick = (id) => {
         <div class="glabel"><Icon name="shapes" /> Shapes <small v-if="state.placeInto"><Icon name="arrow-right" /> {{ state.placeInto }}</small></div>
         <div class="tiles">
           <button v-for="sh in NEW_SHAPES" :key="sh.id" class="tile" :class="{ on: state.placing === `@shape:${sh.id}` }" :title="`${sh.label}: one of the scene's own parts (pick a group first to put it in it)`" @click="pick(`@shape:${sh.id}`)">
-            <span class="scr"><span class="em">{{ sh.emoji }}</span></span><small>{{ sh.label }}</small>
+            <span class="scr"><Badge :of="sh" kind="mesh" :size="22" /></span><small>{{ sh.label }}</small>
           </button>
         </div>
       </div>
@@ -118,10 +118,10 @@ const pick = (id) => {
         <div class="glabel"><Icon name="spline" /> Meshes</div>
         <div class="tiles">
           <button v-for="sh in NEW_MESHES" :key="sh.id" class="tile" :class="{ on: state.placing === `@shape:${sh.id}` }" :title="`${sh.label}: ${sh.hint} (Tab edits its shape)`" @click="pick(`@shape:${sh.id}`)">
-            <span class="scr"><span class="em">{{ sh.emoji }}</span></span><small>{{ sh.label }}</small>
+            <span class="scr"><Badge :of="sh" kind="mesh" :size="22" /></span><small>{{ sh.label }}</small>
           </button>
           <button v-for="sh in shared" :key="sh.id" class="tile" :class="{ on: state.placing === `@shape:${sh.id}` }" :title="`${sh.label}: a shared mesh (every asset can have it)`" @click="pick(`@shape:${sh.id}`)">
-            <span class="scr"><span class="em">{{ sh.emoji }}</span></span><small>{{ sh.label }}</small>
+            <span class="scr"><Badge :of="sh" kind="mesh" :size="22" /></span><small>{{ sh.label }}</small>
           </button>
         </div>
       </div>
@@ -138,7 +138,7 @@ const pick = (id) => {
           <div class="glabel"><Label :text="GROUPS[g] || g" /></div>
           <div class="tiles">
             <button v-for="a in list" :key="a.id" class="tile" :class="{ on: state.placing === a.id }" :title="a.label" @click="pick(a.id)">
-              <span class="scr"><span class="em">{{ a.emoji }}</span></span><small>{{ a.label }}</small>
+              <span class="scr"><Badge :of="a" kind="asset" :size="22" /></span><small>{{ a.label }}</small>
             </button>
           </div>
         </div>

@@ -4,14 +4,23 @@
 // remembers the first line of code in the watched folders that led to it (userData.src = "scenes/islands/swim.json:23"),
 // so a click can open exactly that line.
 
+import { icon } from "./icons.js";
+import { badgeOf } from "../core/badge.js";
+export { icon };
+
 const $ = (s) => document.querySelector(s);
+/**
+ * A thing's badge (engine/core/badge.js) as the workshops write it in their text: its emoji, or its icon as :name:
+ * (drawn as the icon, see below); none: the fallback icon's.
+ */
+export const pic = (x, fallback = "") => { const b = badgeOf(x); return b?.emoji || (b?.icon || fallback ? `:${b?.icon || fallback}:` : ""); };
 export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 export function status(ok, text) { const s = $("#status"); s.className = ok ? "ok" : "off"; s.textContent = text; }
 export function showError(title, e) {
   const msg = typeof e === "string" ? e
     : `${e?.message || e}\n\n${(e?.stack || "").split("\n").filter((l) => /\/__v\d+\/|https?:/.test(l)).slice(0, 8).join("\n").replace(/https?:\/\/[^/]+\/__v\d+\//g, "")}`;
-  $("#error").innerHTML = `<b>⚠️ ${esc(title)}</b>${esc(msg.trim())}\n\n<span style="color:#5B6070">What's on screen is the last version that worked. Fix it and save again.</span>`;
+  $("#error").innerHTML = `<b>:warning: ${esc(title)}</b>${esc(msg.trim())}\n\n<span style="color:#5B6070">What's on screen is the last version that worked. Fix it and save again.</span>`;
   $("#error").hidden = false;
   status(false, "Error · see below");
 }
@@ -19,11 +28,11 @@ export const hideError = () => { $("#error").hidden = true; };
 
 // ── The project: engine.config.json, as the server read it (with its defaults filled in) ──
 // { engine: "engine", setup: "js/…" | null, project: "content/index.js" | null (the engine on its own), content: { wardrobe,
-//   moves, assets, meshes, islands }, workshops: [{ emoji, label, page }], cast: [{ id, emoji, label, look? }] }: where each
+//   moves, assets, meshes, islands }, workshops: [{ badge, label, page }], cast: [{ id, badge, label, look? }] }: where each
 //   kind of content lives (folders from the project's root; a starter pack's thing saved there becomes yours), what to
 //   load with the engine, the project's own workshops, the two people on the islands.
 const CFG = await fetch("/__config", { cache: "no-store" }).then((r) => r.json()).catch(() => null);
-export const config = CFG || { engine: "engine", setup: null, content: {}, workshops: [], cast: [{ id: "one", emoji: "🔵", label: "The first one" }, { id: "two", emoji: "🩷", label: "The second one" }] };
+export const config = CFG || { engine: "engine", setup: null, content: {}, workshops: [], cast: [{ id: "one", badge: { icon: "circle" }, label: "The first one" }, { id: "two", badge: { icon: "heart" }, label: "The second one" }] };
 /** Where a kind of content lives ("moves" → "engine/content/moves"), and a file of it. */
 export const dirOf = (kind) => config.content[kind] || `${config.engine}/content/${kind}`;
 export const fileIn = (kind, name) => `${dirOf(kind)}/${name}`;
@@ -41,19 +50,47 @@ export const loadFile = (v, file) => import(`/__v${v}/${file}`);
 
 // ── The menu at the top: the engine's workshops, then the project's own (engine.config.json "workshops") ──
 const OWN = [
-  { emoji: "🎭", label: "Characters", page: "characters.html" }, { emoji: "🏝️", label: "Islands", page: "islands.html" },
-  { emoji: "🧩", label: "Assets", page: "assets.html" },   // (animations: the editor, npm run editor → 🕺 Moves)
+  { icon: "drama", label: "Characters", page: "characters.html" }, { icon: "tree-palm", label: "Islands", page: "islands.html" },
+  { icon: "puzzle", label: "Assets", page: "assets.html" },   // (animations: the editor, npm run editor → :music: Moves)
 ];
 function menu() {
   const nav = document.querySelector("aside nav");
   if (!nav) return;
   const here = location.pathname;
   const pages = [...OWN.map((w) => ({ ...w, href: `/${config.engine}/workshops/${w.page}` })), ...config.workshops.map((w) => ({ ...w, href: `/${w.page}` }))];
-  nav.innerHTML = pages.map((w) => `<a href="${esc(w.href)}"${here === w.href ? ' class="on"' : ""}>${esc(w.emoji || "")} ${esc(w.label)}</a>`).join("");
+  nav.innerHTML = pages.map((w) => `<a href="${esc(w.href)}"${here === w.href ? ' class="on"' : ""}>${esc(pic(w))} ${esc(w.label)}</a>`).join("");
   // where the content is: <code data-dir="moves"></code> → the project's folder
   for (const el of document.querySelectorAll("[data-dir]")) el.textContent = dirOf(el.dataset.dir) + (el.dataset.file ? `/${el.dataset.file}` : "/");
 }
 if (typeof document !== "undefined") menu();
+
+// ── Icons: any :name: in the page's text is drawn as that icon (icons.js); in a <select>'s options and in tooltips,
+// where only text goes, it's left out. Pages write their labels the editor's way (":trash: Delete").
+const CODE = /:([a-z][a-z0-9]*(?:-[a-z0-9]+)*):\s?/g;
+function drawIcons(root) {
+  if (root.nodeType === 3) { if (root.parentNode) drawIcons(root.parentNode); return; }
+  const texts = [], walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walker.nextNode());) if (n.nodeValue.includes(":")) texts.push(n);
+  for (const n of texts) {
+    const v = n.nodeValue, el = n.parentElement;
+    if (!el || !/:[a-z][a-z0-9-]*:/.test(v) || el.closest("script, style, textarea, pre, code")) continue;
+    if (el.closest("option, title")) { n.nodeValue = v.replace(CODE, (m, name) => (icon(name) ? "" : m)); continue; }
+    const html = esc(v).replace(CODE, (m, name) => icon(name) || m);
+    if (html === esc(v)) continue;
+    const span = document.createElement("span");
+    span.innerHTML = html;
+    n.replaceWith(...span.childNodes);
+  }
+  for (const el of root.querySelectorAll?.("[title]") || []) {
+    const t = el.getAttribute("title");
+    if (/:[a-z][a-z0-9-]*:/.test(t)) el.setAttribute("title", t.replace(CODE, (m, name) => (icon(name) ? "" : m)));
+  }
+}
+if (typeof document !== "undefined" && document.body) {
+  drawIcons(document.body);
+  new MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) drawIcons(n); if (list.some((m) => m.type === "characterData")) drawIcons(document.body); })
+    .observe(document.body, { childList: true, subtree: true, characterData: true });
+}
 
 /** Listen to the server: onSaved(file) after a good save (the page reloads its modules), errors shown here. → { root } */
 export function connect(onSaved) {

@@ -23,7 +23,7 @@ waves.
 
 ## Make one with the mouse
 
-1. **＋ New** (top bar, 🕺 Moves): a name and an emoji. It gets its own file here (`<name>.json`) and a line in [index.js](index.js).
+1. **＋ New** (top bar, Moves): a name and a badge (an emoji or an icon; or none). It gets its own file here (`<name>.json`) and a line in [index.js](index.js).
 2. **Pause** (`Space`) and click a joint on the character: any bone (shoulder, elbow, hand, leg, knee, foot, head,
    neck, waist, the body). A key is made where the playhead is (◆ on the timeline).
 3. **Drag a ring** to turn the joint: it shows only the ways that joint turns (a shoulder: forward, out, twist; a
@@ -51,7 +51,7 @@ strict: names in `"quotes"`, no comma after the last item, no comments; a mistak
 ```json
 {
   "id": "walk",
-  "emoji": "🚶",
+  "badge": { "emoji": "🚶" },
   "label": "Walk",
   "pose": "stand",
   "loop": 0.898,
@@ -103,7 +103,7 @@ strict: names in `"quotes"`, no comma after the last item, no comments; a mistak
   or sitting if they sit. Breathing, blinking, ears, tails, the propeller hat and the wings are added on top, as always.
 - **The name is what they do**: `cheer` here = `act: "cheer"` in an island step, a local, a `stay(…)`. `walk` is also
   how everyone walks (played in step with their feet), `idle` how they stand about.
-- **New one by hand**: copy a file, change `id`, `emoji`, `label`, the keys, and add it to [index.js](index.js) (an
+- **New one by hand**: copy a file, change `id`, `badge`, `label`, the keys, and add it to [index.js](index.js) (an
   import, named like `cheerMove`: `import cheerMove from "./cheer.json" with { type: "json" };`, and a line in
   `MOVE_LIST`).
 

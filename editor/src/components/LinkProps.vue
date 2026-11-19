@@ -1,5 +1,5 @@
 <script setup>
-// 🔗 A link between two walking points (clicked in the view, paths mode): which way it goes (both, or one way, either way
+// :link: A link between two walking points (clicked in the view, paths mode): which way it goes (both, or one way, either way
 // round) and who goes along it (walking, running, cycling, driving), like a street's lanes. Part of the properties panel.
 import { computed } from "vue";
 import { state, select } from "../store.js";
@@ -9,23 +9,23 @@ const sel = computed(() => state.sel);
 const edges = computed(() => (state.version, state.scene?.paths?.edges || []));
 const way = computed(() => A.linkWay(edges.value, sel.value.a, sel.value.b));   // both | out (a → b) | in (b → a)
 const use = computed(() => A.linkUse(edges.value, sel.value.a, sel.value.b));
-const USES = [["walk", "🚶", "Walking"], ["run", "🏃", "Running"], ["cycle", "🚲", "Cycling"], ["drive", "🚗", "Driving"]];
+const USES = [["walk", "footprints", "Walking"], ["run", "rabbit", "Running"], ["cycle", "bike", "Cycling"], ["drive", "car", "Driving"]];
 const toggle = (u) => A.setLinkUse(sel.value.a, sel.value.b, use.value.includes(u) ? use.value.filter((x) => x !== u) : [...use.value, u]);
 const point = (n) => select({ kind: "node", name: n });
 </script>
 
 <template>
-  <h2>🔗 A link <small class="kind">{{ sel.a }} – {{ sel.b }}</small></h2>
+  <h2><Icon name="link" /> A link <small class="kind">{{ sel.a }} – {{ sel.b }}</small></h2>
   <div class="grid">
     <label>Way</label>
     <span class="row">
-      <button class="btn" :class="{ on: way === 'both' }" title="Both ways" @click="A.setLinkWay(sel.a, sel.b, 'both')">↔ both</button>
-      <button class="btn" :class="{ on: way === 'out' }" :title="`Only from ${sel.a} to ${sel.b}`" @click="A.setLinkWay(sel.a, sel.b, 'out')">→</button>
-      <button class="btn" :class="{ on: way === 'in' }" :title="`Only from ${sel.b} to ${sel.a}`" @click="A.setLinkWay(sel.a, sel.b, 'in')">←</button>
+      <button class="btn" :class="{ on: way === 'both' }" title="Both ways" @click="A.setLinkWay(sel.a, sel.b, 'both')"><Icon name="arrow-left-right" /> both</button>
+      <button class="btn" :class="{ on: way === 'out' }" :title="`Only from ${sel.a} to ${sel.b}`" @click="A.setLinkWay(sel.a, sel.b, 'out')"><Icon name="arrow-right" /></button>
+      <button class="btn" :class="{ on: way === 'in' }" :title="`Only from ${sel.b} to ${sel.a}`" @click="A.setLinkWay(sel.a, sel.b, 'in')"><Icon name="arrow-left" /></button>
     </span>
     <label>Who</label>
     <span class="row">
-      <button v-for="[u, ic, label] in USES" :key="u" class="btn" :class="{ on: use.includes(u) }" :title="label" @click="toggle(u)">{{ ic }}</button>
+      <button v-for="[u, ic, label] in USES" :key="u" class="btn" :class="{ on: use.includes(u) }" :title="label" @click="toggle(u)"><Icon :name="ic" /></button>
     </span>
   </div>
   <p class="hint pad">
@@ -34,9 +34,9 @@ const point = (n) => select({ kind: "node", name: n });
     (by: "drive", walkTo's) never takes it; the view's arrow shows a one-way link.
   </p>
   <div class="actions">
-    <button class="btn" @click="point(sel.a)">• {{ sel.a }}</button>
-    <button class="btn" @click="point(sel.b)">• {{ sel.b }}</button>
-    <button class="btn danger" title="Del" @click="A.unlinkNodes(sel.a, sel.b); select(null)">🗑 Unlink them</button>
+    <button class="btn" @click="point(sel.a)"><Icon name="dot" /> {{ sel.a }}</button>
+    <button class="btn" @click="point(sel.b)"><Icon name="dot" /> {{ sel.b }}</button>
+    <button class="btn danger" title="Del" @click="A.unlinkNodes(sel.a, sel.b); select(null)"><Icon name="trash" /> Unlink them</button>
   </div>
 </template>
 

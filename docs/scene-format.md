@@ -31,7 +31,7 @@ angles: `turn` / `face` in radians around the vertical (0 faces +z), a part's `r
 ```json
 {
   "format": 1,
-  "id": "pottery", "emoji": "🏺", "label": "Pottery", "about": "a clay studio…",
+  "id": "pottery", "badge": { "emoji": "🏺" }, "label": "Pottery", "about": "a clay studio…",
 
   "view":    { "fit": [5.8, 6.2], "target": [0, 0.45, 0], "center": [0, 0], "float": true },
 
@@ -70,7 +70,7 @@ angles: `turn` / `face` in radians around the vertical (0 faces +z), a part's `r
 | Field | What | Today |
 |---|---|---|
 | `format` | the format's version (1). `upgradeScene()` brings an older file up to date when the format changes | new |
-| `id`, `emoji`, `label`, `about` | its name | islands: same |
+| `id`, `badge`, `label`, `about` | its name. `badge`: its little picture in the editor's lists and tabs, `{ "emoji": "🏺" }` or a [Lucide](https://lucide.dev) icon `{ "icon": "flame" }` (none: a scene's icon). An older file's `"emoji": "🏺"` reads as the badge; the editor writes it as `badge` the next time it saves the file (`engine/core/badge.js`). Assets, materials, characters, animations, meshes and scripts have one the same way | islands: same |
 | `view` | how it's shown by default: `fit` [w, d] (what must fit on screen), `target` [x, y, z], `center` [x, z] (the point the camera turns round: the house's isn't the middle of its rectangle), `float: true` (an island bobs, with a soft shadow under it) | islands: in outings.js; house: `CENTER` in plan.js, camera in scene.js |
 | `ground` | the ground (none: the scene has none): `shape` disc / hex / blob / square / long / outline (`outline: [[x, z], …]`, drawn), `size: [w, d]` (any shape but outline), `color`, `tiles` / `planks`, `material` (`"@grass"`: `color` tints it), `under` "rock" (an island's, the default) / "flat", `paint: [{ points: [[x, z], …], material, color }]` (areas of another material, on top), `relief: { step: 0.25, h: { "i,j": metres } }` (the height at x = i·step, z = j·step, blended between). `engine/scene/ground.js`; the editor's 🌍 Ground tab draws, paints and sculpts it | islands: same |
 | `roads` | `[{ kind: "walkway" \| "path" \| "road" \| "street", points: [[x, z] or [x, z, y]], width, widths: [one a point], level }]`: a line of points, its corners rounded, as wide as it says at each point (a walkway can widen into a small road); paved, gravel, asphalt with a dashed middle, a street with kerbs; on the ground (an island's hills) or its floor (scene/roads.js). Its middle is a walking line (`road0_3`…), each end joined to the nearest walking point within 0.8 m. A world file's `roads` (with a `name` each) join its scenes. `lanes: [{ at (-1 its left edge … 1 its right), kerb, use: ["walk", "run", "cycle", "drive"], way: "on" | "back" }]`: its walking lines and who uses each, one way where it says (else its kind's: a walkway one, a small road a lane each way, a street those and a sidewalk on each kerb); `crossings`: where people cross (m along it; else one at each end with sidewalks either side). A car turns round at a road's end. `driveOn` (scene or world): "right" or "left". Characters: `walkTo(target, { by: "cycle" })` | new |
@@ -232,7 +232,7 @@ arrows, read top to bottom:
 
 ```json
 {
-  "id": "greet", "emoji": "👋", "label": "Greet",
+  "id": "greet", "badge": { "emoji": "👋" }, "label": "Greet",
   "nodes": [
     { "id": "start1", "type": "start", "at": [0, 0] },
     { "id": "walk1", "type": "walk", "who": "fox", "to": "bench", "at": [0, 90] },

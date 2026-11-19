@@ -2,8 +2,8 @@
 // A scene's timeline, under the view (instead of the library): a lane per track. Someone's: their clips (where they
 // go, what they do: a block from when it starts to when it's done, as it will play). A thing's or the camera's: its
 // keys (◆). Click the ruler or an empty lane: the playhead goes there (the view shows that moment); double-click a
-// lane: a clip or a key there; drag a clip or a key in time; click one to change it on the right. ▶ plays from the
-// playhead (🎥: through the timeline's camera). An asset: the same, for the animation being shown (its named parts'
+// lane: a clip or a key there; drag a clip or a key in time; click one to change it on the right. :play: plays from the
+// playhead (:video:: through the timeline's camera). An asset: the same, for the animation being shown (its named parts'
 // and groups' keys; its list is on the right).
 import { computed, ref, onMounted, onBeforeUnmount } from "vue";
 import { state, select, tlOf } from "../store.js";
@@ -31,7 +31,7 @@ const pct = (x) => `${(Math.min(Math.max(x, 0), L.value) / L.value) * 100}%`;
 // (a camera to look through: the scene's, or an older timeline's camera track)
 const hasCamera = computed(() => camerasOf(state.scene).length > 0 || (tl.value?.tracks || []).some((tr) => tr.target === "camera"));
 
-// the playhead: while ▶, the view's time; paused, where it was put
+// the playhead: while :play:, the view's time; paused, where it was put
 const now = ref(0);
 let raf = 0;
 const loop = () => { raf = requestAnimationFrame(loop); now.value = state.playing && view.vp && tl.value ? timelineTime({ ...tl.value, length: L.value }, view.vp.time) : state.tl.t; };
@@ -82,7 +82,7 @@ function up() {
 }
 const atOf = (kind, t, i, at) => (dragAt.value && dragAt.value.kind === kind && dragAt.value.t === t && dragAt.value.i === i ? dragAt.value.at : at);
 const isSel = (kind, t, i) => state.sel?.kind === kind && state.sel.t === t && (i === undefined || state.sel.i === i);
-const clipText = (k) => (k.go !== undefined ? `${k.as === "run" ? "🏃" : "🚶"} ${typeof k.go === "string" ? k.go : "there"}` : `${k.act || "idle"}${k.pose && k.pose !== "stand" ? ` (${k.pose})` : ""}`);
+const clipText = (k) => (k.go !== undefined ? `${k.as === "run" ? "rabbit" : "footprints"} ${typeof k.go === "string" ? k.go : "there"}` : `${k.act || "idle"}${k.pose && k.pose !== "stand" ? ` (${k.pose})` : ""}`);
 
 function addTrack(e) {
   const v = e.target.value;
@@ -117,9 +117,9 @@ const PROPS = Object.entries(TIMELINE_PROPS);
             <option value="still">goes back to still</option>
           </select>
         </label>
-        <label v-if="hasCamera" title="Through the camera that's live (the main one, or the cuts'), as keyed: Numpad 0"><input :checked="!!state.tl.cam" type="checkbox" @change="state.tl.cam = $event.target.checked"> 📷 Through the camera</label>
+        <label v-if="hasCamera" title="Through the camera that's live (the main one, or the cuts'), as keyed: Numpad 0"><input :checked="!!state.tl.cam" type="checkbox" @change="state.tl.cam = $event.target.checked"> <Icon name="camera" /> Through the camera</label>
         <select class="add" @change="addTrack">
-          <option value="">＋ Track…</option>
+          <option value="">Track…</option>
           <optgroup v-if="!isAsset" label="Someone: where they go, what they do">
             <option v-for="x in targets.filter((x) => x.person)" :key="x.target" :value="x.target" :disabled="tl.tracks.some((tr) => tr.target === x.target)">{{ x.label }}</option>
           </optgroup>
@@ -136,8 +136,8 @@ const PROPS = Object.entries(TIMELINE_PROPS);
     </div>
 
     <div v-if="!tl" class="empty">
-      <button v-if="isAsset" class="btn" @click="A.addAnimation()">＋ A new animation</button>
-      <button v-else class="btn" @click="A.addTimeline()">＋ A timeline for this scene</button>
+      <button v-if="isAsset" class="btn" @click="A.addAnimation()"><Icon name="plus" /> A new animation</button>
+      <button v-else class="btn" @click="A.addTimeline()"><Icon name="plus" /> A timeline for this scene</button>
     </div>
     <div v-else ref="lanes" class="lanes" @pointermove="move" @pointerup="up">
       <div class="ruler" @pointerdown="laneDown">

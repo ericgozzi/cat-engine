@@ -1,12 +1,13 @@
 <script setup>
-// A material being edited (🎨 Materials): its colour, its finish (how rough, how metal, how see-through, a glow), its
+// A material being edited (:palette: Materials): its colour, its finish (how rough, how metal, how see-through, a glow), its
 // pattern (wood grain, tiles, stripes… how big one repeat is, its second colour, which way it goes), and what's made
 // of it: the assets and scenes (click one to open it). Every change is saved at once, and everything made of it changes.
 import { computed, ref, watch } from "vue";
+import { plainLabel } from "../icons.js";
 import { state, open, change } from "../store.js";
 import * as A from "../actions.js";
 import * as api from "../api.js";
-import EmojiField from "./EmojiField.vue";
+import BadgeField from "./BadgeField.vue";
 import { LIBRARY, FINISHES, PATTERNS, MATERIAL_GROUPS, materialSwatch, darkerOf } from "@engine/index.js";
 
 const m = computed(() => state.scene);
@@ -52,15 +53,15 @@ const fileOf = (a) => state.assets.find((x) => x.id === a.id)?.file;
 
 <template>
   <template v-if="m">
-    <h2>{{ m.emoji }} {{ m.label }} <small class="kind">a material</small></h2>
+    <h2><Badge :of="m" kind="material" /> {{ m.label }} <small class="kind">a material</small></h2>
     <div class="preview"><img :src="swatch" alt=""><p class="hint">A part made of it: <code>"material": "@{{ m.id }}"</code>. A colour of the part's own tints it.</p></div>
     <div class="grid">
       <label>Id</label><code>@{{ m.id }}</code>
       <label>Name</label><input type="text" :value="m.label" @change="set('label', $event.target.value)">
-      <label>Emoji</label><EmojiField :value="m.emoji" :title="`An emoji for ${m.label}`" @change="set('emoji', $event)" />
+      <label>Badge</label><BadgeField :of="m" kind="material" :title="`A badge for ${m.label}`" @change="A.setBadge($event)" />
       <label>Shelf</label>
       <select :value="m.group || 'made'" title="where the palettes show it" @change="set('group', $event.target.value === 'made' ? undefined : $event.target.value)">
-        <option v-for="(t, g) in MATERIAL_GROUPS" :key="g" :value="g">{{ t }}</option>
+        <option v-for="(t, g) in MATERIAL_GROUPS" :key="g" :value="g">{{ plainLabel(t) }}</option>
       </select>
     </div>
     <h2>Colour · finish</h2>
@@ -89,12 +90,12 @@ const fileOf = (a) => state.assets.find((x) => x.id === a.id)?.file;
         <label>Glows</label><input type="color" :value="m.emissive || m.color || '#FFE3A8'" title="the colour it glows (at night more)" @change="set('emissive', $event.target.value.toUpperCase())">
       </template>
     </div>
-    <div class="actions"><button v-if="['rough', 'metal', 'opacity', 'emissive'].some((k) => m[k] !== undefined)" class="btn small" title="The finish's own numbers again" @click="setFinish(m.finish || 'matte')">↺ Just the finish</button></div>
+    <div class="actions"><button v-if="['rough', 'metal', 'opacity', 'emissive'].some((k) => m[k] !== undefined)" class="btn small" title="The finish's own numbers again" @click="setFinish(m.finish || 'matte')"><Icon name="rotate-ccw" /> Just the finish</button></div>
     <h2>Pattern</h2>
     <div class="grid">
       <label>Kind</label>
       <select :value="kind" @change="setKind($event.target.value)">
-        <option v-for="(t, k) in PATTERNS" :key="k" :value="k">{{ t }}</option>
+        <option v-for="(t, k) in PATTERNS" :key="k" :value="k">{{ plainLabel(t) }}</option>
       </select>
       <template v-if="kind !== 'none'">
         <label title="metres: how much one repeat of it covers">Size</label>
@@ -102,21 +103,21 @@ const fileOf = (a) => state.assets.find((x) => x.id === a.id)?.file;
         <label>Lines</label>
         <span class="inline">
           <input type="color" :value="pattern.color2 || darkerOf(m.color || '#C8B8A0', kind)" title="the second colour: the lines, the grout, the other squares, the dots" @change="setPattern({ color2: $event.target.value.toUpperCase() })">
-          <button v-if="pattern.color2" class="btn small" title="A bit darker than its colour (it follows a tint)" @click="setPattern({ color2: undefined })">↺ Darker</button>
+          <button v-if="pattern.color2" class="btn small" title="A bit darker than its colour (it follows a tint)" @click="setPattern({ color2: undefined })"><Icon name="rotate-ccw" /> Darker</button>
           <small v-else class="hint">a bit darker: follows a tint</small>
         </span>
         <label>Way</label>
         <select :value="pattern.turn || 0" @change="setPattern({ turn: Number($event.target.value) || undefined })">
-          <option :value="0">→ along x</option>
-          <option :value="90">↑ turned 90°</option>
+          <option :value="0">along x</option>
+          <option :value="90">turned 90°</option>
         </select>
       </template>
     </div>
     <p class="hint pad">The pattern is drawn in metres: a big table and a little stool get the same grain. With its own second colour, a tint changes only the first one.</p>
     <h2>Made of it · {{ assets.length + scenes.length }}</h2>
-    <button v-for="a in assets" :key="a.id" class="row" :disabled="!fileOf(a)" @click="open(fileOf(a))">{{ a.emoji }} {{ a.label }} <small>an asset</small></button>
-    <button v-for="s in scenes" :key="s.file" class="row" @click="open(s.file)">{{ s.emoji }} {{ s.label }} <small>a scene</small></button>
-    <p v-if="!assets.length && !scenes.length" class="hint pad">Nothing yet. In 🧩 Assets: pick it in the library below the view (🎨 Materials) and click parts; or a part's Material. In a scene: a room's floor, the walls, the ground.</p>
+    <button v-for="a in assets" :key="a.id" class="row" :disabled="!fileOf(a)" @click="open(fileOf(a))"><Badge :of="a" kind="asset" /> {{ a.label }} <small>an asset</small></button>
+    <button v-for="s in scenes" :key="s.file" class="row" @click="open(s.file)"><Badge :of="s" kind="scene" /> {{ s.label }} <small>a scene</small></button>
+    <p v-if="!assets.length && !scenes.length" class="hint pad">Nothing yet. In <Icon name="puzzle" /> Assets: pick it in the library below the view (<Icon name="palette" /> Materials) and click parts; or a part's Material. In a scene: a room's floor, the walls, the ground.</p>
   </template>
 </template>
 

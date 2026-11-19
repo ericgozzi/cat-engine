@@ -259,9 +259,9 @@ What's where in your project goes in **`engine.config.json`**, next to `engine/`
 {
   "setup": "js/my-setup.js",
   "content": { "islands": "scenes/islands", "characters": "characters" },
-  "workshops": [{ "emoji": "🏠", "label": "House", "page": "dev/house.html", "edits": ["js/house"] }],
+  "workshops": [{ "badge": { "emoji": "🏠" }, "label": "House", "page": "dev/house.html", "edits": ["js/house"] }],
   "watch": ["engine", "js", "dev"],
-  "cast": [{ "id": "hero", "emoji": "🐼", "label": "The hero" }, { "id": "friend", "emoji": "🦊", "label": "The friend", "look": { "animal": "fox" } }]
+  "cast": [{ "id": "hero", "badge": { "emoji": "🐼" }, "label": "The hero" }, { "id": "friend", "badge": { "icon": "rabbit" }, "label": "The friend", "look": { "animal": "fox" } }]
 }
 ```
 

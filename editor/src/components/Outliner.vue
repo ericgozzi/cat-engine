@@ -1,15 +1,15 @@
 <script setup>
-// The scene's things, in sections that open and close (kept for next time), the mode's own first: 🏠 the rooms and
-// what's placed in each (a picked thing shows its own spots and places under it), 🧩 its own parts (by group),
-// 🎬 the stage (the camera, the sun and the sky, the lights), 🙂 people (locals, routes), 🧱 the plan (rooms, walls
-// named by the rooms they're along, roofs, stairs), 🚶 paths
+// The scene's things, in sections that open and close (kept for next time), the mode's own first: :house: the rooms and
+// what's placed in each (a picked thing shows its own spots and places under it), :puzzle: its own parts (by group),
+// :clapperboard: the stage (the camera, the sun and the sky, the lights), :smile: people (locals, routes), :brick-wall: the plan (rooms, walls
+// named by the rooms they're along, roofs, stairs), :footprints: paths
 // (walking points, spots, places). Click one to pick it (Shift: more), right-click for what to do with it.
 // What's on what shows as a tree: a placed thing's spots, places and walking points under it (▸ opens them), a group's
 // parts and groups under it. Drag a row onto a placed thing or a group to put it on (in) it, onto the scene's row to
-// take it off. Each row: 👁 hide / show in the view, 🔒 lock (not picked in the view by mistake).
-// 💡 Lights (lights mode first): the sun, the sky, its own lights, the lamps of placed things and its own light parts,
-// each with a 💡 to switch it off in the view (Ctrl-click: only it on; not saved).
-const ARCH_LIST = [["columns", "column", "🏛", "column"], ["beams", "beam", "➖", "beam"], ["terraces", "terrace", "🪵", "terrace"], ["pools", "pool", "🏊", "pool"], ["beds", "bed", "🌷", "garden bed"]];
+// take it off. Each row: :eye: hide / show in the view, :lock: lock (not picked in the view by mistake).
+// :lightbulb: Lights (lights mode first): the sun, the sky, its own lights, the lamps of placed things and its own light parts,
+// each with a :lightbulb: to switch it off in the view (Ctrl-click: only it on; not saved).
+const ARCH_LIST = [["columns", "column", "landmark", "column"], ["beams", "beam", "minus", "beam"], ["terraces", "terrace", "rectangle", "terrace"], ["pools", "pool", "pool", "pool"], ["beds", "bed", "flower", "garden bed"]];
 import { FENCE_KINDS } from "@engine/scene/fences.js";
 import { removeDim } from "../actions.js";
 import { stairsRise, stairsSteps, roadKind, roomPoints, polygonArea } from "@engine/scene/data.js";
@@ -21,6 +21,7 @@ import { wallLength, addGroup, addRoute, addCamera, addLight, CAST_ROUTES, CHAR_
 import { camerasOf, mainCamera, CHANNELS } from "@engine/index.js";
 import { M } from "../moves.js";
 import Eye from "./Eye.vue";
+import { badgeOf } from "@engine/core/badge.js";
 
 const filter = ref("");
 const has = (text) => !filter.value || String(text).toLowerCase().includes(filter.value.toLowerCase());
@@ -33,7 +34,7 @@ const byRoom = computed(() => {
   for (const id of [...Object.keys(rooms), ""]) if (groups[id]) out.push({ id, label: id ? rooms[id].label || id : (Object.keys(rooms).length ? "Elsewhere" : ""), floor: rooms[id]?.floor, list: groups[id] });
   return out;
 });
-const SHAPE_ICON = { box: "🟫", cylinder: "🛢️", ball: "⚪", dome: "◓", ring: "⭕", wedge: "📐", cone: "🔺", mesh: "🔷", text: "🔤", picture: "🖼️", light: "💡", character: "🙂" };
+const SHAPE_ICON = { box: "box", cylinder: "cylinder", ball: "circle", dome: "◓", ring: "circle", wedge: "ruler", cone: "triangle", mesh: "shapes", text: "type", picture: "image", light: "lightbulb", character: "smile" };
 // the parts as a tree: the loose ones, then each group (its parts, the groups in it), indented
 // (a group's parts move together: a wheel, a flame; click a group to move it all)
 const tree = computed(() => {
@@ -87,9 +88,9 @@ const routes = computed(() => {
     const c = key === "steps2" ? cast[1] : cast[0], n = s.value[key]?.length || 0;
     const label = `${c?.label || "the cast"}${key === "solo" ? ", alone" : ""}`;
     const none = key === "steps2" ? "the first one's, from halfway" : key === "solo" ? "the same as with two" : "stands in the middle";
-    out.push({ key, emoji: c?.emoji || "🙂", label, n, none });
+    out.push({ key, badge: badgeOf(c) || { icon: "user" }, label, n, none });
   }
-  (s.value.locals || []).forEach((l, i) => { if (l.steps?.length) out.push({ key: `local:${i}`, emoji: "🙂", label: l.name || `local ${i + 1}`, n: l.steps.length }); });
+  (s.value.locals || []).forEach((l, i) => { if (l.steps?.length) out.push({ key: `local:${i}`, badge: { icon: "user" }, label: l.name || `local ${i + 1}`, n: l.steps.length }); });
   return out.filter((r) => has(`${r.label} ${r.key} route`));
 });
 // right-click a row: it's picked (unless it is already), then the menu
@@ -120,7 +121,7 @@ function wallName(w, i) {
   const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1, ux = (w.b[0] - w.a[0]) / len, uz = (w.b[1] - w.a[1]) / len;
   const off = (p) => Math.abs((p[0] - w.a[0]) * uz - (p[1] - w.a[1]) * ux), at = (p) => (p[0] - w.a[0]) * ux + (p[1] - w.a[1]) * uz;
   for (const [id, r] of Object.entries(s.value.rooms || {})) {
-    if ((r.level ?? null) !== (w.level ?? null)) continue;   // (🏢 a room on another floor isn't along it)
+    if ((r.level ?? null) !== (w.level ?? null)) continue;   // (:building: a room on another floor isn't along it)
     const pts = roomPoints(r);
     const along = pts.some((p, k) => {
       const q = pts[(k + 1) % pts.length];
@@ -136,29 +137,29 @@ function wallName(w, i) {
 const walls = computed(() => (s.value.walls || []).map((w, i) => ({ w, i, name: wallName(w, i) })).filter(({ name }) => has(`${name} wall`)));
 // a placed thing's own spots, places and walking points (shown under it when it's the one picked)
 const ownOf = (it, i) => [
-  ...Object.keys(it.spots || {}).map((name) => ({ ic: "🪑", name, sel: { kind: "spot", name } })),
-  ...Object.entries(it.places || {}).map(([name, v]) => ({ ic: "📍", name, sel: v?.points?.length ? { kind: "place", name, owner: i, k: 0 } : { kind: "place", name } })),
-  ...Object.keys(it.nodes || {}).map((name) => ({ ic: "•", name, sel: { kind: "node", name } })),
+  ...Object.keys(it.spots || {}).map((name) => ({ ic: "armchair", name, sel: { kind: "spot", name } })),
+  ...Object.entries(it.places || {}).map(([name, v]) => ({ ic: "map-pin", name, sel: v?.points?.length ? { kind: "place", name, owner: i, k: 0 } : { kind: "place", name } })),
+  ...Object.keys(it.nodes || {}).map((name) => ({ ic: "dot", name, sel: { kind: "node", name } })),
 ];
 const isActive = (kind, i) => state.sel?.kind === kind && state.sel.i === i;
 // a placed thing's own: open (▸, kept for next time by its name), or shown while it's picked
 const ownOpen = (it, i) => isOpen(`own:${it.name || i}`) || isActive("item", i) || (!!filter.value && ownOf(it, i).some((o) => has(o.name)));
 const isOn = (sel) => picked().some((p) => p.kind === sel.kind && p.name === sel.name && (sel.owner === undefined || p.owner === sel.owner));
 
-// ── 💡 every light, each with its key (state.lit.off) and what a click picks ──
+// ── :lightbulb: every light, each with its key (state.lit.off) and what a click picks ──
 const lampsIn = (it) => ((LIBRARY_BY_ID[it.asset] || s.value.assets?.[it.asset])?.parts || []).filter((p) => p.shape === "light");
 const lights = computed(() => {
   const L = s.value.lighting || {};
   const out = [
-    { key: "sun", ic: "☀️", name: "Sun", note: L.sun ? "its own" : "as usual", color: L.sun?.color || "#FFF1DC", sel: { kind: "sun" } },
-    { key: "sky", ic: "🌤", name: "Sky", note: L.sky ? "its own" : "as usual", color: L.sky?.color || "#FFFFFF", sel: { kind: "sun" } },
+    { key: "sun", ic: "sun", name: "Sun", note: L.sun ? "its own" : "as usual", color: L.sun?.color || "#FFF1DC", sel: { kind: "sun" } },
+    { key: "sky", ic: "cloud-sun", name: "Sky", note: L.sky ? "its own" : "as usual", color: L.sky?.color || "#FFFFFF", sel: { kind: "sun" } },
   ];
-  (s.value.lights || []).forEach((l, i) => out.push({ key: `light:${i}`, ic: l.type === "spot" ? "🔦" : "💡", name: l.name || `light ${i + 1}`, note: `${l.power ?? 3}`, color: l.color || "#FFE2B0", sel: { kind: "light", i }, own: true }));
+  (s.value.lights || []).forEach((l, i) => out.push({ key: `light:${i}`, ic: l.type === "spot" ? "spotlight" : "lightbulb", name: l.name || `light ${i + 1}`, note: `${l.power ?? 3}`, color: l.color || "#FFE2B0", sel: { kind: "light", i }, own: true }));
   (s.value.layout || []).forEach((it, i) => {
     const ls = lampsIn(it);
-    if (ls.length) out.push({ key: `item:${i}`, ic: LIBRARY_BY_ID[it.asset]?.emoji || "🪔", name: it.name || it.asset, note: ls.length > 1 ? `${ls.length} lights` : it.room || "", color: ls[0].color || "#FFD9A0", sel: { kind: "item", i }, lamp: true });
+    if (ls.length) out.push({ key: `item:${i}`, ic: LIBRARY_BY_ID[it.asset] || { icon: "lamp" }, name: it.name || it.asset, note: ls.length > 1 ? `${ls.length} lights` : it.room || "", color: ls[0].color || "#FFD9A0", sel: { kind: "item", i }, lamp: true });
   });
-  (s.value.parts || []).forEach((p, i) => { if (p.shape === "light") out.push({ key: `part:${i}`, ic: "💡", name: partName(p, i), note: "its own part", color: p.color || "#FFD9A0", sel: { kind: "part", i }, lamp: true }); });
+  (s.value.parts || []).forEach((p, i) => { if (p.shape === "light") out.push({ key: `part:${i}`, ic: "lightbulb", name: partName(p, i), note: "its own part", color: p.color || "#FFD9A0", sel: { kind: "part", i }, lamp: true }); });
   return out.filter((l) => has(`${l.name} ${l.key} light`));
 });
 const lightKeys = computed(() => lights.value.map((l) => l.key));
@@ -209,14 +210,14 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
     <div class="search"><input v-model="filter" type="text" placeholder="Find…" aria-label="Find in the scene"></div>
     <button class="row" :class="{ on: !state.sel, drop: over === 'scene' }" :title="dragging ? 'Drop here: off what it\'s on (the scene\'s own)' : ''" @click="select(null)"
       @dragover="dragOver($event, null)" @dragleave="dragLeave(null)" @drop.prevent="drop(null)">
-      <span class="ic"><Icon :name="s.emoji || '🎬'" /></span> {{ s.label || s.id }} <small>settings</small>
+      <span class="ic"><Badge :of="s" kind="scene" /></span> {{ s.label || s.id }} <small>settings</small>
     </button>
     <div v-if="s.ground" class="row static"><span class="ic"><Icon name="circle" /></span> Ground <small>{{ s.ground.shape || "disc" }}</small></div>
 
     <!-- a character: how they're shown while you dress them -->
     <template v-if="state.doc === 'character'">
       <h2>Shown</h2>
-      <button v-for="(p, id) in CHAR_POSES" :key="id" class="row" :class="{ on: state.charPose === id }" @click="state.charPose = id">{{ p.label }}</button>
+      <button v-for="(p, id) in CHAR_POSES" :key="id" class="row" :class="{ on: state.charPose === id }" @click="state.charPose = id"><Label :text="p.label" /></button>
     </template>
 
     <!-- an animation: its keys -->
@@ -229,9 +230,9 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
 
     <template v-if="state.doc === 'scene' || state.doc === 'asset'">
       <template v-for="sec in order" :key="sec">
-        <!-- 🏠 the rooms, each with what's placed in it -->
+        <!-- :house: the rooms, each with what's placed in it -->
         <template v-if="sec === 'things' && state.doc === 'scene'">
-          <h2 class="sec" @click="toggle('things')"><span class="chev"><Icon :name="chev('things')" :size="12" /></span> <Label :text='s.rooms ? "🏠 Rooms & things" : "🪑 Placed things"' /> <small>{{ (s.layout || []).length }}</small></h2>
+          <h2 class="sec" @click="toggle('things')"><span class="chev"><Icon :name="chev('things')" :size="12" /></span> <Label :text='s.rooms ? ":house: Rooms & things" : ":armchair: Placed things"' /> <small>{{ (s.layout || []).length }}</small></h2>
           <template v-if="isOpen('things')">
             <template v-for="g in byRoom" :key="g.id">
               <button v-if="g.label" class="row folder" :class="{ on: state.sel?.kind === 'room' && state.sel.id === g.id }" :title="state.mode === 'walls' && g.id ? 'Pick the room (▸: open / close)' : 'Open / close'" @click="roomRow(g.id)">
@@ -244,7 +245,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
                     @click="pickFrom($event, { kind: 'item', i })" @dblclick="openAsset(it)" @contextmenu.prevent="rowMenu($event, { kind: 'item', i })"
                     @dragover="dragOver($event, { kind: 'item', i })" @dragleave="dragLeave({ kind: 'item', i })" @drop.prevent="drop({ kind: 'item', i })">
                     <span v-if="ownOf(it, i).length" class="chev" title="Its own spots, places, walking points" @click.stop="toggle(`own:${it.name || i}`)">{{ ownOpen(it, i) ? "▾" : "▸" }}</span>
-                    <span class="ic"><Icon :name="a?.emoji || '❓'" /></span> {{ it.name || it.asset }}
+                    <span class="ic"><Badge :of="a || { icon: 'help' }" kind="asset" /></span> {{ it.name || it.asset }}
                     <small v-if="ownOf(it, i).length" :title="`its own: ${ownOf(it, i).map((o) => o.name).join(', ')}`">{{ ownOf(it, i)[0].ic }} {{ ownOf(it, i).length }}</small>
                     <Eye :sel="{ kind: 'item', i }" />
                   </button>
@@ -253,7 +254,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
                     <button v-for="o in ownOf(it, i)" :key="`${o.ic}${o.name}`" class="row own" :class="{ on: isOn(o.sel), dim: isHidden(o.sel) || isLocked(o.sel), in: !!g.label }"
                       :draggable="isMark(o.sel)" @dragstart="dragStart($event, o.sel)" @dragend="dragEnd"
                       @click="isMark(o.sel) ? pickFrom($event, o.sel) : select(o.sel)" @contextmenu.prevent="rowMenu($event, o.sel)">
-                      <span class="ic">{{ o.ic }}</span> {{ o.name }}
+                      <span class="ic"><Icon :name="o.ic" /></span> {{ o.name }}
                       <Eye :sel="o.sel" />
                     </button>
                   </template>
@@ -264,23 +265,23 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
           </template>
         </template>
 
-        <!-- 💡 every light: the sun, the sky, its own, the lamps (each switched on / off in the view) -->
+        <!-- :lightbulb: every light: the sun, the sky, its own, the lamps (each switched on / off in the view) -->
         <template v-if="sec === 'lights' && state.doc === 'scene'">
           <h2 class="sec" @click="toggle('lights')"><span class="chev"><Icon :name="chev('lights')" :size="12" /></span> <Icon name="lightbulb" /> Lights <small>{{ litCount }} of {{ lights.length }} on</small></h2>
           <template v-if="isOpen('lights')">
             <template v-for="(l, k) in lights" :key="l.key">
               <div v-if="l.lamp && !lights[k - 1]?.lamp" class="sub">Lamps <small>in things</small></div>
               <button class="row" :class="{ on: isLightOn(l), dim: isLitOff(l.key), in: l.lamp }" @click="l.sel.kind === 'item' || l.sel.kind === 'part' ? pickFrom($event, l.sel) : select(l.sel)" @contextmenu.prevent="rowMenu($event, l.sel)">
-                <span class="ic">{{ l.ic }}</span> {{ l.name }} <small>{{ l.note }}</small>
+                <span class="ic"><Badge v-if="typeof l.ic === 'object'" :of="l.ic" /><Icon v-else :name="l.ic" /></span> {{ l.name }} <small>{{ l.note }}</small>
                 <small class="swatch" :style="{ background: l.color }" />
-                <span class="bulb" :class="{ off: isLitOff(l.key) }" :title="isLitOff(l.key) ? 'Off in the view: click to switch it on (Ctrl-click: only it on)' : 'Switch it off in the view (Ctrl-click: only it on; not saved)'" @click.stop="switchLight($event, l)"><Icon :name="isLitOff(l.key) ? '⚫' : '💡'" /></span>
+                <span class="bulb" :class="{ off: isLitOff(l.key) }" :title="isLitOff(l.key) ? 'Off in the view: click to switch it on (Ctrl-click: only it on)' : 'Switch it off in the view (Ctrl-click: only it on; not saved)'" @click.stop="switchLight($event, l)"><Icon :name="isLitOff(l.key) ? 'circle' : 'lightbulb'" /></span>
               </button>
             </template>
             <div class="pad"><button class="btn small" title="A bulb 2 m over the 3D cursor" @click="newLight('point')"><Icon name="plus" /> <Icon name="lightbulb" /> Light</button> <button class="btn small" title="Shining down on the 3D cursor" @click="newLight('spot')"><Icon name="plus" /> <Icon name="spotlight" /> Spot</button></div>
           </template>
         </template>
 
-        <!-- 📷 the cameras: their own list, in cameras mode -->
+        <!-- :camera: the cameras: their own list, in cameras mode -->
         <template v-if="sec === 'cameras' && state.doc === 'scene'">
           <h2 class="sec" @click="toggle('cameras')"><span class="chev"><Icon :name="chev('cameras')" :size="12" /></span> <Icon name="camera" /> Cameras <small>{{ camerasOf(s).length }}</small></h2>
           <template v-if="isOpen('cameras')">
@@ -294,7 +295,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
           </template>
         </template>
 
-        <!-- 🎬 the stage: the camera, the sun and the sky, the lights -->
+        <!-- :clapperboard: the stage: the camera, the sun and the sky, the lights -->
         <template v-if="sec === 'stage' && state.doc === 'scene'">
           <h2 class="sec" @click="toggle('stage')"><span class="chev"><Icon :name="chev('stage')" :size="12" /></span> <Icon name="clapperboard" /> Stage <small>{{ camerasOf(s).length }} camera{{ camerasOf(s).length === 1 ? "" : "s" }} · {{ (s.lights || []).length }} lights</small></h2>
           <template v-if="isOpen('stage')">
@@ -308,17 +309,17 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
             </button>
             <button class="row" :class="{ on: isStage('sun') }" @click="select({ kind: 'sun' })">
               <span class="ic"><Icon name="sun" /></span> Sun & sky <small>{{ s.lighting ? "its own" : "as usual" }}</small>
-              <span class="bulb" :class="{ off: isLitOff('sun') }" title="The sun on / off in the view (not saved)" @click.stop="toggleLit('sun')">{{ isLitOff("sun") ? "⚫" : "💡" }}</span>
+              <span class="bulb" :class="{ off: isLitOff('sun') }" title="The sun on / off in the view (not saved)" @click.stop="toggleLit('sun')"><Icon :name="isLitOff('sun') ? 'circle' : 'lightbulb'" /></span>
             </button>
             <button v-for="(l, i) in s.lights || []" :key="`l${i}`" class="row" :class="{ on: isStage('light', i) }" @click="select({ kind: 'light', i })" @contextmenu.prevent="rowMenu($event, { kind: 'light', i })">
-              <span class="ic">{{ l.type === "spot" ? "🔦" : "💡" }}</span> {{ l.name || `light ${i + 1}` }} <small class="swatch" :style="{ background: l.color || '#FFE2B0' }" />
-              <span class="bulb" :class="{ off: isLitOff(`light:${i}`) }" title="On / off in the view (Ctrl-click: only it on; not saved)" @click.stop="toggleLit(`light:${i}`, $event.ctrlKey || $event.metaKey, lightKeys)">{{ isLitOff(`light:${i}`) ? "⚫" : "💡" }}</span>
+              <span class="ic"><Icon :name="l.type === 'spot' ? 'spotlight' : 'lightbulb'" /></span> {{ l.name || `light ${i + 1}` }} <small class="swatch" :style="{ background: l.color || '#FFE2B0' }" />
+              <span class="bulb" :class="{ off: isLitOff(`light:${i}`) }" title="On / off in the view (Ctrl-click: only it on; not saved)" @click.stop="toggleLit(`light:${i}`, $event.ctrlKey || $event.metaKey, lightKeys)"><Icon :name="isLitOff(`light:${i}`) ? 'circle' : 'lightbulb'" /></span>
             </button>
-            <p v-if="!(s.lights || []).length" class="hint pad">Lights of its own: Shift A, then 💡 or 🔦.</p>
+            <p v-if="!(s.lights || []).length" class="hint pad">Lights of its own: Shift A, then <Icon name="lightbulb" /> or <Icon name="spotlight" />.</p>
           </template>
         </template>
 
-        <!-- 🧩 its own parts, by group -->
+        <!-- :puzzle: its own parts, by group -->
         <template v-if="sec === 'parts'">
           <h2 class="sec" @click="toggle('parts')"><span class="chev"><Icon :name="chev('parts')" :size="12" /></span> <Icon name="puzzle" /> {{ state.doc === "asset" ? "Parts" : "Own parts" }} <small>{{ (s.parts || []).length }}{{ Object.keys(s.groups || {}).length ? ` · ${Object.keys(s.groups).length} groups` : "" }}</small></h2>
           <template v-if="isOpen('parts')">
@@ -333,17 +334,17 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
               <button v-else class="row" :class="{ on: isSel('part', row.i), dim: isHidden({ kind: 'part', i: row.i }) || isLocked({ kind: 'part', i: row.i }) }" :style="{ paddingLeft: `${12 + row.depth * 14}px` }"
                 draggable="true" @dragstart="dragStart($event, { kind: 'part', i: row.i })" @dragend="dragEnd"
                 @click="pickFrom($event, { kind: 'part', i: row.i })" @contextmenu.prevent="rowMenu($event, { kind: 'part', i: row.i })">
-                <span class="ic"><Icon :name="SHAPE_ICON[row.part.shape] || '▫️'" /></span> {{ partName(row.part, row.i) }}
+                <span class="ic"><Icon :name="SHAPE_ICON[row.part.shape] || 'square'" /></span> {{ partName(row.part, row.i) }}
                 <small v-if="row.part.color && row.part.color.startsWith('#')" class="swatch" :style="{ background: row.part.color }" />
                 <Eye :sel="{ kind: 'part', i: row.i }" />
               </button>
             </template>
-            <p v-if="!(s.parts || []).length" class="hint pad">Its own scenery, made of shapes: Shift A, or pick one under 🧩 Shapes in the library, then click where it goes.</p>
+            <p v-if="!(s.parts || []).length" class="hint pad">Its own scenery, made of shapes: Shift A, or pick one under <Icon name="puzzle" /> Shapes in the library, then click where it goes.</p>
             <div class="pad"><button class="btn small" title="An empty group: pick it, then pick a shape to put in it" @click="addGroup()"><Icon name="plus" /> Group</button></div>
           </template>
         </template>
 
-        <!-- 🙂 people: the locals, the routes -->
+        <!-- :smile: people: the locals, the routes -->
         <template v-if="sec === 'people' && state.doc === 'scene' && ((s.locals || []).length || s.ground || routes.length)">
           <h2 class="sec" @click="toggle('people')"><span class="chev"><Icon :name="chev('people')" :size="12" /></span> <Icon name="smile" /> People <small>{{ (s.locals || []).length }} locals · {{ routes.filter((r) => r.n).length }} routes</small></h2>
           <template v-if="isOpen('people')">
@@ -361,10 +362,10 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
               <template v-if="isOpen('routes')">
                 <template v-for="r in routes" :key="r.key">
                   <button v-if="r.n" class="row in" :class="{ on: state.sel?.kind === 'route' && state.sel.key === r.key }" @click="select({ kind: 'route', key: r.key, j: 0 })">
-                    <span class="ic"><Icon :name="r.emoji" /></span> {{ r.label }} <small>{{ r.n }} steps</small>
+                    <span class="ic"><Badge :of="r" /></span> {{ r.label }} <small>{{ r.n }} steps</small>
                   </button>
                   <button v-else class="row in ghost" :title="`None yet: ${r.none}. Click to give them their own.`" @click="addRoute(r.key)">
-                    <span class="ic"><Icon :name="r.emoji" /></span> {{ r.label }} <small><Icon name="plus" /> own steps</small>
+                    <span class="ic"><Badge :of="r" /></span> {{ r.label }} <small><Icon name="plus" /> own steps</small>
                   </button>
                 </template>
               </template>
@@ -372,7 +373,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
           </template>
         </template>
 
-        <!-- 🧱 the plan: rooms (their floors), walls, roofs, stairs -->
+        <!-- :brick-wall: the plan: rooms (their floors), walls, roofs, stairs -->
         <template v-if="sec === 'plan' && state.doc === 'scene' && (s.rooms || s.walls)">
           <h2 class="sec" @click="toggle('plan')"><span class="chev"><Icon :name="chev('plan')" :size="12" /></span> <Icon name="brick-wall" /> Plan <small>{{ Object.keys(s.rooms || {}).length }} rooms · {{ (s.walls || []).length }} walls</small></h2>
           <template v-if="isOpen('plan')">
@@ -385,8 +386,8 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
             <div class="sub" @click="toggle('walls')"><span class="chev"><Icon :name="chev('walls')" :size="12" /></span> Walls <small>{{ walls.length }}</small></div>
             <template v-if="isOpen('walls')">
               <button v-for="{ w, i, name } in walls" :key="`w${i}`" class="row in" :class="{ on: state.sel?.kind === 'wall' && state.sel.i === i }" :title="`wall ${i + 1}`" @click="pickPlan({ kind: 'wall', i })">
-                <span class="ic">{{ w.kind === "ext" ? "🧱" : "▫️" }}</span> {{ name }}
-                <small>{{ (w.openings || []).map((o) => (o.type === "door" ? "🚪" : "🪟")).join("") }} {{ wallLength(w).toFixed(1) }} m</small>
+                <span class="ic"><Icon :name="w.kind === 'ext' ? 'brick-wall' : 'square'" /></span> {{ name }}
+                <small><Icon v-for="(o, k) in w.openings || []" :key="k" :name="o.type === 'door' ? 'door-open' : 'app-window'" :size="11" /> {{ wallLength(w).toFixed(1) }} m</small>
               </button>
             </template>
             <template v-if="(s.dims || []).length">
@@ -403,7 +404,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
               <template v-if="isOpen('arch')">
                 <template v-for="[k, kind, icon, label] in ARCH_LIST" :key="k">
                   <button v-for="(x, i) in s[k] || []" :key="`${k}${i}`" class="row in" :class="{ on: state.sel?.kind === kind && state.sel.i === i }" @click="pickPlan({ kind, i })">
-                    <span class="ic">{{ icon }}</span> {{ label }} {{ i + 1 }}
+                    <span class="ic"><Icon :name="icon" /></span> {{ label }} {{ i + 1 }}
                   </button>
                 </template>
               </template>
@@ -412,7 +413,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
               <div class="sub" @click="toggle('fences')"><span class="chev"><Icon :name="chev('fences')" :size="12" /></span> Railings & fences <small>{{ s.fences.length }}</small></div>
               <template v-if="isOpen('fences')">
                 <button v-for="(f, i) in s.fences" :key="`fc${i}`" class="row in" :class="{ on: state.sel?.kind === 'fence' && state.sel.i === i }" @click="pickPlan({ kind: 'fence', i })">
-                  <span class="ic">{{ FENCE_KINDS[f.kind || 'railing'].emoji }}</span> {{ FENCE_KINDS[f.kind || 'railing'].label.toLowerCase() }} {{ i + 1 }} <small>{{ f.points.length }} points{{ f.gates?.length ? ` · ${f.gates.length} gate${f.gates.length > 1 ? "s" : ""}` : "" }}</small>
+                  <span class="ic"><Icon :name="FENCE_KINDS[f.kind || 'railing'].icon" /></span> {{ FENCE_KINDS[f.kind || 'railing'].label.toLowerCase() }} {{ i + 1 }} <small>{{ f.points.length }} points{{ f.gates?.length ? ` · ${f.gates.length} gate${f.gates.length > 1 ? "s" : ""}` : "" }}</small>
                 </button>
               </template>
             </template>
@@ -420,7 +421,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
               <div class="sub" @click="toggle('roads')"><span class="chev"><Icon :name="chev('roads')" :size="12" /></span> Roads <small>{{ s.roads.length }}</small></div>
               <template v-if="isOpen('roads')">
                 <button v-for="(r, i) in s.roads" :key="`rd${i}`" class="row in" :class="{ on: state.sel?.kind === 'road' && state.sel.i === i }" @click="pickPlan({ kind: 'road', i })">
-                  <span class="ic">{{ roadKind(r).emoji }}</span> road {{ i + 1 }} <small>{{ roadKind(r).label.toLowerCase() }} · {{ r.points.length }} points</small>
+                  <span class="ic"><Icon :name="roadKind(r).icon" /></span> road {{ i + 1 }} <small>{{ roadKind(r).label.toLowerCase() }} · {{ r.points.length }} points</small>
                 </button>
               </template>
             </template>
@@ -441,7 +442,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
           </template>
         </template>
 
-        <!-- 🚶 where people walk and stay, and the app's named places -->
+        <!-- :footprints: where people walk and stay, and the app's named places -->
         <template v-if="sec === 'paths' && state.doc === 'scene'">
           <h2 class="sec" @click="toggle('paths')"><span class="chev"><Icon :name="chev('paths')" :size="12" /></span> <Icon name="footprints" /> Paths <small>{{ nodes.length }} points · {{ spots.length }} spots · {{ places.length }} places</small></h2>
           <template v-if="isOpen('paths')">
@@ -450,7 +451,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
               <button v-for="n in nodes" :key="n.name" class="row in" :class="{ on: isSel(n.place ? 'place' : 'node', n.name), dim: isHidden({ kind: n.place ? 'place' : 'node', name: n.name }) || isLocked({ kind: n.place ? 'place' : 'node', name: n.name }) }"
                 draggable="true" @dragstart="dragStart($event, { kind: n.place ? 'place' : 'node', name: n.name })" @dragend="dragEnd"
                 @click="pickFrom($event, { kind: n.place ? 'place' : 'node', name: n.name })" @contextmenu.prevent="rowMenu($event, { kind: n.place ? 'place' : 'node', name: n.name })">
-                <span class="ic"><Icon :name="n.place ? '📍' : '•'" /></span> {{ n.name }} <small>{{ n.on ? `on ${n.on} · ` : "" }}{{ n.links ? `${n.links} link${n.links > 1 ? "s" : ""}` : "⚠ no links" }}</small>
+                <span class="ic"><Icon :name="n.place ? 'map-pin' : 'dot'" /></span> {{ n.name }} <small>{{ n.on ? `on ${n.on} · ` : "" }}<Label :text="n.links ? `${n.links} link${n.links > 1 ? 's' : ''}` : ':warning: no links'" /></small>
                 <Eye :sel="{ kind: n.place ? 'place' : 'node', name: n.name }" />
               </button>
               <div class="pad in"><button class="btn small" title="Click where it goes" @click="newNode"><Icon name="plus" /> Walking point</button></div>

@@ -39,7 +39,7 @@ the time of day to see it at night. Edit the island's file and save: it rebuilds
 
 In the island workshop, **🧱 Build**:
 
-1. **＋ New island**: give it a name and an emoji. It gets its own file (`<name>.json` in the islands' folder) with a round grassy
+1. **＋ New island**: give it a name and a badge (an emoji or an icon; or none). It gets its own file (`<name>.json` in the islands' folder) with a round grassy
    ground, and it's added to `index.js`.
 2. Tick **Build mode**, pick something in the palette (a tree, a bench, a lamp, a local…), and **click the island** to
    put it there. Keep clicking to place more. **Esc** stops.
@@ -67,7 +67,7 @@ In the island workshop, tick **🚶 Edit our steps** (who the two people are: `e
 ```json
 {
   "id": "pottery",
-  "emoji": "🏺",
+  "badge": { "emoji": "🏺" },
   "label": "Pottery",
   "about": "a clay studio: a spinning wheel (the pot grows and shrinks), glazing at the table, pots everywhere",
   "ground": { "shape": "square", "color": "#D8C7B0", "size": [3.6, 3.6], "planks": true },
@@ -105,7 +105,7 @@ In the island workshop, tick **🚶 Edit our steps** (who the two people are: `e
 
 | Setting | What |
 |---|---|
-| `id`, `emoji`, `label` | its name (`index.js` uses `id`); `about`: what it is, in a few words |
+| `id`, `badge`, `label` | its name (`badge`: `{ "emoji": "🏺" }` or `{ "icon": "flame" }`; an older `emoji` still reads as it) (`index.js` uses `id`); `about`: what it is, in a few words |
 | `ground` | the island itself: `"disc"` (radius 1.9), `"hex"`, `"blob"`, `"square"` or `"long"`, a colour, `size: [w, d]` (default 3.4 × 3.4), `tiles` / `planks` for a patterned floor. Rock underneath. |
 | `layout` | things from the **asset library** ([../assets/](../assets/README.md)), placed: `asset`, `x, z` (`y` to raise it), `turn`, and `p` the settings you changed. What the builder places. |
 | `parts` | the island's **own things**, made of shapes, exactly like an asset's parts (box, cylinder, ball, mesh, text, picture, light…: see [../assets/README.md](../assets/README.md)). Lights (`"light"`) come on at night; a `"glow"` finish glows at night (`bright: [by day, at night]`). Where an island came from code, its scenery is here; it can be split into assets later. |

@@ -6,7 +6,7 @@
 // all else, Alt H: all back), I keys what's picked at the playhead, F3 finds anything to do, M mirrors a part
 // (an asset), Tab edits a mesh's shape, Esc lets go; the view's own (Viewport.vue): G R S, the numpad, F frames.
 // Along the bottom, the status bar: what's picked, the keys for what you can do now (the view puts them there), how
-// snapping is set. ⚙ Settings (the top bar) covers the work with the editor's own settings: the theme…
+// snapping is set. :settings: Settings (the top bar) covers the work with the editor's own settings: the theme…
 import { computed, ref, reactive, watch, onMounted, onBeforeUnmount } from "vue";
 import { state, start, undo, redo, cycleTab, select, pickMany, picked, hidePicked, hideOthers, showAll } from "./store.js";
 import { view } from "./viewapi.js";
@@ -25,7 +25,7 @@ import Browser from "./components/Browser.vue";
 import PlayPage from "./components/PlayPage.vue";
 import WorldPage from "./components/WorldPage.vue";
 import ScriptView from "./components/ScriptView.vue";
-import EmojiPicker from "./components/EmojiPicker.vue";
+import BadgePicker from "./components/BadgePicker.vue";
 
 // the theme (Pro gray, Storybook, as the computer), kept in the browser with the other settings
 const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -72,9 +72,9 @@ function openAdd() {
 const openMenu = (at) => { const items = contextItems(); if (items.length) palette.value = { title: "", placeholder: "Do…", items, at }; };
 view.menu = openMenu;
 view.add = () => setTimeout(openAdd);   // (from the menu: after it's closed)
-view.search = () => openSearch();   // (the top bar's 🔍)
+view.search = () => openSearch();   // (the top bar's :search:)
 const openSearch = () => { palette.value = { title: "", placeholder: "What to do… (type: top, undo, add chair, open cinema)", items: allCommands(), at: null }; };
-// ✏️ editing a mesh's shape: Tab done, 1 points, 2 edges, 3 faces, 4 sculpt, E extrude, I inset, M merge, X / Del delete, A all,
+// :pencil: editing a mesh's shape: Tab done, 1 points, 2 edges, 3 faces, 4 sculpt, E extrude, I inset, M merge, X / Del delete, A all,
 // Ctrl R loop cut, O soft (the points nearby follow), Esc lets go
 const MESH_KEYS = { e: "extrude", i: "inset", m: "merge", x: "delete", delete: "delete", backspace: "delete", a: "all" };
 function meshKeys(e) {
@@ -90,14 +90,14 @@ function meshKeys(e) {
   return false;
 }
 function keys(e) {
-  if (state.emojiPick) return;   // (😀 the emoji picker has the keys)
-  // Ctrl O: 📂 the browser (on what's open), again: back
+  if (state.badgePick) return;   // (the badge picker has the keys)
+  // Ctrl O: :folder-open: the browser (on what's open), again: back
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "o") { e.preventDefault(); if (state.page === "browse") state.page = null; else { state.browse.kind = state.doc === "script" ? "scene" : state.doc; state.browse.group = null; state.page = "browse"; } return; }
   // the tabs: Ctrl Tab / Ctrl Shift Tab (the desktop app), Alt Page Down / Alt Page Up (a browser keeps Ctrl Tab)
   if ((e.ctrlKey && e.key === "Tab") || (e.altKey && (e.key === "PageDown" || e.key === "PageUp"))) { e.preventDefault(); state.page = null; cycleTab(e.shiftKey || e.key === "PageUp" ? -1 : 1); return; }
   if (state.page && e.key === "Escape") { state.page = null; return; }
   if (e.target.matches?.("input, select, textarea")) return;
-  if (state.page) { if (e.key === "Escape") state.page = null; return; }   // (⚙ Settings: the work's keys wait)
+  if (state.page) { if (e.key === "Escape") state.page = null; return; }   // (:settings: Settings: the work's keys wait)
   if (state.mesh && meshKeys(e)) return;
   if (e.key === "Tab" && !e.shiftKey && state.sel?.kind === "part" && state.scene?.parts?.[state.sel.i]?.shape === "mesh") { e.preventDefault(); editMesh(true); return; }
   const mod = e.ctrlKey || e.metaKey;
@@ -161,7 +161,7 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
       <span class="right snapnow" :class="{ off: !state.snap.on }"><Icon name="magnet" :size="12" /> {{ state.snap.on ? SNAP_LABEL[state.snap.to] : "off" }}</span>
     </footer>
     <Palette v-if="palette" v-bind="palette" @close="palette = null" />
-    <EmojiPicker v-if="state.emojiPick" />
+    <BadgePicker v-if="state.badgePick" />
   </div>
 </template>
 

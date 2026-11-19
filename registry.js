@@ -6,6 +6,7 @@
 // No three.js here, so a page can list the wardrobe (a look editor) before the 3D has loaded.
 // Guide: engine/README.md
 import { channelsOf } from "./characters/skeleton.js";
+import { badgeOf } from "./core/badge.js";
 
 export const ANIMALS = [], TOPS = [], TROUSERS = [], HATS = [], EXTRAS = [];
 export const TOP_COLORS = [], PANTS_COLORS = [], EXTRA_FURS = [];
@@ -72,7 +73,7 @@ export function register({ wardrobe = {}, skeletons, moves, assets, meshes, mate
 // Things from the asset library that are worn (wear: "head" = a hat, else an extra) join the wardrobe; a name the
 // wardrobe uses wins. And the "local" asset (someone standing about) can do every animation.
 const worn = (where) => LIBRARY.filter((a) => (where === "head" ? a.wear === "head" : a.wear && a.wear !== "head")).map((a) => ({
-  id: a.id, emoji: a.emoji, label: a.label, library: true,
+  id: a.id, badge: badgeOf(a), label: a.label, library: true,
   build({ g, c, L }, kit) { kit.parts(g || kit.wearGroup(c, a.wear), a, kit.lookColors(L)); },
 }));
 const unique = (list) => list.filter((x, i) => list.findIndex((y) => y.id === x.id) === i);

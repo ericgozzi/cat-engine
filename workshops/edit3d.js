@@ -67,7 +67,7 @@ export function createMover({ camera, dom, scene, orbit, onStart, onDrag, onComm
     get snapping() { return snap; },
     /** The handle being dragged: "X", "Y", "Z", "XY", "XZ", "YZ", "XYZ"… (null: none). */
     get axis() { return tc.axis; },
-    /** The view's camera changed (perspective ↔ orthographic). */
+    /** The view's camera changed (perspective :arrow-left-right: orthographic). */
     setCamera(c) { tc.camera = c; },
     /** Snapping on or off; move: false = moving isn't snapped by steps (only turning: the caller snaps moves its own way). */
     setSnap(on, { move = true } = {}) { snap = on; snapMove = move; applySnap(); },

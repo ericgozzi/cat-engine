@@ -99,12 +99,12 @@ arrows) and the app's named places (yellow).
 ## 🧩 Assets
 
 **🎬 Scenes / 🧩 Assets** at the top switches between them; the menu next to it picks one, **＋ New asset** makes one
-(a name and an emoji: its own `.json` file in the library, listed in its `index.js`). An asset is shown on its own,
+(a name and a badge: its own `.json` file in the library, listed in its `index.js`). An asset is shown on its own,
 with the 🐱 beside it to see how big it is (0, 0, 0 is where it stands; +z, the blue arrow, its front).
 
 | | |
 |---|---|
-| its settings | click nothing: its name, emoji, shelf (where the library shows it), **Worn** (a hat, an extra: 0, 0, 0 is where it's worn), **Stretch**, and its colour settings |
+| its settings | click nothing: its name, badge, shelf (where the library shows it), **Worn** (a hat, an extra: 0, 0, 0 is where it's worn), **Stretch**, and its colour settings |
 | a shape | the library below: pick one, click the floor or a part (it sits on what you click; with a group picked, it goes in it) |
 | a part | like a scene's own: move, turn (**R**), size (**S**), its numbers, colour, finish, group; **⇋ Mirror** (**M**: the same on the other side, a left leg from a right one), **⤓ Floor** (stands on the floor), **⧉ Copy**, **Del** |
 | ⚙ a colour setting | a part's **⚙ Setting** next to its colour: a name ("Fabric"); every part of that colour joins it, and each copy placed in a scene can have its own. A part's colour menu: its own, or a setting. In the asset's settings: the setting's name and colour, **✕** (its parts keep the colour) |
@@ -144,7 +144,7 @@ Anyone can then do it: its id in a step's or a local's *Does*.
 | the timeline | under the view: its keys (◆) and the playhead. Click it to go there (paused), click a ◆ to pick that key, drag a ◆ to move it in time; **Space** plays / pauses, **¼ × ½ ×** slower, **←** **→** from key to key |
 | a joint | click it on them (an arm, a forearm, a leg, a shin, the head, the body, the hips): a key is made at the playhead if none is picked; drag a ring to bend it (only the ways it bends) |
 | the picked key | on the right: when (s), **⧉ Copy** (to the playhead), **⇋ Mirror** (**M**: right ↔ left), **🗑** (**Del**); every joint with sliders (R / L = their right / left): ticked, this key sets it; not, it follows the keys around it. **K**: a key at the playhead |
-| the animation | its name, emoji, one round's length (the keys stretch with it), what it starts from (standing, a chair, a sofa, a bed: a key only sets the ticked joints, so arms-only works sitting too), who shows it |
+| the animation | its name, badge, one round's length (the keys stretch with it), what it starts from (standing, a chair, a sofa, a bed: a key only sets the ticked joints, so arms-only works sitting too), who shows it |
 | from code | the ones still written in code (`engine/characters/character.js`) are at the bottom: click one, give one round's length: it becomes a file of keys (as many as it takes to stay within a few degrees), which then wins over the code for everyone |
 
 ## What's next
@@ -152,6 +152,23 @@ Anyone can then do it: its id in a step's or a local's *Does*.
 The workshops are all in the editor now (they're still there: `npm run dev`); scenes have timelines, and export as
 pictures, videos and web pages. Ideas from here: the old workshops retired, a worn asset shown on the cat, shared
 meshes edited in place, an export's video rendered frame by frame (smooth whatever the computer), an MP4.
+
+## Icons and badges
+
+The editor's own buttons, menus and panels use [Lucide](https://lucide.dev)'s icons, never emoji: emoji are what
+people put in their scenes (a badge, words in a speech bubble). In code:
+
+- `<Icon name="trash" />`: one icon, by Lucide's name (any of them; `src/icons.js` also has a few short names of
+  its own, like `stairs` or `warning`).
+- A label with an icon is written `":trash: Delete"`; `<Label :text="…" />` draws it, and `plainLabel()` leaves
+  the icon out where only text can go (a `<select>`'s options, a tooltip). A status message can say
+  `"then :hammer: Bake"` the same way.
+- `<Badge :of="thing" kind="asset" />`: a scene's, an asset's… badge (`engine/core/badge.js`): its emoji, its icon,
+  or its kind's icon. `BadgeField` changes one; the picker (`BadgePicker.vue`) has every emoji and every Lucide
+  icon.
+
+The workshops (`../workshops/`) write labels the same way: `common.js` draws any `:name:` in their pages as the
+icon, from `../workshops/icons.js` (made by `node workshops/make-icons.mjs` when they name a new one).
 
 ## Inside
 

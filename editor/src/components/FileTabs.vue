@@ -5,7 +5,6 @@
 import { ref } from "vue";
 import { state, switchTab, closeTab, moveTab, isStarter } from "../store.js";
 
-const KIND_ICON = { scene: "clapperboard", asset: "box", material: "palette", character: "cat", move: "person", script: "script" };
 const KIND_NAME = { scene: "a scene", asset: "an asset", material: "a material", character: "a character", move: "an animation", script: "a script" };
 const dragging = ref(-1), over = ref(-1);
 const front = (i) => { state.page = null; switchTab(i); };
@@ -21,7 +20,7 @@ function drop(i) { if (dragging.value >= 0) moveTab(dragging.value, i); dragging
       @click="front(i)" @auxclick.prevent="$event.button === 1 && closeTab(i)" @mousedown.middle.prevent
       @dragstart="dragging = i" @dragover.prevent="over = i" @dragleave="over === i && (over = -1)" @drop.prevent="drop(i)" @dragend="dragging = over = -1"
     >
-      <Icon :name="t.emoji || KIND_ICON[t.doc] || 'square-dashed'" :size="13" />
+      <Badge :of="t" :kind="t.doc" :size="13" />
       <span class="lbl">{{ t.label }}</span>
       <i v-if="isStarter(t.file)" class="starter" title="The starter pack's: a change makes it yours" />
       <button v-if="state.tabs.length > 1" class="x" :title="`Close ${t.label} (middle-click)`" :aria-label="`Close ${t.label}`" @click.stop="closeTab(i)"><Icon name="x" :size="11" /></button>

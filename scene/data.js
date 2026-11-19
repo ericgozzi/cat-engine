@@ -85,10 +85,10 @@ function addPlace(places, name, p) {
 // rounded, as wide as it says at each point (from a walkway to a small road: wider bit by bit). Its middle is a walking
 // line (resolveScene: points "road0_3"…), and each end joins the nearest walking point within 0.8 m.
 export const ROAD_KINDS = {
-  walkway: { emoji: "🚶", label: "Walkway", width: 1, color: "#D9D4CC" },
-  path: { emoji: "🌿", label: "Path", width: 1.3, color: "#C8B48C" },
-  road: { emoji: "🛣", label: "Small road", width: 3.2, color: "#5A5E66" },
-  street: { emoji: "🏙", label: "Street", width: 5, color: "#4F535A" },
+  walkway: { icon: "footprints", label: "Walkway", width: 1, color: "#D9D4CC" },
+  path: { icon: "leaf", label: "Path", width: 1.3, color: "#C8B48C" },
+  road: { icon: "road", label: "Small road", width: 3.2, color: "#5A5E66" },
+  street: { icon: "building-2", label: "Street", width: 5, color: "#4F535A" },
 };
 export const roadKind = (r) => ROAD_KINDS[r?.kind] || ROAD_KINDS.walkway;
 /** A road's line, its corners rounded: [{ x, z, y (or undefined: on the ground), w (its width there) }]. */

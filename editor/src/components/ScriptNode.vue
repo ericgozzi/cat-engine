@@ -7,11 +7,12 @@ import { Handle, Position } from "@vue-flow/core";
 import { SCRIPT_NODES, outsOf, insOf, endingsOf, inputsOf } from "@engine/index.js";
 import { state, open } from "../store.js";
 import * as api from "../api.js";
+import { badgeText } from "@engine/core/badge.js";
 
 const ed = inject("scriptEditor");
 const props = defineProps({ id: { type: String, required: true }, data: { type: Object, required: true }, selected: Boolean });
 const node = computed(() => props.data.node);
-const def = computed(() => SCRIPT_NODES[node.value.type] || { group: "flow", emoji: "❓", label: node.value.type, fields: [] });
+const def = computed(() => SCRIPT_NODES[node.value.type] || { group: "flow", icon: "help", label: node.value.type, fields: [] });
 const outs = computed(() => outsOf(node.value));
 const ins = computed(() => insOf(node.value));
 const opened = ref(false);
@@ -22,12 +23,12 @@ const spread = (i, n) => ({ left: `${((i + 1) / (n + 1)) * 100}%` });
 
 const value = (f) => node.value[f.key] ?? f.default ?? "";
 // (a choice's words: how it's shown)
-const CHOICE = { walk: "🚶 walking", run: "🏃 running", cycle: "🚲 by bike", drive: "🚗 by car", open: "opens", close: "closes", toggle: "opens or closes",
+const CHOICE = { walk: ":footprints: walking", run: ":rabbit: running", cycle: ":bike: by bike", drive: ":car: by car", open: "opens", close: "closes", toggle: "opens or closes",
   closeup: "close up", portrait: "a portrait", full: "all of them", wide: "wide" };
 async function set(f, v) {
   if (f.kind === "number") return ed.setField(node.value.id, f.key, v === "" ? undefined : Number(v));
   if (f.kind === "bool") return ed.setField(node.value.id, f.key, v);
-  // (▶ a script: how it can end are this box's ways out)
+  // (:play: a script: how it can end are this box's ways out)
   if (f.kind === "script") return ed.setFields(node.value.id, { [f.key]: v, ends: await endsOf(v) });
   ed.setField(node.value.id, f.key, typeof v === "string" ? v.trim() : v);
 }
@@ -36,9 +37,9 @@ async function endsOf(file) {
   const ends = endingsOf(await api.readFile(file).catch(() => null));
   return ends.length > 1 ? ends : undefined;
 }
-// (a script: open it, in 🧩 Scripts)
+// (a script: open it, in :puzzle: Scripts)
 const openScript = (file) => { state.page = null; open(file); };
-// ▶ a script's inputs: what this box gives it (with: { name: value }; empty: the script's default)
+// :play: a script's inputs: what this box gives it (with: { name: value }; empty: the script's default)
 const wants = ref([]);
 watch(() => node.value.type === "script" && node.value.script, async (file) => {
   wants.value = typeof file === "string" && file.endsWith(".json") ? inputsOf(await api.readFile(file).catch(() => null)) : [];
@@ -54,7 +55,7 @@ const givenOf = (e, inp) => (inp.kind === "number" && e.target.value !== "" ? Nu
 <template>
   <div class="box" :class="[def.group, { on: selected, live: data.live, bad: !!data.bad }]">
     <Handle v-for="(i, k) in ins" :id="i" :key="i" type="target" :position="Position.Top" class="port in" :style="spread(k, ins.length)" :title="ins.length > 1 ? `way in ${k + 1}` : 'in'" />
-    <div class="title"><span class="em">{{ def.emoji }}</span> {{ def.label }}<span v-if="data.bad" class="warn" :title="data.bad">⚠</span></div>
+    <div class="title"><span class="em"><Icon :name="def.icon" /></span> {{ def.label }}<span v-if="data.bad" class="warn" :title="data.bad"><Icon name="warning" /></span></div>
     <div v-if="fields.length" class="fields nodrag nopan">
       <label v-for="f in fields" :key="f.key" :class="{ check: f.kind === 'bool' }">
         <template v-if="f.kind === 'bool'">
@@ -64,7 +65,7 @@ const givenOf = (e, inp) => (inp.kind === "number" && e.target.value !== "" ? Nu
           <span class="lbl">{{ f.label }}</span>
           <span v-if="f.kind === 'color'" class="row">
             <input type="color" :value="value(f) || '#FFD58A'" @change="set(f, $event.target.value)">
-            <button v-if="node[f.key]" class="x" title="As it is" @click.prevent="set(f, '')">✕</button>
+            <button v-if="node[f.key]" class="x" title="As it is" @click.prevent="set(f, '')"><Icon name="x" /></button>
           </span>
           <select v-else-if="f.kind === 'choice'" :value="value(f)" @change="set(f, $event.target.value)">
             <option v-if="f.optional" value="">(as usual)</option>
@@ -73,9 +74,9 @@ const givenOf = (e, inp) => (inp.kind === "number" && e.target.value !== "" ? Nu
           <span v-else-if="f.kind === 'script'" class="row">
             <select :value="value(f)" @change="set(f, $event.target.value)">
               <option value="">Pick a script…</option>
-              <option v-for="x in state.scripts" :key="x.file" :value="x.file">{{ x.emoji }} {{ x.label }}{{ x.code ? " (.js)" : "" }}</option>
+              <option v-for="x in state.scripts" :key="x.file" :value="x.file">{{ badgeText(x) }} {{ x.label }}{{ x.code ? " (.js)" : "" }}</option>
             </select>
-            <button v-if="value(f)" class="x" title="Open it (🧩 Scripts)" @click.prevent="openScript(value(f))">↗</button>
+            <button v-if="value(f)" class="x" title="Open it (Scripts)" @click.prevent="openScript(value(f))"><Icon name="external-link" /></button>
           </span>
           <input v-else :type="f.kind === 'number' ? 'number' : 'text'" :step="f.kind === 'number' ? 0.5 : undefined" :list="data.lists?.[f.kind] ? `script-names-${f.kind}` : undefined"
             :value="value(f)" :placeholder="f.optional ? '(empty)' : ''" @change="set(f, $event.target.value)" @keydown.enter="$event.target.blur()">

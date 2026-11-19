@@ -12,7 +12,7 @@ const at = computed(() => data.value.nodes[name.value] || [0, 0, 0]);   // [x, z
 const owner = computed(() => A.nodeOwner(name.value));
 // which way each link goes: both, only from here, only to here (a click: the next one)
 const wayOf = (n) => A.linkWay(state.scene.paths?.edges, name.value, n);
-const WAY_ICON = { both: "↔", out: "→", in: "←" }, NEXT_WAY = { both: "out", out: "in", in: "both" };
+const WAY_ICON = { both: "arrow-left-right", out: "arrow-right", in: "arrow-left" }, NEXT_WAY = { both: "out", out: "in", in: "both" };
 const WAY_TIP = { both: "Both ways (click: only from here)", out: "One way: only from here to there (click: only from there)", in: "One way: only from there to here (click: both ways)" };
 const links = computed(() => (state.scene.paths?.edges || []).filter((e) => e.includes(name.value)).map(([a, b]) => (a === name.value ? b : a)));
 // (a place can be a point of the network too)
@@ -29,7 +29,7 @@ const setAt = (k, e) => {
   p[k] = v;
   A.moveNode(name.value, { x: p[0], y: p[2], z: p[1] });
 };
-// 🏢 onto the floor being worked on (its height)
+// :building: onto the floor being worked on (its height)
 const floorY = computed(() => (state.version, A.floorView().y));
 const ontoFloor = () => A.moveNode(name.value, { x: at.value[0], y: floorY.value, z: at.value[1] });
 const setOn = (e) => { const v = e.target.value; A.setMarkOwner("node", name.value, v === "" ? null : Number(v)); e.target.value = owner.value ?? ""; };
@@ -40,7 +40,7 @@ const spotFromHere = () => { const from = name.value; select(null); state.placin
 </script>
 
 <template>
-  <h2>• {{ name }} <small class="kind">a walking point{{ owner === null ? "" : ` on ${state.scene.layout[owner]?.name}` }}</small></h2>
+  <h2><Icon name="dot" /> {{ name }} <small class="kind">a walking point{{ owner === null ? "" : ` on ${state.scene.layout[owner]?.name}` }}</small></h2>
   <div class="grid">
     <label>Name</label><input type="text" :value="name" title="spots find it by it" @change="A.renameNode(name, $event.target.value.trim())">
     <label>On</label>
@@ -54,20 +54,20 @@ const spotFromHere = () => { const from = name.value; select(null); state.placin
     <label>z</label><input type="number" step="0.05" :value="at[1]" @change="setAt(1, $event)">
     <label title="How high it is: its floor, or up a stair">y</label><input type="number" step="0.05" :value="at[2] ?? 0" :disabled="owner !== null" @change="setAt(2, $event)">
   </div>
-  <p v-if="owner === null && Math.abs((at[2] ?? 0) - floorY) > 0.005" class="hint pad"><button class="link" @click="ontoFloor">⤓ Onto this floor ({{ floorY }} m)</button></p>
+  <p v-if="owner === null && Math.abs((at[2] ?? 0) - floorY) > 0.005" class="hint pad"><button class="link" @click="ontoFloor"><Icon name="download" /> Onto this floor ({{ floorY }} m)</button></p>
   <p class="hint pad">{{ owner === null ? "Drag the red dot to move it, up and down too." : "On a thing: it moves with it (drag it here, its numbers stay the thing's own)." }}</p>
   <h2>Linked to · {{ links.length }}</h2>
   <div v-for="n in links" :key="n" class="link-row">
-    <button class="name" @click="select({ kind: isPlace(n) ? 'place' : 'node', name: n })">{{ isPlace(n) ? "📍" : "•" }} {{ n }}</button>
+    <button class="name" @click="select({ kind: isPlace(n) ? 'place' : 'node', name: n })"><Icon :name="isPlace(n) ? 'map-pin' : 'dot'" /> {{ n }}</button>
     <button class="way" :class="wayOf(n)" :title="WAY_TIP[wayOf(n)]" @click="A.setLinkWay(name, n, NEXT_WAY[wayOf(n)])">{{ WAY_ICON[wayOf(n)] }}</button>
-    <button class="x" title="Unlink" @click="A.unlinkNodes(name, n)">✕</button>
+    <button class="x" title="Unlink" @click="A.unlinkNodes(name, n)"><Icon name="x" /></button>
   </div>
-  <p v-if="!links.length" class="hint pad">⚠ Nothing yet: nobody can walk here.</p>
+  <p v-if="!links.length" class="hint pad"><Icon name="warning" /> Nothing yet: nobody can walk here.</p>
   <div class="pad row2">
-    <button class="btn small" :class="{ on: state.linking }" title="Then click another walking point (or a place) in the view" @click="startLink">🔗 Link: click one</button>
+    <button class="btn small" :class="{ on: state.linking }" title="Then click another walking point (or a place) in the view" @click="startLink"><Icon name="link" /> Link: click one</button>
     <select @change="linkTo">
       <option value="">or pick it…</option>
-      <option v-for="n in others" :key="n" :value="n">{{ isPlace(n) ? "📍" : "•" }} {{ n }}</option>
+      <option v-for="n in others" :key="n" :value="n"><Icon :name="isPlace(n) ? 'map-pin' : 'dot'" /> {{ n }}</option>
     </select>
   </div>
   <template v-if="spots.length">
@@ -75,9 +75,9 @@ const spotFromHere = () => { const from = name.value; select(null); state.placin
     <p class="pad small">{{ spots.join(", ") }}</p>
   </template>
   <div class="actions">
-    <button class="btn" title="A new walking point linked to this one: click where it goes" @click="newFromHere">＋ • From here</button>
-    <button class="btn" title="A new spot people come to from this walking point: click where it goes" @click="spotFromHere">＋ 🪑 Spot</button>
-    <button class="btn danger" title="Del (its links go too)" :disabled="owner !== null" @click="A.removeNode(name)">🗑</button>
+    <button class="btn" title="A new walking point linked to this one: click where it goes" @click="newFromHere"><Icon name="plus" /> <Icon name="dot" /> From here</button>
+    <button class="btn" title="A new spot people come to from this walking point: click where it goes" @click="spotFromHere"><Icon name="plus" /> <Icon name="armchair" /> Spot</button>
+    <button class="btn danger" title="Del (its links go too)" :disabled="owner !== null" @click="A.removeNode(name)"><Icon name="trash" /></button>
   </div>
 </template>
 

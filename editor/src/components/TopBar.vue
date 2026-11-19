@@ -3,13 +3,14 @@
 // kind opened, in its tab), the files open in tabs (FileTabs.vue), Browse (+), undo / redo, how saving is going, Find,
 // Settings. Under it, the file's workspaces, Play and Export (WorkspaceBar.vue).
 import { view } from "../viewapi.js";
+import { plainLabel } from "../icons.js";
 import { computed } from "vue";
 import { state, open, undo, redo, isCast, moveFile, askNew } from "../store.js";
 import { CHARACTERS, MOVE_LIST } from "@engine/index.js";
 import FileTabs from "./FileTabs.vue";
 
-const lastUndo = computed(() => state.undo.at(-1));
-const lastRedo = computed(() => state.redo.at(-1));
+const lastUndo = computed(() => plainLabel(state.undo.at(-1) || ""));
+const lastRedo = computed(() => plainLabel(state.redo.at(-1) || ""));
 const character = (c) => CHARACTERS[c.id] || { label: c.id };
 // (the cast first, then the others by name)
 const characters = computed(() => [...state.characters].sort((a, b) => (isCast(b.id) - isCast(a.id)) || character(a).label.localeCompare(character(b).label)));
@@ -58,7 +59,7 @@ const toggle = (page) => { state.page = state.page === page ? null : page; };
     <button class="ib" :disabled="!state.undo.length" :title="lastUndo ? `Undo: ${lastUndo} (Ctrl Z)` : 'Nothing to undo'" aria-label="Undo" @click="undo"><Icon name="undo" :size="15" /></button>
     <button class="ib" :disabled="!state.redo.length" :title="lastRedo ? `Redo: ${lastRedo} (Ctrl Y)` : 'Nothing to redo'" aria-label="Redo" @click="redo"><Icon name="redo" :size="15" /></button>
     <!-- how saving is going: an OLED readout -->
-    <span class="status" role="status" :class="{ off: !state.status.ok }" :title="state.status.text"><i />{{ state.status.text }}</span>
+    <span class="status" role="status" :class="{ off: !state.status.ok }" :title="plainLabel(state.status.text)"><i /><Label :text="state.status.text" :size="12" /></span>
     <button class="ib" title="Find anything to do: a tool, a mode, a floor, a scene to open… (F3 · Ctrl K)" aria-label="Find" @click="view.search?.()"><Icon name="search" :size="15" /></button>
     <button class="ib" :class="{ on: state.page === 'settings' }" title="The editor's own settings: its theme, hints, snapping" aria-label="Settings" @click="toggle('settings')"><Icon name="settings" :size="15" /></button>
   </header>

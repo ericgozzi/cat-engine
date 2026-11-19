@@ -1,8 +1,8 @@
 <script setup>
-// A card's picture in the 📂 browser: drawn (thumbs.js) when it comes into view, the emoji until then (or if it
-// can't be drawn).
+// A card's picture in the browser: drawn (thumbs.js) when it comes into view, its badge until then (or if it can't be
+// drawn).
 import { ref, onMounted, onBeforeUnmount, watch } from "vue";
-const props = defineProps({ emoji: { type: String, default: "🧩" }, load: { type: Function, required: true }, stamp: { type: String, default: "" } });
+const props = defineProps({ of: { type: Object, default: null }, kind: { type: String, default: "" }, load: { type: Function, required: true }, stamp: { type: String, default: "" } });
 const url = ref(null), el = ref(null);
 let seen = false, io = null;
 const get = async () => { const u = await props.load().catch(() => null); if (u) url.value = u; };
@@ -18,7 +18,7 @@ onBeforeUnmount(() => io?.disconnect());
 <template>
   <span ref="el" class="thumb">
     <img v-if="url" :src="url" alt="">
-    <span v-else class="em">{{ emoji }}</span>
+    <Badge v-else :of="of" :kind="kind" :size="34" class="em" />
   </span>
 </template>
 

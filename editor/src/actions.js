@@ -9,6 +9,7 @@ import * as api from "./api.js";
 import { levelsOf, levelOf, GROUND_LEVEL, roomPoints, roomAround, insidePolygon, polygonArea } from "@engine/scene/data.js";
 import { rawGeometry, fitOf } from "@engine/core/mesh.js";
 import * as ME from "@engine/workshops/meshedit.js";
+import { badgeOf, badgeText } from "@engine/core/badge.js";
 
 const layout = (s) => (s.layout ??= []);
 /** A name nothing in the layout has yet: "chair2", "chair3"… */
@@ -169,7 +170,7 @@ export function addPart(shapeId, { x, y, z }, into = null) {
 
 // ── Meshes: a mesh part's shape is one of the file's meshes (meshes: { name: … }; copies of the part share it) or a
 // shared one (mesh: "@leaf", engine/content/assets/meshes/: not changed here) ──
-export const MESH_KINDS = { lathe: "🏺 Turned", extrude: "💗 Cut-out", poly: "🧊 Points and faces" };
+export const MESH_KINDS = { lathe: ":spline: Turned", extrude: ":heart: Cut-out", poly: ":cuboid: Points and faces" };
 const fitData = (m, flip) => { const g = rawGeometry(m, flip), f = fitOf(g); g.dispose(); return f; };
 /** The mesh data of a mesh part (its file's, or a shared one), or null. */
 export const meshOfPart = (s, p) => (p?.shape !== "mesh" || typeof p.mesh !== "string" ? null : p.mesh.startsWith("@") ? MESHES[p.mesh.slice(1)] || null : s.meshes?.[p.mesh] || null);
@@ -210,7 +211,7 @@ export function ownMesh(i) {
   const p = state.scene.parts[i], md = meshOfPart(state.scene, p);
   if (!md) return;
   change(`part ${i + 1} has its own mesh`, (s) => {
-    const { id, emoji, label, ...shape } = clone(md);
+    const { id, emoji, badge, label, ...shape } = clone(md);
     const name = newMeshName(s, p.mesh.startsWith("@") ? p.mesh.slice(1) : p.mesh.replace(/\d+$/, ""));
     (s.meshes ??= {})[name] = shape;
     s.parts[i].mesh = name;
@@ -238,7 +239,7 @@ export function toMeshPart(i) {
 // a name as an id: "Big leaf" → "bigLeaf"
 const idOf = (label, or) => label.normalize("NFD").replace(/[^\w\s]/g, "").trim().replace(/\s+(\w)/g, (_, c) => c.toUpperCase()).replace(/^\w/, (c) => c.toLowerCase()).replace(/^[^a-z]+/, "").slice(0, 30) || or;
 /** The shared meshes (engine/content/assets/meshes/): a new part can be one ("@leaf"). */
-export const sharedMeshes = () => MESH_LIST.map((m) => ({ id: `@${m.id}`, emoji: m.emoji || "🔷", label: m.label || m.id }));
+export const sharedMeshes = () => MESH_LIST.map((m) => ({ id: `@${m.id}`, badge: badgeOf(m) || { icon: "shapes" }, label: m.label || m.id }));
 /**
  * Its mesh → a shared one (a file of its own in the meshes folder): every asset can have it, and the parts here use it
  * from there. (Undo puts the parts back on their own mesh; the shared file stays.)
@@ -249,17 +250,17 @@ export async function shareMesh(i, label) {
   const id = idOf(label, "mesh");
   if (MESHES[id]) return status(`There's already a shared mesh called ${id}`, false);
   try {
-    const { file } = await api.newItem("mesh", id, "🔷", label);
+    const { file } = await api.newItem("mesh", id, undefined, label);
     const props = {};
     for (const k of new Set(["kind", "verts", "faces", ...Object.keys(md)])) props[k] = md[k] ?? null;
     await api.save(file, props);
   } catch (e) { return status(`Couldn't share it: ${e.message}`, false); }
-  register({ meshes: [{ id, emoji: "🔷", label, ...clone(md) }] });
+  register({ meshes: [{ id, label, ...clone(md) }] });
   const was = p.mesh;
   change(`shared its mesh: meshes/${id}.json`, (s) => { for (const q of s.parts) if (q.mesh === was) q.mesh = `@${id}`; gcMeshes(s); });
 }
 /**
- * 📥 A model from another program (Blender…): .glb / .gltf (one file) or .obj; a part per colour, as tall as you say,
+ * :download: A model from another program (Blender…): .glb / .gltf (one file) or .obj; a part per colour, as tall as you say,
  * standing in the middle.
  */
 export async function importModel(file) {
@@ -310,7 +311,7 @@ export async function importModel(file) {
   select({ kind: "part", i: last });
 }
 
-// ✏️ editing a mesh's shape (state.mesh: which part, points / edges / faces / sculpting, what's picked: point and
+// :pencil: editing a mesh's shape (state.mesh: which part, points / edges / faces / sculpting, what's picked: point and
 // face numbers, edges as "a_b", symmetry, X-ray, the brush)
 const editing = () => {
   const p = state.scene?.parts?.[state.mesh?.part];
@@ -328,7 +329,7 @@ function pickedPoints(P, m = state.mesh) {
 export function editMesh(on = !state.mesh) {
   const i = state.sel?.kind === "part" ? state.sel.i : null, p = state.scene?.parts?.[i];
   if (!on || i === null) { state.mesh = null; return; }
-  if (p?.shape !== "mesh") return status("Only a mesh's shape can be edited: 🔨 Turn into a mesh first", false);
+  if (p?.shape !== "mesh") return status("Only a mesh's shape can be edited: :hammer: Turn into a mesh first", false);
   if (p.mesh?.startsWith("@")) return status("A shared mesh: ⧉ Its own mesh first, to change it here", false);
   const was = state.mesh || {};
   state.mesh = { part: i, emode: was.emode || "point", sel: [], sym: was.sym ?? true, xray: !!was.xray, brush: was.brush || "pull", radius: was.radius || 0.05, strength: was.strength || 0.5,
@@ -713,7 +714,7 @@ export function freeNodeName() {
   return `p${n}`;
 }
 /** A new walking point at [x, z] (the scene's own), linked to another one (from), if given. */
-// 🏢 a walking point (or a spot) on the floor being worked on: at its height, unless it says its own ([x, z, y])
+// :building: a walking point (or a spot) on the floor being worked on: at its height, unless it says its own ([x, z, y])
 const pointAt = (at) => [r2(at[0]), r2(at[1]), r2(at[2] ?? floorView().y) || 0];   // (always [x, z, y]: where it is, how high)
 /** The walking points on the floor being worked on (their height near its own): { name: [x, z, y?] }. */
 export function nodesHere(nodes) {
@@ -741,13 +742,13 @@ export function addNodeFrom(at, from = null) {
 }
 /** The walking point (or a place on the network) within d of [x, z], or null. */
 export function nodeNear([x, z], d = 0.15) {
-  const nodes = nodesHere(resolveScene(state.scene).nodes);   // (🏢 not one right above or below, on another floor)
+  const nodes = nodesHere(resolveScene(state.scene).nodes);   // (:building: not one right above or below, on another floor)
   let best = null, bd = d;
   for (const [n, [nx, nz]] of Object.entries(nodes)) { const k = Math.hypot(nx - x, nz - z); if (k < bd) { best = n; bd = k; } }
   return best;
 }
 const linked = (edges, a, b) => (edges || []).some(([p, q]) => (p === a && q === b) || (p === b && q === a));
-// ── 🧭 Checking the network: a walk from a point to another (by walking, running, cycling, driving), there and back;
+// ── :compass: Checking the network: a walk from a point to another (by walking, running, cycling, driving), there and back;
 // every point that can't be reached from the rest ──
 /** The walking point nearest x, z on the floor worked on (or null). */
 export function nodeAt([x, z]) {
@@ -764,7 +765,7 @@ export function checkWalk(a, b, by = "walk") {
   if (there) for (let k = 1; k < there.length; k++) { const p = d.nodes[there[k - 1]], q = d.nodes[there[k]]; length += Math.hypot(q[0] - p[0], q[1] - p[1], (q[2] ?? 0) - (p[2] ?? 0)); }
   return { there, back, length, nodes: d.nodes };
 }
-/** 🩺 The whole network: the points that can't be reached from the biggest group of them (walking), and the one-way
+/** :stethoscope: The whole network: the points that can't be reached from the biggest group of them (walking), and the one-way
  *  links that lead somewhere there's no way back from. → { groups, alone: [names], noWayBack: [[a, b]] } */
 export function checkNetwork(by = "walk") {
   const d = resolveScene(state.scene), names = Object.keys(d.nodes), next = {};
@@ -791,7 +792,7 @@ export function checkNetwork(by = "walk") {
   return { groups: groups.length, alone, noWayBack, nodes: d.nodes };
 }
 
-// 🔗 what a new link is (the • and 🔗 tools' settings): one way or both, and who goes along it (null: people)
+// :link: what a new link is (the • and :link: tools' settings): one way or both, and who goes along it (null: people)
 const PEOPLE = ["walk", "run", "cycle"];
 export function newLink(a, b) {
   const meta = {};
@@ -830,7 +831,7 @@ export function linkWay(edges, here, there) {
 }
 /** A link one way or both: "both", "out" (here → there only), "in" (there → here only). Who goes along it stays. */
 export function setLinkWay(here, there, way) {
-  change(way === "both" ? `${here} ↔ ${there}: both ways` : way === "out" ? `${here} → ${there}: one way` : `${there} → ${here}: one way`, (s) => {
+  change(way === "both" ? `${here} – ${there}: both ways` : way === "out" ? `${here} → ${there}: one way` : `${there} → ${here}: one way`, (s) => {
     const k = s.paths.edges.findIndex(([p, q]) => (p === here && q === there) || (p === there && q === here));
     if (k < 0) return;
     const { oneWay, ...rest } = s.paths.edges[k][2] || {};
@@ -873,7 +874,7 @@ const unused = (taken, base) => { let k = base, n = 1; while (taken.has(k)) k = 
 /** A new spot of the scene's own at [x, z]; node: the walking point they come from (else the nearest one, if any). */
 export function addSpot(at, node = null) {
   const d = resolveScene(state.scene), name = unused(new Set(Object.keys(d.spots)), "spot");
-  const here = nodesHere(d.nodes), y = r3(at[2] ?? floorView().y);   // (🏢 on this floor, from a walking point on it)
+  const here = nodesHere(d.nodes), y = r3(at[2] ?? floorView().y);   // (:building: on this floor, from a walking point on it)
   const from = node ?? (Object.keys(here).length ? walkGraph(here, d.edges.filter(([a, b]) => here[a] && here[b])).nearest(at[0], at[1]) : null);
   change(`a new spot ${name}`, (s) => { (s.spots ??= {})[name] = { at: [r3(at[0]), r3(at[1])], ...(Math.abs(y) > 0.005 ? { y } : {}), ...(from ? { node: from } : {}) }; });
   select({ kind: "spot", name });
@@ -1010,7 +1011,7 @@ const r2 = (v) => Math.round(v * 100) / 100;
 export const wallLength = (w) => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
 const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.01;
 
-// ── 🏢 Floors (levels: engine/scene/data.js) ──
+// ── :building: Floors (levels: engine/scene/data.js) ──
 // What's drawn goes on the floor being worked on (state.level); the ground floor's things have no level.
 const sameFloor = (x, id) => (x.level ?? null) === (id ?? null);
 /** x, on the floor being worked on (it says so, unless that's the ground floor). */
@@ -1135,14 +1136,14 @@ export function moveWall(i, dx, dz) {
 export function setWall(i, patch, what = "changed a wall") {
   change(what, (s) => { const w = s.walls[i]; for (const [k, v] of Object.entries(patch)) { if (v === undefined) delete w[k]; else w[k] = v; } });
 }
-/** 🏢 How high a wall goes: "auto" (its floor's: up to the floor above), a floor's id (up to it), or "own" (h metres). */
+/** :building: How high a wall goes: "auto" (its floor's: up to the floor above), a floor's id (up to it), or "own" (h metres). */
 export function setWallHeight(i, how, h) {
   if (how === "auto") setWall(i, { h: undefined, to: undefined }, "a wall: as high as its floor");
   else if (how === "own") setWall(i, { h: Math.max(0.3, Math.round(h * 100) / 100), to: undefined }, "a wall: its own height");
   else setWall(i, { to: how, h: undefined }, "a wall: up to a floor");
 }
 /**
- * 🧱 How a wall is shown (show: "auto" | "full" | "cutaway" | "cut", cutH: where it's cut), for one wall (i) or for
+ * :brick-wall: How a wall is shown (show: "auto" | "full" | "cutaway" | "cut", cutH: where it's cut), for one wall (i) or for
  * many: "int" (the inside walls), "ext" (the outside ones) or "all", on the floor being worked on. "auto" and an empty
  * cut are taken out of the file (the usual).
  */
@@ -1252,7 +1253,7 @@ export function splitWall(i, at) {
 
 // ── Roofs (a rectangle: gable, hip or flat, on the outside walls' tops) and stairs (a straight flight from its foot) ──
 /** A roof over the rectangle from two opposite corners. */
-// ── 🛣 Roads: a line of points (engine/scene/roads.js), of a kind, as wide as it says at each point ──
+// ── :road: Roads: a line of points (engine/scene/roads.js), of a kind, as wide as it says at each point ──
 export function addRoad(points, kind = state.roadKind || "walkway") {
   const y = floorView().y;
   let i;
@@ -1298,7 +1299,7 @@ export function removeRoadPoint(i, k) {
   select({ kind: "road", i });
   change(`took a point off a road`, (s) => { const r = s.roads[i]; r.points.splice(k, 1); r.widths?.splice(k, 1); });
 }
-/** 🛣 A road's lanes: its own (a list of { at, kerb, use, way }), or null: its kind's usual ones again. */
+/** :road: A road's lanes: its own (a list of { at, kerb, use, way }), or null: its kind's usual ones again. */
 export function setRoadLanes(i, lanes) {
   change(lanes ? "a road's lanes" : "a road: the usual lanes", (s) => { if (lanes) s.roads[i].lanes = lanes; else delete s.roads[i].lanes; });
 }
@@ -1317,7 +1318,7 @@ export function removeRoad(i) {
   change(`deleted a road`, (s) => { s.roads.splice(i, 1); if (!s.roads.length) delete s.roads; });
 }
 
-// ── 🚧 Fences: railings, fences, hedges, garden walls along a line; gates in them ──
+// ── :construction: Fences: railings, fences, hedges, garden walls along a line; gates in them ──
 export function addFence(points, kind = state.fenceKind || "railing") {
   const y = floorView().y;
   let i;
@@ -1356,7 +1357,7 @@ export function removeGate(i, j) {
   change(`took a gate out`, (s) => { s.fences[i].gates.splice(j, 1); if (!s.fences[i].gates.length) delete s.fences[i].gates; });
 }
 
-// ── 🏗 Structure and outdoors: columns, beams, terraces, pools, garden beds (engine/scene/outdoor.js) ──
+// ── :construction: Structure and outdoors: columns, beams, terraces, pools, garden beds (engine/scene/outdoor.js) ──
 export const ARCH = { column: "columns", beam: "beams", terrace: "terraces", pool: "pools", bed: "beds" };
 const ARCH_NAME = { column: "a column", beam: "a beam", terrace: "a terrace", pool: "a pool", bed: "a garden bed" };
 export function addColumn(at) {
@@ -1437,7 +1438,7 @@ export function moveRoof(i, x, z) {
     for (const k of ["windows", "dormers", "chimneys"]) for (const o of r[k] || []) o.at = [r2(o.at[0] + dx), r2(o.at[1] + dz)];
   });
 }
-/** 🏠 A roof over an outline (corner by corner), hip if it's right-angled, else flat. */
+/** :house: A roof over an outline (corner by corner), hip if it's right-angled, else flat. */
 export function addRoofShape(points) {
   const pts = points.map((p) => [r2(p[0]), r2(p[1])]);
   if (pts.length < 3 || polygonArea(pts) < 0.2) return;
@@ -1445,7 +1446,7 @@ export function addRoofShape(points) {
   change(`a roof`, (s) => { i = (s.roofs ??= []).push(onFloor({ points: pts, style: "hip" })) - 1; });
   select({ kind: "roof", i });
 }
-/** 🏠 A roof over the top floor's outside walls: it follows them. */
+/** :house: A roof over the top floor's outside walls: it follows them. */
 export function addAutoRoof() {
   let i;
   change(`a roof over the top floor`, (s) => { i = (s.roofs ??= []).push({ auto: true, style: "hip" }) - 1; });
@@ -1490,7 +1491,7 @@ export function setRoom(id, patch, what = `changed ${id}`) {
   });
 }
 /** Moved with the gizmo: its middle is now at x, z. */
-// 🧲 Rooms line up: an edge near another room's (or a landing's, or a wall's end), on the same floor, goes onto it
+// :magnet: Rooms line up: an edge near another room's (or a landing's, or a wall's end), on the same floor, goes onto it
 const SNAP_EDGE = 0.25;
 function edgeLines(s, level, except) {
   const xs = [], zs = [], here = (o) => (o.level ?? null) === (level ?? null);
@@ -1518,7 +1519,7 @@ export function moveRoom(id, x, z) {
     s.rooms[id].rect = [r2(x0), r2(z0), r[2], r[3]];
   });
 }
-// ── 📏 Measurements on the plan: from a to b, on the floor worked on ──
+// ── :ruler: Measurements on the plan: from a to b, on the floor worked on ──
 export function addDim(a, b) {
   if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.02) return;
   change(`a measurement`, (s) => { (s.dims ??= []).push(onFloor({ a: [r2(a[0]), r2(a[1])], b: [r2(b[0]), r2(b[1])] })); });
@@ -1576,7 +1577,7 @@ export function mirrorScene(axis) {
   });
 }
 
-// ── 🧱 Rooms of any shape: an outline (points), drawn point by point, found inside walls, moved whole or a corner at a time ──
+// ── :brick-wall: Rooms of any shape: an outline (points), drawn point by point, found inside walls, moved whole or a corner at a time ──
 const boxOfPts = (pts) => { const xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]); return [Math.min(...xs), Math.min(...zs), Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs)]; };
 /** A room from its outline (and walls round it: the sides that have none). A plain rectangle is kept as one. */
 export function addRoomShape(points, withWalls = false) {
@@ -1604,7 +1605,7 @@ export function wallsRoundRoom(id) {
   if (!r) return;
   change(`walls round ${id}`, (s) => wallsRound(s, roomPoints(r), r.level ?? null));
 }
-/** 🪣 The room inside the walls round x, z (on the floor worked on): made from them; none there: a word why. */
+/** :paint-bucket: The room inside the walls round x, z (on the floor worked on): made from them; none there: a word why. */
 export function roomFromWalls([x, z]) {
   const pts = roomAround(state.scene, x, z, currentLevel());
   if (!pts) return status("No walls all round there: draw them, or a room point by point", false);
@@ -1893,16 +1894,16 @@ export function removeSetting(id) {
 // ── A character: { id, emoji, label, look } (a cast member's: also "book") ──
 /** How a character is shown while you dress them (the character workshop's poses). */
 export const CHAR_POSES = {
-  stand: { label: "🧍 Standing", act: "idle" }, wave: { label: "👋 Waving", act: "wave" }, walk: { label: "🚶 Walking", walk: true },
-  dance: { label: "💃 Dancing", act: "dance" }, read: { label: "📖 Reading (a chair)", act: "read", pose: "chair" },
-  type: { label: "💻 At a laptop", act: "type", pose: "chair" }, movie: { label: "🍿 On the sofa", act: "movie", pose: "sofa" },
-  sleep: { label: "😴 Asleep", act: "sleep", pose: "bed" }, cook: { label: "🍳 Cooking", act: "stir" }, toast: { label: "🥂 A drink in hand", act: "toast" },
-  run: { label: "🏃 Running", act: "run" }, stretch: { label: "🙆 Stretching", act: "stretch" }, yoga: { label: "🧘 Yoga", act: "yoga" },
+  stand: { label: ":person: Standing", act: "idle" }, wave: { label: ":hand: Waving", act: "wave" }, walk: { label: ":footprints: Walking", walk: true },
+  dance: { label: ":music: Dancing", act: "dance" }, read: { label: ":book-open: Reading (a chair)", act: "read", pose: "chair" },
+  type: { label: ":laptop: At a laptop", act: "type", pose: "chair" }, movie: { label: ":popcorn: On the sofa", act: "movie", pose: "sofa" },
+  sleep: { label: ":bed: Asleep", act: "sleep", pose: "bed" }, cook: { label: ":cooking-pot: Cooking", act: "stir" }, toast: { label: ":wine: A drink in hand", act: "toast" },
+  run: { label: ":rabbit: Running", act: "run" }, stretch: { label: ":person-standing: Stretching", act: "stretch" }, yoga: { label: ":person-standing: Yoga", act: "yoga" },
 };
 /** How the cat by an asset is shown (to see how big it is): the workshop's poses, and just sitting or lying there. */
 export const REF_POSES = {
-  stand: CHAR_POSES.stand, chair: { label: "🪑 Sitting (a chair)", act: "idle", pose: "chair" },
-  sofa: { label: "🛋 Sitting (a sofa)", act: "idle", pose: "sofa" }, bed: { label: "🛏 Lying (a bed)", act: "idle", pose: "bed" },
+  stand: CHAR_POSES.stand, chair: { label: ":armchair: Sitting (a chair)", act: "idle", pose: "chair" },
+  sofa: { label: ":sofa: Sitting (a sofa)", act: "idle", pose: "sofa" }, bed: { label: ":bed: Lying (a bed)", act: "idle", pose: "bed" },
   ...Object.fromEntries(Object.entries(CHAR_POSES).filter(([id]) => id !== "stand")),
 };
 /** What they wear, some of it: { animal, fur, top, topColor, pants, pantsColor, hat, acc } (a new animal: its first fur). */
@@ -1911,7 +1912,7 @@ export function setLook(patch, what) {
   if (patch.animal && !patch.fur && patch.animal !== state.scene.look?.animal) next.fur = animalOf(patch.animal).furs[0];
   change(what || `look: ${Object.keys(patch).join(", ")}`, (s) => { s.look = normalizeLook(next, s.id); });
 }
-/** 🎲 Another outfit (the same animal). */
+/** :dices: Another outfit (the same animal). */
 export function randomOutfit() {
   const l = randomLook(state.scene.look?.animal);
   setLook({ ...l, fur: state.scene.look?.fur || l.fur }, "a random outfit");
@@ -1936,15 +1937,15 @@ export function removeTimeline() {
 /** Who or what a track can be: the cast, the locals, the named things (parts, groups, placed things), the camera. */
 export function trackTargets(s = state.scene) {
   // an asset's animation: its named parts and groups
-  if (state.doc === "asset") return [...new Set([...Object.keys(s.groups || {}), ...(s.parts || []).map((p) => p.name)].filter(Boolean))].map((n) => ({ target: n, label: `▣ ${n}`, person: false }));
-  const cast = (state.config?.cast || []).slice(0, 2).map((c, n) => ({ target: `cast:${n}`, label: `${c.emoji} ${c.label}`, person: true }));
-  const locals = (s.locals || []).map((l, i) => ({ target: `local:${l.name || i}`, label: `🙂 ${l.name || `local ${i + 1}`}`, person: true }));
+  if (state.doc === "asset") return [...new Set([...Object.keys(s.groups || {}), ...(s.parts || []).map((p) => p.name)].filter(Boolean))].map((n) => ({ target: n, label: n, person: false }));
+  const cast = (state.config?.cast || []).slice(0, 2).map((c, n) => ({ target: `cast:${n}`, label: `${badgeText(c)} ${c.label}`.trim(), person: true }));
+  const locals = (s.locals || []).map((l, i) => ({ target: `local:${l.name || i}`, label: l.name || `local ${i + 1}`, person: true }));
   const things = [...new Set([...(s.layout || []).map((it) => it.name), ...Object.keys(s.groups || {}), ...(s.parts || []).map((p) => p.name), ...(s.lights || []).map((l) => l.name)].filter(Boolean))]
-    .map((n) => ({ target: n, label: `▣ ${n}`, person: false }));
-  const cams = camerasOf(s).map((c) => ({ target: c.name, label: `📷 ${c.name}`, person: false, camera: true }));
-  if (!cams.length) cams.push({ target: "camera", label: "🎥 The camera", person: false, camera: true });   // (an older timeline's)
+    .map((n) => ({ target: n, label: n, person: false }));
+  const cams = camerasOf(s).map((c) => ({ target: c.name, label: `camera ${c.name}`, person: false, camera: true }));
+  if (!cams.length) cams.push({ target: "camera", label: "The camera", person: false, camera: true });   // (an older timeline's)
   return [...(s.rooms ? [] : cast), ...locals, ...things.filter((x) => !cams.some((c) => c.target === x.target)), ...cams,
-    ...(camerasOf(s).length > 1 ? [{ target: "cuts", label: "🎬 Cuts", person: false, cuts: true }] : [])];
+    ...(camerasOf(s).length > 1 ? [{ target: "cuts", label: "Cuts", person: false, cuts: true }] : [])];
 }
 /** A new track: someone's (clips), a thing's (keys of one of its settings: prop), the camera's (keys). */
 export function addTrack(target, prop = "turnY") {
@@ -2016,7 +2017,7 @@ export function targetName(sel, s = state.scene) {
 }
 /** Keys at a moment for a named thing: values { x: 1.2, turnY: 90… } (each setting its own track: made if it isn't there). */
 export function keyThing(target, values, at) {
-  if (!tlOf(state.scene)) return status(state.doc === "asset" ? "No animation shown: pick or make one first (🎬 Animation)" : "No timeline yet: 🎬 Timeline, then ＋ Timeline", false);
+  if (!tlOf(state.scene)) return status(state.doc === "asset" ? "No animation shown: pick or make one first (:clapperboard: Animation)" : "No timeline yet: :clapperboard: Timeline, then ＋ Timeline", false);
   change(`keyed ${target} at ${rt(at)} s`, (s) => {
     const tracks = (tlOf(s).tracks ??= []);
     for (const [prop, v] of Object.entries(values)) {
@@ -2104,7 +2105,7 @@ export function removeMotion(name, j) {
   change("took out a motion", (s) => { const a = s.animations[name]; a.motions.splice(j, 1); if (!a.motions.length) delete a.motions; });
 }
 
-// ── An animation (🕺 Moves): { id, emoji, label, pose (what it starts from), loop (seconds), keys: [{ at, arm: [their
+// ── An animation (:music: Moves): { id, emoji, label, pose (what it starts from), loop (seconds), keys: [{ at, arm: [their
 // right, their left], … }], waves: [{ joint, amp, period, phase }], holds } (engine/content/moves/README.md). M.key: the picked key ──
 const mr1 = (v) => Math.round(v * 10) / 10;
 const roundCh = (name, v) => { const f = CHANNELS[name].move ? r3 : mr1; return Array.isArray(v) ? v.map(f) : f(v); };
@@ -2213,7 +2214,7 @@ export function removeChannelKey(name, i) {
     if (setsNothing(s.keys[i])) { s.keys.splice(i, 1); M.key = null; }
   });
 }
-// ── a joint's curve (the 〰 Curves view): how it goes on from a key to the next, and a bezier's handles ──
+// ── a joint's curve (the :audio-waveform: Curves view): how it goes on from a key to the next, and a bezier's handles ──
 const trackOf = (s, name) => s.keys.filter((k) => k[name] !== undefined).sort((a, b) => a.at - b.at);
 // a ball joint's numbers go together (one joint, one way of going on): the shoulder's forward, out and twist
 const curveGroup = (name) => { const c = CHANNELS[name], b = c && SKELETONS.body?.bones.find((x) => x.id === c.bone);
@@ -2285,7 +2286,7 @@ export function setChannelHandle(name, i, which, j, [dt, dv]) {
 export function setMoveKeyAt(at) {
   editMoveKey((k) => { k.at = Math.max(0, Math.min(state.scene.loop - 0.01, r3(at))); }, `key ${M.key + 1} moved to ${r3(at)} s`);
 }
-/** ⧉ copy to the playhead (or a quarter of the loop later), ⇋ mirror (right ↔ left), 🗑 delete. */
+/** ⧉ copy to the playhead (or a quarter of the loop later), ⇋ mirror (right :arrow-left-right: left), :trash: delete. */
 export function moveKeyOp(op) {
   const i = M.key, mv = state.scene;
   if (i === null || !mv.keys[i]) return;
@@ -2340,7 +2341,12 @@ export function toggleMoveHold(name, on) {
   });
 }
 
-/** A top-level setting of the scene (label, emoji, about…). */
+/** A top-level setting of the scene (label, about…). */
+/** The file's badge: { emoji } | { icon } | {} (none: its kind's icon). Its older emoji goes. */
+export function setBadge(badge) {
+  const b = badgeOf({ badge });
+  change(b ? "its badge" : "no badge", (s) => { delete s.emoji; if (b) s.badge = b; else delete s.badge; });
+}
 export function setSceneProp(key, value) {
   change(`scene ${key}`, (s) => { if (value === "" || value === undefined) delete s[key]; else s[key] = value; });
 }
@@ -2414,7 +2420,7 @@ export function removeCamera(i) {
 }
 /** A key of camera name's track at a moment: { at, look, fov? } (its track made if it isn't there). */
 export function keyCamera(name, value, at) {
-  if (!tlOf(state.scene)) return status("No timeline yet: 🎬 Timeline, then ＋ Timeline", false);
+  if (!tlOf(state.scene)) return status("No timeline yet: :clapperboard: Timeline, then ＋ Timeline", false);
   if (!name || !value) return;
   change(`keyed ${name} at ${rt(at)} s`, (s) => {
     camsIn(s);
@@ -2428,7 +2434,7 @@ export function keyCamera(name, value, at) {
 }
 /** A cut at a moment: from then on, camera name is seen through. */
 export function cutTo(name, at) {
-  if (!tlOf(state.scene)) return status("No timeline yet: 🎬 Timeline, then ＋ Timeline", false);
+  if (!tlOf(state.scene)) return status("No timeline yet: :clapperboard: Timeline, then ＋ Timeline", false);
   change(`cut to ${name} at ${rt(at)} s`, (s) => {
     camsIn(s);
     const tracks = (tlOf(s).tracks ??= []);
@@ -2481,7 +2487,7 @@ export function copyLight(i) {
   select({ kind: "light", i: j });
 }
 
-// ── 🌍 The ground (ground mode): none or one, its shape or its outline, its size, what it's made of, its painted
+// ── :earth: The ground (ground mode): none or one, its shape or its outline, its size, what it's made of, its painted
 // areas, its heights (engine/scene/ground.js) ──
 /** A ground the scene has (a plain disc, if it had none). */
 const groundIn = (s) => (s.ground ??= { shape: "disc", color: "#8FBF6A" });
@@ -2523,25 +2529,25 @@ export function finishShape() {
     state.draft = null;
     return true;
   }
-  if (["terrace", "pool", "bed"].includes(state.tool)) {   // (🏗 an outline: three points at least)
+  if (["terrace", "pool", "bed"].includes(state.tool)) {   // (:construction: an outline: three points at least)
     if (!Array.isArray(pts?.[0]) || pts.length < 3) return false;
     addOutline(state.tool, pts);
     state.draft = null;
     return true;
   }
-  if (state.tool === "roofPoly") {   // (🏠 a roof, corner by corner: three at least)
+  if (state.tool === "roofPoly") {   // (:house: a roof, corner by corner: three at least)
     if (!Array.isArray(pts?.[0]) || pts.length < 3) return false;
     addRoofShape(pts);
     state.draft = null;
     return true;
   }
-  if (state.tool === "fence") {   // (🚧 a fence: two points are enough)
+  if (state.tool === "fence") {   // (:construction: a fence: two points are enough)
     if (!Array.isArray(pts?.[0]) || pts.length < 2) return false;
     addFence(pts);
     state.draft = null;
     return true;
   }
-  if (state.tool === "road") {   // (🛣 a road: two points are enough)
+  if (state.tool === "road") {   // (:road: a road: two points are enough)
     if (!Array.isArray(pts?.[0]) || pts.length < 2) return false;
     addRoad(pts);
     state.draft = null;

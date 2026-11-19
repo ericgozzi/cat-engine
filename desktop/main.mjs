@@ -38,13 +38,14 @@ function forget(folder) {
 const readJson = (file) => { try { return JSON.parse(readFileSync(file, "utf8")); } catch { return null; } };
 // (a project's name: its package.json's, unless that's still the one `cat-engine new` gave it; else its folder's)
 const projectName = (folder) => { const n = readJson(join(folder, "package.json"))?.name; return n && n !== "my-scene" ? n : basename(folder); };
-/** What the start screen shows of a project: its scenes (how many, the first one's emoji and name). */
+/** What the start screen shows of a project: its scenes (how many, the first one's badge and name). */
 function projectInfo(folder) {
   const dir = join(folder, "scenes");
   let scenes = [];
   try { scenes = readdirSync(dir).filter((f) => f.endsWith(".json")).map((f) => readJson(join(dir, f))).filter(Boolean); } catch {}
   const first = scenes.find((s) => s.id === "first") || scenes[0];
-  return { scenes: scenes.length, emoji: first?.emoji || "", label: first?.label || "" };
+  const badge = first?.badge || (first?.emoji ? { emoji: first.emoji } : null);   // (engine/core/badge.js: an older file's emoji)
+  return { scenes: scenes.length, badge, label: first?.label || "" };
 }
 const isProject = (folder) => existsSync(join(folder, "engine.config.json")) || existsSync(join(folder, "scenes"));
 

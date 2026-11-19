@@ -1,5 +1,5 @@
 <script setup>
-// 〰 A joint's curve (the Moves timeline's Curves view): its value through one round, drawn by the engine itself
+// :audio-waveform: A joint's curve (the Moves timeline's Curves view): its value through one round, drawn by the engine itself
 // (a pair: their right solid, their left dashed), its keys as points: drag one (Shift: only its value), click: that key.
 // How the picked key's curve arrives (its left side) and leaves (its right): linear, ease (a stop), auto (passes
 // through), bézier (its handle shapes it), and leaving also hold; or every key of it, both sides. A bézier key shows its handles: drag them. While dragged, drawn from a working copy;
@@ -13,7 +13,7 @@ import { playMove, basePose, channelOf, CHANNELS, curveOf, curveIn, handleOf } f
 
 const props = defineProps({ name: { type: String, required: true }, color: { type: String, default: "#24459A" }, head: { type: Number, default: 0 } });
 const emit = defineEmits(["seek"]);
-const TYPES = [["hold", "▭", "Hold, then jump"], ["linear", "╱", "Linear: steady"], ["smooth", "◠", "Ease: slows to a stop at each key"], ["auto", "〰", "Auto: passes through the keys without stopping"], ["bezier", "✎", "Bézier: shape it with the handles"]];
+const TYPES = [["hold", "rectangle", "Hold, then jump"], ["linear", "slash", "Linear: steady"], ["smooth", "spline", "Ease: slows to a stop at each key"], ["auto", "audio-waveform", "Auto: passes through the keys without stopping"], ["bezier", "pencil", "Bézier: shape it with the handles"]];
 
 const c = computed(() => CHANNELS[props.name]);
 const draft = ref(null);   // (while something's dragged: the move as it would be)
@@ -140,15 +140,15 @@ const setType = (t, side) => { if (picked.value !== null) A.setChannelCurve(prop
       <span class="what"><i :style="{ background: color }" />{{ c?.boneLabel }} · {{ (c?.label || name).replace(/\s*\(.*$/, "") }}<small v-if="pair"> — R solid, L dashed</small></span>
       <span class="now" title="Its number at the playhead (R / L)">{{ M.now.toFixed(2) }} s: <b>{{ nowText }}</b></span>
       <span class="types" :title="picked === null ? 'Pick a key (a point) first' : 'How the curve arrives at this key (from the one before)'">
-        <small>◀ arrives</small>
-        <button v-for="[t, ic, tip] in TYPES.filter(([x]) => x !== 'hold')" :key="t" :class="{ on: pickedIn === t }" :disabled="picked === null" :title="`Arrives: ${tip}`" @click="setType(t, 'left')">{{ ic }} {{ t === "smooth" ? "ease" : t }}</button>
+        <small><Icon name="chevron-left" /> arrives</small>
+        <button v-for="[t, ic, tip] in TYPES.filter(([x]) => x !== 'hold')" :key="t" :class="{ on: pickedIn === t }" :disabled="picked === null" :title="`Arrives: ${tip}`" @click="setType(t, 'left')"><Icon :name="ic" /> {{ t === "smooth" ? "ease" : t }}</button>
       </span>
       <span class="types" :title="picked === null ? 'Pick a key (a point) first' : 'How the curve leaves this key (to the next)'">
-        <small>leaves ▶</small>
-        <button v-for="[t, ic, tip] in TYPES" :key="t" :class="{ on: pickedType === t }" :disabled="picked === null" :title="`Leaves: ${tip}`" @click="setType(t, 'right')">{{ ic }} {{ t === "smooth" ? "ease" : t }}</button>
+        <small>leaves <Icon name="chevron-right" /></small>
+        <button v-for="[t, ic, tip] in TYPES" :key="t" :class="{ on: pickedType === t }" :disabled="picked === null" :title="`Leaves: ${tip}`" @click="setType(t, 'right')"><Icon :name="ic" /> {{ t === "smooth" ? "ease" : t }}</button>
       </span>
       <span class="all">every key:
-        <button v-for="[t, ic, tip] in TYPES" :key="t" :title="`${tip} — at every key of this joint`" @click="A.setChannelCurveAll(name, t)">{{ ic }}</button>
+        <button v-for="[t, ic, tip] in TYPES" :key="t" :title="`${tip} — at every key of this joint`" @click="A.setChannelCurveAll(name, t)"><Icon :name="ic" /></button>
       </span>
     </div>
     <div ref="box" class="plot" @pointerdown="bgDown" @pointermove="move" @pointerup="up">

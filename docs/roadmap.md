@@ -143,13 +143,28 @@ as icons).
 it, and updates itself from a newer release.
 
 ### Phase 4: Icons everywhere and badges
-- [ ] The rest of the editor's panels, browsers, menus and the command palette; then the workshops
+- [x] The rest of the editor's panels, browsers, menus and the command palette; then the workshops
       ([workshops/](../workshops/)); labels like `"🪵 Wood grain"` in [core/materials.js](../core/materials.js) become an
       icon name + text (the engine keeps no emoji in UI strings).
-- [ ] **Badges** on user things: `badge: { emoji: "🦊" }` or `badge: { icon: "flame" }`. The old `emoji` field still
+- [x] **Badges** on user things: `badge: { emoji: "🦊" }` or `badge: { icon: "flame" }`. The old `emoji` field still
       reads as a badge (upgraded on save). Picker: today's emoji picker plus a Lucide tab. Without a badge: the type's
       icon.
-- [ ] Emojis keep working **inside the 3D scenes** (speech bubbles, signs): that's content, not chrome.
+- [x] Emojis keep working **inside the 3D scenes** (speech bubbles, signs): that's content, not chrome.
+
+**Done 2026-11-20, with these differences from the plan:**
+- Labels with an icon are written `":trash: Delete"` (a Lucide name between colons), in the editor, the workshops and
+  the engine's label tables (`PATTERNS`, `MATERIAL_GROUPS`, `WEAR`, `HOLDS`…); `<Label>` draws them, `plainLabel()`
+  drops the icon where only text goes. The engine's own lists (the shapes, the script boxes, the kinds of road and
+  fence) say `icon: "box"`. The emoji → icon table is gone from the editor: a user's emoji always shows as itself.
+- Any Lucide icon can be a badge (the whole set is in the editor's bundle already: it's served by Vite, not built).
+- No scene `format` bump: `badge` is a new optional field and an older `emoji` still reads as one, so old files are
+  valid as they are; the editor writes `badge` instead of `emoji` with the first change it saves to a file
+  (`upgradeBadge`). The starter pack's files keep their `emoji` until they're edited.
+- The workshops draw icons through `workshops/icons.js`, made from Lucide by `workshops/make-icons.mjs`.
+- Left as they are: the server's terminal lines (✎ saved…) and an exported page's ▶ / ⏸ button.
+- Checked: `test/badges.test.mjs` (badges, the upgrade, the engine's lists, and a search of `editor/src` and
+  `workshops/` for emoji), and the editor and the workshops driven in Electron, scanned for icon names left as
+  text or emoji in their chrome, in both themes at 1600 and 1280 px.
 
 *Done when:* a search of `editor/src` and `workshops/` finds emoji only in content, the emoji picker and tests.
 

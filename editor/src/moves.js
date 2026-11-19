@@ -1,4 +1,4 @@
-// An animation being edited (🕺 Moves): what the animation view and the panels share. key: the picked key (its number
+// An animation being edited (:music: Moves): what the animation view and the panels share. key: the picked key (its number
 // in the file's keys, by time), joint: the picked bone ("shoulder"…), t: the playhead (seconds), playing, speed (¼, ½,
 // 1), animal: who shows it, now: where the playhead is this frame (playing, or at the picked key).
 // live.work: an unsaved version (a slider, a ring, a curve point being dragged) the view, the panel and the curve all
