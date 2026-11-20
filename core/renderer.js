@@ -14,8 +14,16 @@
 import * as THREE from "three";
 import { SETTINGS } from "../registry.js";
 
+const phone = () => typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 700;
+const askedFor = () => (typeof location !== "undefined" && new URLSearchParams(location.search).get("renderer")) || "";
+/**
+ * Phones draw with the WebGLRenderer (WebGPU on phones is still patchy, and its build is 2.3 MB more to download);
+ * ?renderer=webgpu (or webgl2) in the address tries WebGPU on a phone anyway.
+ */
+export const PHONES_USE_WEBGL = true;
 // three's WebGPU build, if this page can have it (its classes are the same as "three"'s: one three.core.js)
-const GPU = typeof document === "undefined" ? null : await import("three/webgpu").catch(() => null);
+const skipGPU = PHONES_USE_WEBGL && phone() && !["webgpu", "webgl2"].includes(askedFor());
+const GPU = typeof document === "undefined" || skipGPU ? null : await import("three/webgpu").catch(() => null);
 /** Can this page make a WebGPURenderer at all ("three/webgpu" in its import map)? */
 export const HAS_WEBGPU_BUILD = !!GPU?.WebGPURenderer;
 /**
@@ -24,7 +32,6 @@ export const HAS_WEBGPU_BUILD = !!GPU?.WebGPURenderer;
  */
 export const ClippingGroup = GPU?.ClippingGroup || THREE.Group;
 
-const phone = () => typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 700;
 /** A quality level → what it sets: { pixelRatio (the most), shadowSize, shadowType, antialias }. */
 export function qualityOf(level = "auto") {
   const q = level === "auto" ? (phone() ? "low" : "high") : level;
@@ -35,10 +42,7 @@ export function qualityOf(level = "auto") {
   }[q] || qualityOf("high");
 }
 
-const wanted = (backend) => {
-  const asked = typeof location !== "undefined" && new URLSearchParams(location.search).get("renderer");
-  return asked || backend || SETTINGS.renderer || "auto";
-};
+const wanted = (backend) => askedFor() || backend || SETTINGS.renderer || "auto";
 
 /**
  * A renderer with the engine's settings. canvas: draw on this one (else its own: renderer.domElement); alpha: see
@@ -46,6 +50,7 @@ const wanted = (backend) => {
  */
 export function createRenderer({ canvas, alpha = false, quality = "auto", backend, toneMapping = THREE.ACESFilmicToneMapping, exposure = 1, shadows = true } = {}) {
   const Q = qualityOf(quality), how = wanted(backend);
+  if (how === "none" || !can3D()) return noRenderer(canvas, Q);
   const gpu = how !== "webgl" && HAS_WEBGPU_BUILD;
   const renderer = gpu
     ? new GPU.WebGPURenderer({ canvas, alpha, antialias: Q.antialias, forceWebGL: how === "webgl2" })
@@ -62,6 +67,37 @@ export function createRenderer({ canvas, alpha = false, quality = "auto", backen
   renderer.ready = gpu ? renderer.init().then(() => renderer) : Promise.resolve(renderer);
   if (gpu) asWebGL(renderer);
   return renderer;
+}
+
+// ── A browser that can't draw 3D (neither WebGPU nor WebGL 2): a message where the view would be ──
+let canDraw = null;
+/** Can this browser draw 3D at all (WebGPU, or WebGL 2)? */
+export function can3D() {
+  if (canDraw !== null) return canDraw;
+  if (typeof document === "undefined") return (canDraw = false);
+  try { canDraw = !!globalThis.navigator?.gpu || !!document.createElement("canvas").getContext("webgl2"); } catch { canDraw = false; }
+  return canDraw;
+}
+export const NO_3D_MESSAGE = "This browser can't draw 3D (it has neither WebGPU nor WebGL 2). A recent Chrome, Edge, Firefox or Safari can.";
+// a stand-in renderer: its "canvas" is the message; drawing does nothing; a picture can't be taken
+function noRenderer(canvas, Q) {
+  const el = document.createElement("div");
+  el.className = "cat-engine-no-3d";
+  el.setAttribute("role", "note");
+  el.textContent = NO_3D_MESSAGE;
+  Object.assign(el.style, { display: "grid", placeItems: "center", width: "100%", height: "100%", minHeight: "120px", boxSizing: "border-box",
+    padding: "16px", textAlign: "center", font: "14px/1.4 system-ui, sans-serif", color: "#5B6070", background: "#FBF6EA" });
+  if (canvas) { canvas.style.display = "none"; canvas.after(el); }   // (its own canvas stays, hidden: the page may still measure it)
+  const size = { x: 1, y: 1 }, nothing = () => {};
+  const own = {
+    isNoRenderer: true, isWebGPU: false, quality: Q, domElement: el, ready: Promise.resolve(null), initialized: true,
+    shadowMap: { enabled: false, type: 0 }, info: { render: {}, memory: {} }, capabilities: {}, toneMapping: 0, toneMappingExposure: 1,
+    outputColorSpace: THREE.SRGBColorSpace, localClippingEnabled: true, clippingPlanes: [],
+    getPixelRatio: () => 1, getSize: (v) => (v ? v.set(size.x, size.y) : { ...size }), getDrawingBufferSize: (v) => (v ? v.set(size.x, size.y) : { ...size }),
+    setSize: (w, h) => { size.x = w; size.y = h; }, getRenderTarget: () => null, getViewport: (v) => v, getScissor: (v) => v, getScissorTest: () => false,
+  };
+  // (anything else a view calls on its renderer: does nothing)
+  return new Proxy(own, { get: (o, k) => (k in o ? o[k] : typeof k === "string" ? nothing : undefined), set: (o, k, v) => { o[k] = v; return true; } });
 }
 
 // ── What WebGPURenderer does differently, made the same as the WebGLRenderer (so every view looks as it did) ──
@@ -125,7 +161,53 @@ export function untoneMapped(color, toneMapping, exposure = 1) {
  */
 export async function picture(renderer, scene, camera, { type = "image/png", quality = 0.92 } = {}) {
   await renderer.ready;
+  if (renderer.isNoRenderer) throw new Error(NO_3D_MESSAGE);
   renderer.render(scene, camera);
   const canvas = renderer.domElement;
   return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error("no picture"))), type, quality));
+}
+
+/**
+ * A video stream of what the renderer draws (for a MediaRecorder), fps frames a second at most. WebGPU's canvas
+ * offers the stream a frame only now and then, so there each frame drawn is handed to it as it's drawn. Stop its
+ * track when done: stream.getTracks()[0].stop().
+ */
+export function videoStream(renderer, fps = 30) {
+  if (renderer.isNoRenderer) return new MediaStream();
+  const canvas = renderer.domElement;
+  if (!renderer.isWebGPU) return canvas.captureStream(fps);
+  const stream = canvas.captureStream(0), track = stream.getVideoTracks()[0], render = renderer.render;
+  let last = -Infinity;
+  renderer.render = (scene, camera) => {
+    const out = render(scene, camera);
+    const now = performance.now();
+    if (renderer.getRenderTarget() === null && now - last >= 1000 / fps - 2) { last = now; track.requestFrame?.(); }
+    return out;
+  };
+  const stop = track.stop.bind(track);
+  track.stop = () => { renderer.render = render; stop(); };
+  return stream;
+}
+
+/**
+ * A recording of what the renderer draws, started and ready: → { stop() → a Blob (webm), mimeType }. It resolves once
+ * the recorder is really taking frames (the first one in a page takes a moment, more on WebGPU: start what's to be
+ * recorded after this resolves, so nothing at its start is missed). null: this browser can't record.
+ */
+export async function record(renderer, { fps = 30, bitsPerSecond = 8e6, timeout = 4000 } = {}) {
+  if (renderer.isNoRenderer) return null;
+  const mimeType = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((m) => globalThis.MediaRecorder?.isTypeSupported(m));
+  if (!mimeType) return null;
+  await renderer.ready;
+  const stream = videoStream(renderer, fps), rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: bitsPerSecond }), chunks = [];
+  let started;
+  const ready = new Promise((ok) => { started = ok; setTimeout(ok, timeout); });
+  rec.ondataavailable = (e) => { if (e.data.size) { chunks.push(e.data); started(); } };
+  const stopped = new Promise((ok) => { rec.onstop = ok; });
+  rec.start(100);
+  await ready;
+  return {
+    mimeType,
+    async stop() { rec.stop(); await stopped; stream.getTracks().forEach((t) => t.stop()); return new Blob(chunks, { type: "video/webm" }); },
+  };
 }

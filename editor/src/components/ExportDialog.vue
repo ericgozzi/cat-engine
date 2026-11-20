@@ -1,4 +1,5 @@
 <script setup>
+import { record } from "@engine/core/renderer.js";
 // ⤓ Export a scene: :camera: a picture, :clapperboard: a video (it plays, recorded: .webm), :globe: a web page (a folder that plays it, with the
 // engine: exports/<id>/). The preview is the engine's own player (engine/scene/player.js): no grid, no handles, the cast
 // in it, its timeline playing, through the scene's camera (the live one: keyed, cut to), or from the view.
@@ -47,20 +48,24 @@ function picture() {
   player.picture("image/png").then((b) => { download(b, `${id()}-${(+from.value).toFixed(1)}s.png`); status(`:camera: ${id()}.png`); }, (e) => status(`No picture: ${e.message}`, false));
 }
 // :clapperboard: it plays from the moment chosen, recorded as it goes (real time)
-function video() {
-  const kind = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm"].find((m) => MediaRecorder.isTypeSupported(m));
-  if (!kind) return status("This browser can't record a video", false);
-  player.seek(Number(from.value) || 0);
-  const rec = new MediaRecorder(player.canvas.captureStream(30), { mimeType: kind, videoBitsPerSecond: 8e6 }), chunks = [];
-  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  rec.onstop = () => { busy.value = ""; player.pause(); download(new Blob(chunks, { type: "video/webm" }), `${id()}.webm`); status(`:clapperboard: ${id()}.webm · ${seconds.value} s`); };
-  const len = Math.max(1, Number(seconds.value) || 10), t0 = performance.now();
+async function video() {
   busy.value = "video";
-  rec.start(250);
+  progress.value = 0;
+  player.pause();
+  player.seek(Number(from.value) || 0);
+  // (the recorder ready first, then it plays: engine/core/renderer.js; nothing at its start missed)
+  const rec = await record(player.renderer, { fps: 30 });
+  if (!rec) { busy.value = ""; return status("This browser can't record a video", false); }
+  const len = Math.max(1, Number(seconds.value) || 10), t0 = performance.now();
   player.play();
-  const tick = () => {
+  const tick = async () => {
     progress.value = Math.min(1, (performance.now() - t0) / 1000 / len);
-    if (progress.value >= 1) rec.stop(); else requestAnimationFrame(tick);
+    if (progress.value < 1) return requestAnimationFrame(tick);
+    const blob = await rec.stop();
+    busy.value = "";
+    player.pause();
+    download(blob, `${id()}.webm`);
+    status(`:clapperboard: ${id()}.webm · ${seconds.value} s`);
   };
   tick();
 }

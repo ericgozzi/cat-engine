@@ -211,13 +211,19 @@ All of it lives in a scene's new **`look`** block (and per camera, for filters),
 - Quality: `low` (phones: pixel ratio 1, 1024 shadows, no antialias), `medium`, `high`, `auto`. Only the stage and the
   player use `auto`; the editor's views are `high`.
 - The cost: `three.webgpu.js` is 2.3 MB (three.module.js and three.core.js together 2.1 MB), loaded by every page
-  that has it in its import map. If that's too much for phones, the stage could ask for `webgl` there.
+  that has it in its import map, except on phones: they draw with the WebGLRenderer and don't download it
+  (`PHONES_USE_WEBGL` in `core/renderer.js`; `?renderer=webgpu` tries WebGPU on a phone anyway).
+- A browser with neither WebGPU nor WebGL 2 shows a message where the view would be (the renderer is a stand-in:
+  drawing does nothing, a picture or a video says it can't); `?renderer=none` shows it.
+- Videos: `record(renderer)` starts the recorder and resolves once it's taking frames (the first recording in a WebGPU
+  page waits about 1.7 s for the encoder; started at once, it lost most of its start), and on WebGPU hands the
+  recorder each frame as it's drawn (`videoStream`). Export and the world's story video use it.
 - Checked in Electron 45 (Chromium), each page on WebGPU, on WebGPURenderer's WebGL 2 backend and on the old
   WebGLRenderer, compared pixel by pixel: the editor (the park, the cafe with its cut walls, an asset, an animation)
   and the three workshops differ by 0.02–2.4 % of their pixels, at edges (antialiasing) and where people walk (they
   were caught at other moments), with no errors in the console. Pictures: `world.snapshot`, `player.picture()` and the
-  browser's thumbnails come out the same on both. Not checked: dragging with the gizmo (`TransformControls`) and
-  recording a video (`captureStream`) on WebGPU.
+  browser's thumbnails come out the same on both. The gizmo (`TransformControls`) draws and drags (a spot moved
+  with real mouse events, saved) on WebGPU and WebGL; Export records a video on WebGPU.
 
 *Done when:* every starter scene and workshop looks as before (compared by screenshot) in Chrome with WebGPU and with
 WebGPU turned off.
@@ -296,7 +302,6 @@ this works on top of channels, so moves and poses keep working.
 - **Phase 2:** can a file be open in two tabs at once (two views of one scene)? Proposed: no, the tab is focused instead.
 - **Phase 3:** where the app keeps its own settings and recent projects (Electron's `userData`), and whether the
   workshops open as tabs or in their own windows.
-- **Phase 5:** what to do on a browser with neither WebGPU nor WebGL2 (proposed: a message, no 3D).
 - **Phase 8:** whether the editor viewport shows filters all the time or only in *Look* view (proposed: only in Look).
 - **Phase 12:** whether node graphs can also drive water, sky and particles (proposed: yes, later, with the same
   editor).

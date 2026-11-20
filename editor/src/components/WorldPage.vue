@@ -1,4 +1,5 @@
 <script setup>
+import { record } from "@engine/core/renderer.js";
 // :earth: World: a world file (engine/scene/worldfile.js) on screen as an app has it, its base scene with the others loaded
 // in. Scenes, island slots and camera views are all picked the same way, like a spot: click it in the view or in the
 // list, drag the arrows, R turns it, W moves it again; or type its numbers. Link spots, try an island in a slot, look
@@ -589,7 +590,7 @@ async function recordVideo() {
   recScale.value = Math.min(1, (room.width - 24) / W, (room.height - 24) / H);
   const el = recBox.value;
   el.style.width = `${W}px`; el.style.height = `${H}px`;
-  let w = null, mr = null, run = null;
+  let w = null, video = null, run = null;
   recording = { stop: () => { run?.stop(); } };
   try {
     const files = Object.fromEntries(await Promise.all(worldFiles(def.value).map(async (f) => [f, await api.readFile(f)])));
@@ -599,11 +600,9 @@ async function recordVideo() {
     applyWorld(w, def.value, files);
     if (rec.view) w.camera.goTo(rec.view, { over: 0 }); else frameAll(w);
     await new Promise((r) => setTimeout(r, 300));   // (a few frames: everything in place before it starts)
-    const chunks = [];
-    mr = new MediaRecorder(w.three.renderer.domElement.captureStream(30), { mimeType: kind, videoBitsPerSecond: 8e6 });
-    mr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-    const stopped = new Promise((r) => { mr.onstop = r; });
-    mr.start(250);
+    // (the recorder ready first: engine/core/renderer.js; the story starts when it's taking frames)
+    video = await record(w.three.renderer, { fps: 30 });
+    if (!video) throw new Error("This browser can't record a video");
     storyLog.value = [];
     tell(`:circle-dot: Recording ${def.value.label || def.value.id} · ${rec.size} · :dices: ${rec.seed}`, "run");
     run = playStory(w, clone(def.value), {
@@ -617,10 +616,10 @@ async function recordVideo() {
     run.stop();
     await new Promise((r) => setTimeout(r, 600));   // (a moment more, after the end)
     clearInterval(clock);
-    mr.stop();
-    await stopped;
+    const blob = await video.stop();
+    video = null;
     const name = `${def.value.id || "world"}.webm`, a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(chunks, { type: "video/webm" }));
+    a.href = URL.createObjectURL(blob);
     a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -628,7 +627,7 @@ async function recordVideo() {
     tell(`:clapperboard: ${rec.done}`, "good");
   } catch (e) { tell(`:x: ${e.message}`, "bad"); }
   finally {
-    if (mr?.state === "recording") mr.stop();
+    if (video) await video.stop().catch(() => {});
     w?.dispose();
     el.replaceChildren();
     recording = null;

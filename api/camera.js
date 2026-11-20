@@ -407,6 +407,7 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
 export async function snapshot(world, renderer, target, { shot = "portrait", from = "front", zoom = 1, raise = 0, size = 256, alone = false, background = null, as = "dataURL", type = "image/png" } = {}) {
   if (!renderer) throw new Error("world.snapshot needs a screen: open(…), or createWorld(json, { renderer })");
   await renderer.ready;   // (the engine's renderer: drawn and read in one go, once it can draw)
+  if (renderer.isNoRenderer) throw new Error("world.snapshot: this browser can't draw 3D");
   const person = typeof target === "string" ? world.characters.find((p) => p.name === target) : target?.three?.head ? target : null;
   const seen = world.camera?.view, dir = seen ? seen.getWorldDirection(new THREE.Vector3()).negate() : null;
   const pose = shotPose(world, target, { shot, from, zoom, raise }, dir);

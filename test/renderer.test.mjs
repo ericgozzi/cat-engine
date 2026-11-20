@@ -23,3 +23,17 @@ test("quality levels", () => {
   assert.equal(qualityOf("high").shadowSize, 2048);
   assert.equal(qualityOf("nonsense").level, "high");
 });
+
+test("no 3D (?renderer=none, or a browser with neither WebGPU nor WebGL 2): a message, and nothing breaks", async () => {
+  const { createRenderer, picture, record, NO_3D_MESSAGE } = await import("../core/renderer.js");
+  const r = createRenderer({ backend: "none" });
+  assert.equal(r.isNoRenderer, true);
+  assert.equal(r.domElement.textContent, NO_3D_MESSAGE);
+  // what views call on a renderer: nothing happens, nothing throws
+  r.setSize(300, 200); r.setPixelRatio(2); r.render({}, {}); r.setAnimationLoop(() => {}); r.dispose();
+  r.shadowMap.enabled = true;
+  assert.equal(r.getRenderTarget(), null);
+  assert.equal(await r.ready, null);
+  await assert.rejects(picture(r, {}, {}), /can't draw 3D/);
+  assert.equal(await record(r), null);
+});

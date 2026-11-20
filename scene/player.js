@@ -5,7 +5,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { loadScene } from "./build.js";
-import { createRenderer } from "../core/renderer.js";
+import { createRenderer, NO_3D_MESSAGE } from "../core/renderer.js";
 import { resolveScene, splitStays, walkRoute } from "./data.js";
 import { toData } from "./kit.js";
 import { trackFor, personSteps, castStart, timelineTime } from "./timeline.js";
@@ -129,6 +129,7 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
     canvas, renderer, camera, controls, scene,
     async picture(type = "image/png") {
       await renderer.ready;
+      if (renderer.isNoRenderer) throw new Error(NO_3D_MESSAGE);
       render();
       return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error("no picture"))), type));
     },
