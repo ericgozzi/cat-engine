@@ -1,17 +1,23 @@
 {
   "format": 1,
   "id": "cafe",
-  "emoji": "☕",
   "label": "Cafe",
   "layout": [
     { "asset": "bistroTable", "name": "bistroTable", "x": 0.32, "z": 0.33, "room": "room" },
     { "asset": "partyChair", "name": "partyChair", "x": -0.29, "z": 0.39, "room": "room", "turn": 1.571 },
-    { "asset": "armchair", "name": "armchair", "x": 1.45, "z": -1.16, "room": "room", "turn": -0.524 }
+    { "asset": "armchair", "name": "armchair", "x": 1.45, "z": -1.16, "room": "room", "turn": -0.524 },
+    { "asset": "pottedPlant", "name": "pottedPlant", "x": 2.35, "z": 0.44, "room": "room" }
   ],
-  "rooms": { "room": { "label": "Room", "rect": [-2.95, -2.95, 6.05, 4], "floor": "#D8B48A" } },
+  "rooms": {
+    "room": { "label": "Room", "rect": [-2.95, -2.95, 6.05, 4], "floor": "#D8B48A" },
+    "room2": { "label": "Room", "rect": [-2.95, -4.75, 6.05, 1.8], "floor": "#D8B48A" }
+  },
   "walls": [
     { "a": [-2.95, -2.95], "b": [3.1, -2.95], "kind": "ext", "openings": [] },
-    { "a": [-2.95, 1.05], "b": [-2.95, -2.95], "kind": "ext", "openings": [] }
+    { "a": [-2.95, 1.05], "b": [-2.95, -2.95], "kind": "ext", "openings": [] },
+    { "a": [-2.95, -4.75], "b": [3.1, -4.75], "kind": "int", "openings": [] },
+    { "a": [3.1, -4.75], "b": [3.1, -2.95], "kind": "int", "openings": [] },
+    { "a": [-2.95, -2.95], "b": [-2.95, -4.75], "kind": "int", "openings": [] }
   ],
   "parts": [],
   "paths": {
@@ -35,5 +41,12 @@
       { "id": "say1", "type": "say", "at": [690, 0], "text": "Hello!", "who": "one" }
     ],
     "links": [{ "from": "start1", "to": "walk1" }, { "from": "walk1", "to": "do1" }, { "from": "do1", "to": "say1" }]
-  }
+  },
+  "pools": [{ "points": [[11.05, -0.7], [8.35, -6.25], [6.05, -4], [7.5, 2.3], [10, 2.55]] }],
+  "lighting": {
+    "sun": { "at": [16.4, 6.6, -3.5], "look": [0, 0, 0], "color": "#D3C7FF", "power": 2.9 },
+    "sky": { "color": "#FFFFFF", "ground": "#D9CBB8", "power": 1.4 }
+  },
+  "stairs": [{ "at": [4.6, 2.4], "width": 0.9, "length": 3, "shape": "spiral" }],
+  "badge": { "emoji": "☕" }
 }
