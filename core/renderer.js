@@ -42,6 +42,13 @@ export function qualityOf(level = "auto") {
   }[q] || qualityOf("high");
 }
 
+/** The lower of two quality levels ("auto" as this device has it; most: a scene's look.quality, or none). */
+export function atMost(level = "auto", most = null) {
+  if (!most || most === "auto") return level;
+  const order = ["low", "medium", "high"], a = qualityOf(level).level, b = qualityOf(most).level;
+  return order[Math.min(order.indexOf(a), order.indexOf(b))];
+}
+
 const wanted = (backend) => askedFor() || backend || SETTINGS.renderer || "auto";
 
 /**

@@ -1,0 +1,10 @@
+{
+  "id": "stoneTiles",
+  "badge": { "icon": "grid-2x2" },
+  "label": "Stone tiles",
+  "group": "stone",
+  "color": "#C9C2B4",
+  "rough": 0.9,
+  "pattern": { "kind": "tiles", "size": 0.4, "color2": "#8D877C" },
+  "relief": 0.7
+}

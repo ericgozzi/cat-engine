@@ -1,0 +1,8 @@
+{
+  "id": "brushedSteel",
+  "badge": { "icon": "utensils" },
+  "label": "Brushed steel",
+  "group": "metal",
+  "color": "#C9CDD2",
+  "finish": "brushed"
+}

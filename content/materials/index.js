@@ -28,6 +28,14 @@ import water from "./water.json" with { type: "json" };
 import grass from "./grass.json" with { type: "json" };
 import sand from "./sand.json" with { type: "json" };
 import lampGlow from "./lampGlow.json" with { type: "json" };
+// (phase 9: the physical finishes, relief)
+import velvet from "./velvet.json" with { type: "json" };
+import glazedClay from "./glazedClay.json" with { type: "json" };
+import crystal from "./crystal.json" with { type: "json" };
+import soapBubble from "./soapBubble.json" with { type: "json" };
+import brushedSteel from "./brushedSteel.json" with { type: "json" };
+import cartoonPaint from "./cartoonPaint.json" with { type: "json" };
+import stoneTiles from "./stoneTiles.json" with { type: "json" };
 
 export const MATERIAL_LIST = [
   oak,
@@ -55,5 +63,12 @@ export const MATERIAL_LIST = [
   grass,
   sand,
   lampGlow,
+  velvet,
+  glazedClay,
+  crystal,
+  soapBubble,
+  brushedSteel,
+  cartoonPaint,
+  stoneTiles,
 ];
 export const MATERIALS = Object.fromEntries(MATERIAL_LIST.map((m) => [m.id, m]));

@@ -95,7 +95,7 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
     setPaused(p) { paused = p; },
     /** A scene file's look (its sky, HDRI, fog, night's things; null: none) → a promise, when it's in. area: where fireflies fly. */
     setLook(json, area = null) {
-      if (!json?.look && !env) return Promise.resolve();
+      if (!json?.look && !json?.lights?.some((l) => l.type === "probe") && !env) return Promise.resolve();   // (a probe: baked by the look)
       env ??= createEnvironment(scene, { renderer });
       if (area) env.setArea(area);
       return env.set(json);

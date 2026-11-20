@@ -17,8 +17,8 @@ import { computed, ref } from "vue";
 import { state, select, pickFrom, picked, isHidden, isLocked, isPicked, isLitOff, toggleLit, open as openFile } from "../store.js";
 import { view } from "../viewapi.js";
 import { LIBRARY_BY_ID, resolveScene } from "@engine/index.js";
-import { wallLength, addGroup, addRoute, addCamera, addLight, CAST_ROUTES, CHAR_POSES, isMark, parentPicked, unparentPicked } from "../actions.js";
-import { camerasOf, mainCamera, CHANNELS } from "@engine/index.js";
+import { wallLength, addGroup, addRoute, addCamera, addLight, addLightAt, CAST_ROUTES, CHAR_POSES, isMark, parentPicked, unparentPicked } from "../actions.js";
+import { camerasOf, mainCamera, CHANNELS, lightType, LIGHT_DEFAULTS } from "@engine/index.js";
 import { M } from "../moves.js";
 import Eye from "./Eye.vue";
 import { badgeOf } from "@engine/core/badge.js";
@@ -154,7 +154,7 @@ const lights = computed(() => {
     { key: "sun", ic: "sun", name: "Sun", note: L.sun ? "its own" : "as usual", color: L.sun?.color || "#FFF1DC", sel: { kind: "sun" } },
     { key: "sky", ic: "cloud-sun", name: "Sky", note: L.sky ? "its own" : "as usual", color: L.sky?.color || "#FFFFFF", sel: { kind: "sun" } },
   ];
-  (s.value.lights || []).forEach((l, i) => out.push({ key: `light:${i}`, ic: l.type === "spot" ? "spotlight" : "lightbulb", name: l.name || `light ${i + 1}`, note: `${l.power ?? 3}`, color: l.color || "#FFE2B0", sel: { kind: "light", i }, own: true }));
+  (s.value.lights || []).forEach((l, i) => out.push({ key: `light:${i}`, ic: lightType(l).icon, name: l.name || `light ${i + 1}`, note: `${l.power ?? LIGHT_DEFAULTS[lightType(l).id].power}`, color: l.color || LIGHT_DEFAULTS[lightType(l).id].color || "#FFFFFF", sel: { kind: "light", i }, own: true }));
   (s.value.layout || []).forEach((it, i) => {
     const ls = lampsIn(it);
     if (ls.length) out.push({ key: `item:${i}`, ic: LIBRARY_BY_ID[it.asset] || { icon: "lamp" }, name: it.name || it.asset, note: ls.length > 1 ? `${ls.length} lights` : it.room || "", color: ls[0].color || "#FFD9A0", sel: { kind: "item", i }, lamp: true });
@@ -166,10 +166,7 @@ const lightKeys = computed(() => lights.value.map((l) => l.key));
 const isLightOn = (l) => picked().some((p) => p.kind === l.sel.kind && (p.kind === "sun" ? l.key === "sun" : p.i === l.sel.i));
 const switchLight = (e, l) => toggleLit(l.key, e.ctrlKey || e.metaKey, lightKeys.value);
 const litCount = computed(() => lights.value.filter((l) => !isLitOff(l.key)).length);
-const newLight = (type) => {
-  const c = view.vp?.cursor || { x: 0, y: 0, z: 0 };
-  if (type === "spot") addLight("spot", [c.x + 1, c.y + 3, c.z + 1], [c.x, c.y, c.z]); else addLight("point", [c.x, c.y + 2, c.z]);
-};
+const newLight = (type) => addLightAt(type, view.vp?.cursor);
 
 // ── drag a row onto another: onto a placed thing (spots, places, walking points), into a group (parts, groups), onto
 // the scene's row (off what it's on) ──
@@ -277,7 +274,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
                 <span class="bulb" :class="{ off: isLitOff(l.key) }" :title="isLitOff(l.key) ? 'Off in the view: click to switch it on (Ctrl-click: only it on)' : 'Switch it off in the view (Ctrl-click: only it on; not saved)'" @click.stop="switchLight($event, l)"><Icon :name="isLitOff(l.key) ? 'circle' : 'lightbulb'" /></span>
               </button>
             </template>
-            <div class="pad"><button class="btn small" title="A bulb 2 m over the 3D cursor" @click="newLight('point')"><Icon name="plus" /> <Icon name="lightbulb" /> Light</button> <button class="btn small" title="Shining down on the 3D cursor" @click="newLight('spot')"><Icon name="plus" /> <Icon name="spotlight" /> Spot</button></div>
+            <div class="pad"><button class="btn small" title="A bulb 2 m over the 3D cursor" @click="newLight('point')"><Icon name="plus" /> <Icon name="lightbulb" /> Light</button> <button class="btn small" title="Shining down on the 3D cursor" @click="newLight('spot')"><Icon name="plus" /> <Icon name="spotlight" /> Spot</button> <button class="btn small" title="A soft panel on the ceiling over the 3D cursor (a window, a screen)" @click="newLight('area')"><Icon name="plus" /> <Icon name="rectangle-horizontal" /> Panel</button> <button class="btn small" title="The room's light bouncing round, baked round the 3D cursor" @click="newLight('probe')"><Icon name="plus" /> <Icon name="box" /> Bounce</button></div>
           </template>
         </template>
 
@@ -312,7 +309,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
               <span class="bulb" :class="{ off: isLitOff('sun') }" title="The sun on / off in the view (not saved)" @click.stop="toggleLit('sun')"><Icon :name="isLitOff('sun') ? 'circle' : 'lightbulb'" /></span>
             </button>
             <button v-for="(l, i) in s.lights || []" :key="`l${i}`" class="row" :class="{ on: isStage('light', i) }" @click="select({ kind: 'light', i })" @contextmenu.prevent="rowMenu($event, { kind: 'light', i })">
-              <span class="ic"><Icon :name="l.type === 'spot' ? 'spotlight' : 'lightbulb'" /></span> {{ l.name || `light ${i + 1}` }} <small class="swatch" :style="{ background: l.color || '#FFE2B0' }" />
+              <span class="ic"><Icon :name="lightType(l).icon" /></span> {{ l.name || `light ${i + 1}` }} <small class="swatch" :style="{ background: l.color || '#FFE2B0' }" />
               <span class="bulb" :class="{ off: isLitOff(`light:${i}`) }" title="On / off in the view (Ctrl-click: only it on; not saved)" @click.stop="toggleLit(`light:${i}`, $event.ctrlKey || $event.metaKey, lightKeys)"><Icon :name="isLitOff(`light:${i}`) ? 'circle' : 'lightbulb'" /></span>
             </button>
             <p v-if="!(s.lights || []).length" class="hint pad">Lights of its own: Shift A, then <Icon name="lightbulb" /> or <Icon name="spotlight" />.</p>

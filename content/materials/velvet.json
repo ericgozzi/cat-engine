@@ -1,0 +1,8 @@
+{
+  "id": "velvet",
+  "badge": { "icon": "sofa" },
+  "label": "Velvet",
+  "group": "fabric",
+  "color": "#6E2342",
+  "finish": "velvet"
+}

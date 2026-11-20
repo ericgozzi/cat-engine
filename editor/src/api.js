@@ -54,3 +54,9 @@ export function listen({ onChange, onHello, onDown }) {
   return () => es.close();
 }
 export const getHdris = () => fetch("/__hdri", { cache: "no-store" }).then(json);
+/** The project's own looks to start from (content/looks/*.json): [{ id, file, label, icon, look, lighting }]. */
+export const getLooks = () => fetch("/__looks", { cache: "no-store" }).then(json);
+/** A look saved as one of the project's (content/looks/<id>.json: { label, icon, look, lighting }) → { id, file }. */
+export const saveLook = (id, data) => fetch("/__look", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, data }) }).then(json);
+/** The project's pictures for materials (content/textures/): [{ id, file }]. */
+export const getTextures = () => fetch("/__textures", { cache: "no-store" }).then(json);

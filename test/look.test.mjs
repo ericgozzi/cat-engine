@@ -14,7 +14,7 @@ const scene = (look, extra = {}) => ({ format: 1, id: "t", ground: { shape: "dis
 const problems = (json) => validateScene(json).filter((p) => !p.warn);
 
 test("no look: nothing (files from before it are as they were)", () => {
-  assert.deepEqual(lookOf({ format: 1, id: "x" }), { sky: null, environment: null, fog: null, night: null });
+  assert.deepEqual(lookOf({ format: 1, id: "x" }), { sky: null, environment: null, fog: null, night: null, shadows: null, lamps: null, dark: null, quality: null, preset: null });
   for (const s of Object.values(ISLANDS)) assert.ok(!problems(s).some((p) => p.path.startsWith("look")), s.id);
 });
 
@@ -50,7 +50,7 @@ test("its numbers on the timeline: the look at a moment", () => {
   assert.equal(lookAt(json, 9.99).sky.clouds <= 1, true);
   assert.equal(lookAt(json, 3).fog.density, undefined);
   assert.equal(lookAt(json, 14).fog.far, lookAt(json, 4).fog.far);   // (it loops)
-  assert.ok(Object.keys(LOOK_PROPS).every((k) => /^(sky|environment|fog|night)\.\w+$/.test(k)));
+  assert.ok(Object.keys(LOOK_PROPS).every((k) => /^((sky|environment|fog|night|shadows|lamps)\.\w+|dark)$/.test(k)));
 });
 
 test("the painted sky: its horizon, its top, the ground under it, clouds", () => {

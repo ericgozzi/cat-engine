@@ -8,7 +8,7 @@ import { makeWalker, startWalker, stepWalker, addProps } from "../characters/wal
 import { ball, shade, mix, lum } from "../characters/wardrobe-kit.js";
 import { LIBRARY_BY_ID, LOOKS, CHARACTERS } from "../registry.js";
 import { buildParts } from "../core/parts.js";
-import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
+import { findMaterial, standardMaterial, needsUVs, metreUVs } from "../core/materials.js";
 import { withEmoji } from "../core/emoji.js";
 import { buildTerrain, heightsOf, PRESET_SIZE } from "./ground.js";
 import { timelineRoutine, localTrack, trackFor, castStart } from "./timeline.js";
@@ -49,7 +49,7 @@ export function base(g, shape, top, { size = [3.4, 3.4], tiles = false, planks =
     u.rotation.y = PI / 4;
     u.scale.set(size[0] / Math.max(...size), 1, size[1] / Math.max(...size));
   }
-  if (material && hasPattern(material)) g.traverse((o) => { if (o.material === m) o.geometry = metreUVs(o.geometry, [1, 1, 1], o.position.toArray()); });
+  if (material && needsUVs(material)) g.traverse((o) => { if (o.material === m) o.geometry = metreUVs(o.geometry, [1, 1, 1], o.position.toArray()); });
 }
 export function tree(g, x, z, s = 1, color = "#6BA368") {
   cyl(g, 0.07 * s, 0.09 * s, 0.6 * s, "#7A5A3A", x, 0, z, { seg: 8 });

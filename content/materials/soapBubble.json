@@ -1,0 +1,8 @@
+{
+  "id": "soapBubble",
+  "badge": { "icon": "circle" },
+  "label": "Soap bubble",
+  "group": "glass",
+  "color": "#FFFFFF",
+  "finish": "bubble"
+}

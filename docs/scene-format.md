@@ -87,7 +87,7 @@ angles: `turn` / `face` in radians around the vertical (0 faces +z), a part's `r
 | `cameras` | `[{ name, at: [x, y, z], look: [x, y, z], fov, main }]`: where the scene is seen from. The one seen through is the `main` one (else the first), unless the timeline's cuts say another: a track `{ target: "cuts", keys: [[t, name], …] }` (from t on, that camera). Each camera's own track (`target`: its name) keys `{ at, look, fov? }`. The player starts through it. An older file's one `camera: { at, look, fov }` is a camera named `camera` (its track: `"camera"`) | new |
 | `lighting` | `{ sun: { at, look, color, power }, sky: { color, ground, power } }`: what's left out is as usual (`LIGHTING`: the sun at [-6, 14, 8] shining at 0, 0, 0). The editor and the player light the scene with it | new |
 | `look` | `{ sky, environment, fog, night }`: how the scene looks round it (see [The look](#the-look)): a sky (one colour, painted, or physical), the light all round it from an HDRI, fog, and its night's stars, moon and fireflies. None: as before (the page's own background) | new |
-| `lights` | `[{ name, type: "point" \| "spot", at: [x, y, z], look (a spot's), color, power, reach, angle (°), soft (0 … 1), shadow }]`: the scene's own lights, always on; a timeline moves them by name (`x`, `y`, `z`) and keys their `power` | new |
+| `lights` | `[{ name, type: "point" \| "spot" \| "area" \| "probe", at: [x, y, z], look (a spot's, an area's), color, power, reach, angle (°), soft (0 … 1), shadow, width, height (an area's, m), size ([w, h, d] m: a probe's) }]`: the scene's own lights, always on; a timeline moves them by name (`x`, `y`, `z`) and keys their `power`. `"area"`: a soft panel (a window, a screen, a soft box) facing its `look`, `width` × `height` (three's `RectAreaLight`; its tables, 300 KB, load when a scene has one; `shadow: true`: a soft spot light on the panel carries 60 % of its light and casts the shadows). `"probe"`: a room's bounce light, a box `size` round `at` (three's `LightProbeGrid`, a probe every metre or so), baked by the view when the scene opens, again by itself when the scene is rebuilt or the light round it changes, and on the editor's *Bake again*; it fades out past its box; none on `low` quality | new |
 | `stairs` | `[{ at: [x, z], turn, width, length, rise, steps, color, material, shape: "straight" \| "L" \| "U" \| "spiral", side: "left" \| "right", length2, gap, angle, railing: "both" \| "outside" \| "none", walk }]` (L and U: a landing at the turn; spiral: round a pole, `at` its middle; `stairsLayout`; a walking line up their middle, joined to the floors at each end, unless `walk: false`): a straight flight, solid steps from the floor, going up along its own z from its foot `at` (defaults 0.9 wide, 3 m long, `extH` up, 13 steps) | new |
 | `layout` | things from the asset library, placed: `asset`, `name`, `x, y, z`, `turn`, `p` (settings), `room`, `anim` (which of its animations it plays: a name, or `"still"`; none: its default); and what comes with the thing, in its own numbers so it moves with it: `spots`, `nodes`, `places` | house layout.json; islands `layout` (same) |
 | `groups`, `parts`, `meshes` | the scene's own things, made of shapes, exactly like an asset's | islands: same |
@@ -276,7 +276,12 @@ Every part is optional; what a part leaves out is as usual (`lookOf(json)` fills
   "sky": { "kind": "painted", "top": "#7FB2E5", "horizon": "#DCEBF2", "ground": "#9DBBD6", "clouds": 0.4 },
   "environment": { "hdri": "park", "power": 1, "background": false, "blur": 0 },
   "fog": { "near": 20, "far": 80, "color": "#DCEBF2" },
-  "night": { "stars": 0.6, "moon": true, "fireflies": 20 }
+  "night": { "stars": 0.6, "moon": true, "fireflies": 20 },
+  "shadows": { "soft": 0.3, "contact": 0.5, "wide": "auto" },
+  "lamps": { "power": 1.4, "color": "#FFB25C" },
+  "dark": 0,
+  "quality": "auto",
+  "preset": "golden-hour"
 }
 ```
 
@@ -294,10 +299,25 @@ Every part is optional; what a part leaves out is as usual (`lookOf(json)` fills
 - **`night`**: how the night looks when it's dark (the API's `world.time`, the editor's night preview, the player's
   `night`): `stars` 0 … 1, a `moon` (true / false), `fireflies` (how many). There's a night when there's a sky or an
   HDRI; darker as it gets dark, the HDRI's light too.
+- **`shadows`** (phase 7): with it, the sun's shadow map is fitted round the scene, and `soft` (0 … 1, default 0.25)
+  widens its edges (a penumbra up to 30 cm); `contact` (0 … 1) puts a soft dark spot under each character, where
+  they stand, even out of the sun; `wide` (`"auto"`: for a scene 40 m across or more, `true`, `false`) draws the
+  sun's shadows in two cascades (three's `SunLight`), sharp near the camera across a big island (never on `low`).
+  Without it: the sun's shadows as before.
+- **`lamps`**: every lamp of the scene (its own `lights`, its things' lamps): `power` times each one's own,
+  `color` each one's halfway to it.
+- **`dark`**: how dark it is when its page opens, 0 (day) … 1 (night): the player's and `open()`'s night until
+  `world.time` says, and the editor's night preview when it opens.
+- **`quality`**: `"auto" | "low" | "medium" | "high"`: the most its page (the player, `open()`) draws it at.
+- **`preset`**: the look it was started from. The engine's (`LOOK_PRESETS`: `golden-hour`, `rainy-day`,
+  `party-night`, `candle-dinner`, `studio`) and a project's (`content/looks/<id>.json`:
+  `{ label, icon, look, lighting }`) are applied by writing their parts (sky, environment, fog, night, shadows, lamps,
+  dark) and the sun and sky's `lighting` into the scene (`presetPatch`), so a file always says its whole look and opens
+  the same without the preset; `presetFrom(json)` makes one from a scene (the editor's *Save as a look…*).
 
 Its numbers can be keyed on the timeline: a track `{ target: "look", prop: "fog.far", keys: [[t, value], …] }`
 (`LOOK_PROPS`: `sky.clouds`, `sky.haze`, `environment.power`, `environment.blur`, `fog.near`, `fog.far`, `fog.density`,
-`night.stars`, `night.fireflies`); only what the look has is keyed (a painted sky has no haze). No `format` change: a
+`night.stars`, `night.fireflies`, `shadows.soft`, `shadows.contact`, `lamps.power`, `dark`); only what the look has is keyed (a painted sky has no haze). No `format` change: a
 file without `look` is as it was.
 
 ## Playing one: `createPlayer()`

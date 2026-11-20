@@ -2,16 +2,22 @@
 // All helpers take the BOTTOM y of the object, which makes stacking furniture easy.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { makeMaterial } from "./materials.js";
 
 const mats = new Map();
-export function mat(color, opts = {}) {
-  const key = color + JSON.stringify(opts);
-  if (!mats.has(key)) mats.set(key, shared(new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, ...opts })));
+// (a key for settings with textures and colours in them: a texture by its id)
+const plain = (v) => (v?.isTexture ? `tex:${v.uuid}` : v?.isColor ? v.getHex() : Array.isArray(v) ? v.map(plain) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v);
+const keyOf = (o) => JSON.stringify(plain(o));
+/** A shared material: type "standard" (the usual), "physical" or "toon" (core/materials.js finishLook). */
+export function mat(color, opts = {}, type = "standard") {
+  const key = color + type + keyOf(opts);
+  if (!mats.has(key)) mats.set(key, shared(makeMaterial(type, { color, roughness: 0.82, metalness: 0, ...opts })));
   return mats.get(key);
 }
 // A material that is not shared (for things that glow / change at runtime).
-export const ownMat = (color, opts = {}) =>
-  new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0, ...opts });
+export const ownMat = (color, opts = {}, type = "standard") =>
+  makeMaterial(type, { color, roughness: 0.8, metalness: 0, ...opts });
+export { keyOf as materialKey };
 
 // Geometries are shared too: the same shape and size, the same geometry (a house has hundreds of the same legs and
 // shelves). userData.shared: never change one in place (copy it), and disposeTree leaves it for the next scene.

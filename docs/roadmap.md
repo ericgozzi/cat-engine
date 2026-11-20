@@ -23,7 +23,7 @@ Written 2026-11-19. Tick the boxes as phases land; when a decision changes, chan
 | Water | **Stylized by default**, three's reflective `Water` as an option | Fits the look; realism when a scene wants it |
 | Physics | **Last and optional** (Rapier, loaded only by scenes that use it) | Big dependency; nothing before it needs it |
 | Old files | **Always open, upgraded on save** (`format` + `upgradeScene()`, as [scene-format.md](scene-format.md) has it) | Nobody's scenes break |
-| Order | **UI first** (phases 1–4), then rendering (5–14) | The Look workspace is ready when the rendering features arrive |
+| Order | **UI first** (phases 1–4), then rendering (5–14); **phase 9 before 8** (2026-11-20: materials and the node editor first, camera filters after) | The Look workspace is ready when the rendering features arrive |
 
 ---
 
@@ -242,7 +242,7 @@ WebGPU turned off.
   `scene/environment.js` (`createEnvironment(scene, { renderer })` → `set(json)`, `show()`, `setArea()`,
   `update(camera, { t, night, sun })`), used by the editor's viewport, the player (`night` option, `setNight`,
   `ready`) and the stage (`stage.setLook(json)`, `stage.setNight(n)`: `open()` and the island view). The `look` block
-  has `sky`, `environment`, `fog`, `night`; `quality` and `preset` wait for phase 7. No `format` bump (a new optional
+  has `sky`, `environment`, `fog`, `night`; `quality` and `preset` came with phase 7. No `format` bump (a new optional
   block).
 - No `PMREMGenerator` of our own: both renderers prefilter an equirectangular `scene.environment` themselves. The
   HDRIs are painted, not photographed (`content/hdri/make.mjs`, 256 × 128 RGBE, 4–12 KB each), so they're ours and tiny.
@@ -272,11 +272,45 @@ WebGPU turned off.
   the island's wide shadow catcher shows its shadow against a sky too.
 
 ### Phase 7: Lights
-- [ ] **Area lights** (`type: "area"`, a width and height: windows, screens, a soft box).
-- [ ] **Shadows**: `soft` (PCF soft / VSM), contact shadows under characters, cascaded shadows for big islands.
-- [ ] **Look presets**: *Golden hour*, *Rainy day*, *Party night*, *Candle dinner*, *Studio*: each bundles sky, sun,
+- [x] **Area lights** (`type: "area"`, a width and height: windows, screens, a soft box).
+- [x] **Shadows**: `soft` (PCF soft / VSM), contact shadows under characters, cascaded shadows for big islands.
+- [x] **Look presets**: *Golden hour*, *Rainy day*, *Party night*, *Candle dinner*, *Studio*: each bundles sky, sun,
       fog, lamps and filters; a project can save its own (`content/looks/`).
-- [ ] **Light probes**: a room's bounce light baked on demand, so interiors stop looking flat.
+- [x] **Light probes**: a room's bounce light baked on demand, so interiors stop looking flat.
+
+**Done 2026-11-20, with these differences from the plan:**
+- All of it is three r186's own: `RectAreaLight` (its LTC tables for both renderers, loaded the first time a scene has
+  an area light; the light stays dark till they're in), `SunLight` (two cascades, fitted to the view; its node
+  registered on WebGPU), PCF's `radius` for soft edges (PCF soft is gone from three), `LightProbeGrid` /
+  `LightProbeGridWebGL` for the bounce light.
+- Area lights and probes are lights of the scene (`lights[].type: "area" | "probe"`): named, placed, picked, moved
+  and their power keyed like the others; the inspector, the outliner (+ Panel, + Bounce), the Lights workspace's
+  toolbar and Shift A add them. A probe is a box round a room (`size`); it's baked by the view (a few probes a frame,
+  the editor's overlays hidden), not stored: the bake is on the GPU (an 8 × 6 m room was done within the 6 s the check waited; not timed closer), so
+  every page bakes it when the scene opens. Each grid fades out past its box, so one room's doesn't light the next or
+  the garden. None on `low`; a coarser grid on `medium`.
+- Shadows, the spots under people and the bounce light are the look's, drawn by `scene/environment.js` (the view's
+  sun is handed to `update()`): `look.shadows: { soft, contact, wide }`. Without `shadows` the sun is as before. Contact
+  shadows are a soft spot on each character (cheap: phones too), not a rendered pass.
+- Presets write their parts into the scene (`presetPatch`) instead of being referred to, so a scene file opens the
+  same anywhere (an export, another project) without the preset; `look.preset` keeps the name. They bundle sky, sun
+  and sky light, HDRI, fog, night, shadows, the lamps (`look.lamps: { power, color }`, new) and how dark it opens
+  (`look.dark`, new: night presets would otherwise open at noon); filters wait for phase 8. The project's own are
+  `content/looks/*.json` (`GET /__looks`, `POST /__look`; the Look panel's *Save as a look…*).
+- `look.quality`, waiting since phase 6: the most a page (the player, `open()`) draws the scene at (`atMost()` in
+  `core/renderer.js`); the editor's views stay `high`.
+- Checked: `test/lights.test.mjs` (the new look parts and their keys, every preset applied and valid, saving one,
+  area lights and probes built, the lamps' power and colour with keys, the sun's box fitted and soft, wide shadows on a
+  big scene and never on low, the spots under characters, quality); the editor in Electron on WebGPU and on WebGL,
+  Graphite and Storybook, 1600 and 1280 px: each preset on the park and the cafe, a panel light and a bounce light
+  baked in the cafe, no console errors.
+- After it (2026-11-20): an area light with `shadow: true` casts shadows (three's can't): a wide, very soft spot light on
+  its panel carries 60 % of its light (`AREA_SHADOW_SHARE`, its power × width × height, keys too) and casts them, the
+  panel draws the rest. A probe is baked again by itself when the scene is built again (any edit in the editor) or
+  when the light round it changes (a lamp on, off, brighter, the night, the HDRI's power; in steps of about 20 %, and
+  once it has stayed so for 0.6 s, so a candle's flicker or a fader being dragged doesn't restart it). The player's
+  night (its look's `dark`, `setNight`) dims the sun and the sky to moonlight (`createLighting().set(json, night)`,
+  the editor's night preview uses the same) and switches an island's lamps on. Golden hour is warmer.
 
 ### Phase 8: Camera filters
 - [ ] With the renderer's post-processing (TSL): **tilt-shift / depth of field** (focus on a thing or a distance),
@@ -286,13 +320,36 @@ WebGPU turned off.
 - [ ] Quality: AO and DOF at half resolution on `medium`, off on `low`.
 
 ### Phase 9: Physical materials
-- [ ] `MeshPhysicalMaterial` behind new finishes: **velvet** (sheen: wool, fur), **glazed** (clearcoat: ceramic, car
+- [x] `MeshPhysicalMaterial` behind new finishes: **velvet** (sheen: wool, fur), **glazed** (clearcoat: ceramic, car
       paint), **glass** for real (transmission, IOR, thickness), **bubble** (iridescence), **brushed** (anisotropy:
       steel), **toon** (cel-shaded). Existing finishes keep their look.
-- [ ] **Relief from patterns**: the canvas patterns ([core/materials.js](../core/materials.js)) also make a normal map
+- [x] **Relief from patterns**: the canvas patterns ([core/materials.js](../core/materials.js)) also make a normal map
       and a roughness map (bricks, planks, tiles, weave get depth). `relief: 0 … 1`.
-- [ ] Image textures: a material can take a colour, normal and roughness image (`content/textures/`).
-- [ ] The material panel gets a **preview** (sphere, cube, cloth, a cat) under the scene's HDRI.
+- [x] Image textures: a material can take a colour, normal and roughness image (`content/textures/`).
+- [x] The material panel gets a **preview** (sphere, cube, cloth, a cat) under the scene's HDRI.
+
+**Done 2026-11-20 (before phase 8), with these differences from the plan:**
+- Finishes (`core/materials.js`: `FINISHES`, `FINISH_INFO`, `finishLook()` → a type and three.js settings,
+  `makeMaterial()`): `velvet` (`sheen`), `glazed` (`coat`), `clear` (real glass: `ior`, `thickness`), `bubble`
+  (`shimmer`), `brushed` (`brush`; 0.8 metal, not 1: fully metal it only mirrors the HDRI), `toon` (`steps`: 2 … 6 flat
+  bands, three's `MeshToonMaterial`). Real glass is a new finish, **`clear`**: `glass` keeps its look (as the rule
+  says). A part can have them too, not only a material. The first five are exactly as before (tested).
+- Relief: `relief: 0 … 1` on a patterned material; the pattern drawn white on black is its height, its slopes a normal
+  map and its low parts rougher (`reliefTextures()`, 256², shared). No relief: as before.
+- Pictures: `image: { color, normal, rough, size }` (from the project's `content/textures/`, `GET /__textures`; the
+  inspector's *Pictures*; Export takes the folder along), laid on in metres like a pattern. The editor now tells the
+  engine where the project is (`register({ root })`, from a Vite `define`), so a project's pictures, picture parts
+  and HDRIs load there.
+- The preview: the material workspace's ball, cube, pot, board and wall, plus a heap of cloth (a poly mesh) and a little
+  cat made of parts, under one of the engine's HDRIs (the inspector's *Preview · Light*; not saved: a material has no
+  scene). It's not the scene's HDRI: a material is used by many scenes.
+- New starter materials: velvet, glazed clay (with a little relief), crystal, soap bubble, brushed steel, cartoon
+  paint, stone tiles (relief 0.7).
+- Checked: `test/materials.test.mjs` (the old finishes unchanged, each new one's three.js material, sharing, relief, pictures,
+  a glazed relief floor); the editor in Electron on WebGPU and WebGL, Graphite and Storybook, 1600 and 1280 px: each new
+  material, a material with a colour and a normal picture; no console errors.
+- Not yet: the swatches (palettes) draw the finishes flat (a sheen, a coat, glass, toon look alike there); `clear` and
+  `bubble` need WebGPU / WebGL 2 transmission (they see the solid things behind, not other glass).
 
 ### Phase 10: Rigging and kinematics
 Characters are rigid parts on bones moved by channels ([characters/skeleton.js](../characters/skeleton.js)); all of

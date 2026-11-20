@@ -11,6 +11,10 @@ import Knob from "./components/Knob.vue";
 import "@engine/fonts/emoji.css";
 import "./style.css";
 import { installScrub } from "./scrub.js";
+import { register } from "@engine/registry.js";
+
+// (a picture part's src, a material's pictures, an HDRI: from the project's folder, which Vite serves at /@fs/…)
+register({ root: `/@fs/${__ENGINE_PROJECT__.replace(/^\/+/, "")}/` });
 
 installScrub();   // (number fields: drag to change them)
 // (an icon and a label with its icon: everywhere, no import needed)

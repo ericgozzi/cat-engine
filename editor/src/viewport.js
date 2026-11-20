@@ -29,7 +29,8 @@ import { roomPoints, polygonArea, polygonMiddle } from "@engine/scene/data.js";
 import * as THREE from "three";
 import { cameraShape } from "./cameramark.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { loadScene, buildGround, groundHeight, placer, defaultLook, TIMELINE_PROPS, restOf, animationLength, walkRoute, createLighting, lightingOf, CAMERA_FOV, camerasOf, cameraPose, cameraAt } from "@engine/index.js";
+import { loadScene, buildGround, groundHeight, placer, defaultLook, TIMELINE_PROPS, restOf, animationLength, walkRoute, createLighting, lightingOf, CAMERA_FOV, camerasOf, cameraPose, cameraAt, lightType } from "@engine/index.js";
+import { RectAreaLightHelper } from "three/addons/helpers/RectAreaLightHelper.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { createMeshView } from "./meshview.js";
 import { iconSvg } from "./icons.js";
@@ -195,7 +196,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       world.add(current.root);
       current.tick(0, 0, {});            // (everyone in their first pose)
     } finally {
-      env.set(isAsset || !current ? null : current.json);
+      env.set(!current || (isAsset && doc !== "material") ? null : current.json);   // (a material's preview: its HDRI)
       if (current) env.setArea(current.root);
       applyHidden();
       applyLit();   // (the sun and the sky as the file has them, then the preview: night, what's off)
@@ -231,16 +232,38 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     return { format: 1, id: c.id, ground: { shape: "disc", color: "#E9DFC9", size: [2.4, 2.4] }, locals: [local] };
   }
   // a material as a scene: shapes made of it (round, flat, upright: how its pattern lies), on a round of floor
+  // a material on a wall, a ball, a cube, a pot, a board, a heap of cloth and a cat, under an HDRI's light (previewLight)
+  let previewLight = "studio";
   function materialScene(m) {
     const of = (p) => ({ ...p, material: `@${m.id}` });
-    return { format: 1, id: m.id, materials: { [m.id]: m }, ground: { shape: "disc", color: "#E9DFC9" }, parts: [
-      of({ shape: "box", size: [2.6, 1.5, 0.08], at: [0, 0.75, -1.2] }),
-      of({ shape: "ball", size: [0.9, 0.9, 0.9], at: [-0.8, 0.45, -0.1] }),
-      of({ shape: "box", size: [0.7, 0.7, 0.7], at: [0.35, 0.35, -0.35], round: 0.05 }),
-      of({ shape: "cylinder", size: [0.45, 0.75, 0.45], at: [1.15, 0.375, 0.35], top: 0.8 }),
-      of({ shape: "box", size: [1.4, 0.05, 0.6], at: [-0.1, 0.025, 0.95], round: 0.01 }),
-    ] };
+    return { format: 1, id: m.id, materials: { [m.id]: m }, ground: { shape: "disc", color: "#E9DFC9" },
+      look: { environment: { hdri: previewLight, power: 0.8 }, shadows: { soft: 0.4 } },
+      meshes: { cloth: CLOTH },
+      parts: [
+        of({ shape: "box", size: [2.6, 1.5, 0.08], at: [0, 0.75, -1.2] }),
+        of({ shape: "ball", size: [0.9, 0.9, 0.9], at: [-0.8, 0.45, -0.1] }),
+        of({ shape: "box", size: [0.7, 0.7, 0.7], at: [0.35, 0.35, -0.35], round: 0.05 }),
+        of({ shape: "cylinder", size: [0.45, 0.75, 0.45], at: [1.15, 0.375, 0.35], top: 0.8 }),
+        of({ shape: "box", size: [1.4, 0.05, 0.6], at: [-0.1, 0.025, 0.95], round: 0.01 }),
+        of({ shape: "mesh", mesh: "cloth", size: [0.8, 0.16, 0.7], at: [0.85, 0.08, 1.05] }),
+        // a little cat, sitting
+        of({ shape: "ball", size: [0.34, 0.36, 0.42], at: [-1.3, 0.18, 0.75] }),
+        of({ shape: "ball", size: [0.26, 0.24, 0.24], at: [-1.3, 0.44, 0.88] }),
+        of({ shape: "cylinder", size: [0.08, 0.1, 0.08], at: [-1.37, 0.58, 0.88], top: 0 }),
+        of({ shape: "cylinder", size: [0.08, 0.1, 0.08], at: [-1.23, 0.58, 0.88], top: 0 }),
+        of({ shape: "cylinder", size: [0.05, 0.36, 0.05], at: [-1.12, 0.12, 0.55], rot: [70, 30, 0] }),
+      ] };
   }
+  // a heap of cloth: a square, rumpled, its corners down (a poly mesh, both sides showing)
+  const CLOTH = (() => {
+    const N = 10, verts = [], faces = [];
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const x = i / N - 0.5, z = j / N - 0.5, r = Math.hypot(x, z);
+      verts.push(x, Math.max(0, 0.5 - r * 1.1) * (0.8 + 0.35 * Math.sin(i * 1.7) * Math.cos(j * 1.3)) + 0.02 * Math.sin(i * 2.9 + j), z);
+    }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i; faces.push([a, a + N + 1, a + N + 2, a + 1]); }
+    return { kind: "poly", verts, faces, double: true };
+  })();
   // paths mode: what stands on the floor is ghosted (see-through, its own materials kept to put back); the floors and
   // the ground stay as they are, to see where one walks
   const ghosts = new Map();   // a material → its see-through copy
@@ -406,7 +429,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       ring.renderOrder = 12;
       g.add(ring);
       const m = { g, ring, look: null, line: null };
-      if (l.type === "spot") {
+      if (lightType(l).aims) {
         m.look = mark(new THREE.SphereGeometry(0.05, 10, 8), "#3A3226", { kind: "light", i, look: true });
         m.line = lineOf([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)], "#3A3226", true);
         stage.add(m.look, m.line);
@@ -463,7 +486,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   function lampsOf() {
     const out = [];
     current?.root.traverse((o) => {
-      if (!o.isLight) return;
+      if (!o.isLight && !o.userData.probe) return;
       const u = o.userData, key = u.light !== undefined ? `light:${u.light}` : u.lampOf !== undefined ? `item:${u.lampOf}` : typeof u.part === "number" ? `part:${u.part}` : null;
       if (key) out.push({ key, o });
     });
@@ -471,10 +494,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   }
   // the sun and the sky as the file has them, towards a moonlit night (night), the lamps on with it; what's off, off
   function applyLit() {
-    lighting.set(isAsset || !current ? null : current.json);
     const n = isAsset ? 0 : lit.night;
-    lighting.sun.color.lerp(MOON.sun, n); lighting.sun.intensity *= 1 - 0.8 * n;
-    lighting.sky.color.lerp(MOON.sky, n); lighting.sky.groundColor.lerp(MOON.ground, n); lighting.sky.intensity *= 1 - 0.45 * n;
+    lighting.set(isAsset || !current ? null : current.json, n);   // (towards a moonlit night: engine/scene/lighting.js)
     lighting.sun.visible = !litOff("sun"); lighting.sky.visible = !litOff("sky");
     if (!env.drawsBackground) scene.background = n > 0 ? MOON.day.clone().lerp(MOON.bg, n) : null;   // (a look with a sky: its own)
     grid.material.transparent = true; grid.material.opacity = 1 - 0.8 * n;   // (not glaring in the dark)
@@ -513,10 +534,26 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     }
     for (const { key, o } of lampsOf()) {
       const [kind, i] = key.split(":");
-      if (kind === "light") add(o.isSpotLight ? new THREE.SpotLightHelper(o) : new THREE.PointLightHelper(o, 0.25), key);
+      if (kind === "light") add(o.isSpotLight ? new THREE.SpotLightHelper(o) : o.isRectAreaLight ? areaHelper(o) : o.userData.probe ? probeHelper(o) : new THREE.PointLightHelper(o, 0.25), key);
       else if (mode === "lights") add(new THREE.PointLightHelper(o, 0.12), key, kind === "item" ? { kind: "item", i: Number(i) } : { kind: "part", i: Number(i) });
     }
     updateHelpers();
+  }
+  // an area light: three's helper (its panel, its face lit), with an update() as the others have
+  function areaHelper(o) {
+    const h = new RectAreaLightHelper(o);
+    h.update = () => {};   // (it follows its light by itself)
+    return h;
+  }
+  // a probe: the box of the room it lights, dashed
+  function probeHelper(o) {
+    const [w, hh, d] = o.userData.probe.size;
+    const h = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, hh, d)), new THREE.LineDashedMaterial({ color: "#C99A10", dashSize: 0.15, gapSize: 0.1 }));
+    h.computeLineDistances();
+    h.update = () => { o.getWorldPosition(h.position); h.material.color.set(h.color || "#C99A10"); };
+    h.dispose = () => { h.geometry.dispose(); h.material.dispose(); };
+    h.update();
+    return h;
   }
   // every frame: where they are, their colour (grey: off), how far the picked point light reaches
   function updateHelpers() {
@@ -526,7 +563,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       x.h.update();
     }
     const l = helpers.visible && sel?.kind === "light" ? current?.stageLights?.[sel.i] : null;
-    reach.visible = !!l && !l.isSpotLight && l.distance > 0;
+    reach.visible = !!l && !!l.isPointLight && l.distance > 0;
     if (reach.visible) { l.getWorldPosition(reach.position); reach.scale.setScalar(l.distance); reach.material.color.set(litOff(`light:${sel.i}`) ? GREY : l.color); }
   }
 
@@ -2040,6 +2077,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     setBrush(b) { brush = { ...brush, ...b }; brushRing.scale.setScalar(brush.radius); },
     /** :lightbulb: The lights, previewed (not saved): { night: 0 … 1, off: ["sun", "sky", "light:2", "item:3", "part:5"] }. */
     setLit(l) { lit = { night: l.night || 0, off: [...(l.off || [])] }; applyLit(); },
+    /** A material's preview under another HDRI's light (one of the engine's: HDRIS). */
+    setPreviewLight(id) {
+      previewLight = id;
+      if (current?.json?.look?.environment) { current.json.look.environment.hdri = id; env.set(current.json); }
+    },
+    /** The bounce light (lights of type "probe") baked again: the room as it is now. */
+    bakeProbes() { env.bake(); },
+    /** How many probes are still to bake (0: done). */
+    get baking() { return env.baking; },
     /** Drawing: tool null | "wall" | "room", draft = the first point ([x, z]) or null. */
     setTool(t, d) { if (!t) showSnap(null); tool = t; draft = d; drawing.visible = !!t; brushRing.visible = t === "sculpt"; cursor.visible = t !== "sculpt"; brushRing.scale.setScalar(brush.radius); renderer.domElement.style.cursor = t ? "crosshair" : placing ? "crosshair" : ""; if (!d) drawPreview(cursor.position ? [cursor.position.x, cursor.position.z] : [0, 0]); },
     get three() { return { renderer, scene, camera, controls, current }; },

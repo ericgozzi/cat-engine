@@ -319,6 +319,7 @@ async function load(file) {
   lastSaved = JSON.stringify(json);
   state.sel = null; state.multi = []; state.hidden = []; state.locked = [];
   state.lit.off = [];
+  if (typeof json?.look?.dark === "number") state.lit.night = json.look.dark;   // (a scene that opens dark: previewed so)
   state.placing = null;
   state.tool = null; state.draft = null;
   state.undo = []; state.redo = []; U.length = 0; R.length = 0;

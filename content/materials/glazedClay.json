@@ -1,0 +1,10 @@
+{
+  "id": "glazedClay",
+  "badge": { "icon": "coffee" },
+  "label": "Glazed clay",
+  "group": "glass",
+  "color": "#3F7FA6",
+  "finish": "glazed",
+  "pattern": { "kind": "speckle", "size": 0.12, "color2": "#2C5E80" },
+  "relief": 0.2
+}

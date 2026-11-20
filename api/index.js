@@ -14,6 +14,7 @@ import * as THREE from "three";
 import "../content/index.js";
 import { ISLANDS } from "../content/islands/index.js";
 import { createStage } from "../core/stage.js";
+import { atMost } from "../core/renderer.js";
 import { createWorld } from "./world.js";
 import { notFound } from "./names.js";
 
@@ -42,6 +43,7 @@ export async function open(el, scene, { latitude = 47.4, time, around = Infinity
     fit: view.fit || [Math.max(...size) * 1.02, (size[0] + size[1]) * 0.68],
     target: view.target ? [view.target[0] - cx, view.target[1], view.target[2] - cz] : [0, 0.6, 0],   // (the scene's middle is the stage's)
     azRange: (around * Math.PI) / 180,
+    quality: atMost("auto", json.look?.quality),   // (the scene's look: the most it's drawn at)
   });
   await stage.renderer.ready;   // (WebGPU: its device, a moment; engine/core/renderer.js)
   const { camera, controls } = stage;

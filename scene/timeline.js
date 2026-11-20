@@ -134,12 +134,12 @@ export function thingTracks(tl, find) {
         const P = TIMELINE_PROPS[tr.prop], v = valueAt(tr.keys, tt);
         if (tr.prop === "scale") o.scale.copy(restOf(o).scale).multiplyScalar(v);
         else if (tr.prop === "show") o.visible = v >= 0.5;
-        else if (tr.prop === "power") { if (o.isLight) o.intensity = Math.max(0, v); }
+        else if (tr.prop === "power") { if (o.isLight || o.userData.probe) o.intensity = Math.max(0, v) * (o.userData.lampPower ?? 1); }   // (times the look's lamps)
         else o[P.path[0]][P.path[1]] = P.deg ? v * DEG : v;
       }
     },
     reset() {
-      for (const { o } of tracks) { const r = restOf(o); o.position.copy(r.position); o.rotation.copy(r.rotation); o.scale.copy(r.scale); o.visible = r.visible; if (o.isLight) o.intensity = r.intensity; }
+      for (const { o } of tracks) { const r = restOf(o); o.position.copy(r.position); o.rotation.copy(r.rotation); o.scale.copy(r.scale); o.visible = r.visible; if (o.isLight || o.userData.probe) o.intensity = r.intensity; }
     },
   };
 }

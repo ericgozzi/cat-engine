@@ -42,6 +42,8 @@ function workshopsApi() {
 export default defineConfig({
   root: HERE,
   plugins: [vue(), workshopsApi()],
+  // (where the project is: its own files, pictures, HDRIs, read through Vite's /@fs/)
+  define: { __ENGINE_PROJECT__: JSON.stringify(PROJECT.replace(/\\/g, "/")) },
   resolve: {
     alias: [
       { find: /^three$/, replacement: join(THREE, "build", "three.module.js") },

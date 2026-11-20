@@ -6,7 +6,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
 import { state, select, clone, tlOf, pickFrom, pickMany, unpick, batch, isPicked } from "../store.js";
 import { moveItem, nodeNear, addNodeFrom, movePart, moveLocal, movePlace, moveSpot, moveGroup, moveStep, movePlacePoint, moveNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom,
-  meshPick, meshMoved, setMesh, CHAR_POSES, REF_POSES, setClip, paintPart, addAt, targetName, keyThing, setCamera, setMainCamera, setLighting, setLight, addLight, keyCamera, cameraFromView, addOpeningAt, moveOpening, addRoof, moveRoof, addStairs, moveStairs, addCamera } from "../actions.js";
+  meshPick, meshMoved, setMesh, CHAR_POSES, REF_POSES, setClip, paintPart, addAt, targetName, keyThing, setCamera, setMainCamera, setLighting, setLight, addLight, addLightAt, keyCamera, cameraFromView, addOpeningAt, moveOpening, addRoof, moveRoof, addStairs, moveStairs, addCamera } from "../actions.js";
 import { keyValues } from "../commands.js";
 import * as A from "../actions.js";
 import { defaultLook, timelineTime, withCast as castIn, resolveScene } from "@engine/index.js";
@@ -280,10 +280,7 @@ watch(() => state.hidden, (h) => vp?.setHidden(h), { deep: true });
 watch(() => state.locked, (l) => vp?.setLocked(l), { deep: true });
 watch(() => state.lit, (l) => vp?.setLit(clone(l)), { deep: true });
 // lights mode: a new light where the 3D cursor is (a bulb 2 m over it; a spot shining down on it)
-const newLight = (type) => {
-  const c = vp?.cursor || { x: 0, y: 0, z: 0 };
-  if (type === "spot") addLight("spot", [c.x + 1, c.y + 3, c.z + 1], [c.x, c.y, c.z]); else addLight("point", [c.x, c.y + 2, c.z]);
-};
+const newLight = (type) => addLightAt(type, vp?.cursor);
 watch(() => state.mode, (m) => {
   state.tool = null; state.draft = null; state.draftNode = null; state.placing = null;
   if (m !== "walls" && ["wall", "room", "roof", "stairs", "slab", "road", "fence", "column", "beam", "terrace", "pool", "bed"].includes(state.sel?.kind)) select(null);
@@ -480,6 +477,8 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
         <template v-else-if="state.doc === 'scene' && state.mode === 'lights'">
           <button title="A light: a bulb 2 m over the 3D cursor (Shift right-click puts the cursor)" @click="newLight('point')"><Icon name="lightbulb" /></button>
           <button title="A spot light: shining down on the 3D cursor" @click="newLight('spot')"><Icon name="spotlight" /></button>
+          <button title="A panel light: soft, on the ceiling over the 3D cursor (a window, a screen, a soft box)" @click="newLight('area')"><Icon name="rectangle-horizontal" /></button>
+          <button title="Bounce light: the room's light bouncing round, baked round the 3D cursor" @click="newLight('probe')"><Icon name="box" /></button>
         </template>
         <template v-else-if="state.doc === 'scene' && state.mode === 'paths'">
           <button :class="{ on: state.tool === 'node' }" title="Walking points, click by click: each is linked to the one before (click one that's there to link to it; Esc ends a line)" @click="tool('node')"><Icon name="dot" /></button>

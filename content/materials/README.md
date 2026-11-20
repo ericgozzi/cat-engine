@@ -12,7 +12,10 @@ npm run editor      # then 🎨 Materials at the top
 **＋ New material** (at the top): a name and a badge (an emoji or an icon; or none). It gets its own file here and a line in [index.js](index.js).
 It's shown on a ball, a cube, a pot, a board and a wall, so you see how it lies on round, flat and upright things.
 
-- **Colour**, and **Finish**: matte, shiny, metal, glass (see-through) or glow (lights up in the evening). Then exactly:
+- **Colour**, and **Finish**: matte, shiny, metal, glass (see-through) or glow (lights up in the evening); velvet (a soft
+  sheen: wool, fur), glazed (a clear coat: ceramic, car paint), clear glass (real: what's behind it bent), bubble (a
+  soap film's colours), brushed (steel's long highlights) or toon (cartoon: a few flat bands). Each of those has a
+  number of its own (Sheen, Coat, Bends and Thick, Shimmer, Brush, Bands). Then exactly:
   **Rough** (0 is a mirror, 1 is chalk), **Metal**, **Solid** (less: see-through), and for a glow, the colour it glows.
   *↺ Just the finish* takes your own numbers out again.
 - **Pattern**: wood grain, planks, tiles, bricks, stripes, checks, dots, woven, speckled. **Size** is how many metres
@@ -49,8 +52,13 @@ A material, `oak.json`:
 }
 ```
 
-- `color`; `finish` (`"shiny"`, `"metal"`, `"glass"`, `"glow"`; none: matte); `rough`, `metal`, `opacity` (0 … 1),
-  `emissive` (a glow's colour), `bright: [by day, at night]`: the same names as a part's.
+- `color`; `finish` (`"shiny"`, `"metal"`, `"glass"`, `"glow"`, `"velvet"`, `"glazed"`, `"clear"`, `"bubble"`,
+  `"brushed"`, `"toon"`; none: matte); `rough`, `metal`, `opacity` (0 … 1), `emissive` (a glow's colour),
+  `bright: [by day, at night]`; a finish's own: `sheen`, `coat` (0 … 1), `ior` (1 … 2.4), `thickness` (m), `shimmer`,
+  `brush` (0 … 1), `steps` (2 … 6): the same names as a part's.
+- `relief` (0 … 1): how deep its pattern is (its lines, grout, flecks lower and rougher).
+- `image`: `{ "color": "content/textures/oak.jpg", "normal": "…", "rough": "…", "size": 1 }`: pictures of its own
+  (the project's `content/textures/`; `size`: metres one covers). The colour tints the colour picture: white leaves it.
 - `pattern`: `{ "kind", "size", "color2", "turn": 90 }`; `kind` is `grain`, `planks`, `tiles`, `bricks`, `stripes`,
   `checks`, `dots`, `weave` or `speckle`.
 - `group`: its shelf (`wood`, `fabric`, `metal`, `stone`, `glass`, `nature`, `paint`).

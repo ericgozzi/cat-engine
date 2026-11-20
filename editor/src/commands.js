@@ -117,6 +117,8 @@ export function addItems() {
     { group: ":clapperboard: Stage", icon: "camera", label: "A camera", hint: "where the view is", run: () => addCamera(view.vp?.cameraPose()) },
     { group: ":clapperboard: Stage", icon: "lightbulb", label: "A light", hint: "a bulb, 2 m over the cursor", run: () => { const p = c(); addLight("point", [p.x, p.y + 2, p.z]); } },
     { group: ":clapperboard: Stage", icon: "spotlight", label: "A spot light", hint: "shining down on the cursor", run: () => { const p = c(); addLight("spot", [p.x + 1, p.y + 3, p.z + 1], [p.x, p.y, p.z]); } },
+    { group: ":clapperboard: Stage", icon: "rectangle-horizontal", label: "A panel light", hint: "soft, on the ceiling over the cursor (a window, a screen)", run: () => { const p = c(); addLight("area", [p.x, p.y + 2.4, p.z], [p.x, p.y, p.z]); } },
+    { group: ":clapperboard: Stage", icon: "box", label: "Bounce light", hint: "a room's light bouncing round, baked round the cursor", run: () => { const p = c(); addLight("probe", [p.x, p.y + 1.3, p.z]); } },
     { group: ":smile: Someone", icon: "person", label: "A local", hint: "someone who lives there", run: add("@local") },
     ...shapes,
     ...LIBRARY.filter((a) => !a.wear).map((a) => ({ group: GROUPS[a.group || "made"] || ":puzzle: Made", badge: badgeOf(a) || { icon: "box" }, label: a.label, run: add(a.id) })),

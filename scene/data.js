@@ -744,8 +744,12 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   for (const k of ["at", "look"]) if (json.lighting?.sun?.[k] !== undefined && !is3(json.lighting.sun[k])) err(`lighting.sun.${k}`, "should be [x, y, z]");
   (json.lights || []).forEach((l, i) => {
     if (!is3(l.at)) err(`lights[${i}].at`, "should be [x, y, z]");
-    if (l.type !== undefined && l.type !== "point" && l.type !== "spot") err(`lights[${i}].type`, "point or spot");
+    if (l.type !== undefined && !["point", "spot", "area", "probe"].includes(l.type)) err(`lights[${i}].type`, "point, spot, area or probe");
     if (l.look !== undefined && !is3(l.look)) err(`lights[${i}].look`, "should be [x, y, z]");
+    for (const k of ["width", "height"]) if (l[k] !== undefined && !(isNum(l[k]) && l[k] > 0)) err(`lights[${i}].${k}`, "metres, more than 0");
+    if (l.size !== undefined && !(is3(l.size) && l.size.every((x) => x > 0))) err(`lights[${i}].size`, "the room it lights: [width, height, depth] in metres");
+    if (l.power !== undefined && !(isNum(l.power) && l.power >= 0)) err(`lights[${i}].power`, "a number, 0 or more");
+    if (l.shadow && l.type === "probe") warn(`lights[${i}].shadow`, "a probe casts no shadows");
   });
   (json.roofs || []).forEach((r, i) => {
     if (r.points !== undefined) { if (!Array.isArray(r.points) || r.points.length < 3 || !r.points.every((p) => isPt(p))) err(`roofs[${i}].points`, "its outline: three points or more, [x, z]"); }

@@ -27,7 +27,7 @@ import TimelineProps from "./TimelineProps.vue";
 import MaterialProps from "./MaterialProps.vue";
 import MaterialPick from "./MaterialPick.vue";
 import BadgeField from "./BadgeField.vue";
-import { MATERIALS } from "@engine/index.js";
+import { MATERIALS, FINISHES, FINISH_INFO } from "@engine/index.js";
 import { badgeOf, badgeText } from "@engine/core/badge.js";
 
 // the side tabs: "picked" (what's picked) or "doc" (the file's own settings); picking something shows it
@@ -75,7 +75,7 @@ const library = computed(() => LIBRARY.filter((a) => !a.wear));
 const rooms = computed(() => Object.entries(state.scene?.rooms || {}));
 const acts = computed(() => [...new Set(["idle", ...MOVE_LIST.map((m) => m.id)])]);
 const POSES = ["stand", "chair", "sofa", "bed"];
-const FINISHES = ["matte", "shiny", "metal", "glass", "glow"];
+// (a part's finish: core/materials.js, the same as a material's)
 
 const i = () => sel.value.i;
 const num = (e) => { const v = Number(e.target.value); return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : undefined; };
@@ -330,7 +330,7 @@ onBeforeUnmount(() => unfold?.());
         <template v-if="madeOf && !part.material">
           <label>Finish</label>
           <select :value="part.finish || 'matte'" @change="A.setPart(i(), { finish: $event.target.value === 'matte' ? undefined : $event.target.value })">
-            <option v-for="f in FINISHES" :key="f">{{ f }}</option>
+            <option v-for="f in FINISHES" :key="f" :value="f">{{ FINISH_INFO[f].label }}</option>
           </select>
         </template>
         <template v-if="part.shape === 'box'">

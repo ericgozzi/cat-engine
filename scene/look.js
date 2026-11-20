@@ -9,6 +9,12 @@
 //     "environment": { "hdri": "park", "power": 1, "background": false, "blur": 0 },
 //     "fog": { "near": 20, "far": 80 } | { "density": 0.02 }   (+ "color": else the sky's horizon)
 //     "night": { "stars": 0.6, "moon": true, "fireflies": 20 }
+//     "shadows": { "soft": 0.3, "contact": 0.5, "wide": "auto" }   (phase 7: soft edges, dark spots under the
+//                characters, the sun's shadows sharp across a big island: two cascades)
+//     "lamps": { "power": 1.4, "color": "#FFB25C" }   (every lamp of the scene: its power times this, its colour halfway to it)
+//     "dark": 1        (how dark it is when it opens: 0 day … 1 night; a page's time of day, the editor's preview after)
+//     "quality": "auto" | "low" | "medium" | "high"   (the most a page draws it at)
+//     "preset": "golden-hour"   (the look it was made from: LOOK_PRESETS, or the project's content/looks/)
 //   }
 // No look (or a part of it left out): as before (no sky drawn: the page's own background; no fog…).
 
@@ -44,6 +50,11 @@ export const SKY_DEFAULTS = {
 export const ENVIRONMENT_DEFAULTS = { power: 1, background: false, blur: 0 };
 export const FOG_DEFAULTS = { near: 20, far: 80, density: 0.02 };
 export const NIGHT_DEFAULTS = { stars: 0.6, moon: true, fireflies: 0 };
+export const SHADOW_DEFAULTS = { soft: 0.25, contact: 0, wide: "auto" };
+export const LAMPS_DEFAULTS = { power: 1 };
+export const QUALITIES = ["auto", "low", "medium", "high"];
+/** shadows.wide "auto": the sun's shadows in two cascades for a scene this wide (m) or more. */
+export const WIDE_FROM = 40;
 
 /** The numbers of a look that can be keyed on the timeline (a track { target: "look", prop, keys }). */
 export const LOOK_PROPS = {
@@ -56,6 +67,10 @@ export const LOOK_PROPS = {
   "fog.density": { label: "fog density", min: 0, max: 0.5 },
   "night.stars": { label: "stars (0 … 1)", min: 0, max: 1 },
   "night.fireflies": { label: "fireflies", min: 0, max: 200 },
+  "shadows.soft": { label: "shadows soft (0 … 1)", min: 0, max: 1 },
+  "shadows.contact": { label: "shadows under people (0 … 1)", min: 0, max: 1 },
+  "lamps.power": { label: "lamps' power (×)", min: 0, max: 4 },
+  "dark": { label: "dark (0 day … 1 night)", min: 0, max: 1 },
 };
 
 const isHex = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
@@ -67,7 +82,7 @@ const num = (v, d) => (typeof v === "number" && Number.isFinite(v) ? v : d);
  */
 export function lookOf(json) {
   const L = json?.look;
-  if (!L || typeof L !== "object") return { sky: null, environment: null, fog: null, night: null };
+  if (!L || typeof L !== "object") return { sky: null, environment: null, fog: null, night: null, shadows: null, lamps: null, dark: null, quality: null, preset: null };
   const kind = SKY_KINDS.some((k) => k.id === L.sky?.kind) ? L.sky.kind : null;
   const sky = kind ? { kind, ...SKY_DEFAULTS[kind], ...L.sky } : null;
   const env = L.environment?.hdri ? { ...ENVIRONMENT_DEFAULTS, ...L.environment } : null;
@@ -77,7 +92,21 @@ export function lookOf(json) {
     if (isHex(L.fog.color)) fog.color = L.fog.color;
   }
   const night = sky || env || L.night ? { ...NIGHT_DEFAULTS, ...L.night } : null;
-  return { sky, environment: env, fog, night };
+  const shadows = L.shadows && typeof L.shadows === "object" ? { ...SHADOW_DEFAULTS, ...L.shadows } : null;
+  const lamps = L.lamps && typeof L.lamps === "object" ? { ...LAMPS_DEFAULTS, ...L.lamps } : null;
+  if (lamps && !isHex(lamps.color)) delete lamps.color;
+  return {
+    sky, environment: env, fog, night, shadows, lamps,
+    dark: typeof L.dark === "number" ? Math.min(1, Math.max(0, L.dark)) : null,
+    quality: QUALITIES.includes(L.quality) ? L.quality : null,
+    preset: typeof L.preset === "string" && L.preset ? L.preset : null,
+  };
+}
+
+/** The lamps' power (×) and colour (or null) as a scene's look has them: { power, color }. */
+export function lampsOf(json) {
+  const l = lookOf(json).lamps;
+  return { power: l?.power ?? 1, color: l?.color || null };
 }
 
 /** The look's tracks on the scene's timeline: [{ prop, keys }]. */
@@ -86,7 +115,7 @@ export const lookTracks = (json) => (json?.timeline?.tracks || []).filter((tr) =
 /** A number of the look, by its path ("fog.far"): what the file says, else its default (undefined: that part isn't there). */
 export function lookValue(look, prop) {
   const [part, key] = prop.split(".");
-  return look?.[part]?.[key];
+  return key === undefined ? (look?.[part] ?? undefined) : look?.[part]?.[key];
 }
 
 /** The look at the scene's time t: lookOf, with its keyed numbers as the timeline has them then. */
@@ -95,11 +124,13 @@ export function lookAt(json, t = 0) {
   if (!tracks.length) return look;
   const tt = timelineTime(json.timeline, t);
   for (const tr of tracks) {
-    const [part, key] = tr.prop.split("."), v = valueAt(tr.keys, tt);
+    const [part, key] = tr.prop.split("."), v = valueAt(tr.keys, tt), P = LOOK_PROPS[tr.prop];
+    if (typeof v !== "number") continue;
+    const at = Math.min(P.max, Math.max(P.min, v));
+    if (key === undefined) { look[part] = at; continue; }   // (a number of the look itself: dark)
     // (only what this look has: a painted sky has no haze, a fog by distance no density)
-    if (typeof v !== "number" || look[part]?.[key] === undefined) continue;
-    const P = LOOK_PROPS[tr.prop];
-    look[part] = { ...look[part], [key]: Math.min(P.max, Math.max(P.min, v)) };
+    if (look[part]?.[key] === undefined) continue;
+    look[part] = { ...look[part], [key]: at };
   }
   return look;
 }
@@ -107,7 +138,7 @@ export function lookAt(json, t = 0) {
 /** Problems with a look block (validateScene's): err(path, message). */
 export function lookProblems(L, err) {
   if (L === undefined || L === null) return;
-  if (typeof L !== "object" || Array.isArray(L)) return err("look", "should be { sky, environment, fog, night }");
+  if (typeof L !== "object" || Array.isArray(L)) return err("look", "should be { sky, environment, fog, night, shadows, lamps, dark, quality, preset }");
   if (L.sky !== undefined) {
     if (!SKY_KINDS.some((k) => k.id === L.sky?.kind)) err("look.sky.kind", `one of ${SKY_KINDS.map((k) => k.id).join(", ")}`);
     for (const k of ["color", "top", "horizon", "ground"]) if (L.sky?.[k] !== undefined && !isHex(L.sky[k])) err(`look.sky.${k}`, "a colour: \"#RRGGBB\"");
@@ -136,6 +167,70 @@ export function lookProblems(L, err) {
       if (n.fireflies !== undefined && !(Number.isInteger(n.fireflies) && n.fireflies >= 0)) err("look.night.fireflies", "how many: a whole number");
     }
   }
+  if (L.shadows !== undefined) {
+    const sh = L.shadows;
+    if (!sh || typeof sh !== "object") err("look.shadows", "{ soft, contact, wide }");
+    else {
+      for (const k of ["soft", "contact"]) if (sh[k] !== undefined && !(sh[k] >= 0 && sh[k] <= 1)) err(`look.shadows.${k}`, "a number from 0 to 1");
+      if (sh.wide !== undefined && ![true, false, "auto"].includes(sh.wide)) err("look.shadows.wide", "true, false or \"auto\"");
+    }
+  }
+  if (L.lamps !== undefined) {
+    const l = L.lamps;
+    if (!l || typeof l !== "object") err("look.lamps", "{ power, color }");
+    else {
+      if (l.power !== undefined && !(l.power >= 0)) err("look.lamps.power", "a number, 0 or more (times each lamp's own)");
+      if (l.color !== undefined && !isHex(l.color)) err("look.lamps.color", "a colour: \"#RRGGBB\"");
+    }
+  }
+  if (L.dark !== undefined && !(L.dark >= 0 && L.dark <= 1)) err("look.dark", "a number from 0 (day) to 1 (night)");
+  if (L.quality !== undefined && !QUALITIES.includes(L.quality)) err("look.quality", QUALITIES.join(", "));
+  if (L.preset !== undefined && (typeof L.preset !== "string" || !L.preset)) err("look.preset", "the name of a look");
+}
+
+// ── Looks to start from (presets): each bundles a sky, the sun and the sky's light, fog, shadows and the lamps ──
+// Applying one writes them into the scene (presetPatch), so a scene file always says all of its look: it opens the same
+// anywhere, without the preset. A project's own are content/looks/<id>.json: { label, icon, look, lighting }.
+export const LOOK_PRESETS = [
+  { id: "golden-hour", label: "Golden hour", icon: "sunset",
+    lighting: { sun: { at: [-14, 5, 6], look: [0, 0, 0], color: "#FFA54F", power: 2.8 }, sky: { color: "#FFC890", ground: "#7A5240", power: 1.0 } },
+    look: { sky: { kind: "physical", haze: 0.6, clouds: 0.15 }, environment: { hdri: "sunset", power: 0.8 }, fog: { near: 25, far: 140, color: "#F2C49A" },
+      shadows: { soft: 0.35, contact: 0.4 }, dark: 0 } },
+  { id: "rainy-day", label: "Rainy day", icon: "cloud-rain",
+    lighting: { sun: { at: [-4, 16, 6], look: [0, 0, 0], color: "#C9D3DD", power: 0.7 }, sky: { color: "#C8D2DC", ground: "#6B7480", power: 1.9 } },
+    look: { sky: { kind: "painted", top: "#8C99A6", horizon: "#B9C2CA", ground: "#7F8B97", clouds: 0.9 }, environment: { hdri: "overcast", power: 0.9 },
+      fog: { density: 0.025 }, shadows: { soft: 0.9, contact: 0.6 }, dark: 0 } },
+  { id: "party-night", label: "Party night", icon: "party-popper",
+    lighting: { sun: { at: [6, 12, -4], look: [0, 0, 0], color: "#8FA6FF", power: 0.35 }, sky: { color: "#3A4580", ground: "#1E1A2E", power: 0.55 } },
+    look: { sky: { kind: "painted", top: "#0E1030", horizon: "#3B2A66", ground: "#14122A", clouds: 0.15 }, environment: { hdri: "night", power: 0.6 },
+      night: { stars: 0.8, fireflies: 30 }, shadows: { soft: 0.3, contact: 0.5 }, lamps: { power: 1.6, color: "#FF7AD9" }, dark: 1 } },
+  { id: "candle-dinner", label: "Candle dinner", icon: "flame",
+    lighting: { sun: { at: [-6, 14, 8], look: [0, 0, 0], color: "#6D7FBF", power: 0.15 }, sky: { color: "#2A2440", ground: "#1A1414", power: 0.35 } },
+    look: { sky: { kind: "color", color: "#140F18" }, night: { stars: 0.3, moon: false }, shadows: { soft: 0.6, contact: 0.5 },
+      lamps: { power: 1.4, color: "#FFB25C" }, dark: 1 } },
+  { id: "studio", label: "Studio", icon: "lamp-ceiling",
+    lighting: { sun: { at: [-5, 10, 7], look: [0, 0, 0], color: "#FFFFFF", power: 1.6 }, sky: { color: "#FFFFFF", ground: "#BDBDBD", power: 1.2 } },
+    look: { sky: { kind: "color", color: "#E9E9E9" }, environment: { hdri: "studio", power: 1 }, shadows: { soft: 0.7, contact: 0.5 }, dark: 0 } },
+];
+/** The parts of a look a preset sets (the others, quality, stay as the scene has them). */
+export const PRESET_PARTS = ["sky", "environment", "fog", "night", "shadows", "lamps", "dark"];
+
+/**
+ * A scene with a preset applied → { look, lighting }: the scene's look with the preset's parts (each one the preset
+ * leaves out: gone), its name in preset; the preset's sun and sky light (undefined: as usual). preset: one of
+ * LOOK_PRESETS, or a project's ({ id, look, lighting }).
+ */
+export function presetPatch(json, preset) {
+  const look = { ...(json?.look || {}) };
+  for (const k of PRESET_PARTS) { if (preset.look?.[k] !== undefined) look[k] = structuredClone(preset.look[k]); else delete look[k]; }
+  look.preset = preset.id;
+  return { look, lighting: preset.lighting ? structuredClone(preset.lighting) : undefined };
+}
+/** A scene's look and light as a preset to save ({ label, icon, look, lighting }: content/looks/<id>.json). */
+export function presetFrom(json, { label, icon } = {}) {
+  const look = {};
+  for (const k of PRESET_PARTS) if (json?.look?.[k] !== undefined) look[k] = structuredClone(json.look[k]);
+  return { label: label || "My look", ...(icon ? { icon } : {}), look, ...(json?.lighting ? { lighting: structuredClone(json.lighting) } : {}) };
 }
 
 // ── the painted sky: a picture of it (equirectangular, or flat for a flat camera), colours as "#RRGGBB" ──

@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import { box, mat, floorTexture, FLOOR_PATTERNS } from "../core/kit.js";
 import { ClippingGroup } from "../core/renderer.js";
-import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
+import { findMaterial, standardMaterial, needsUVs, metreUVs } from "../core/materials.js";
 import { levelOf, levelsOf, floorHeight, wallHeight, stairsRise, stairsSteps, wallJoins, wallThickness, roomPoints, insidePolygon, stairsLayout } from "./data.js";
 import { railingAlong } from "./fences.js";
 import { buildRoof, roofGeometry, roofLevel } from "./roofs.js";
@@ -111,11 +111,11 @@ export function buildRooms(root, json, rooms, center) {
       const cx = r.x + r.w / 2, cz = r.z + r.d / 2;
       f = new THREE.Mesh(slabOf(r.points.map(([x, z]) => [x - cx, z - cz]), 0.02, 0.04), m);
       if (!fm) { const k = m.map.userData?.perMetre ?? 1; m.map.repeat.set(k, k); }   // (its uvs are metres)
-      else if (hasPattern(fm)) metreUVs(f.geometry, [1, 1, 1], [cx, fy, cz]);
+      else if (needsUVs(fm)) metreUVs(f.geometry, [1, 1, 1], [cx, fy, cz]);
       f.position.set(cx, fy, cz);
     } else {
       f = new THREE.Mesh(new THREE.BoxGeometry(r.w, 0.04, r.d), m);
-      if (fm && hasPattern(fm)) metreUVs(f.geometry, [1, 1, 1], [r.x + r.w / 2, fy, r.z + r.d / 2]);
+      if (fm && needsUVs(fm)) metreUVs(f.geometry, [1, 1, 1], [r.x + r.w / 2, fy, r.z + r.d / 2]);
       f.position.set(r.x + r.w / 2, fy, r.z + r.d / 2);
     }
     tag(f, r.level);
@@ -173,7 +173,7 @@ export function buildRooms(root, json, rooms, center) {
     const mid = [(a.x + b.x) / 2, (a.y + b.y) / 2], nl = [-dir.y, dir.x], hw0 = t / 2 + 0.25;
     const leftRoom = roomBeside(w, [mid[0] + nl[0] * hw0, mid[1] + nl[1] * hw0]), rightRoom = roomBeside(w, [mid[0] - nl[0] * hw0, mid[1] - nl[1] * hw0]);
     const sides = [own(wallM || mat(S.color)), own(sideMaterial(leftRoom)), own(sideMaterial(rightRoom))];
-    const patterned = sides.some((m) => m.map);
+    const patterned = sides.some((m) => m.map || m.normalMap || m.roughnessMap);
     const wallMine = sides[0], frameMine = own(mat("#FFFFFF")), glassMine = own(glass);
     const START = -Infinity, END = Infinity, hw = t / 2;
     // the outline of a stretch of it, from s to e along it (START, END: its ends, each side where it meets the others)

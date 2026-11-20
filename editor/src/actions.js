@@ -10,6 +10,8 @@ import { levelsOf, levelOf, GROUND_LEVEL, roomPoints, roomAround, insidePolygon,
 import { rawGeometry, fitOf } from "@engine/core/mesh.js";
 import * as ME from "@engine/workshops/meshedit.js";
 import { badgeOf, badgeText } from "@engine/core/badge.js";
+import { presetPatch, presetFrom } from "@engine/scene/look.js";
+import { lightType } from "@engine/scene/lighting.js";
 
 const layout = (s) => (s.layout ??= []);
 /** A name nothing in the layout has yet: "chair2", "chair3"… */
@@ -2471,6 +2473,41 @@ export function setSceneLook(part, patch, what = `the look's ${part}`) {
     if (!Object.keys(L).length) delete s.look;
   });
 }
+/** One of the look's own values (dark, quality): value undefined → gone (what's left empty goes, the look too). */
+export function setLookValue(key, value, what = `the look's ${key}`) {
+  change(what, (s) => {
+    const L = (s.look ??= {});
+    if (value === undefined || value === null || value === "") delete L[key];
+    else L[key] = typeof value === "number" ? Math.round(value * 1000) / 1000 : value;
+    if (!Object.keys(L).length) delete s.look;
+  });
+}
+/**
+ * A look to start from (engine LOOK_PRESETS, or the project's content/looks/): its sky, HDRI, fog, night, shadows, lamps
+ * and dark written into the scene, its sun and sky light too (the scene's quality stays). The view's night preview goes
+ * to its dark.
+ */
+export function applyLookPreset(preset) {
+  let dark = 0;
+  change(`the look: ${preset.label || preset.id}`, (s) => {
+    const { look, lighting } = presetPatch(s, preset);
+    s.look = look;
+    if (lighting) s.lighting = lighting; else delete s.lighting;
+    dark = look.dark ?? 0;
+  });
+  state.lit.night = dark;
+}
+/** The scene's look and light saved as one of the project's (content/looks/<id>.json) → its { id, file }, or null. */
+export async function saveLookPreset(label) {
+  label = label?.trim();
+  if (!label) return null;
+  const id = label.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "look";
+  try {
+    const r = await api.saveLook(id, presetFrom(state.scene, { label }));
+    status(`saved the look "${label}": ${r.file}`);
+    return r;
+  } catch (e) { status(`the look couldn't be saved: ${e.message}`, false); return null; }
+}
 /** A key of one of the look's numbers (prop: "fog.far"…, engine LOOK_PROPS) at a moment: a track { target: "look", prop }. */
 export function keySceneLook(prop, value, at) {
   if (!tlOf(state.scene)) return status("No timeline yet: :clapperboard: Timeline, then ＋ Timeline", false);
@@ -2484,23 +2521,46 @@ export function keySceneLook(prop, value, at) {
   });
 }
 const freeLightName = (s, base) => { const names = new Set([...(s.lights || []).map((l) => l.name), ...(s.parts || []).map((p) => p.name), ...(s.layout || []).map((it) => it.name)]); let n = 1; while (names.has(`${base}${n}`)) n++; return `${base}${n}`; };
-/** A light ("point" | "spot") at [x, y, z] (a spot shines down at look). */
+// (a new light's name: light1, spot1, panel1, bounce1)
+const LIGHT_NAME = { point: "light", spot: "spot", area: "panel", probe: "bounce" };
+/**
+ * A light at [x, y, z]: "point" | "spot" (shines at look) | "area" (a panel facing look) | "probe" (a room's bounce
+ * light: a box round at, baked in the view).
+ */
 export function addLight(type, at, look) {
   let i;
-  change(`a ${type} light`, (s) => {
-    const l = { name: freeLightName(s, type === "spot" ? "spot" : "light"), type, at: v3(at), color: "#FFE2B0", power: type === "spot" ? 8 : 3, reach: 6 };
+  change(`a ${type === "area" ? "panel" : type === "probe" ? "bounce" : type} light`, (s) => {
+    const l = { name: freeLightName(s, LIGHT_NAME[type] || "light"), type, at: v3(at) };
+    if (type === "point" || type === "spot") Object.assign(l, { color: "#FFE2B0", power: type === "spot" ? 8 : 3, reach: 6 });
     if (type === "spot") Object.assign(l, { look: v3(look || [at[0], 0, at[2]]), angle: 35 });
+    if (type === "area") Object.assign(l, { look: v3(look || [at[0], 0, at[2]]), color: "#FFF4E0", power: 4, width: 1, height: 1 });
+    if (type === "probe") Object.assign(l, { size: [4, 2.6, 4], power: 1 });
     i = (s.lights ??= []).push(l) - 1;
   });
   select({ kind: "light", i });
+}
+/** A new light by the 3D cursor c ({ x, y, z }): a bulb 2 m over it, a spot shining down on it, a panel on the ceiling over it, a room's bounce light round it. */
+export function addLightAt(type, c = { x: 0, y: 0, z: 0 }) {
+  if (type === "spot") return addLight("spot", [c.x + 1, c.y + 3, c.z + 1], [c.x, c.y, c.z]);
+  if (type === "area") return addLight("area", [c.x, c.y + 2.4, c.z], [c.x, c.y, c.z]);
+  if (type === "probe") return addLight("probe", [c.x, c.y + 1.3, c.z]);
+  return addLight("point", [c.x, c.y + 2, c.z]);
 }
 export function setLight(i, patch, what) {
   const l = state.scene.lights[i];
   change(what || `changed ${l.name || "a light"}`, (s) => {
     const t = s.lights[i], was = t.name;
     for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete t[k]; else t[k] = Array.isArray(v) ? v3(v) : v; }
-    if (t.type === "spot" && !t.look) t.look = v3([t.at[0], 0, t.at[2]]);
-    if (t.type !== "spot") { delete t.look; delete t.angle; delete t.soft; }
+    // (what its kind has, and only that)
+    const type = t.type || "point";
+    if (lightType(t).aims && !t.look) t.look = v3([t.at[0], 0, t.at[2]]);
+    if (!lightType(t).aims) delete t.look;
+    if (type !== "spot") { delete t.angle; delete t.soft; }
+    if (type !== "area") { delete t.width; delete t.height; }
+    if (type !== "probe") delete t.size; else if (!t.size) t.size = [4, 2.6, 4];
+    if (type === "area" || type === "probe") delete t.reach;
+    if (type === "probe") delete t.shadow;
+    if (type === "probe") delete t.color;
     if ("name" in patch && was && t.name && was !== t.name) renameTarget(s, was, t.name);   // (its keys follow it)
   });
 }
@@ -2513,7 +2573,7 @@ export function copyLight(i) {
   l.at = [r2(l.at[0] + 0.5), l.at[1], l.at[2]];
   if (l.look) l.look = [r2(l.look[0] + 0.5), l.look[1], l.look[2]];
   let j;
-  change(`copied ${l.name}`, (s) => { l.name = freeLightName(s, l.type === "spot" ? "spot" : "light"); j = s.lights.push(l) - 1; });
+  change(`copied ${l.name}`, (s) => { l.name = freeLightName(s, LIGHT_NAME[l.type] || "light"); j = s.lights.push(l) - 1; });
   select({ kind: "light", i: j });
 }
 

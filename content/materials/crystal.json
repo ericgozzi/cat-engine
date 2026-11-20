@@ -1,0 +1,9 @@
+{
+  "id": "crystal",
+  "badge": { "icon": "gem" },
+  "label": "Crystal",
+  "group": "glass",
+  "color": "#F4FAFC",
+  "finish": "clear",
+  "thickness": 0.08
+}

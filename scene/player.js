@@ -5,7 +5,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { loadScene } from "./build.js";
-import { createRenderer, NO_3D_MESSAGE } from "../core/renderer.js";
+import { createRenderer, atMost, NO_3D_MESSAGE } from "../core/renderer.js";
+import { lookOf } from "./look.js";
 import { resolveScene, splitStays, walkRoute } from "./data.js";
 import { toData } from "./kit.js";
 import { trackFor, personSteps, castStart, timelineTime } from "./timeline.js";
@@ -50,8 +51,8 @@ export function withCast(json, cast = []) {
  * has one, while it plays. The sun and the sky: the scene's lighting; its look (sky, HDRI, fog, night: scene/look.js) over
  * the background. night: 0 (day) … 1, for its look (stars, a moon, fireflies); an interior's lamps are on anyway.
  */
-export function createPlayer(container, json, { cast = [], size = null, view = null, follow = true, background = "#FBF6EA", lights = null, night = 0 } = {}) {
-  const renderer = createRenderer({ quality: size ? "high" : "auto" });   // (core/renderer.js: WebGPU, or WebGL)
+export function createPlayer(container, json, { cast = [], size = null, view = null, follow = true, background = "#FBF6EA", lights = null, night = lookOf(json).dark ?? 0 } = {}) {
+  const renderer = createRenderer({ quality: size ? "high" : atMost("auto", lookOf(json).quality) });   // (core/renderer.js: WebGPU, or WebGL; the look's quality the most)
   if (size) renderer.setPixelRatio(1);
   container.appendChild(renderer.domElement);
   const canvas = renderer.domElement;
@@ -60,7 +61,7 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(background);
   const lighting = createLighting(scene);
-  lighting.set(json);   // (the scene's sun and sky)
+  lighting.set(json, night);   // (the scene's sun and sky, towards a moonlit night as dark as it is)
   const env = createEnvironment(scene, { renderer });   // (its look: the sky, the HDRI, fog, the night's things)
   env.set(json);
   const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 500);   // (as the editor's: the timeline's camera keys are its)
@@ -73,7 +74,7 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
   function build() {
     if (current) current.dispose();
     current = loadScene(shown, { lights: lights || (interior ? "on" : "night") });
-    if (!interior && !lights) current.light(0);   // an island by day
+    if (!interior && !lights) current.light(night);   // an island by day (its look's dark: at night)
     scene.add(current.root);
     env.setArea(current.root);
     current.tick(0, 0, {});
@@ -163,8 +164,12 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
     view: () => ({ at: camera.position.toArray(), look: controls.target.toArray() }),
     /** The timeline's own time now (looping, or held at its end). */
     timelineTime: () => (tl ? timelineTime(tl, t) : t),
-    /** Its look's night: 0 (day) … 1 (stars, a moon, fireflies). */
-    setNight(n) { night = Math.min(1, Math.max(0, n)); },
+    /** How dark it is: 0 (day) … 1 (stars, a moon, fireflies; the sun and the sky dim to moonlight, an island's lamps come on). */
+    setNight(n) {
+      night = Math.min(1, Math.max(0, n));
+      lighting.set(json, night);   // (the sun and the sky dim with it)
+      if (current && !interior && !lights) current.light(night);   // (an island's lamps come on)
+    },
     /** A promise: its look's HDRI and sky are in (pictures wait for it). */
     get ready() { return Promise.all([renderer.ready, env.ready]); },
     dispose() { renderer.setAnimationLoop(null); ro?.disconnect(); controls.dispose(); current?.dispose(); env.dispose(); renderer.dispose(); canvas.remove(); },

@@ -14,12 +14,13 @@
 // Guide: engine/content/assets/README.md
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { mat, ownMat, sharedGeometry } from "./kit.js";
+import { mat, ownMat, sharedGeometry, materialKey } from "./kit.js";
 import { meshGeometry } from "./mesh.js";
-import { materialOf, finishOf, hasPattern, patternTexture, metreUVs } from "./materials.js";
+import { materialOf, finishOf, finishLook, materialLook, needsUVs, seeThrough, metreUVs, FINISH_KEYS } from "./materials.js";
 import { MESHES, SETTINGS } from "../registry.js";
 import { withEmoji, emojiReady } from "./emoji.js";
 export { MESHES };
+export { FINISHES } from "./materials.js";   // (the asset workshop reads them here)
 
 // What the workshop's palette offers: a shape and how a new one starts.
 export const SHAPES = [
@@ -37,7 +38,6 @@ export const SHAPES = [
   { id: "text", icon: "type", label: "Text", part: { shape: "text", size: [0.5, 0.18, 0.01], text: "Hello!", color: "#3D7DCA", fg: "#FFFFFF" } },
   { id: "character", icon: "user", label: "Someone", part: { shape: "character", size: [0.5, 1.1, 0.4], look: 1, act: "idle", pose: "stand" } },
 ];
-export const FINISHES = ["matte", "shiny", "metal", "glass", "glow"];
 
 const D = THREE.MathUtils.degToRad;
 // the shape, as a geometry that fills -0.5 … 0.5 on each side (stretched to `size` by the mesh's scale; shared)
@@ -59,7 +59,7 @@ function makeUnit(p) {
 /** A mesh part's mesh: one of the asset's (model.meshes) or a shared one ("@name"; shared: newer copies, the workshop's). */
 export const meshOf = (model, name, shared) =>
   typeof name !== "string" ? null : name.startsWith("@") ? shared?.[name.slice(1)] ?? MESHES[name.slice(1)] ?? null : model.meshes?.[name] ?? null;
-const FINISH_KEYS = ["finish", "rough", "metal", "opacity", "emissive"];   // (a material's win; bright: the part's, unless the material says)
+// (a material's finish keys win, core/materials.js FINISH_KEYS; bright: the part's, unless the material says)
 const patterned = new Map();   // (shared materials with a pattern: by colour, finish and pattern)
 /**
  * One part → a mesh. color: the colour to use (already worked out); glow(m): a glowing material to switch at night.
@@ -69,36 +69,35 @@ export function partMesh(p, color, glow, mesh, material = null) {
   if (material) { p = { ...p }; for (const k of FINISH_KEYS) delete p[k]; Object.assign(p, finishOf(material)); }
   const [w, h, d] = p.size || [0.3, 0.3, 0.3];
   const f = p.finish || "matte";
-  // the finish, unless the part says exactly how rough / metal / see-through it is (assets turned from code do)
-  const o = { shiny: { roughness: 0.35 }, metal: { roughness: 0.3, metalness: 0.7 }, glass: { roughness: 0.1, transparent: true, opacity: 0.45 } }[f] || {};
-  if (p.rough != null) o.roughness = p.rough;
-  if (p.metal != null) o.metalness = p.metal;
-  if (p.opacity != null) Object.assign(o, { transparent: true, opacity: p.opacity });
+  // the finish (core/materials.js), unless the part says exactly how rough / metal / see-through it is (assets turned
+  // from code do); a material's pattern (drawn in the colour, on a white material), relief and pictures
+  const L = material ? materialLook(material, color, p) : { ...finishLook(p, color), tint: color };
+  const { o, tint, type } = L;
+  delete o.emissive; delete o.emissiveIntensity;   // (a glow's: set below)
   if (p.opacity === 0) o.depthWrite = false;   // (an invisible target, to make something easy to tap)
   if (p.shape === "mesh" && mesh?.double) Object.assign(o, { side: THREE.DoubleSide, shadowSide: THREE.BackSide });   // (an open vase: its inside shows; no stripes of its own shadow)
-  // a pattern (wood grain, tiles…): drawn in the colour, on a white material
-  const pat = hasPattern(material) ? material.pattern : null, tint = pat ? "#FFFFFF" : color;
-  if (pat) o.map = patternTexture(pat, color);
+  const textured = !!(o.map || o.normalMap || o.roughnessMap);
   const shared = () => {
-    if (!pat) return mat(color, o);
-    const key = JSON.stringify([color, pat, { ...o, map: undefined }]);
-    if (!patterned.has(key)) patterned.set(key, ownMat(tint, { roughness: 0.82, ...o }));
+    if (!textured) return mat(color, o, type);
+    const key = materialKey([color, type, o]);
+    if (!patterned.has(key)) patterned.set(key, ownMat(tint, { roughness: 0.82, ...o }, type));
     return patterned.get(key);
   };
   // a named part gets its own material: code may change it (the TV screen lights up, a lamp shade glows)
-  const m = f === "glow" ? ownMat(tint, { emissive: p.emissive || color, emissiveIntensity: 0.6, ...o }) : p.name ? ownMat(tint, { roughness: 0.82, ...o }) : shared();
+  const m = f === "glow" ? ownMat(tint, { emissive: p.emissive || color, emissiveIntensity: 0.6, ...o }, type) : p.name ? ownMat(tint, { roughness: 0.82, ...o }, type) : shared();
   if (f === "glow") glow?.(m, p);   // (p.bright: [by day, at night], how much it glows)
   const r = p.shape === "box" ? Math.min(p.round || 0, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001) : 0;
   let geo = p.shape === "mesh" ? meshGeometry(mesh, !!p.flip)
     : r > 0.004 ? sharedGeometry(`rbox ${w} ${h} ${d} ${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r)) : unitGeometry(p);
-  // (the pattern in metres; parts side by side line up, unless they're turned)
-  if (pat) geo = metreUVs(geo, r > 0.004 ? [1, 1, 1] : [w, h, d], p.rot && p.rot.some(Boolean) ? [0, 0, 0] : p.at || [0, 0, 0]);
+  // (the pattern, the pictures in metres; parts side by side line up, unless they're turned. A mesh without UVs gets
+  // them too when its finish needs them: brushed steel's long highlights)
+  if (needsUVs(material) || (!geo.attributes.uv && (o.anisotropy || o.map || o.normalMap))) geo = metreUVs(geo, r > 0.004 ? [1, 1, 1] : [w, h, d], p.rot && p.rot.some(Boolean) ? [0, 0, 0] : p.at || [0, 0, 0]);
   const out = new THREE.Mesh(geo, m);
   if (!(r > 0.004)) out.scale.set(w, h, d);
   if (p.shape === "mesh") out.userData.fit = geo.userData.fit;   // (where the mesh's own box was: the editor needs it)
   out.position.set(...(p.at || [0, h / 2, 0]));
   if (p.rot) out.rotation.set(D(p.rot[0]), D(p.rot[1]), D(p.rot[2]));
-  out.castShadow = p.shadow ?? (f !== "glass" && f !== "glow");
+  out.castShadow = p.shadow ?? (!seeThrough(f) && f !== "glow");
   out.receiveShadow = true;
   if (p.name) out.name = p.name;
   if (p.tap) out.userData[p.tap] = true;   // what a tap on it opens in the app (fridge, tv, lamp…)

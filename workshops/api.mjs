@@ -8,6 +8,7 @@ import { execFile } from "node:child_process";
 import { basename, isAbsolute, join, normalize, relative, sep } from "node:path";
 import { setJson, writeJson } from "./jsonfile.mjs";
 import { validateScene } from "../scene/data.js";
+import { lookProblems } from "../scene/look.js";
 import { badgeOf, badgeFrom, badgeText } from "../core/badge.js";
 import { isWorld, validateWorld } from "../scene/worldfile.js";
 import { validateScript } from "../scene/script.js";
@@ -165,6 +166,9 @@ export async function handle(req, res) {
   if (path === "/__materials") { answer(res, 200, materialFiles()); return true; }
   if (path === "/__scripts") { answer(res, 200, await scriptFiles()); return true; }
   if (path === "/__hdri") { answer(res, 200, hdriFiles()); return true; }
+  if (path === "/__textures") { answer(res, 200, textureFiles()); return true; }
+  if (path === "/__looks") { answer(res, 200, lookFiles()); return true; }
+  if (path === "/__look" && req.method === "POST") { await saveLook(req, res); return true; }
   if (path === "/__script-code" && req.method === "POST") { await saveScriptCode(req, res); return true; }
   if (path === "/__file") { await readProjectFile(req, res); return true; }
   if (path === "/__set" && req.method === "POST") { await setProps(req, res); return true; }
@@ -553,6 +557,8 @@ async function exportScene(req, res) {
     // its HDRI, if it's a file of the project's (the engine's own came with the engine)
     const hdri = json.look?.environment?.hdri;
     if (typeof hdri === "string" && /[./]/.test(hdri) && !hdri.startsWith("engine/") && !hdri.includes("..") && existsSync(join(ROOT, hdri))) { await mkdir(join(out, hdri, ".."), { recursive: true }); await cp(join(ROOT, hdri), join(out, hdri)); }
+    // the pictures materials are made of (content/textures/): all of them, a material may come from the library
+    if (!SOLO && existsSync(join(ROOT, "content", "textures"))) await copy("content/textures");
     await writeFile(join(out, "scene.json"), JSON.stringify(json, null, 1));
     const three = (() => { try { return readFileSync(join(ROOT, "index.html"), "utf8").match(/three@([\d.]+)/)?.[1]; } catch { return null; } })() || "0.186.1";
     const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -596,6 +602,43 @@ function hdriFiles() {
   if (SOLO) return [];
   try { return readdirSync(join(ROOT, "content", "hdri")).filter((f) => /\.(hdr|exr)$/i.test(f)).map((f) => ({ id: f.replace(/\.\w+$/, ""), file: `content/hdri/${f}` })); }
   catch { return []; }
+}
+
+// GET /__textures: the project's pictures for materials ([{ id, file }]: content/textures/*.png | .jpg | .webp)
+function textureFiles() {
+  try { return readdirSync(join(ROOT, "content", "textures")).filter((f) => /.(png|jpe?g|webp)$/i.test(f)).sort().map((f) => ({ id: f.replace(/.w+$/, ""), file: `content/textures/${f}` })); }
+  catch { return []; }
+}
+
+// GET /__looks: the project's own looks to start from ([{ id, file, label, icon, look, lighting }]: content/looks/*.json;
+// the engine's own are scene/look.js LOOK_PRESETS)
+const LOOKS_DIR = "content/looks";
+function lookFiles() {
+  let names = [];
+  try { names = readdirSync(join(ROOT, LOOKS_DIR)).filter((f) => f.endsWith(".json")).sort(); } catch { return []; }
+  return names.flatMap((f) => {
+    try { const d = JSON.parse(readFileSync(join(ROOT, LOOKS_DIR, f), "utf8")); return [{ id: f.slice(0, -5), file: `${LOOKS_DIR}/${f}`, label: d.label || f.slice(0, -5), icon: d.icon, look: d.look || {}, lighting: d.lighting }]; }
+    catch (e) { console.warn(`⚠ ${LOOKS_DIR}/${f}: ${e.message}`); return []; }
+  });
+}
+// POST /__look { id, data: { label, icon, look, lighting } } → { id, file }: a look saved as the project's (content/looks/<id>.json)
+async function saveLook(req, res) {
+  let b;
+  try { b = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "not JSON" }); }
+  if (typeof b?.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,40}$/.test(b.id)) return answer(res, 400, { error: "the name: small letters, numbers and dashes" });
+  const d = b.data;
+  if (!d || typeof d !== "object" || typeof d.look !== "object") return answer(res, 400, { error: "no look" });
+  const errs = [];
+  lookProblems(d.look, (path, message) => errs.push(`${path}: ${message}`));
+  if (errs.length) return answer(res, 400, { error: errs.join("; ") });
+  const file = `${LOOKS_DIR}/${b.id}.json`;
+  if (inPackage(file)) return answer(res, 403, { error: STARTER_ONLY });
+  try {
+    await mkdir(join(ROOT, LOOKS_DIR), { recursive: true });
+    await writeJson(join(ROOT, file), { label: String(d.label || b.id).slice(0, 60), ...(d.icon ? { icon: String(d.icon) } : {}), look: d.look, ...(d.lighting ? { lighting: d.lighting } : {}) });
+    console.log(`🎨 ${file}`);
+    answer(res, 200, { ok: true, id: b.id, file });
+  } catch (e) { answer(res, 500, { error: e.message }); }
 }
 
 // A scene file (engine.config.json "scenes"; the starter pack's islands): its problems → an error for the page (null if none; warnings: here only)

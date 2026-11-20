@@ -12,6 +12,7 @@ import { buildFences } from "./fences.js";
 import { doorControl } from "./rooms.js";
 import { buildOutdoor, groundOf } from "./outdoor.js";
 import { buildLights } from "./lighting.js";
+import { lampsOf } from "./look.js";
 import { resolveScene, walkGraph, roomAt, upgradeScene } from "./data.js";
 
 /**
@@ -27,13 +28,16 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
   const root = new THREE.Group();
   root.name = json.id || "";
   const lamps = [], glows = [], ticks = [];
+  // (the look's lamps: every lamp's power times it, its colour halfway to it)
+  const LP = lampsOf(json), tint = LP.color ? new THREE.Color(LP.color) : null;
+  const tinted = (c) => (tint ? new THREE.Color(c).lerp(tint, 0.5) : c);
   const ctx = {
     materials: json.materials,   // (its own materials: found before the library's)
     tick: (fn) => ticks.push(fn),
     light(x, y, z, color, intensity, distance, part) {
-      const l = new THREE.PointLight(color, 0, distance, part?.decay ?? 1.4);
+      const l = new THREE.PointLight(tinted(color), 0, distance, part?.decay ?? 1.4);
       l.position.set(x, y, z);
-      l.userData = { max: intensity, flicker: 1 };
+      l.userData = { max: intensity * LP.power, flicker: 1 };
       root.add(l);
       lamps.push(l);
       return l;
@@ -48,7 +52,7 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
   const fences = buildFences(root, json);
   buildOutdoor(root, json);   // (🏗 columns, beams, terraces, pools, garden beds)   // (🚧 its railings, fences, hedges, garden walls; their gates)
   const allDoors = [...(interior?.doors || []), ...fences.doors];
-  const stageLights = buildLights(root, json.lights);   // (its own lights: on, by their names)
+  const stageLights = buildLights(root, json.lights, LP);   // (its own lights: on, by their names)
   json.build?.({ g: root, ctx }, KIT);
   buildScene(root, ctx, json);
   const assetOf = (id) => assets[id] || json.assets?.[id] || LIBRARY_BY_ID[id];
@@ -66,10 +70,11 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
       // a lamp of the scene, on; whoever shows it switches it (by its name)
       actx = {
         light: (x, y, z, color, power, reach, part) => {
-          const l = new THREE.PointLight(color, power, reach, part?.decay ?? 2);
+          const l = new THREE.PointLight(tinted(color), power * LP.power, reach, part?.decay ?? 2);
           l.position.set(x, y, z);
           l.name = part?.name || "";
           l.userData.lampOf = i;   // (whose lamp: the editor lists it by it)
+          l.userData.lampPower = LP.power;
           a.add(l);
           return l;
         },

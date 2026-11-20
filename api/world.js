@@ -6,6 +6,7 @@ import { loadScene } from "../scene/build.js";
 import { walkGraph } from "../scene/data.js";
 import { makeCast } from "../scene/cast.js";
 import { lightingOf, camerasOf } from "../scene/lighting.js";
+import { lookOf } from "../scene/look.js";
 import { buildAsset, paramsOf } from "../scene/kit.js";
 import { group } from "../core/kit.js";
 import { sunAt } from "../core/sun.js";
@@ -73,7 +74,7 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
   }
   for (const l of s.stageLights) if (l.name) lampSources.set(l.name, [[l], []]);
 
-  let night = 0, follow = null, clouds = 0;
+  let night = lookOf(json).dark ?? 0, follow = null, clouds = 0;   // (the look's dark: how dark it opens; world.time after)
   const light = { sun: sun.intensity, sky: sky.intensity };   // (the sun's and the sky's, before the clouds)
 
   // the windows: they glow warm in the evening, when the lights are on inside

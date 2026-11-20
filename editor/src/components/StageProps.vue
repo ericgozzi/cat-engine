@@ -1,12 +1,13 @@
 <script setup>
 // The stage's settings, part of the properties panel: a camera (its name, where it is, where it looks, how wide it
 // sees; the main one or not; from the view; through it; its keys; a cut to it), the sun and the sky (where the sun is and what it shines at, their colours and
-// power), or a light (point or spot: where, its colour, power, reach; a spot's cone and where it shines).
+// power), or a light (point, spot, area: a panel, probe: a room's bounce light; where, its colour, power, reach; a spot's
+// cone, a panel's size, and where they shine; a probe's room, baked again on Bake).
 import { computed } from "vue";
 import { state, select, tlOf } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
-import { lightingOf, LIGHTING, CAMERA_FOV, camerasOf, mainCamera } from "@engine/index.js";
+import { lightingOf, LIGHTING, CAMERA_FOV, camerasOf, mainCamera, LIGHT_TYPES, LIGHT_DEFAULTS, lightType } from "@engine/index.js";
 import { keyPicked } from "../commands.js";
 
 const sel = computed(() => state.sel);
@@ -28,6 +29,10 @@ const rename = (e) => {
 const setSun = (key, k, e) => { const q = withK(L.value.sun[key], k, e); if (q) A.setLighting("sun", { [key]: q }); };
 const setLightAt = (key, k, e) => { const q = withK(light.value[key], k, e); if (q) A.setLight(sel.value.i, { [key]: q }); };
 const AXES = ["x", "y", "z"];
+const kind = computed(() => (light.value ? lightType(light.value) : null));
+const D = computed(() => LIGHT_DEFAULTS[kind.value?.id] || LIGHT_DEFAULTS.point);
+const setSize = (k, e) => { const q = withK(light.value.size || D.value.size, k, e); if (q && q.every((x) => x > 0)) A.setLight(sel.value.i, { size: q }); };
+const SIZE_AXES = ["width", "height", "depth"];
 </script>
 
 <template>
@@ -94,27 +99,38 @@ const AXES = ["x", "y", "z"];
 
   <!-- a light -->
   <template v-else-if="light">
-    <h2><Icon :name="light.type === 'spot' ? 'spotlight' : 'lightbulb'" /> {{ light.name || "Light" }} <small class="kind">{{ light.type === "spot" ? "a spot light" : "a light" }}</small></h2>
+    <h2><Icon :name="kind.icon" /> {{ light.name || "Light" }} <small class="kind">{{ kind.note }}</small></h2>
     <div class="grid">
       <label>Name</label><input type="text" :value="light.name" title="its timeline keys find it by it" @change="A.setLight(sel.i, { name: $event.target.value.trim() })">
       <label>Kind</label>
       <select :value="light.type || 'point'" @change="A.setLight(sel.i, { type: $event.target.value })">
-        <option value="point">Point: all round</option>
-        <option value="spot">Spot: a cone</option>
+        <option v-for="t in LIGHT_TYPES" :key="t.id" :value="t.id">{{ t.label }}: {{ t.note }}</option>
       </select>
-      <label>Colour</label><input type="color" :value="light.color || '#FFE2B0'" @change="A.setLight(sel.i, { color: $event.target.value.toUpperCase() })">
-      <label>Power</label><Fader :value="Number(light.power ?? 3)" :color="light.color || '#FFE2B0'" label="Power" :min="0" :max="30" :step="0.5" @change="(v) => A.setLight(sel.i, { power: v })" />
-      <label>Reach</label><Fader :value="Number(light.reach ?? 6)" :min="0.5" :max="20" :step="0.5" unit="m" @change="(v) => A.setLight(sel.i, { reach: v })" />
+      <template v-if="kind.id !== 'probe'"><label>Colour</label><input type="color" :value="light.color || D.color" @change="A.setLight(sel.i, { color: $event.target.value.toUpperCase() })"></template>
+      <label>Power</label><Fader :value="Number(light.power ?? D.power)" :color="light.color || D.color" label="Power" :min="0" :max="kind.id === 'probe' ? 4 : 30" :step="kind.id === 'probe' ? 0.05 : 0.5" @change="(v) => A.setLight(sel.i, { power: v })" />
+      <template v-if="kind.id === 'point' || kind.id === 'spot'"><label>Reach</label><Fader :value="Number(light.reach ?? 6)" :min="0.5" :max="20" :step="0.5" unit="m" @change="(v) => A.setLight(sel.i, { reach: v })" /></template>
+      <template v-if="kind.id === 'area'">
+        <label>Width</label><Fader :value="Number(light.width ?? D.width)" :min="0.1" :max="8" :step="0.05" unit="m" @change="(v) => A.setLight(sel.i, { width: v })" />
+        <label>Height</label><Fader :value="Number(light.height ?? D.height)" :min="0.1" :max="8" :step="0.05" unit="m" @change="(v) => A.setLight(sel.i, { height: v })" />
+      </template>
       <template v-if="light.type === 'spot'">
         <label>Cone</label><Fader :value="Number(light.angle ?? 35)" :min="5" :max="85" :step="1" unit="°" @change="(v) => A.setLight(sel.i, { angle: v })" />
         <label>Edge</label><Fader :value="Number(light.soft ?? 0.3)" :min="0" :max="1" :step="0.05" @change="(v) => A.setLight(sel.i, { soft: v })" />
       </template>
-      <label>Shadows</label><input type="checkbox" class="check" :checked="!!light.shadow" title="it casts shadows (costs a little)" @change="A.setLight(sel.i, { shadow: $event.target.checked || undefined })">
+      <template v-if="kind.id !== 'probe'"><label>Shadows</label><input type="checkbox" class="check" :checked="!!light.shadow" :title="kind.id === 'area' ? 'it casts soft shadows (a soft spot on the panel carries part of its light; costs a little)' : 'it casts shadows (costs a little)'" @change="A.setLight(sel.i, { shadow: $event.target.checked || undefined })"></template>
     </div>
+    <template v-if="kind.id === 'probe'">
+      <div class="grid vec">
+        <span /><b v-for="a in SIZE_AXES" :key="a">{{ a[0] }}</b>
+        <label title="The room it lights: a box round where it is (m)">Room</label><input v-for="(a, k) in SIZE_AXES" :key="a" type="number" step="0.1" min="0.2" :value="(light.size || D.size)[k]" :aria-label="`The room's ${a}`" @change="setSize(k, $event)">
+      </div>
+      <p class="hint pad">The light bouncing round the room, baked from where it is (a probe every metre or so; not on phones). It fades out past its box.</p>
+      <div class="actions"><button class="btn" title="Bake it again: the room as it is now" @click="view.vp?.bakeProbes()"><Icon name="refresh-cw" /> Bake again</button></div>
+    </template>
     <div class="grid vec">
       <span /><b v-for="a in AXES" :key="a">{{ a }}</b>
       <label>Where</label><input v-for="(a, k) in AXES" :key="a" type="number" step="0.1" :value="light.at[k]" @change="setLightAt('at', k, $event)">
-      <template v-if="light.type === 'spot'"><label>Shines at</label><input v-for="(a, k) in AXES" :key="a" type="number" step="0.1" :value="light.look[k]" @change="setLightAt('look', k, $event)"></template>
+      <template v-if="kind.aims"><label>{{ kind.id === "area" ? "Faces" : "Shines at" }}</label><input v-for="(a, k) in AXES" :key="a" type="number" step="0.1" :value="light.look[k]" @change="setLightAt('look', k, $event)"></template>
     </div>
     <p class="hint pad">On the timeline: <kbd>I</kbd> keys where it is and its power (a track of its <b>power</b> fades it in and out).</p>
     <div class="actions">

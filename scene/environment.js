@@ -13,7 +13,7 @@
 // Pay for what you use (roadmap rule 5): three's Sky and the HDR / EXR loaders load when a scene has them. A flat
 // (orthographic) camera sees a flat sky: a painted picture of it behind the scene, as a backdrop is.
 import * as THREE from "three";
-import { lookAt, lookTracks, paintSky, physicalSkyColors, HDRIS } from "./look.js";
+import { lookAt, lookTracks, paintSky, physicalSkyColors, HDRIS, WIDE_FROM } from "./look.js";
 import { untoneMapped, acesFilmic } from "../core/renderer.js";
 import { SETTINGS } from "../registry.js";
 
@@ -212,6 +212,184 @@ export function createEnvironment(scene, { renderer, quality } = {}) {
     return base.background?.isColor ? base.background.clone() : new THREE.Color("#FBF6EA");
   }
 
+  // ── the shadows (look.shadows, phase 7): soft edges, the sun's box round the scene, two cascades for a wide one ──
+  // (the sun is the view's: it's handed to update() each frame; what's set on it is put back when the look no longer says)
+  let sunOf = null, sunWas = null, wide = null, wideLoading = null, areaRoot = null, areaKey = "";
+  const lightCam = new THREE.OrthographicCamera(), corner = new THREE.Vector3();
+  const wideOn = () => {
+    const sh = look.shadows;
+    if (!sh || low || sh.wide === false) return false;
+    return sh.wide === true || Math.max(area.max.x - area.min.x, area.max.z - area.min.z) >= WIDE_FROM;
+  };
+  // a soft edge this wide (m) on a shadow map whose texels are this wide (m): its radius in texels
+  const radiusFor = (soft, texel) => THREE.MathUtils.clamp((soft * 0.3) / Math.max(texel, 1e-4), 1, 10);
+  async function sunLight() {
+    if (wide) return wide;
+    const [{ SunLight }, node] = await Promise.all([import("three/addons/lights/SunLight.js"), renderer?.isWebGPU ? import("three/addons/lights/SunLightNode.js") : null]);
+    if (node) renderer.library.addLight(node.SunLightNode, SunLight);
+    wide = new SunLight();
+    wide.name = "sun (wide shadows)";
+    wide.castShadow = true;
+    wide.shadow.mapSize.setScalar(renderer?.quality?.shadowSize || 2048);
+    wide.shadow.bias = -0.0004; wide.shadow.normalBias = 0.02;
+    wide.visible = false;
+    group.add(wide);
+    return wide;
+  }
+  function shadowsUpdate(sun) {
+    const sh = look.shadows;
+    if (sunOf && sunOf !== sun) restoreSun();
+    if (!sh || !sun?.shadow) { if (sunOf) restoreSun(); if (wide) wide.visible = false; return; }
+    if (!sunOf) {
+      sunOf = sun;
+      const c = sun.shadow.camera;
+      sunWas = { left: c.left, right: c.right, top: c.top, bottom: c.bottom, near: c.near, far: c.far, radius: sun.shadow.radius, mask: sun.layers.mask };
+    }
+    // the box round the scene, as the sun sees it (the area's corners in its view), again when either moves
+    const key = `${areaKey}|${sun.position.toArray().map((x) => x.toFixed(2))}|${sun.target.position.toArray().map((x) => x.toFixed(2))}`;
+    if (key !== fitKey) {
+      fitKey = key;
+      lightCam.position.copy(sun.position); lightCam.lookAt(sun.target.position); lightCam.updateMatrixWorld();
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (let i = 0; i < 8; i++) {
+        corner.set(i & 1 ? area.max.x : area.min.x, i & 2 ? area.max.y + 2 : area.min.y, i & 4 ? area.max.z : area.min.z).applyMatrix4(lightCam.matrixWorldInverse);
+        x0 = Math.min(x0, corner.x); x1 = Math.max(x1, corner.x); y0 = Math.min(y0, corner.y); y1 = Math.max(y1, corner.y); z0 = Math.min(z0, corner.z); z1 = Math.max(z1, corner.z);
+      }
+      const c = sun.shadow.camera, pad = 0.6;
+      Object.assign(c, { left: x0 - pad, right: x1 + pad, bottom: y0 - pad, top: y1 + pad, near: Math.max(0.1, -z1 - pad), far: -z0 + pad });
+      c.updateProjectionMatrix();
+    }
+    const c = sun.shadow.camera, texel = (c.right - c.left) / (sun.shadow.mapSize.x || 2048);
+    sun.shadow.radius = radiusFor(sh.soft, texel);
+    // two cascades (three's SunLight) instead of the one map: the sun's own light off meanwhile, the cascades as it is
+    if (wideOn()) {
+      if (!wide) { wideLoading ??= sunLight().then(() => { wideLoading = null; }).catch((e) => { console.warn(`look: no wide shadows (${e.message})`); }); return; }
+      wide.visible = sun.visible;
+      wide.color.copy(sun.color); wide.intensity = sun.intensity;
+      wide.position.subVectors(sun.position, sun.target.position).normalize().multiplyScalar(c.far * 0.5);
+      wide.shadow.camera.far = Math.max(60, area.getSize(corner).length() * 1.5);
+      wide.shadow.radius = Math.max(1, radiusFor(sh.soft, wide.shadow.camera.far / 2 / wide.shadow.mapSize.x) * 0.5);
+      sun.layers.disableAll();
+    } else {
+      if (wide) wide.visible = false;
+      sun.layers.mask = sunWas.mask;
+    }
+  }
+  let fitKey = "";
+  function restoreSun() {
+    if (!sunOf) return;
+    const c = sunOf.shadow.camera;
+    Object.assign(c, { left: sunWas.left, right: sunWas.right, top: sunWas.top, bottom: sunWas.bottom, near: sunWas.near, far: sunWas.far });
+    c.updateProjectionMatrix();
+    sunOf.shadow.radius = sunWas.radius;
+    sunOf.layers.mask = sunWas.mask;
+    sunOf = null; sunWas = null; fitKey = "";
+  }
+
+  // ── a soft dark spot under each character (look.shadows.contact): where they stand, even out of the sun ──
+  const spotTex = dotTexture(64, (x, y) => { const d = Math.hypot(x, y); return [0, 0, 0, Math.round(255 * smooth(1, 0.15, d) ** 1.4)]; });
+  const spotGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const spotMat = new THREE.MeshBasicMaterial({ map: spotTex, color: "#000000", transparent: true, depthWrite: false, opacity: 0,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  const spots = new Map();   // a character's root → its spot
+  let spotScan = Infinity;
+  function contactUpdate(dt) {
+    const amount = look.shadows?.contact ?? 0;
+    spotMat.opacity = amount * 0.55;
+    if (amount <= 0 || !areaRoot) { for (const s of spots.values()) s.visible = false; return; }
+    if ((spotScan += dt) < 1) return;   // (who's there, again every second: people come and go)
+    spotScan = 0;
+    const box = new THREE.Box3(), size = new THREE.Vector3(), scale = new THREE.Vector3();
+    areaRoot.traverse((o) => {
+      if (o.userData.character === undefined || o.parent?.userData.character !== undefined || spots.has(o)) return;
+      const s = new THREE.Mesh(spotGeo, spotMat);
+      s.name = "contact shadow"; s.userData.contact = true; s.renderOrder = 1; unpickable(s);
+      box.setFromObject(o, true).getSize(size); o.getWorldScale(scale);
+      const w = Math.max(0.35, Math.max(size.x, size.z) * 1.25) / Math.max(scale.x, 1e-3);
+      s.scale.set(w, 1, w); s.position.y = 0.012 / Math.max(scale.y, 1e-3);
+      o.add(s);
+      spots.set(o, s);
+    });
+    for (const [o, s] of spots) { if (!o.parent) spots.delete(o); else s.visible = true; }
+  }
+  function clearSpots() { for (const [o, s] of spots) o.remove(s); spots.clear(); spotScan = Infinity; }
+
+  // ── bounce light (lights of type "probe"): a grid of light probes round a room, baked in the view (three's
+  //    LightProbeGrid: rendered from each probe, a little at a time); again on bake() ──
+  const grids = new Map();   // a probe's key (its name, place, size) → { grid, at, done, total, of }
+  let GridClass = null, gridLoading = null, baking = 0;
+  const STEP = { high: 1, medium: 1.6 }[level];   // (a probe every … m; low: no bounce light)
+  async function gridClass() {
+    if (GridClass) return GridClass;
+    GridClass = renderer?.isWebGPU ? (await import("three/addons/lighting/LightProbeGrid.js")).LightProbeGrid
+      : (await import("three/addons/lighting/LightProbeGridWebGL.js")).LightProbeGridWebGL;
+    return GridClass;
+  }
+  // (baked again by itself when the room or its light changes: a new scene built, a light on, off, brighter, the night;
+  // once it has stayed so for a moment, so a fader being dragged doesn't start it over and over)
+  let probeScan = Infinity, lightSig = "", changedAt = -1, clock = 0;
+  function lightsNow() {
+    let sum = 0, n = 0;
+    scene.traverse((o) => {
+      if (!o.isLight || o.isLightProbeGrid || o.isLightProbe || !o.layers.mask) return;
+      let on = o.visible;
+      for (let q = o.parent; on && q; q = q.parent) on = q.visible;
+      if (on) { sum += o.intensity * (o.color.r + o.color.g + o.color.b); n++; }
+    });
+    // (in steps of about 20 %: a candle's flicker isn't a change)
+    return `${n}|${Math.round(Math.log2(sum + 1) * 4)}|${Math.round(night * 10)}|${(scene.environmentIntensity ?? 1).toFixed(1)}`;
+  }
+  function probesUpdate(dt) {
+    if (!STEP || !areaRoot || renderer?.isNoRenderer) return;
+    clock += dt;
+    const todoNow = [...grids.values()].some((g) => g.at < g.total);
+    if ((probeScan += dt) < 0.5 && !todoNow) return;   // (who's there and what's lit: twice a second, while nothing's baking)
+    probeScan = 0;
+    if (grids.size) {
+      const sig = lightsNow();
+      if (sig !== lightSig) { if (lightSig) changedAt = clock; lightSig = sig; }
+      if (changedAt >= 0 && clock - changedAt > 0.6) { changedAt = -1; for (const g of grids.values()) g.at = 0; }
+    }
+    const seen = new Set();
+    areaRoot.traverse((o) => {
+      const p = o.userData.probe;
+      if (!p) return;
+      o.updateWorldMatrix(true, false);
+      const at = new THREE.Vector3().setFromMatrixPosition(o.matrixWorld), key = `${o.name}|${at.toArray().map((x) => x.toFixed(2))}|${p.size.join(",")}`;
+      seen.add(key);
+      let g = grids.get(key);
+      if (!g) {
+        if (!GridClass) { gridLoading ??= gridClass().catch((e) => console.warn(`look: no bounce light (${e.message})`)); return; }
+        const [w, h, d] = p.size, res = (x) => Math.max(2, Math.round(x / STEP) + 1);
+        const grid = new GridClass(w, h, d, res(w), res(h), res(d));
+        grid.name = `bounce: ${o.name}`;
+        grid.position.copy(at); grid.updateBoundingBox();
+        grid.falloff = 0.75;   // (it fades out past its room: the next room's, the garden, aren't lit by it)
+        grid.visible = false;   // (till it's baked)
+        group.add(grid);
+        g = { grid, at: 0, total: res(w) * res(h) * res(d) };
+        grids.set(key, g);
+      }
+      g.of = o;
+      g.grid.intensity = o.intensity ?? 1;
+      if (g.at >= g.total) g.grid.visible = o.visible !== false;
+    });
+    for (const [key, g] of grids) if (!seen.has(key)) { group.remove(g.grid); g.grid.dispose(); grids.delete(key); }
+    // a few probes a frame (each one is six small pictures of the room), once the renderer can draw
+    const todo = [...grids.values()].find((g) => g.at < g.total);
+    if (!todo || !renderer?.initialized) return;
+    const n = Math.min(todo.total - todo.at, 12);
+    const hidden = [];
+    scene.traverse((o) => { if (o.visible && (o.userData.overlay || o.isTransformControlsRoot)) { o.visible = false; hidden.push(o); } });
+    for (const g of grids.values()) if (g.grid.visible) { g.grid.visible = false; hidden.push(g.grid); }
+    try { todo.grid.bake(renderer, scene, { start: todo.at, count: n, cubemapSize: 16, near: 0.05, far: 60 }); }
+    catch (e) { console.warn(`look: the bounce light ${todo.of?.name} couldn't be baked: ${e.message}`); todo.at = todo.total; }
+    finally { for (const o of hidden) o.visible = true; }
+    todo.at += n;
+    probeScan = 0.5;   // (on with it next frame)
+    baking = [...grids.values()].reduce((s, g) => s + Math.max(0, g.total - g.at), 0);
+  }
+
   // ── everything, as the look and the view are now ──
   function apply() {
     const sky = shown.sky ? look.sky : null, env = look.environment;
@@ -293,6 +471,9 @@ export function createEnvironment(scene, { renderer, quality } = {}) {
       if (v.lengthSq() > 1e-6) { v.normalize(); if (v.distanceToSquared(sunDir) > 1e-6) { sunDir.copy(v); if (look.sky?.kind === "physical" || look.fog) again = true; } }
     }
     if (again) apply();
+    shadowsUpdate(sun);
+    contactUpdate(dt || 0.016);
+    probesUpdate(dt || 0.016);
     const R = camera.far * 0.9;
     camera.getWorldDirection(fwd);
     up.set(0, 1, 0).applyQuaternion(camera.quaternion);
@@ -375,6 +556,9 @@ export function createEnvironment(scene, { renderer, quality } = {}) {
       object.traverseVisible((o) => { if (o.isMesh && !o.material?.isShadowMaterial) area.union(box.setFromObject(o, false)); });
       if (area.isEmpty()) area.set(new THREE.Vector3(-2, 0, -2), new THREE.Vector3(2, 2, 2));
       area.min.y = THREE.MathUtils.clamp(0, area.min.y, area.max.y);   // (from the floor up, not under a floating island)
+      if (object !== areaRoot) { clearSpots(); for (const g of grids.values()) g.at = 0; probeScan = Infinity; }   // (a scene built again: its bounce light too)
+      areaRoot = object;
+      areaKey = [...area.min.toArray(), ...area.max.toArray()].map((x) => x.toFixed(1)).join(",");
     },
     /** A promise: what the last set() loads (an HDRI, three's Sky) is in. */
     get ready() { return ready; },
@@ -382,7 +566,14 @@ export function createEnvironment(scene, { renderer, quality } = {}) {
     get look() { return look; },
     /** Does it draw the background (a sky, or the HDRI behind the scene)? */
     get drawsBackground() { return owns.bg; },
+    /** Bake the bounce light (lights of type "probe") again: the room as it is now (it's baked a little each frame). */
+    bake() { for (const g of grids.values()) { g.at = 0; } },
+    /** How many probes are still to bake (0: the bounce light is in). */
+    get baking() { return [...grids.values()].reduce((s, g) => s + Math.max(0, g.total - g.at), 0); },
     dispose() {
+      restoreSun(); clearSpots(); spotGeo.dispose(); spotMat.dispose(); spotTex.dispose();
+      for (const g of grids.values()) g.grid.dispose();
+      wide?.dispose();
       scene.remove(group);
       if (owns.bg) { scene.background = base.background; scene.backgroundIntensity = 1; scene.backgroundBlurriness = 0; }
       if (owns.fog) scene.fog = base.fog;
