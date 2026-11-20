@@ -49,11 +49,13 @@ export async function open(el, scene, { latitude = 47.4, time, around = Infinity
   const loaded = world.three.loaded;
   stage.scene.add(world.root);
   world.root.userData.tap = (hit) => world.tap(hit);
+  const looks = stage.setLook(json, world.root);   // (its sky, HDRI, fog: scene/look.js; dark as world.time makes it)
 
   const look = new THREE.Vector3();
   stage.setView(() => world.camera.view);   // (the flat view, or a shot's camera)
   stage.onFrame((t, dt) => {
     world.tick(dt);
+    stage.setNight(world.night);
     loaded.faceCamera(world.camera.view.getWorldDirection(look), dt, controls.target);   // (an interior's walls in the way lower to their cut)
   });
 
@@ -64,6 +66,7 @@ export async function open(el, scene, { latitude = 47.4, time, around = Infinity
   world.pause = (on = true) => stage.setPaused(on);
 
   if (time) world.time(time, { over: 0 });
+  await looks;
   return world;
 }
 

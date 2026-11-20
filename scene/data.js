@@ -2,6 +2,7 @@
 // spots and places (gathered from the scene and from every layout item, moved and turned with it), the walking
 // network and a way to walk it, and a check that a file makes sense. No three.js here: an app can read a scene
 // before the 3D has loaded, and the dev server checks the files with it.
+import { lookProblems, LOOK_PROPS } from "./look.js";
 
 export const FORMAT = 1;
 
@@ -631,7 +632,7 @@ export function upgradeScene(json) {
 }
 
 // ── Checking a file ─────────────────────────────────────────────────────────
-const KNOWN = new Set(["format", "id", "emoji", "badge", "label", "about", "view", "ground", "levels", "roads", "fences", "columns", "beams", "terraces", "pools", "beds", "driveOn", "dims", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
+const KNOWN = new Set(["format", "id", "emoji", "badge", "label", "about", "view", "ground", "levels", "roads", "fences", "columns", "beams", "terraces", "pools", "beds", "driveOn", "dims", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "look", "layout",
   "groups", "parts", "meshes", "assets", "materials", "locals", "steps", "steps2", "solo", "props", "paths", "spots", "places", "motions", "timeline",
   "build", "routine"]);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -816,6 +817,7 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
     checkSteps(l.steps, `locals[${i}].steps`);
     if (typeof l.look === "string" && (!l.look.startsWith("@") || (characterIds && !characterIds.has(l.look.slice(1))))) err(`locals[${i}].look`, `no character called ${l.look.replace(/^@/, "")} (a look is "@name", a number or { animal, … })`);
   });
+  lookProblems(json.look, err);
   timelineProblems(json.timeline, err, new Set([...(json.cameras || []).map((c) => c.name), ...(json.camera ? ["camera"] : [])]));
   const names = (json.layout || []).map((it) => it.name).filter(Boolean);
   names.forEach((n, i) => { if (names.indexOf(n) !== i) warn(`layout`, `two things called ${n}`); });
@@ -853,6 +855,7 @@ function timelineProblems(tl, err, cameras = new Set()) {
     if (typeof tr.target !== "string") return err(`${p}.target`, "missing");
     const person = /^(cast|local):/.test(tr.target);
     if (person) (tr.clips || []).forEach((k, j) => { if (typeof k.at !== "number" || (k.go === undefined && k.act === undefined)) err(`${p}.clips[${j}]`, "a clip is { at, go } or { at, act, for }"); });
+    else if (tr.target === "look") { if (!LOOK_PROPS[tr.prop]) err(`${p}.prop`, `one of ${Object.keys(LOOK_PROPS).join(", ")}`); }
     else if (tr.target === "cuts") (tr.keys || []).forEach((k, j) => { if (!cameras.has(k?.[1])) err(`${p}.keys[${j}]`, `a cut is [seconds, a camera's name] (${[...cameras].join(", ") || "no cameras"})`); });
     else if (tr.target !== "camera" && !cameras.has(tr.target) && !TL_PROPS.includes(tr.prop)) err(`${p}.prop`, `one of ${TL_PROPS.join(", ")}`);
     if (!person) (tr.keys || []).forEach((k, j) => { if (!Array.isArray(k) || typeof k[0] !== "number") err(`${p}.keys[${j}]`, "a key is [seconds, value]"); });

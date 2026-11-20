@@ -13,7 +13,7 @@ export const WORKSPACES = {
     { id: "lights", label: "Lights", icon: "lightbulb", tip: "Only the lights: the sun, the sky, its own lights and the lamps; see it at night", set: { mode: "lights", look: false } },
     { id: "cameras", label: "Cameras", icon: "camera", tip: "Only the cameras: where each one stands, where it points, its type and zoom", set: { mode: "cameras", look: false } },
     { id: "animate", label: "Animate", icon: "film", tip: "The timeline under the view: keys, cameras' cuts, what moves when", set: { mode: "things", bottom: "timeline", look: false } },
-    { id: "look", label: "Look", icon: "monitor", tip: "The scene as its page shows it: no grid, paths or helpers (its sky, light and filters will be set here)", set: { mode: "things", look: true } },
+    { id: "look", label: "Look", icon: "monitor", tip: "The scene as its page shows it: its sky, the light all round, fog and night (the inspector's Look key); no grid, paths or helpers", set: { mode: "things", look: true } },
   ],
   asset: [
     { id: "layout", label: "Layout", icon: "box", tip: "Its parts: shapes, groups, materials, with the library under the view", set: { mode: "things", bottom: "library" } },

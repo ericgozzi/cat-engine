@@ -53,3 +53,4 @@ export function listen({ onChange, onHello, onDown }) {
   es.onerror = () => onDown?.();
   return () => es.close();
 }
+export const getHdris = () => fetch("/__hdri", { cache: "no-store" }).then(json);

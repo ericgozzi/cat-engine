@@ -6,6 +6,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { disposeTree } from "./kit.js";
 import { withEmoji } from "./emoji.js";
 import { createRenderer } from "./renderer.js";
+import { createEnvironment } from "../scene/environment.js";
 
 const POLAR = 0.96; // same view angle as the apartment
 
@@ -69,6 +70,8 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
   });
 
   const frames = [];
+  // a scene's look (scene/look.js: its sky, HDRI, fog, night), made the first time one is set
+  let env = null, night = 0;
   let viewOf = () => camera;   // the camera it's seen through (setView: another one, now and then)
   const timer = new THREE.Timer();
   let visible = true, paused = false;
@@ -80,6 +83,7 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
     if (paused || !visible || document.hidden) return;
     controls.update();
     for (const fn of frames) fn(t, dt);
+    env?.update(viewOf(), { t, dt, night, sun });
     renderer.render(scene, viewOf());
   });
 
@@ -89,10 +93,22 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
     /** fn() → the camera to draw through, every frame (default: the stage's own) */
     setView(fn) { viewOf = fn || (() => camera); },
     setPaused(p) { paused = p; },
+    /** A scene file's look (its sky, HDRI, fog, night's things; null: none) → a promise, when it's in. area: where fireflies fly. */
+    setLook(json, area = null) {
+      if (!json?.look && !env) return Promise.resolve();
+      env ??= createEnvironment(scene, { renderer });
+      if (area) env.setArea(area);
+      return env.set(json);
+    },
+    /** The look drawn (scene/environment.js), or null: no scene with a look yet. */
+    get environment() { return env; },
+    /** How dark it is for the look: 0 (day) … 1 (night: stars, a moon, fireflies). */
+    setNight(n) { night = n; },
     reset() { controls.reset(); },
     /** stop drawing, free the GPU and remove the canvas */
     dispose() {
       renderer.setAnimationLoop(null);
+      env?.dispose();
       ro.disconnect(); io.disconnect(); controls.dispose();
       disposeTree(scene);   // (not the shared geometries: other stages still draw them)
       renderer.dispose(); renderer.forceContextLoss();

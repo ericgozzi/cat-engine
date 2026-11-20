@@ -155,7 +155,9 @@ function textMesh(part, text, bg, fg, glow, sx = 1, sy = 1) {
 // a picture (a .png in the project: src from its root, engine/registry.js SETTINGS) on a board; it glows a little in the evening, like a sign.
 // src "engine/…": one of the engine's own (the starter pack's pictures), wherever the engine is.
 const pictures = new Map();
-const ENGINE_ROOT = new URL("../", import.meta.url);
+// (import.meta.url through a name: Vite would take new URL("../", import.meta.url) for an asset, and find the package's entry)
+const HERE = import.meta.url;
+const ENGINE_ROOT = new URL("../", HERE);
 const pictureURL = (src) => (src.startsWith("engine/") ? new URL(src.slice(7), ENGINE_ROOT) : new URL(src, SETTINGS.root)).href;
 function pictureMesh(part, glow) {
   const [w, h] = part.size || [0.5, 0.5];

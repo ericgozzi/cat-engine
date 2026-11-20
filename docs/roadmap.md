@@ -229,13 +229,43 @@ All of it lives in a scene's new **`look`** block (and per camera, for filters),
 WebGPU turned off.
 
 ### Phase 6: Environment
-- [ ] **Sky**: `physical` (three's `Sky`, with the sun from [core/sun.js](../core/sun.js) so sky and sun agree) and
+- [x] **Sky**: `physical` (three's `Sky`, with the sun from [core/sun.js](../core/sun.js) so sky and sun agree) and
       `painted` (a gradient with drawn clouds, the cartoon one); `color` (one colour, as now).
-- [ ] **HDRI**: `.hdr` / `.exr` via `PMREMGenerator` into `scene.environment` (and optionally the background, blurred).
+- [x] **HDRI**: `.hdr` / `.exr` via `PMREMGenerator` into `scene.environment` (and optionally the background, blurred).
       A few small ones ship (Studio, Park, Sunset, Overcast, Night); a project can add its own (`content/hdri/`).
-- [ ] **Fog**: `near`/`far` or `density`, colour from the sky unless set.
-- [ ] **Night**: stars, a moon, fireflies; tied to the editor's night preview (`state.lit.night`).
-- [ ] The **Look** workspace: these settings with a live view.
+- [x] **Fog**: `near`/`far` or `density`, colour from the sky unless set.
+- [x] **Night**: stars, a moon, fireflies; tied to the editor's night preview (`state.lit.night`).
+- [x] The **Look** workspace: these settings with a live view.
+
+**Done 2026-11-20, with these differences from the plan:**
+- The data is `scene/look.js` (no three.js: `lookOf`, `lookAt`, `lookProblems`, `paintSky`), the drawing
+  `scene/environment.js` (`createEnvironment(scene, { renderer })` → `set(json)`, `show()`, `setArea()`,
+  `update(camera, { t, night, sun })`), used by the editor's viewport, the player (`night` option, `setNight`,
+  `ready`) and the stage (`stage.setLook(json)`, `stage.setNight(n)`: `open()` and the island view). The `look` block
+  has `sky`, `environment`, `fog`, `night`; `quality` and `preset` wait for phase 7. No `format` bump (a new optional
+  block).
+- No `PMREMGenerator` of our own: both renderers prefilter an equirectangular `scene.environment` themselves. The
+  HDRIs are painted, not photographed (`content/hdri/make.mjs`, 256 × 128 RGBE, 4–12 KB each), so they're ours and tiny.
+- The painted sky is a half-float picture made on the CPU (512 × 256, about 70 ms; 256 on `low`), drawn through the
+  tone mapping's inverse so its colours come out as written; its `ground` (under the horizon) defaults to a deeper
+  blue, since a floating scene seen from above shows mostly that. The physical sky gets its own exposure (0.45, as
+  three's examples draw it at), and drops under the horizon as it gets dark.
+- A flat (iso) camera can't see a sky all round: it gets a flat picture behind the scene (the painted one, or the
+  physical / HDRI sky's top and horizon colours), the stars on a sheet, the moon high on the right; its fog counts
+  from the scene's near edge (the camera stands 40 m back, a distance that means nothing).
+- The editor: the Look workspace opens the inspector's new **Look** key (`LookPanel.vue`): sky keys and colours,
+  the HDRI (the engine's, the project's `content/hdri/` via `GET /__hdri`, or a file), fog, the night (with the night
+  preview fader). The HDRI lights the view in every workspace; the sky, fog and night's things only in Look.
+- Keyable (rule 3): a timeline track `{ target: "look", prop: "fog.far" }` (`LOOK_PROPS`), from the panel's ◆
+  buttons or the timeline's Track menu. A painted sky's clouds are repainted when keyed (in steps of 0.05).
+- Fixed on the way: Vite took `new URL("../", import.meta.url)` for an asset and pointed it at the package's entry,
+  so the engine's own pictures (`src: "engine/…"`) didn't load in the editor (`core/parts.js`); both files now go
+  through a name.
+- Checked: `test/look.test.mjs` (defaults, validation, keys, the painted sky, the HDRIs read by three, the drawing on
+  and off); the editor's Look workspace in Electron (painted, physical, HDRI, night with stars and fireflies; Graphite
+  and Storybook; 1600 and 1280 px; WebGPU and WebGL), `open()`'s flat stage and the player, each on WebGPU and WebGL.
+- Not yet: the night doesn't dim the scene's own lighting in the player (the API's `world.time` does that for pages);
+  the island's wide shadow catcher shows its shadow against a sky too.
 
 ### Phase 7: Lights
 - [ ] **Area lights** (`type: "area"`, a width and height: windows, screens, a soft box).

@@ -164,6 +164,7 @@ export async function handle(req, res) {
   if (path === "/__characters") { answer(res, 200, characterFiles()); return true; }
   if (path === "/__materials") { answer(res, 200, materialFiles()); return true; }
   if (path === "/__scripts") { answer(res, 200, await scriptFiles()); return true; }
+  if (path === "/__hdri") { answer(res, 200, hdriFiles()); return true; }
   if (path === "/__script-code" && req.method === "POST") { await saveScriptCode(req, res); return true; }
   if (path === "/__file") { await readProjectFile(req, res); return true; }
   if (path === "/__set" && req.method === "POST") { await setProps(req, res); return true; }
@@ -540,6 +541,9 @@ async function exportScene(req, res) {
     // the pictures it shows (a "picture" part's src)
     const srcs = new Set(JSON.stringify(json).match(/"src":"[^"]+"/g)?.map((m) => m.slice(7, -1)) || []);
     for (const src of srcs) if (!src.includes("..") && existsSync(join(ROOT, src))) { await mkdir(join(out, src, ".."), { recursive: true }); await cp(join(ROOT, src), join(out, src)); }
+    // its HDRI, if it's a file of the project's (the engine's own came with the engine)
+    const hdri = json.look?.environment?.hdri;
+    if (typeof hdri === "string" && /[./]/.test(hdri) && !hdri.startsWith("engine/") && !hdri.includes("..") && existsSync(join(ROOT, hdri))) { await mkdir(join(out, hdri, ".."), { recursive: true }); await cp(join(ROOT, hdri), join(out, hdri)); }
     await writeFile(join(out, "scene.json"), JSON.stringify(json, null, 1));
     const three = (() => { try { return readFileSync(join(ROOT, "index.html"), "utf8").match(/three@([\d.]+)/)?.[1]; } catch { return null; } })() || "0.186.1";
     const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -575,6 +579,14 @@ async function exportScene(req, res) {
   } catch (e) { return answer(res, 500, { error: e.message }); }
   console.log(`⤓ ${rel} → ${dir}/`);
   answer(res, 200, { ok: true, dir, page: `${dir}/index.html` });
+}
+
+// GET /__hdri: the project's own HDRIs ([{ id, file }]: content/hdri/*.hdr | *.exr; the engine's own are listed by
+// scene/look.js HDRIS, and found wherever the engine is)
+function hdriFiles() {
+  if (SOLO) return [];
+  try { return readdirSync(join(ROOT, "content", "hdri")).filter((f) => /\.(hdr|exr)$/i.test(f)).map((f) => ({ id: f.replace(/\.\w+$/, ""), file: `content/hdri/${f}` })); }
+  catch { return []; }
 }
 
 // A scene file (engine.config.json "scenes"; the starter pack's islands): its problems → an error for the page (null if none; warnings: here only)

@@ -9,7 +9,7 @@ import { computed, ref, onMounted, onBeforeUnmount } from "vue";
 import { state, select, tlOf } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
-import { timelineTime, TIMELINE_PROPS, animationLength, camerasOf } from "@engine/index.js";
+import { timelineTime, TIMELINE_PROPS, LOOK_PROPS, animationLength, camerasOf } from "@engine/index.js";
 
 const isAsset = computed(() => state.doc === "asset");
 const tl = computed(() => tlOf());
@@ -123,8 +123,11 @@ const PROPS = Object.entries(TIMELINE_PROPS);
           <optgroup v-if="!isAsset" label="Someone: where they go, what they do">
             <option v-for="x in targets.filter((x) => x.person)" :key="x.target" :value="x.target" :disabled="tl.tracks.some((tr) => tr.target === x.target)">{{ x.label }}</option>
           </optgroup>
-          <optgroup v-for="x in targets.filter((x) => !x.person && !x.camera && !x.cuts)" :key="x.target" :label="`${x.label}: how it…`">
+          <optgroup v-for="x in targets.filter((x) => !x.person && !x.camera && !x.cuts && !x.look)" :key="x.target" :label="`${x.label}: how it…`">
             <option v-for="[p, P] in PROPS" :key="p" :value="`${x.target}|${p}`">{{ x.label }} · {{ P.label }}</option>
+          </optgroup>
+          <optgroup v-if="!isAsset" label="The look: sky, HDRI, fog, night">
+            <option v-for="(P, p) in LOOK_PROPS" :key="p" :value="`look|${p}`" :disabled="tl.tracks.some((tr) => tr.target === 'look' && tr.prop === p)">The look · {{ P.label }}</option>
           </optgroup>
           <optgroup v-if="!isAsset" label="Cameras: where they are, which one is seen through">
             <option v-for="x in targets.filter((x) => x.camera || x.cuts)" :key="x.target" :value="x.target" :disabled="tl.tracks.some((tr) => tr.target === x.target)">{{ x.label }}{{ x.cuts ? ": which one, from when" : "" }}</option>
@@ -149,7 +152,7 @@ const PROPS = Object.entries(TIMELINE_PROPS);
       </div>
       <div v-for="row in rows" :key="row.t" class="row">
         <button class="name" :class="{ on: isSel('track', row.t) }" :title="row.tr.target" @click="select({ kind: 'track', t: row.t })">
-          {{ label(row.tr) }}<small v-if="row.tr.prop"> · {{ TIMELINE_PROPS[row.tr.prop]?.label }}</small>
+          {{ label(row.tr) }}<small v-if="row.tr.prop"> · {{ (row.tr.target === "look" ? LOOK_PROPS : TIMELINE_PROPS)[row.tr.prop]?.label }}</small>
         </button>
         <div class="lane" :title="row.person ? 'Double-click: a clip there' : 'Double-click: a key there (what it is now)'" @pointerdown="laneDown" @dblclick="laneAdd($event, row)">
           <template v-if="row.person">

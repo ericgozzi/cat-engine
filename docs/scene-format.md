@@ -86,6 +86,7 @@ angles: `turn` / `face` in radians around the vertical (0 faces +z), a part's `r
 | `roofs` | `[{ rect: [x, z, w, d] or points: [[x, z]…] or auto: true (over the top floor's outside walls), style: "gable" \| "hip" \| "flat" \| "shed", h, pitch (an outline's, degrees: 30), dir (a shed's: the way it goes up, degrees), over, ridge: "x" \| "z", color, material, windows: [{ at: [x, z], w, d }], dormers: [{ at, w, h, d }], chimneys: [{ at, w, d, h }] }]` (scene/roofs.js: hip and gable over a right-angled outline, made of the rectangles that cover it at one pitch; any other shape: flat or shed): on the outside walls' tops (`wallStyle.extH`); `h` the ridge's height (default a third of the width), `over` the overhang (0.3), `ridge` along the longer side by default. `showRoofs(false)` hides them (to look in) | new |
 | `cameras` | `[{ name, at: [x, y, z], look: [x, y, z], fov, main }]`: where the scene is seen from. The one seen through is the `main` one (else the first), unless the timeline's cuts say another: a track `{ target: "cuts", keys: [[t, name], …] }` (from t on, that camera). Each camera's own track (`target`: its name) keys `{ at, look, fov? }`. The player starts through it. An older file's one `camera: { at, look, fov }` is a camera named `camera` (its track: `"camera"`) | new |
 | `lighting` | `{ sun: { at, look, color, power }, sky: { color, ground, power } }`: what's left out is as usual (`LIGHTING`: the sun at [-6, 14, 8] shining at 0, 0, 0). The editor and the player light the scene with it | new |
+| `look` | `{ sky, environment, fog, night }`: how the scene looks round it (see [The look](#the-look)): a sky (one colour, painted, or physical), the light all round it from an HDRI, fog, and its night's stars, moon and fireflies. None: as before (the page's own background) | new |
 | `lights` | `[{ name, type: "point" \| "spot", at: [x, y, z], look (a spot's), color, power, reach, angle (°), soft (0 … 1), shadow }]`: the scene's own lights, always on; a timeline moves them by name (`x`, `y`, `z`) and keys their `power` | new |
 | `stairs` | `[{ at: [x, z], turn, width, length, rise, steps, color, material, shape: "straight" \| "L" \| "U" \| "spiral", side: "left" \| "right", length2, gap, angle, railing: "both" \| "outside" \| "none", walk }]` (L and U: a landing at the turn; spiral: round a pole, `at` its middle; `stairsLayout`; a walking line up their middle, joined to the floors at each end, unless `walk: false`): a straight flight, solid steps from the floor, going up along its own z from its foot `at` (defaults 0.9 wide, 3 m long, `extH` up, 13 steps) | new |
 | `layout` | things from the asset library, placed: `asset`, `name`, `x, y, z`, `turn`, `p` (settings), `room`, `anim` (which of its animations it plays: a name, or `"still"`; none: its default); and what comes with the thing, in its own numbers so it moves with it: `spots`, `nodes`, `places` | house layout.json; islands `layout` (same) |
@@ -264,11 +265,47 @@ arrows, read top to bottom:
   "world")`). `playStory(world, worldFile, { scripts })`: `scripts(file)` gives the script.
 - `validateScript(script)`; `SCRIPT_NODES`: what each box is and its settings (the editor builds its boxes from it).
 
+## The look
+
+How the scene looks round it (docs/roadmap.md phase 6; `engine/scene/look.js` reads it, `engine/scene/environment.js`
+draws it in every view: the editor's **Look** workspace and its inspector's Look key, the player, `open()`'s stage).
+Every part is optional; what a part leaves out is as usual (`lookOf(json)` fills it in).
+
+```json
+"look": {
+  "sky": { "kind": "painted", "top": "#7FB2E5", "horizon": "#DCEBF2", "ground": "#9DBBD6", "clouds": 0.4 },
+  "environment": { "hdri": "park", "power": 1, "background": false, "blur": 0 },
+  "fog": { "near": 20, "far": 80, "color": "#DCEBF2" },
+  "night": { "stars": 0.6, "moon": true, "fireflies": 20 }
+}
+```
+
+- **`sky`**: `kind` `"color"` (`color`: one colour), `"painted"` (a gradient from the `horizon` up to the `top`, on down
+  to `ground` under it, with round cartoon `clouds`, 0 … 1; a cartoon sun where the scene's sun is) or `"physical"`
+  (three's `Sky`, its sun where the scene's sun is, so sky and shadows agree; `haze` and `clouds`, 0 … 1). Drawn so
+  the colours come out as written (through the tone mapping's inverse). A flat (iso) camera sees a flat picture of it
+  behind the scene, a backdrop.
+- **`environment`**: the light all round from an HDRI: one of the engine's (`studio`, `park`, `sunset`, `overcast`,
+  `night`: small ones, painted by `content/hdri/make.mjs`) or a project's file (`"content/hdri/beach.hdr"`, `.hdr` or
+  `.exr`, from the project's folder; Export takes it along). `power`; `background: true` shows it behind the scene
+  instead of the sky, `blur` 0 … 1. It lights the things always, in the editor too.
+- **`fog`**: `{ near, far }` (metres: from, and hidden at) or `{ density }` (everywhere, thicker with distance);
+  `color`, else the sky's horizon. A flat camera counts from the scene's near edge, not from where it stands.
+- **`night`**: how the night looks when it's dark (the API's `world.time`, the editor's night preview, the player's
+  `night`): `stars` 0 … 1, a `moon` (true / false), `fireflies` (how many). There's a night when there's a sky or an
+  HDRI; darker as it gets dark, the HDRI's light too.
+
+Its numbers can be keyed on the timeline: a track `{ target: "look", prop: "fog.far", keys: [[t, value], …] }`
+(`LOOK_PROPS`: `sky.clouds`, `sky.haze`, `environment.power`, `environment.blur`, `fog.near`, `fog.far`, `fog.density`,
+`night.stars`, `night.fireflies`); only what the look has is keyed (a painted sky has no haze). No `format` change: a
+file without `look` is as it was.
+
 ## Playing one: `createPlayer()`
 
-`createPlayer(el, json, { cast: [{ id, look }], size, view, follow })` (`engine/scene/player.js`): a scene on a stage
+`createPlayer(el, json, { cast: [{ id, look }], size, view, follow, night })` (`engine/scene/player.js`): a scene on a stage
 of its own, with the cast in it (their timeline track, else its steps: `withCast`), its timeline playing (`follow`:
-through its camera), `play()`, `pause()`, `seek(t)`. What an exported page shows (the editor's ⤓ Export → 🌐), and
+through its camera), `play()`, `pause()`, `seek(t)`; its look over it (`night` 0 … 1, `setNight(n)`: its night's
+stars, moon and fireflies; `ready`: its HDRI and sky are in). What an exported page shows (the editor's ⤓ Export → 🌐), and
 what the editor takes pictures and videos with.
 
 ## Validation

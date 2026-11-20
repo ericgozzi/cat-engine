@@ -34,6 +34,8 @@ import { createMover } from "@engine/workshops/edit3d.js";
 import { createMeshView } from "./meshview.js";
 import { iconSvg } from "./icons.js";
 import { createRenderer } from "@engine/core/renderer.js";
+import { createEnvironment } from "@engine/scene/environment.js";
+import { lookValue } from "@engine/scene/look.js";
 
 const ARCH_KINDS = ["column", "beam", "terrace", "pool", "bed"];   // (:construction: engine/scene/outdoor.js)
 const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C", BLUE = "#3D7DCA";
@@ -82,6 +84,9 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   renderer.domElement.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });   // (not the browser's scrolling)
 
   const lighting = createLighting(scene);   // (the scene's sun and sky: set when it's shown)
+  // the scene's look (engine/scene/look.js): its HDRI lights it always; its sky, fog and night's things only in Look (setShow)
+  const env = createEnvironment(scene, { renderer });
+  env.show({ sky: false, fog: false, night: false });
   // (its colours: the theme's, --grid and --grid-2; again when the theme changes)
   const themed = (k, d) => getComputedStyle(document.documentElement).getPropertyValue(k).trim() || d;
   const gridGeometry = () => new THREE.GridHelper(40, 40, themed("--grid", "#C9BBA3"), themed("--grid-2", "#E3D9C6")).geometry;
@@ -190,6 +195,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       world.add(current.root);
       current.tick(0, 0, {});            // (everyone in their first pose)
     } finally {
+      env.set(isAsset || !current ? null : current.json);
+      if (current) env.setArea(current.root);
       applyHidden();
       applyLit();   // (the sun and the sky as the file has them, then the preview: night, what's off)
       drawStage();
@@ -469,7 +476,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     lighting.sun.color.lerp(MOON.sun, n); lighting.sun.intensity *= 1 - 0.8 * n;
     lighting.sky.color.lerp(MOON.sky, n); lighting.sky.groundColor.lerp(MOON.ground, n); lighting.sky.intensity *= 1 - 0.45 * n;
     lighting.sun.visible = !litOff("sun"); lighting.sky.visible = !litOff("sky");
-    scene.background = n > 0 ? MOON.day.clone().lerp(MOON.bg, n) : null;
+    if (!env.drawsBackground) scene.background = n > 0 ? MOON.day.clone().lerp(MOON.bg, n) : null;   // (a look with a sky: its own)
     grid.material.transparent = true; grid.material.opacity = 1 - 0.8 * n;   // (not glaring in the dark)
     if (!current) return;
     // (an island's lamps and glows go with the evening; an interior's lamps are on, its own light parts with the night)
@@ -1882,6 +1889,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     drawCursor();
     updateStage();
     updateHelpers();
+    env.update(camera, { t, dt, night: isAsset ? 0 : lit.night, sun: lighting.sun });
     renderer.render(scene, camera);
     placeLabels();
     drawNav();
@@ -1897,6 +1905,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const pickedObjects = () => [targetOf(sel) || (handle.visible ? handle : null), ...more.map(targetOf)].filter(Boolean);
 
   return {
+    /** :cloud-sun: the scene's look, drawn (engine/scene/environment.js) */
+    env, scene,
     show: showScene,
     /** Pick sel (the active one) and others with it (things). */
     select,
@@ -1947,7 +1957,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     },
     /** A mesh being edited shown with this shape, not saved yet (its outline while it's drawn). */
     liveMesh: (md) => meshView.live(md),
-    setShow(s) { show = { ...show, ...s }; grid.visible = show.grid; current?.showRoofs?.(show.roofs !== false); applyLayers(); drawOverlay(); drawLabels(); },
+    setShow(s) {
+      show = { ...show, ...s };
+      const lookOn = !!show.look && !isAsset;
+      env.show({ sky: lookOn, fog: lookOn, night: lookOn });
+      if (!env.drawsBackground) applyLit();
+      grid.visible = show.grid; current?.showRoofs?.(show.roofs !== false); applyLayers(); drawOverlay(); drawLabels(); },
     /** :compass: A walk to show: its points ([x, z, y]), ok (found: orange; else nothing), or null: none. */
     setWalk(points, bad = []) { drawWalk(points, bad); },
     /** Placing: true (on what is clicked), "floor" (on the floor, through what stands there), or false. */
@@ -1982,6 +1997,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     },
     /** A named thing's setting now (a timeline key's value): x, y, z, turnX…, scale, show. */
     readProp(target, prop) {
+      if (target === "look") return lookValue(env.look, prop) ?? 0;   // (:cloud-sun: the look as it is now, keys and all)
       const o = current?.find(target), P = TIMELINE_PROPS[prop];
       if (!o || !P) return 0;
       if (prop === "scale") return r3(o.scale.x / (restOf(o).scale.x || 1));   // (times its own size)
@@ -2032,6 +2048,6 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       removeEventListener("keydown", modalKey, { capture: true }); removeEventListener("keyup", modalKeyUp, { capture: true });
       removeEventListener("pointermove", trackMouse, { capture: true }); removeEventListener("pointerdown", modalDown, { capture: true });
       removeEventListener("pointerup", modalUp, { capture: true }); removeEventListener("contextmenu", noMenu, { capture: true });
-      renderer.setAnimationLoop(null); ro.disconnect(); themeWatch.disconnect(); mover.dispose(); controls.dispose(); current?.dispose(); renderer.dispose(); renderer.domElement.remove(); },
+      renderer.setAnimationLoop(null); ro.disconnect(); themeWatch.disconnect(); mover.dispose(); controls.dispose(); current?.dispose(); env.dispose(); renderer.dispose(); renderer.domElement.remove(); },
   };
 }

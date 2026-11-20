@@ -246,7 +246,7 @@ const LAYERS = [["furniture", "armchair", "the furniture"], ["walls", "brick-wal
 const WALLS = [["up", "arrow-up", "Walls up: every wall full height"], ["cutaway", "square-dashed", "Cutaway: each wall as it says (the ones in the way lower)"], ["down", "scissors", "Walls down: every wall cut, like a plan"]];
 // Look: the scene as its page shows it (the editor's helpers out of the way; only here, not saved)
 const look = computed({ get: () => state.look, set: (v) => { state.look = v; } });
-const shown = computed(() => (look.value && state.doc === "scene" ? { ...state.show, paths: false, spots: false, places: false, grid: false, stage: false, dims: false } : state.show));
+const shown = computed(() => (look.value && state.doc === "scene" ? { ...state.show, paths: false, spots: false, places: false, grid: false, stage: false, dims: false, look: true } : { ...state.show, look: false }));
 const interior = computed(() => (state.version, state.doc === "scene" && !!(state.scene?.walls?.length)));   // (another scene: its ground floor)
 watch(() => [state.level, state.version, state.file], () => { if (vp && state.doc === "scene" && state.scene) vp.setFloor(A.floorView(state.level, state.scene)); });
 watch(() => state.mesh, (m) => vp?.setMeshEdit(m ? clone(m) : null), { deep: true });

@@ -17,6 +17,8 @@ export { createProps } from "./scene/props.js";
 export { animator, animationsOf, defaultAnimation, animationLength, playAnimation, STILL } from "./scene/animations.js";
 export { buildRooms, WALL_STYLE } from "./scene/rooms.js";
 export { LIGHTING, CAMERA_FOV, lightingOf, createLighting, buildLights, camerasOf, mainCamera, cutAt, cameraPose, cameraAt } from "./scene/lighting.js";
+export { SKY_KINDS, HDRIS, SKY_DEFAULTS, ENVIRONMENT_DEFAULTS, FOG_DEFAULTS, NIGHT_DEFAULTS, LOOK_PROPS, lookOf, lookAt, lookTracks, lookValue, paintSky, paintedSkyColor, physicalSkyColors } from "./scene/look.js";
+export { createEnvironment, loadHDRI, hdriURL } from "./scene/environment.js";
 export { TIMELINE_PROPS, restOf, thingTracks, timelineTime, timelineCamera, timelineRoutine, timelinePlayer, personSteps, clipTarget, valueAt, trackFor, localTrack, castStart } from "./scene/timeline.js";
 export { SCRIPT_NODES, SCRIPT_GROUPS, boxesFor, nodeSettings, fill, refsOf, inputsOf, inputValues, outsOf, insOf, endingsOf, missingFields, validateScript, runScript, scriptToJs, seededRandom, clothesOf } from "./scene/script.js";
 export { FORMAT as SCENE_FORMAT, resolveScene, validateScene, upgradeScene, walkGraph, roomAt, placer, reframe, splitStays, walkRoute, stayGaps } from "./scene/data.js";

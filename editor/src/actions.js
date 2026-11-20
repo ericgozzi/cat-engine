@@ -1945,7 +1945,8 @@ export function trackTargets(s = state.scene) {
   const cams = camerasOf(s).map((c) => ({ target: c.name, label: `camera ${c.name}`, person: false, camera: true }));
   if (!cams.length) cams.push({ target: "camera", label: "The camera", person: false, camera: true });   // (an older timeline's)
   return [...(s.rooms ? [] : cast), ...locals, ...things.filter((x) => !cams.some((c) => c.target === x.target)), ...cams,
-    ...(camerasOf(s).length > 1 ? [{ target: "cuts", label: "Cuts", person: false, cuts: true }] : [])];
+    ...(camerasOf(s).length > 1 ? [{ target: "cuts", label: "Cuts", person: false, cuts: true }] : []),
+    { target: "look", label: "The look", person: false, look: true }];   // (:cloud-sun: its sky, HDRI, fog, night: LOOK_PROPS)
 }
 /** A new track: someone's (clips), a thing's (keys of one of its settings: prop), the camera's (keys). */
 export function addTrack(target, prop = "turnY") {
@@ -2451,6 +2452,35 @@ export function setLighting(which, patch, what = `the ${which}`) {
     for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete o[k]; else o[k] = Array.isArray(v) ? v3(v) : v; }
     if (!Object.keys(o).length) delete L[which];
     if (!Object.keys(L).length) delete s.lighting;
+  });
+}
+// ── :cloud-sun: The scene's look (engine/scene/look.js): its sky, the HDRI's light all round, fog, night ──
+/**
+ * look[part] patched (part: "sky" | "environment" | "fog" | "night"; a key undefined or "": gone; patch null: the whole
+ * part gone). What's left empty goes, the look too.
+ */
+export function setSceneLook(part, patch, what = `the look's ${part}`) {
+  change(what, (s) => {
+    const L = (s.look ??= {});
+    if (patch === null) delete L[part];
+    else {
+      const o = (L[part] ??= {});
+      for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete o[k]; else o[k] = typeof v === "number" ? Math.round(v * 1000) / 1000 : v; }
+      if (!Object.keys(o).length) delete L[part];
+    }
+    if (!Object.keys(L).length) delete s.look;
+  });
+}
+/** A key of one of the look's numbers (prop: "fog.far"…, engine LOOK_PROPS) at a moment: a track { target: "look", prop }. */
+export function keySceneLook(prop, value, at) {
+  if (!tlOf(state.scene)) return status("No timeline yet: :clapperboard: Timeline, then ＋ Timeline", false);
+  if (typeof value !== "number") return status(`${prop}: nothing to key (the look has none of it)`, false);
+  change(`keyed the look's ${prop} at ${rt(at)} s`, (s) => {
+    const tracks = (tlOf(s).tracks ??= []);
+    let tr = tracks.find((x) => x.target === "look" && x.prop === prop);
+    if (!tr) tracks.push((tr = { target: "look", prop, keys: [] }));
+    const v = Math.round(value * 1000) / 1000, same = tr.keys.findIndex((k) => Math.abs(k[0] - at) < 0.02);
+    if (same >= 0) tr.keys[same][1] = v; else tr.keys.push([rt(at), v]);
   });
 }
 const freeLightName = (s, base) => { const names = new Set([...(s.lights || []).map((l) => l.name), ...(s.parts || []).map((p) => p.name), ...(s.layout || []).map((it) => it.name)]); let n = 1; while (names.has(`${base}${n}`)) n++; return `${base}${n}`; };

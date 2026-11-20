@@ -282,7 +282,8 @@ world.time("now");                        // the real time, and it keeps followi
 ```
 
 The sun moves across the sky, turns orange, sets, and the moon comes up. `world.night` tells you how dark it is, from 0
-(day) to 1 (night).
+(day) to 1 (night). A scene with a look (its sky, fog, HDRI: [scene-format.md](scene-format.md#the-look)) follows it:
+the sky darkens, stars, the moon and fireflies come out. `open()` waits for its HDRI and sky before it returns.
 
 ### Weather and windows
 
