@@ -13,6 +13,7 @@ const url = (p) => pathToFileURL(join(three, p)).href;
 registerHooks({
   resolve(spec, ctx, next) {
     if (spec === "three") return { url: url("build/three.module.js"), shortCircuit: true };
+    if (spec === "three/webgpu" || spec === "three/tsl") return { url: url(`build/three.${spec.slice(6)}.js`), shortCircuit: true };
     if (spec.startsWith("three/addons/")) return { url: url("examples/jsm/" + spec.slice(13)), shortCircuit: true };
     return next(spec, ctx);
   },

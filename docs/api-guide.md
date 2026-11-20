@@ -469,6 +469,13 @@ img.src = url;   // a PNG, see-through around them
 An app that draws the scene itself gives `createWorld` its renderer (`{ renderer }`) for snapshots, and draws through
 `world.camera.view` (the flat camera, or a shot's): `renderer.render(scene, world.camera.view)`.
 
+The engine draws with three's `WebGPURenderer` (WebGPU, or WebGL 2 where there's none) when the page's import map
+has `"three/webgpu"`, else with the `WebGLRenderer`. An app's own renderer can be the engine's, with its colours,
+shadows and quality: `createRenderer({ canvas, quality: "auto" })` from `cat-engine/core/renderer.js`; wait for
+`renderer.ready` before the first picture. A picture of a view is drawn and taken at once (WebGPU keeps no frame to
+read later): `await picture(renderer, scene, camera)` → a PNG Blob. `?renderer=webgl` in the page's address draws
+with the WebGLRenderer, to compare.
+
 ---
 
 ## 10. Every frame

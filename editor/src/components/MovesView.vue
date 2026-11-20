@@ -10,6 +10,7 @@
 import { wrapAngle } from "@engine/characters/skeleton.js";
 import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import * as THREE from "three";
+import { createRenderer } from "@engine/core/renderer.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { buildCharacter, playMove, basePose, applyPose, CHANNELS, SKELETONS, normalizeLook, defaultLook, MOVE_LIST } from "@engine/index.js";
@@ -409,11 +410,7 @@ function keys(e) {
 }
 
 onMounted(() => {
-  renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.shadowMap.enabled = true;
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
+  renderer = createRenderer({ quality: "high" });   // (engine/core/renderer.js: WebGPU, or WebGL)
   el.value.appendChild(renderer.domElement);
   scene = new THREE.Scene();
   scene.background = new THREE.Color("#FBF6EA");

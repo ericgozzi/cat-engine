@@ -7,6 +7,7 @@
 // turned or cut-out one (engine/workshops/outline.js), points and faces to model or sculpt for a poly one (engine/workshops/meshedit.js).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createRenderer } from "../core/renderer.js";
 import { status, showError, hideError, connect, esc, vscode, dirOf, loadEngine, pic } from "./common.js";
 import { badgeOf } from "../core/badge.js";
 import { createMover, saveProps } from "./edit3d.js";
@@ -26,11 +27,7 @@ const idOf = (label, max = 30, or = "asset") => (label.normalize("NFD").replace(
 
 // ── Three.js: the stage ──
 const canvas = $("#c");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
+const renderer = createRenderer({ canvas, exposure: 1.05, quality: "high" });   // (engine/core/renderer.js: WebGPU, or WebGL)
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#FBF6EA");
 scene.add(new THREE.HemisphereLight("#FFFFFF", "#D9CBB8", 1.6));

@@ -118,7 +118,7 @@ function build(out = "dist") {
   // three.js: the module and the addons the engine uses, with what they import
   const addons = new Set();
   for (const file of files(join(lib, NAME))) for (const m of readFileSync(file, "utf8").matchAll(/["']three\/addons\/([^"']+)["']/g)) addons.add(m[1]);
-  const wanted = [join(three, "build/three.module.js"), ...[...addons].map((a) => join(three, "examples/jsm", a))], seen = new Set();
+  const wanted = [join(three, "build/three.module.js"), join(three, "build/three.webgpu.js"), join(three, "build/three.tsl.js"), ...[...addons].map((a) => join(three, "examples/jsm", a))], seen = new Set();
   while (wanted.length) {
     const file = wanted.pop();
     if (seen.has(file)) continue;

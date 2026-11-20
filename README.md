@@ -141,7 +141,8 @@ buttons, examples and a script of your own to run and keep.
 | `registry.js` | what the engine knows about: wardrobe, animations, assets, meshes, the cast. `register(…)` adds to it |
 | `looks.js` | a look `{ animal, fur, top, topColor, pants, pantsColor, hat, acc }`: `normalizeLook`, `randomLook`, `lookKey`… (no three.js) |
 | `core/kit.js` | shapes: `box`, `cyl`, `sphere`, `rod`, `group`, shared materials (`mat`) and geometries (`sharedGeometry`: the same shape and size, the same geometry; `userData.shared`: never change one in place, copy it), `disposeTree(root)` (frees what is only that tree's) |
-| `core/stage.js` | `createStage(el, { fit, target })`: renderer, an isometric camera, a gentle orbit, taps (`userData.tap`), a frame loop |
+| `core/renderer.js` | `createRenderer({ canvas, quality })`: the one renderer (WebGPU, else WebGL), `picture()`, quality levels |
+| `core/stage.js` | `createStage(el, { fit, target, quality })`: renderer, an isometric camera, a gentle orbit, taps (`userData.tap`), a frame loop |
 | `core/parts.js`, `core/mesh.js` | an asset's parts (shapes, meshes, text, pictures, lights, someone) → 3D |
 | `core/sun.js` | `sunAt(date, latitude)`: where the sun is (no three.js) |
 | `characters/character.js` | `buildCharacter(parent, kind, look)`, the body on the skeleton's bones (`c.bones`), poses (`basePose`, `poseFor`, `walkPose`, `blendPose`, `applyPose`), animations (`playMove`: keys + waves), `showHolds` |

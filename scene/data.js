@@ -631,7 +631,7 @@ export function upgradeScene(json) {
 }
 
 // ── Checking a file ─────────────────────────────────────────────────────────
-const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "levels", "roads", "fences", "columns", "beams", "terraces", "pools", "beds", "driveOn", "dims", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
+const KNOWN = new Set(["format", "id", "emoji", "badge", "label", "about", "view", "ground", "levels", "roads", "fences", "columns", "beams", "terraces", "pools", "beds", "driveOn", "dims", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
   "groups", "parts", "meshes", "assets", "materials", "locals", "steps", "steps2", "solo", "props", "paths", "spots", "places", "motions", "timeline",
   "build", "routine"]);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);

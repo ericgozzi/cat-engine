@@ -549,7 +549,7 @@ async function exportScene(req, res) {
       '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
       `<title>${esc(title)}</title>`,
       '<link rel="icon" href="data:,">',
-      `<script type="importmap">${JSON.stringify({ imports: { three: `https://cdn.jsdelivr.net/npm/three@${three}/build/three.module.js`, "three/addons/": `https://cdn.jsdelivr.net/npm/three@${three}/examples/jsm/`,
+      `<script type="importmap">${JSON.stringify({ imports: { three: `https://cdn.jsdelivr.net/npm/three@${three}/build/three.module.js`, "three/webgpu": `https://cdn.jsdelivr.net/npm/three@${three}/build/three.webgpu.js`, "three/tsl": `https://cdn.jsdelivr.net/npm/three@${three}/build/three.tsl.js`, "three/addons/": `https://cdn.jsdelivr.net/npm/three@${three}/examples/jsm/`,
         [NAME]: `./${inEngine("api/index.js")}`, [`${NAME}/`]: `./${inEngine("")}` } })}</script>`,
       "<style>html,body{margin:0;height:100%;background:#FBF6EA;font:14px system-ui,sans-serif;color:#1F2433}#view{position:fixed;inset:0}",
       ".bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;background:#FFFFFFEE;border-radius:999px;padding:6px 16px;box-shadow:0 1px 6px #0002}",

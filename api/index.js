@@ -43,6 +43,7 @@ export async function open(el, scene, { latitude = 47.4, time, around = Infinity
     target: view.target ? [view.target[0] - cx, view.target[1], view.target[2] - cz] : [0, 0.6, 0],   // (the scene's middle is the stage's)
     azRange: (around * Math.PI) / 180,
   });
+  await stage.renderer.ready;   // (WebGPU: its device, a moment; engine/core/renderer.js)
   const { camera, controls } = stage;
   const world = createWorld(json, { latitude, sun: stage.sun, sky: stage.hemi, camera, controls, lighting, renderer: stage.renderer });
   const loaded = world.three.loaded;

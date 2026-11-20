@@ -5,19 +5,12 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { disposeTree } from "./kit.js";
 import { withEmoji } from "./emoji.js";
+import { createRenderer } from "./renderer.js";
 
 const POLAR = 0.96; // same view angle as the apartment
 
-export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], azRange = 0.75 } = {}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.localClippingEnabled = true;   // (an interior's walls are cut by planes of their own)
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
-  renderer.localClippingEnabled = true;
+export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], azRange = 0.75, quality = "auto" } = {}) {
+  const renderer = createRenderer({ alpha: true, exposure: 1.05, quality });   // (core/renderer.js: WebGPU, or WebGL)
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -44,7 +37,7 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
   const sun = new THREE.DirectionalLight("#FFF1DC", 2.4);
   sun.position.set(-8, 18, 10);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(renderer.quality.shadowSize);
   Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 60 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;

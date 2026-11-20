@@ -7,6 +7,7 @@
 // flat: on the outside walls' tops; showRoofs(false) to look in) and straight stairs, solid steps from the floor up.
 import * as THREE from "three";
 import { box, mat, floorTexture, FLOOR_PATTERNS } from "../core/kit.js";
+import { ClippingGroup } from "../core/renderer.js";
 import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
 import { levelOf, levelsOf, floorHeight, wallHeight, stairsRise, stairsSteps, wallJoins, wallThickness, roomPoints, insidePolygon, stairsLayout } from "./data.js";
 import { railingAlong } from "./fences.js";
@@ -158,7 +159,7 @@ export function buildRooms(root, json, rooms, center) {
     const show = WALL_SHOWS.includes(w.show) ? w.show : WALL_SHOWS.includes(S.show) ? S.show : "auto";
     const mode = show === "auto" ? (ext ? "cutaway" : "cut") : show;
     const cutH = Math.min(H, w.cutH ?? S.cutH ?? (show === "auto" && ext ? S.rimH : L.intH));
-    const g = tag(new THREE.Group(), w.level);
+    const g = tag(new ClippingGroup(), w.level);   // (WebGPU cuts it by the group's plane, WebGL by its materials')
     g.position.set(a.x, L.y, a.y);
     g.rotation.y = -Math.atan2(dir.y, dir.x);
     g.userData.wall = index;   // (which wall: the editor picks walls by it)
@@ -166,6 +167,8 @@ export function buildRooms(root, json, rooms, center) {
     // its own materials (its own cut): the wall's, the window frames', the glass (kept like the scene's glass)
     const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
     const own = (m) => { const c = m.clone(); c.clippingPlanes = [plane]; c.clipShadows = true; return c; };
+    g.clippingPlanes = [plane];
+    g.clipShadows = true;
     // each side: the room it looks into (just past its middle that side), its wall's colour or material
     const mid = [(a.x + b.x) / 2, (a.y + b.y) / 2], nl = [-dir.y, dir.x], hw0 = t / 2 + 0.25;
     const leftRoom = roomBeside(w, [mid[0] + nl[0] * hw0, mid[1] + nl[1] * hw0]), rightRoom = roomBeside(w, [mid[0] - nl[0] * hw0, mid[1] - nl[1] * hw0]);

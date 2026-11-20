@@ -33,6 +33,7 @@ import { loadScene, buildGround, groundHeight, placer, defaultLook, TIMELINE_PRO
 import { createMover } from "@engine/workshops/edit3d.js";
 import { createMeshView } from "./meshview.js";
 import { iconSvg } from "./icons.js";
+import { createRenderer } from "@engine/core/renderer.js";
 
 const ARCH_KINDS = ["column", "beam", "terrace", "pool", "bed"];   // (:construction: engine/scene/outdoor.js)
 const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C", BLUE = "#3D7DCA";
@@ -61,12 +62,7 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
  * clicked on a wall, so far along it (m from a).
  */
 export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPick, onMeshMoved, onBox, onBatch, onModal, onMenu, onOpening, onSculpt }) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.localClippingEnabled = true;   // (the walls' cuts)
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const renderer = createRenderer({ alpha: true, quality: "high" });   // (engine/core/renderer.js: WebGPU, or WebGL)
   el.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -945,7 +941,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     }
   }
   // drawing: a dot where the next point goes, and a line (a wall) or an outline (a room) from the first one
-  const draftLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: RED, depthTest: false }));
+  const draftLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: RED, depthTest: false }));
   draftLine.renderOrder = 9;
   const cursor = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), flat(RED));
   cursor.renderOrder = 9;
@@ -1034,7 +1030,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const snapRing = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.14, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: YELLOW, depthTest: false, transparent: true }));
   snapRing.renderOrder = 12;
   snapRing.userData.overlay = true;
-  const snapGuides = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: "#2FA6C9", dashSize: 0.12, gapSize: 0.08, depthTest: false }));
+  const nowhere = () => new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);   // (a line with no points yet: WebGPU wants its attributes there)
+  const snapGuides = new THREE.LineSegments(nowhere(), new THREE.LineDashedMaterial({ color: "#2FA6C9", dashSize: 0.12, gapSize: 0.08, depthTest: false }));
+  snapGuides.computeLineDistances();
+  snapGuides.visible = false;
   snapGuides.renderOrder = 11;
   snapGuides.userData.overlay = true;
   world.add(snapRing, snapGuides);
@@ -1044,7 +1043,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (snapRing.visible) { snapRing.position.set(info.at[0], y, info.at[1]); snapRing.scale.setScalar(Math.max(0.6, s)); snapRing.material.color.set(info.kind === "point" ? "#F08A00" : "#1E88C9"); }
     const pts = on ? info.guides.flatMap(([a, b]) => [new THREE.Vector3(a[0], y, a[1]), new THREE.Vector3(b[0], y, b[1])]) : [];
     snapGuides.geometry.dispose();
-    snapGuides.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+    snapGuides.geometry = pts.length ? new THREE.BufferGeometry().setFromPoints(pts) : nowhere();
     snapGuides.computeLineDistances();
     snapGuides.visible = pts.length > 0;
   }

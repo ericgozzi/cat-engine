@@ -29,7 +29,7 @@ const D2R = Math.PI / 180;
  * lighting: { sun: { power, color }, sky: { power, color, ground } } instead of the scene's own (what the editor says).
  * camera, controls: the app's camera and its OrbitControls: world.camera moves them (focus, home, turn, zoom), and has
  * shots (the scene's cameras, someone's close-up): the app draws through world.camera.view.
- * renderer: the app's WebGLRenderer, for world.snapshot (pictures of someone).
+ * renderer: the app's renderer (engine/core/renderer.js createRenderer, or a WebGLRenderer), for world.snapshot (pictures of someone).
  */
 export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting, camera, controls, renderer } = {}) {
   const scene = new THREE.Scene();

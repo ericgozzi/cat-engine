@@ -187,20 +187,37 @@ All of it lives in a scene's new **`look`** block (and per camera, for filters),
 ```
 
 ### Phase 5: The renderer switch
-- [ ] One place makes the renderer (`core/renderer.js`): `WebGPURenderer` (WebGL2 fallback), the colour space, tone
+- [x] One place makes the renderer (`core/renderer.js`): `WebGPURenderer` (WebGL2 fallback), the colour space, tone
       mapping and shadows as today; [core/stage.js](../core/stage.js), the scene view and the editor viewport use it.
-- [ ] Renderer creation is async (`await renderer.init()`): the stage and `open()` wait for it.
-- [ ] Check what changes: clipping planes (interiors), `ShadowMaterial`, line materials, canvas textures, sprites,
+- [x] Renderer creation is async (`await renderer.init()`): the stage and `open()` wait for it.
+- [x] Check what changes: clipping planes (interiors), `ShadowMaterial`, line materials, canvas textures, sprites,
       the editor's helpers and `TransformControls`.
-- [ ] **Quality levels** (rule 6) start here: pixel ratio, shadow map size, shadow type.
+- [x] **Quality levels** (rule 6) start here: pixel ratio, shadow map size, shadow type.
 
-*First look (2026-11-20):* with "three" mapped to `three.webgpu.js` (its classes are the same as `three.module.js`'s),
-the starter park drew through `WebGPURenderer` on the WebGPU backend in Electron 45's Chromium with no errors and no
-change to the engine's materials, canvas textures (emoji) or clipping. Two differences to settle: `scene.background`
-goes through tone mapping there (the cream background came out grey), and the shadows were a little lighter. Six
-places make a renderer today (`core/stage.js`, `scene/player.js`, the editor's `viewport.js`, `thumbs.js`,
-`MovesView.vue`, and the workshops' `assets.js` / `characters.js`); `thumbs.js` and the player rely on
-`preserveDrawingBuffer` for pictures, which WebGPU has no equivalent of (read the frame back instead).
+**Done 2026-11-20, with these differences from the plan:**
+- `createRenderer()` makes the renderer at once (no await): `three/webgpu` is loaded when `core/renderer.js` is (a
+  top-level await), so `createStage`, `createPlayer` and the editor's views keep their plain calls; `renderer.ready`
+  is the promise to wait for before drawing a picture (`open()` and `world.snapshot` wait for it). A page whose import
+  map has no `three/webgpu` gets the WebGLRenderer, as before (an app's own pages: nothing to change). The server adds
+  `three/webgpu` to a page's import map from the same place as its `three` (one `three.core.js`); the site build and
+  an exported page carry it. `?renderer=webgl` (or `webgl2`: WebGPURenderer's WebGL 2 backend) in a page's address,
+  or `SETTINGS.renderer`, picks one.
+- What WebGPURenderer does differently, made the same: it tone-maps the whole frame, the background colour too, so a
+  colour background is drawn through ACES's exact inverse (`untoneMapped`, tested); it ignores a material's
+  `clippingPlanes` and clips by `ClippingGroup`s instead, so each wall is one (`core/renderer.js` gives
+  `ClippingGroup`, a plain group without WebGPU) with the same plane as its materials; its viewport counts from the
+  top (`world.snapshot` reads that corner); there's no `preserveDrawingBuffer`, so pictures are drawn and taken at
+  once (`player.picture()`, `picture()`, the browser's thumbnails); lines with no points yet need a position.
+- Quality: `low` (phones: pixel ratio 1, 1024 shadows, no antialias), `medium`, `high`, `auto`. Only the stage and the
+  player use `auto`; the editor's views are `high`.
+- The cost: `three.webgpu.js` is 2.3 MB (three.module.js and three.core.js together 2.1 MB), loaded by every page
+  that has it in its import map. If that's too much for phones, the stage could ask for `webgl` there.
+- Checked in Electron 45 (Chromium), each page on WebGPU, on WebGPURenderer's WebGL 2 backend and on the old
+  WebGLRenderer, compared pixel by pixel: the editor (the park, the cafe with its cut walls, an asset, an animation)
+  and the three workshops differ by 0.02–2.4 % of their pixels, at edges (antialiasing) and where people walk (they
+  were caught at other moments), with no errors in the console. Pictures: `world.snapshot`, `player.picture()` and the
+  browser's thumbnails come out the same on both. Not checked: dragging with the gizmo (`TransformControls`) and
+  recording a video (`captureStream`) on WebGPU.
 
 *Done when:* every starter scene and workshop looks as before (compared by screenshot) in Chrome with WebGPU and with
 WebGPU turned off.

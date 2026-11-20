@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { config, loadEngine, fileIn, pic } from "./common.js";
+import { createRenderer } from "../core/renderer.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -36,11 +37,7 @@ const LINEUPS = { hat: "Hats", top: "Tops", pants: "Trousers", acc: "Extras", an
 
 // ── Three.js: the stage ──
 const canvas = $("#c");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
+const renderer = createRenderer({ canvas, exposure: 1.05, quality: "high" });   // (engine/core/renderer.js: WebGPU, or WebGL)
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#FBF6EA");
 scene.add(new THREE.HemisphereLight("#FFFFFF", "#D9CBB8", 1.6));

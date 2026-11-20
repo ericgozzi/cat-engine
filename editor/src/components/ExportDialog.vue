@@ -44,7 +44,7 @@ function download(blob, name) {
 function picture() {
   player.pause();
   player.seek(Number(from.value) || 0);
-  player.canvas.toBlob((b) => { download(b, `${id()}-${(+from.value).toFixed(1)}s.png`); status(`:camera: ${id()}.png`); }, "image/png");
+  player.picture("image/png").then((b) => { download(b, `${id()}-${(+from.value).toFixed(1)}s.png`); status(`:camera: ${id()}.png`); }, (e) => status(`No picture: ${e.message}`, false));
 }
 // :clapperboard: it plays from the moment chosen, recorded as it goes (real time)
 function video() {

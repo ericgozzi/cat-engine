@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { loadScene } from "./build.js";
+import { createRenderer } from "../core/renderer.js";
 import { resolveScene, splitStays, walkRoute } from "./data.js";
 import { toData } from "./kit.js";
 import { trackFor, personSteps, castStart, timelineTime } from "./timeline.js";
@@ -41,18 +42,15 @@ export function withCast(json, cast = []) {
 
 /**
  * createPlayer(container, json, { cast, size, view, follow, background }) → { canvas, renderer, camera, controls,
- *   play(), pause(), seek(t), time, playing, setSize(w, h), setView({ at, look }), view(), render(), dispose() }
+ *   play(), pause(), seek(t), time, playing, setSize(w, h), setView({ at, look }), view(), render(), picture(type), dispose() }
+ * picture(type = "image/png"): what it shows now, drawn and taken at once → a Blob (WebGPU keeps no frame to read later).
  * cast: [{ id, look }] (who's there); size: [w, h] pixels (else the container's, following it); view: where the camera
  * starts ({ at, look, fov }; else the scene's camera, else it looks at all of it); follow: the timeline's camera, if it
  * has one, while it plays. The sun and the sky: the scene's lighting.
  */
 export function createPlayer(container, json, { cast = [], size = null, view = null, follow = true, background = "#FBF6EA", lights = null } = {}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  renderer.localClippingEnabled = true;   // (the walls' cuts)
-  renderer.setPixelRatio(size ? 1 : Math.min(devicePixelRatio, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const renderer = createRenderer({ quality: size ? "high" : "auto" });   // (core/renderer.js: WebGPU, or WebGL)
+  if (size) renderer.setPixelRatio(1);
   container.appendChild(renderer.domElement);
   const canvas = renderer.domElement;
   canvas.style.display = "block";
@@ -129,6 +127,11 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
 
   return {
     canvas, renderer, camera, controls, scene,
+    async picture(type = "image/png") {
+      await renderer.ready;
+      render();
+      return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error("no picture"))), type));
+    },
     get time() { return t; },
     get playing() { return playing; },
     /** The timeline's length (s), or null (it has none). */

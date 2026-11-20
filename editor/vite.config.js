@@ -45,6 +45,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^three$/, replacement: join(THREE, "build", "three.module.js") },
+      { find: /^three\/(webgpu|tsl)$/, replacement: join(THREE, "build", "three.$1.js") },
       { find: /^three\/addons\/(.*)$/, replacement: join(THREE, "examples", "jsm", "$1") },
       { find: /^@engine\/(.*)$/, replacement: join(ENGINE, "$1") },
       // the engine by its name (a project's content/index.js imports it): this engine, so a project needs no

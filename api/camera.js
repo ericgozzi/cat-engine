@@ -406,6 +406,7 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
  */
 export async function snapshot(world, renderer, target, { shot = "portrait", from = "front", zoom = 1, raise = 0, size = 256, alone = false, background = null, as = "dataURL", type = "image/png" } = {}) {
   if (!renderer) throw new Error("world.snapshot needs a screen: open(…), or createWorld(json, { renderer })");
+  await renderer.ready;   // (the engine's renderer: drawn and read in one go, once it can draw)
   const person = typeof target === "string" ? world.characters.find((p) => p.name === target) : target?.three?.head ? target : null;
   const seen = world.camera?.view, dir = seen ? seen.getWorldDirection(new THREE.Vector3()).negate() : null;
   const pose = shotPose(world, target, { shot, from, zoom, raise }, dir);
@@ -440,7 +441,7 @@ export async function snapshot(world, renderer, target, { shot = "portrait", fro
     renderer.render(scene, cam);
     const g = outC.getContext("2d");
     if (background) { g.fillStyle = background; g.fillRect(0, 0, size, size); }
-    g.drawImage(renderer.domElement, 0, buf.y - px, px, px, 0, 0, size, size);
+    g.drawImage(renderer.domElement, 0, renderer.isWebGPU ? 0 : buf.y - px, px, px, 0, 0, size, size);   // (WebGPU's viewport is counted from the top)
   } finally {
     for (const o of hidden) o.visible = true;
     for (const o of inWay) o.visible = true;
