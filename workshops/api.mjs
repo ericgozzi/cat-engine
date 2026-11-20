@@ -5,7 +5,7 @@
 import { readFile, writeFile, unlink, cp, rm, mkdir, readdir } from "node:fs/promises";
 import { watch, existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
 import { execFile } from "node:child_process";
-import { basename, join, normalize, relative, sep } from "node:path";
+import { basename, isAbsolute, join, normalize, relative, sep } from "node:path";
 import { setJson, writeJson } from "./jsonfile.mjs";
 import { validateScene } from "../scene/data.js";
 import { badgeOf, badgeFrom, badgeText } from "../core/badge.js";
@@ -519,7 +519,14 @@ async function toJson(req, res) {
 // POST /__export { file: "scenes/islands/pottery.json" }: a web page that plays the scene, in exports/<its id>/: the
 // engine (not its editor, workshops or docs), the project's setup and content, the pictures the scene shows, the scene
 // (scene.json), a page (index.html, play.js: engine/scene/player.js). Open it with any static server, or put it online.
-const SKIP = new Set(["editor", "workshops", "docs", "node_modules", "server.mjs", "exports", ".git", "test"]);
+// (nor the desktop app: it's the editor too, and its installer is 130 MB)
+const SKIP = new Set(["editor", "workshops", "docs", "node_modules", "server.mjs", "exports", ".git", ".github", "test", "desktop"]);
+// Where the engine goes in an export: where it is in the project (node_modules/cat-engine, or a folder of it), else
+// (an engine outside the project: the desktop app's own, one linked from elsewhere) node_modules/cat-engine. Never out
+// of the export: its path from the project would climb out of it (../../…).
+const OUTSIDE = ENGINE === ".." || ENGINE.startsWith("../") || isAbsolute(ENGINE);
+const EXPORTED_ENGINE = SOLO ? "." : OUTSIDE ? `node_modules/${NAME}` : ENGINE;
+const inExport = (p) => (SOLO ? p : `${EXPORTED_ENGINE}/${p}`);
 async function exportScene(req, res) {
   let body;
   try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
@@ -533,8 +540,10 @@ async function exportScene(req, res) {
     // (the last export goes; a folder that's in use, say a server shows it: what's in it goes)
     await rm(out, { recursive: true, force: true }).catch(async () => { for (const f of await readdir(out)) await rm(join(out, f), { recursive: true, force: true }); });
     await mkdir(out, { recursive: true });
-    const copy = (from) => cp(join(ROOT, from), join(out, from), { recursive: true, filter: (src) => !SKIP.has(src.split(/[\\/]/).pop()) });
-    await copy(ENGINE);
+    const keep = { recursive: true, filter: (src) => !SKIP.has(src.split(/[\\/]/).pop()) };
+    // (a project's own folder, by its path in it: nothing from outside it, nowhere outside the export)
+    const copy = (from) => (from.split(/[\\/]/).includes("..") || isAbsolute(from) ? Promise.resolve() : cp(join(ROOT, from), join(out, from), keep));
+    await cp(engineDir(ROOT), join(out, EXPORTED_ENGINE), keep);
     if (CONFIG.setup) await copy(CONFIG.setup);
     if (CONFIG.project) await copy(CONFIG.project);
     for (const d of new Set(Object.values(CONFIG.content))) if (!inPackage(d) && !SOLO && existsSync(join(ROOT, d)) && !isScene(`${d}/x`)) await copy(d);
@@ -554,7 +563,7 @@ async function exportScene(req, res) {
       `<title>${esc(title)}</title>`,
       '<link rel="icon" href="data:,">',
       `<script type="importmap">${JSON.stringify({ imports: { three: `https://cdn.jsdelivr.net/npm/three@${three}/build/three.module.js`, "three/webgpu": `https://cdn.jsdelivr.net/npm/three@${three}/build/three.webgpu.js`, "three/tsl": `https://cdn.jsdelivr.net/npm/three@${three}/build/three.tsl.js`, "three/addons/": `https://cdn.jsdelivr.net/npm/three@${three}/examples/jsm/`,
-        [NAME]: `./${inEngine("api/index.js")}`, [`${NAME}/`]: `./${inEngine("")}` } })}</script>`,
+        [NAME]: `./${inExport("api/index.js")}`, [`${NAME}/`]: `./${inExport("")}` } })}</script>`,
       "<style>html,body{margin:0;height:100%;background:#FBF6EA;font:14px system-ui,sans-serif;color:#1F2433}#view{position:fixed;inset:0}",
       ".bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;background:#FFFFFFEE;border-radius:999px;padding:6px 16px;box-shadow:0 1px 6px #0002}",
       ".bar button{border:0;background:none;font-size:18px;cursor:pointer}.bar code{color:#6B6F7B}</style>",
@@ -563,9 +572,9 @@ async function exportScene(req, res) {
     ].join("\n"));
     await writeFile(join(out, "play.js"), [
       `// ${title}: the scene (scene.json) played by the engine (engine/scene/player.js). Exported by the scene editor.`,
-      CONFIG.setup ? `import "./${CONFIG.setup}";   // the project's own cast and more` : `import "./${inEngine("content/index.js")}";`,
+      CONFIG.setup ? `import "./${CONFIG.setup}";   // the project's own cast and more` : `import "./${inExport("content/index.js")}";`,
       ...(CONFIG.project ? [`import "./${CONFIG.project}";   // the project's own content`] : []),
-      `import { createPlayer, defaultLook } from "./${inEngine("index.js")}";`,
+      `import { createPlayer, defaultLook } from "./${inExport("index.js")}";`,
       "",
       'const json = await fetch("./scene.json").then((r) => r.json());',
       `const cast = ${JSON.stringify((CONFIG.cast || []).map((c) => c.id))}.map((id) => ({ id, look: defaultLook(id) }));`,

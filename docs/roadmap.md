@@ -261,6 +261,10 @@ WebGPU turned off.
 - Fixed on the way: Vite took `new URL("../", import.meta.url)` for an asset and pointed it at the package's entry,
   so the engine's own pictures (`src: "engine/…"`) didn't load in the editor (`core/parts.js`); both files now go
   through a name.
+- Fixed after it (2026-11-20): Export, for a project whose engine is outside it (the desktop app's projects: the
+  engine is the app's), copied the engine to its path from the project (`../../…`), out of the export and anywhere on
+  the disk, and the page pointed there. The engine now goes in the export's `node_modules/cat-engine/` (where it is
+  in the project, if it's inside it), without `desktop/` either (the app and its installer); `test/export.test.mjs`.
 - Checked: `test/look.test.mjs` (defaults, validation, keys, the painted sky, the HDRIs read by three, the drawing on
   and off); the editor's Look workspace in Electron (painted, physical, HDRI, night with stars and fireflies; Graphite
   and Storybook; 1600 and 1280 px; WebGPU and WebGL), `open()`'s flat stage and the player, each on WebGPU and WebGL.
