@@ -6,6 +6,7 @@ import * as A from "./actions.js";
 import { nextTick } from "vue";
 import { state, undo, redo, select, picked, pickMany, batch, open, hidePicked, hideOthers, showAll, status, tlOf } from "./store.js";
 import { view } from "./viewapi.js";
+import { menuEntries, runEntry } from "./plugins.js";
 import { LIBRARY } from "@engine/index.js";
 import { badgeOf } from "@engine/core/badge.js";
 import { KIND_ICON } from "./icons.js";
@@ -204,7 +205,9 @@ export function allCommands() {
     ...state.materials.map((m) => ({ badge: badgeOf(MATERIALS[m.id]) || { icon: KIND_ICON.material }, label: m.id, file: m.file, keys: "material" })),
     ...state.characters.map((c) => ({ badge: { icon: KIND_ICON.character }, label: c.id, file: c.file, keys: "character" })),
   ].filter((o) => o.file !== state.file).map((o) => ({ group: ":folder-open: Open", badge: o.badge, label: `Open: ${o.label}`, keys: o.keys, run: () => open(o.file) }));
-  return [...list, ...adds, ...opens];
+  // (every plugin's buttons, whatever menu they're in: docs/plugins.md)
+  const plugged = menuEntries("search").map((x) => ({ group: `:puzzle: ${x.plugin}`, icon: x.entry.icon, label: x.entry.label, keys: x.entry.keys || "", run: () => runEntry(x) }));
+  return [...list, ...plugged, ...adds, ...opens];
 }
 
 // ── right-click: what can be done with what's picked (or, nothing picked: adding, picking, the view) ──

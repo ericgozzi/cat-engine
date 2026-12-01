@@ -5,6 +5,7 @@
 import { computed } from "vue";
 import { state } from "../store.js";
 import { view } from "../viewapi.js";
+import { componentOf } from "../plugins.js";
 import { PANELS, titleOf, front, startDrag, popOut, closePanel, dockBack, tabItems, windows, drag } from "../panels.js";
 import Outliner from "./Outliner.vue";
 import Properties from "./Properties.vue";
@@ -43,7 +44,7 @@ const win = computed(() => (inWin.value ? windows.find((w) => w.id === props.sta
       <button v-else-if="win" class="dk" title="Back into the editor, where it was" aria-label="Back into the editor" @click="dockBack(win)"><Icon name="panel-bottom-close" :size="13" /> <span class="t">Back</span></button>
     </div>
     <div class="dbody">
-      <component :is="COMPS[on]" v-if="on" :key="on" class="dpanel" />
+      <component :is="COMPS[on] || (PANELS[on]?.entry && componentOf(PANELS[on].entry))" v-if="on" :key="on" class="dpanel" />
       <p v-else class="none">Nothing here for a {{ state.doc || "file" }}: {{ stack.tabs.map(titleOf).join(", ") }} {{ stack.tabs.length > 1 ? "are" : "is" }} for other files. It comes back with them.</p>
     </div>
   </section>

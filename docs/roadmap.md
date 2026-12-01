@@ -694,8 +694,23 @@ features are completely apart: **the core's API is the only contract** between t
       catUIX). `test/plugins.test.mjs` holds the rules (a plugin imports nothing; the core imports no plugin; a field
       is one plugin's). Fences chosen over roads: roads reach into the walking network, world files and the world's
       paving; fences only into the build and the checks. Fences' scene files unchanged; their tests pass as they were.
-- [ ] **The contract, the editor's side**: a plugin's panels, tools and outliner rows (fences' are still the editor's
-      own: `scene/fences.js` says the plugin's names to it till then, the one place the core still names a plugin).
+- **The contract, the editor's side** (decided 2026-12-01 with the user, [docs/plugins.md](plugins.md)): each plugin
+  brings **its own frontend**, its own `.vue` components, and says what it puts in the editor's **slots**: `doc` (a
+  kind of file, a tab: Character, World), `workspace` (a mode: Architecture, Lights, Animate), `panel`, `inspector` (a
+  rail key, or its part for a picked kind), `outliner`, `tool`, `menu` (`top-bar`, `add`, `context`, `search`,
+  `file`, `view-header`), `status`, `viewport`, `settings`, `help`. Its components import only `vue`, `catuix` and
+  `@cat-engine/editor-api` (`useEditor()`: the file, edits with undo, picking, the playhead, the view). A plugin
+  that's off leaves no tab, mode or button, and its code never loads. Steps:
+  - [x] **1. The slots and the editor's api** (2026-12-01): `editor/src/slots.js` (the slots, what each entry needs,
+        `after` / `before`), `editor/src/plugins.js` (finds every `packages/*/editor/index.js`, registers, loads
+        components when first shown), `packages/editor-api`. Shown now: workspaces, panels, the inspector (a rail key,
+        a picked kind), `top-bar` buttons, every button in F3, the status line. Checked live with a plugin made in the
+        page (all five, in both themes; one with a bad entry left out and said). A package is a plugin when its
+        `package.json` says `catEngine` (fences' does).
+  - [ ] 2. Fences' frontend into `packages/fences/editor/` (its tool, inspector part, outliner rows: the `tool` and
+        `outliner` slots shown then); `scene/fences.js` goes.
+  - [ ] 3. Which plugins a project uses: `"plugins"` in `engine.config.json`, Settings → Plugins (a switch each), a
+        one-button plugin; a scene needing one that's off says so and keeps its data.
 - [ ] Then the others, one at a time: roads, outdoor, the look, lights, filters, node materials, architecture,
       characters (the order to decide as each starts).
 

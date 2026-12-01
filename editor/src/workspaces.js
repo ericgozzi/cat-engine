@@ -2,9 +2,10 @@
 // Modeling…). A workspace is what it sets: the view's mode, what's under the view (the library or the timeline), Look.
 // The one in use is the first whose settings are all as the editor is now, so a mode picked another way (the command
 // search) moves the tab too. No state of its own: a tab keeps its mode, its panel and Look (store.js's PER_TAB).
+import { reactive } from "vue";
 import { state } from "./store.js";
 
-export const WORKSPACES = {
+export const WORKSPACES = reactive({   // (reactive: a plugin's workspaces join it: plugins.js)
   scene: [
     { id: "layout", label: "Layout", icon: "armchair", tip: "What's in the scene: place, move and change things (the library: the inspector's Library key)", set: { mode: "things", bottom: "library", look: false } },
     { id: "plan", label: "Plan", icon: "landmark", tip: "Its architecture: walls, rooms, doors, windows, floors, stairs, roofs, roads", set: { mode: "walls", look: false } },
@@ -26,7 +27,7 @@ export const WORKSPACES = {
   character: [{ id: "character", label: "Character", icon: "cat", tip: "Their look: animal, clothes, colours; in a pose", set: {} }],
   move: [{ id: "move", label: "Animation", icon: "person", tip: "Its keys and curves", set: {} }],
   script: [{ id: "script", label: "Script", icon: "script", tip: "Its boxes and arrows, or its code", set: {} }],
-};
+});
 
 /** The workspaces for the file in front. */
 export const workspacesOf = (doc = state.doc) => WORKSPACES[doc] || [];

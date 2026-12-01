@@ -30,10 +30,17 @@ test("the engine comes with its plugins registered: fences", () => {
   assert.ok(!usesPlugin({ walls: [] }, BUILTIN[0]));
 });
 
-test("a plugin imports nothing of the engine (the core hands it what it uses)", () => {
-  for (const pkg of readdirSync(join(ENGINE, "packages"))) {
-    if (pkg === "catuix") continue;   // (the design system: a package, not a plugin)
-    for (const f of files(join(ENGINE, "packages", pkg))) assert.deepEqual(imports(f), [], `${pkg}: ${f} imports`);
+// (a plugin: a package whose package.json says catEngine: { engine, editor? })
+const pluginDirs = () => readdirSync(join(ENGINE, "packages")).filter((d) => { try { return !!JSON.parse(readFileSync(join(ENGINE, "packages", d, "package.json"), "utf8")).catEngine; } catch { return false; } });
+
+test("a plugin's engine part imports nothing of the engine; its frontend only vue, catuix and the editor's api", () => {
+  const dirs = pluginDirs();
+  assert.ok(dirs.includes("fences"));
+  assert.ok(!dirs.includes("catuix") && !dirs.includes("editor-api"), "(the design system and the editor's api: packages, not plugins)");
+  for (const pkg of dirs) for (const f of files(join(ENGINE, "packages", pkg))) {
+    const front = /[\\/]editor[\\/]/.test(f);
+    const bad = imports(f).filter((s) => (front ? !(/^(vue|catuix|@cat-engine\/editor-api)$/.test(s) || s.startsWith("./")) : true));
+    assert.deepEqual(bad, [], `${pkg}: ${f} imports`);
   }
 });
 

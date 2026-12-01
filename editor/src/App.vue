@@ -10,6 +10,7 @@
 import { computed, ref, reactive, watch, onMounted, onBeforeUnmount } from "vue";
 import { state, start, undo, redo, cycleTab, select, pickMany, picked, hidePicked, hideOthers, showAll } from "./store.js";
 import { view } from "./viewapi.js";
+import { slotEntries, componentOf } from "./plugins.js";
 import { mirrorPart, editMesh, setEmode, meshOp, parentPicked, unparentPicked, finishShape, copyTlKeys, pasteTlKeys, hasKeyClip } from "./actions.js";
 import { COPY, REMOVE, copyPicked, copyAndMove, removePicked, addItems, allCommands, keyPicked, contextItems } from "./commands.js";
 import TopBar from "./components/TopBar.vue";
@@ -187,6 +188,7 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
     <footer class="status">
       <b v-if="pickedText">{{ pickedText }}</b>
       <span id="hints" class="hints" />
+      <component :is="componentOf(x.entry)" v-for="x in slotEntries('status')" :key="x.plugin" class="plugstat" />   <!-- (the plugins': docs/plugins.md) -->
       <span class="right snapnow" :class="{ off: !state.snap.on }"><Icon name="magnet" :size="12" /> {{ state.snap.on ? SNAP_LABEL[state.snap.to] : "off" }}</span>
     </footer>
     <Palette v-if="palette" v-bind="palette" @close="palette = null">

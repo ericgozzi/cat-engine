@@ -13,6 +13,8 @@ import "catuix/styles.css";
 import "./style.css";
 import { register } from "@engine/registry.js";
 import { lightingOf } from "@engine/scene/lighting.js";
+import { EDITOR } from "@cat-engine/editor-api";
+import { editorApi } from "./plugins.js";   // (the plugins' frontends: found and registered, docs/plugins.md)
 
 // (a picture part's src, a material's pictures, an HDRI: from the project's folder, which Vite serves at /@fs/…)
 register({ root: `/@fs/${__ENGINE_PROJECT__.replace(/^\/+/, "")}/` });
@@ -29,5 +31,5 @@ const catuix = {
     light: () => { if (!state.scene) return null; const L = lightingOf(state.scene); return { sun: L.sun, sky: L.sky, lamp: state.scene.look?.lamps?.color || null }; },
   },
 };
-createApp(App).use(CatUIX, catuix).component("Badge", Badge).mount("#app");
+createApp(App).use(CatUIX, catuix).component("Badge", Badge).provide(EDITOR, editorApi).mount("#app");
 installDesktopFrame();   // (in the desktop app: the top bar is the window's: desktop.js)

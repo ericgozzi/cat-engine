@@ -4,6 +4,7 @@
 // or a place. A material, a character, an animation or an asset being edited: theirs.
 // Nothing picked: the scene's own settings. Down the side, tabs: what's picked, and the file's own (the scene, the
 // asset…), to see while something is picked.
+import { slotEntries, inspectorFor, componentOf } from "../plugins.js";
 import { computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { plainLabel } from "../icons.js";
 import { foldable } from "../folds.js";
@@ -35,7 +36,11 @@ import { MATERIALS, FINISHES, FINISH_INFO } from "@engine/index.js";
 import { badgeOf, badgeText } from "@engine/core/badge.js";
 
 // the side tabs: "picked" (what's picked) or "doc" (the file's own settings); picking something shows it
-const propTab = ref("picked");   // the rail's key down: "picked" | "doc" (the file's own) | "sky" (a scene's sun and sky: its screen, sky, fog, night) | "render" (its shadows, lamps, quality) | "library"
+const propTab = ref("picked");
+// (the plugins' parts: a rail key each, docs/plugins.md; and for a kind of their own that's picked)
+const railEntries = computed(() => slotEntries("inspector", (e) => !!e.rail));
+const railNow = computed(() => railEntries.value.find((x) => propTab.value === `plugin:${x.entry.rail.id}`) || null);
+const pickedPart = computed(() => inspectorFor(state.sel?.kind));   // the rail's key down: "picked" | "doc" (the file's own) | "sky" (a scene's sun and sky: its screen, sky, fog, night) | "render" (its shadows, lamps, quality) | "library"
 // (the Look workspace: the Sun & sky key on its Sky focus; leaving it: back to what's picked)
 watch(() => state.look && state.doc === "scene", (on) => { if (on) { state.skyFocus = "sky"; if (!isShown("sky")) propTab.value = "sky"; } else if (propTab.value === "sky") propTab.value = "picked"; }, { immediate: true });
 // (something picked: shown, unless the library is open: placing one picks it, and the library stays)
@@ -236,12 +241,14 @@ onBeforeUnmount(() => unfold?.());
       <span class="rk"><button :class="{ on: railOn('doc') }" :title="DOC_TAB[state.doc]?.[1]" :aria-label="DOC_TAB[state.doc]?.[1]" @click="propTab = 'doc'"><Icon :name="DOC_TAB[state.doc]?.[0] || 'clapperboard'" :size="16" /></button><i :class="{ lit: railOn('doc') }" /></span>
       <span v-if="state.doc === 'scene' && !isShown('sky')" class="rk"><button :class="{ on: railOn('sky') }" title="Sun and sky: the time of day, where, the sky, fog, night" aria-label="Sun and sky" @click="propTab = 'sky'"><Icon name="sun" :size="16" /></button><i :class="{ lit: railOn('sky') }" /></span>
       <span v-if="state.doc === 'scene' && !isShown('render')" class="rk"><button :class="{ on: railOn('render') }" title="Render: shadows, lamps, quality" aria-label="Render" @click="propTab = 'render'"><Icon name="gauge" :size="16" /></button><i :class="{ lit: railOn('render') }" /></span>
+      <span v-for="x in railEntries" :key="x.entry.rail.id" class="rk"><button :class="{ on: railOn(`plugin:${x.entry.rail.id}`) }" :title="x.entry.rail.title" :aria-label="x.entry.rail.title" @click="propTab = `plugin:${x.entry.rail.id}`"><Icon :name="x.entry.rail.icon" :size="16" /></button><i :class="{ lit: railOn(`plugin:${x.entry.rail.id}`) }" /></span>
       <span v-if="!isShown('library')" class="rk"><button :class="{ on: railOn('library') }" :title="LIBRARY_TIP[state.doc] || 'The library'" :aria-label="LIBRARY_TIP[state.doc] || 'The library'" @click="propTab = 'library'"><Icon name="library" :size="16" /></button><i :class="{ lit: railOn('library') }" /></span>
     </nav>
-    <AssetBrowser v-if="propTab === 'library'" class="lib" />
+    <component :is="componentOf(railNow.entry)" v-if="railNow" :key="railNow.entry.rail.id" class="lib" />
+    <AssetBrowser v-else-if="propTab === 'library'" class="lib" />
     <SkyPanel v-else-if="propTab === 'sky' && state.doc === 'scene'" class="lib" />
     <RenderPanel v-else-if="propTab === 'render' && state.doc === 'scene'" class="lib" />
-    <div v-show="propTab !== 'library' && !(['sky', 'render'].includes(propTab) && state.doc === 'scene')" ref="bodyEl" class="body">
+    <div v-show="!railNow && propTab !== 'library' && !(['sky', 'render'].includes(propTab) && state.doc === 'scene')" ref="bodyEl" class="body">
     <!-- :earth: ground mode: the ground -->
     <GroundProps v-if="state.doc === 'scene' && state.mode === 'ground' && !sel" />
     <!-- a placed thing -->
@@ -527,6 +534,9 @@ onBeforeUnmount(() => unfold?.());
 
     <!-- the timeline's track, clip or key -->
     <TimelineProps v-else-if="['track', 'clip', 'tkey', 'marker'].includes(sel?.kind)" />
+
+    <!-- something a plugin picks: its part (docs/plugins.md) -->
+    <component :is="componentOf(pickedPart.entry)" v-else-if="pickedPart" :key="pickedPart.plugin + sel.kind" />
 
     <!-- an animation -->
     <MoveProps v-else-if="state.doc === 'move' && state.scene" />

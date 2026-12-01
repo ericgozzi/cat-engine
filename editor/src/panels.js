@@ -7,7 +7,7 @@ import { state } from "./store.js";
 import { workspaceNow } from "./workspaces.js";
 
 /** The panels by name (their components: DockStack.vue): title, icon, the kinds of file it's for, where it goes when shown (home). */
-export const PANELS = {
+export const PANELS = reactive({   // (reactive: a plugin's panels join it: plugins.js)
   outliner: { title: "Outliner", icon: "list-tree", home: "left", for: (d) => d !== "script" },
   inspector: { title: "Inspector", icon: "sliders", home: "right", for: (d) => d !== "script" },
   library: { title: "Library", icon: "library", home: "bottom", for: (d) => !!d && d !== "script" },
@@ -15,7 +15,7 @@ export const PANELS = {
   render: { title: "Render", icon: "gauge", home: "right", for: (d) => d === "scene" },
   timeline: { title: "Timeline", icon: "film", home: "bottom", for: (d) => d === "scene" || d === "asset" },
   nodes: { title: "Nodes", icon: "workflow", home: "bottom", for: (d) => d === "material" },
-};
+});
 export const DOCKS = ["left", "right", "bottom"];
 export const DOCK_LABEL = { left: "the left", right: "the right", bottom: "under the view" };
 export const titleOf = (id) => (id === "timeline" && state.doc === "asset" ? "Animation" : PANELS[id]?.title || id);

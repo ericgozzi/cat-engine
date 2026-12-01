@@ -1,0 +1,9 @@
+{
+  "name": "@cat-engine/editor-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "What a Cat engine plugin's frontend may use of the editor: useEditor() (the file, edits with undo, picking, the playhead, the view). Not a plugin: the contract plugins' .vue components import.",
+  "type": "module",
+  "exports": { ".": "./index.js" },
+  "peerDependencies": { "vue": "^3.5.0" }
+}

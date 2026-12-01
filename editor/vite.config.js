@@ -55,6 +55,8 @@ export default defineConfig({
       { find: /^cat-engine$/, replacement: join(ENGINE, "api", "index.js") },
       { find: /^cat-engine\/(.*)$/, replacement: join(ENGINE, "$1") },
       // catUIX, the controls' design system (packages/catuix): from this engine too, as its package.json exports it
+      // what a plugin's frontend may use of the editor (packages/editor-api: useEditor)
+      { find: /^@cat-engine\/editor-api$/, replacement: join(ENGINE, "packages", "editor-api", "index.js") },
       { find: /^catuix$/, replacement: join(ENGINE, "packages", "catuix", "src", "index.js") },
       { find: /^catuix\/styles\.css$/, replacement: join(ENGINE, "packages", "catuix", "src", "styles", "index.css") },
       { find: /^catuix\/(icons|color)$/, replacement: join(ENGINE, "packages", "catuix", "src", "$1.js") },
