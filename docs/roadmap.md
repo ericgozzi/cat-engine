@@ -611,7 +611,12 @@ people, things, cameras, the look and the filters. What to take:
       thing and number (none here: left out, said), a key at the same moment replaced, the pasted ones picked. A
       folded row's moment picks all its keys. Keys view only; the graph picks one key at a time still. Also fixed: a
       key deleted from the graph with **Del** was taken out twice.
-- [ ] **A focus range**: a part of the timeline that Play loops while working (kept per file, not in the scene).
+- [x] **A focus range**: a part of the timeline that Play loops while working (kept per file, not in the scene).
+      Done 2026-12-01: kept in this browser per file (an asset's: per animation), `editor/src/focus.js`. The
+      timeline's **Focus** key turns it on (the picked keys' span, else a quarter of the timeline from the playhead)
+      or off; on the ruler it's a lit band: drag it or its ends; **Shift-drag** the ruler draws a new one; the graph
+      shades it too. Play starts at the playhead if it's inside, else at its start, and goes back to its start at
+      its end (the viewport rebuilds that moment, as a seek does). Pages and exports play the whole timeline.
 - [ ] **Markers**: named moments in the file (`timeline.markers: [{ at, name }]`), on the ruler, snapped to; for pages,
       `await world.timeline.reached("door opens")` and `world.timeline.play({ from, to, loop, bounce })`.
 - [ ] **A sound to time to**: an audio file on the timeline with its waveform (`timeline.sound`), played with it and

@@ -11,6 +11,7 @@ import * as A from "../actions.js";
 import { view } from "../viewapi.js";
 import { timelineTime, TIMELINE_PROPS, LOOK_PROPS, FILTER_PROPS, animationLength, camerasOf, easeOf, EASE_KINDS } from "@engine/index.js";
 import { CURVE_COLORS } from "catuix";
+import { focusFor, dragFocus, cleanFocus } from "../focus.js";
 
 const isAsset = computed(() => state.doc === "asset");
 const tl = computed(() => tlOf());
@@ -117,7 +118,26 @@ let drag = null;
 const dragAt = ref(null);   // what's being dragged: a clip { kind, t, i, at }; keys { kind: "keys", members, map (their old moment → new) }
 const box = ref(null);      // a box being drawn on the lanes (to pick the keys in it): its CSS box in the lanes' own px
 function seekAt(e) { state.playing = false; state.tl.t = timeAt(e); }
-function rulerDown(e) { seekAt(e); drag = { seek: true }; e.currentTarget.setPointerCapture?.(e.pointerId); }
+function rulerDown(e) {
+  e.currentTarget.setPointerCapture?.(e.pointerId);
+  if (e.shiftKey) { const a = timeAt(e); drag = { focusNew: a }; state.tl.focus = cleanFocus({ from: a, to: a }, L.value); return; }   // (Shift: a new focus range)
+  seekAt(e); drag = { seek: true };
+}
+
+// ── the focus range (focus.js): the part :play: loops while working, kept per file in this browser (not in the scene).
+// Its key: on (the picked keys' span, else a quarter from the playhead) or off. On the ruler: drag its ends or its
+// middle; Shift-drag the ruler: a new one. ──
+const focus = computed(() => cleanFocus(state.tl.focus, L.value));
+function toggleFocus() {
+  if (state.tl.focus) { state.tl.focus = null; return; }
+  const times = picked().filter((p) => p.kind === "tkey").map((p) => keyAt(p.t, p.i));
+  state.tl.focus = focusFor(times, state.tl.t, L.value);
+}
+function focusDown(e, which) {
+  e.stopPropagation();
+  e.currentTarget.setPointerCapture?.(e.pointerId);
+  drag = { focus: which, f0: { ...focus.value }, a: timeAt(e) };
+}
 
 // ── picked keys: the editor's picking (state.sel the active one, state.multi the others). Click a key: it; Shift-click:
 // in or out; drag a box on the lanes: the keys in it (Shift: added, Ctrl: taken out; a click: the playhead goes there);
@@ -193,6 +213,8 @@ function itemDown(e, kind, t, i, at) {
 }
 function move(e) {
   if (!drag) return;
+  if (drag.focus) { state.tl.focus = dragFocus(drag.f0, drag.focus, timeAt(e) - drag.a, L.value); return; }
+  if (drag.focusNew !== undefined) { state.tl.focus = cleanFocus({ from: drag.focusNew, to: timeAt(e) }, L.value); return; }
   if (drag.box) return boxMove(e);
   if (drag.seek) return seekAt(e);
   if (Math.abs(e.clientX - drag.x) > 3) drag.moved = true;
@@ -249,7 +271,8 @@ const PROPS = Object.entries(TIMELINE_PROPS);
           <button class="tk first" title="Back to the start" aria-label="Back to the start" @click="toStart"><Icon name="skip-back" :size="15" /></button>
           <button class="tk last" :class="{ on: state.playing }" :title="state.playing ? 'Pause (it stays there)' : 'Play from the playhead (Space)'" :aria-label="state.playing ? 'Pause' : 'Play'" @click="play"><Icon :name="state.playing ? 'pause' : 'play'" :size="15" /></button>
         </span>
-        <code class="time">{{ now.toFixed(1) }} / {{ L }} s</code>
+        <button class="tk solo" :class="{ on: !!focus }" :title="focus ? `Focus: Play loops ${focus.from} … ${focus.to} s (drag its band on the ruler; Shift-drag the ruler: a new one). Click: off` : 'Focus: Play loops a part of the timeline while you work on it (the picked keys’ span, else from the playhead; Shift-drag the ruler: draw one). Kept for this file, not in the scene'" aria-label="Focus range" @click="toggleFocus"><Icon name="fold-horizontal" :size="15" /></button>
+        <code class="time">{{ now.toFixed(1) }} / {{ L }} s<template v-if="focus"> · {{ focus.from }}–{{ focus.to }}</template></code>
         <Seg class="views" :value="state.tl.view || 'keys'" :options="VIEWS" label="How the timeline is shown" @change="state.tl.view = $event" />
         <label>Length <input type="number" :min="isAsset ? 0.1 : 1" max="600" :step="isAsset ? 0.1 : 1" :value="L" @change="A.setTimeline({ length: Math.max(0.1, Number($event.target.value) || 2) }, 'its length')"> s</label>
         <label title="Off: it plays once"><input type="checkbox" :checked="tl.loop !== false" @change="A.setTimeline({ loop: $event.target.checked ? undefined : false }, 'looping')"> Loop</label>
@@ -294,7 +317,7 @@ const PROPS = Object.entries(TIMELINE_PROPS);
         <Toggle v-else class="fit" :value="fit" label="Each fitted" tip="Each track on its own scale (a light's power and a turn in degrees seen together); off: one scale, its numbers on the left" @change="fit = $event" />
       </div>
       <div :ref="watchGraph" class="gbox">
-        <CurveGraph :tracks="graphTracks" :length="L" :now="now" :selected="graphSel" :normalize="fit" :height="graphH" label="The timeline's curves"
+        <CurveGraph :tracks="graphTracks" :length="L" :now="now" :focus="focus ? [focus.from, focus.to] : null" :selected="graphSel" :normalize="fit" :height="graphH" label="The timeline's curves"
           @select="G.select" @move="G.move" @ease="G.ease" @add="G.add" @remove="G.remove" @seek="G.seek" />
       </div>
     </div>
@@ -303,6 +326,9 @@ const PROPS = Object.entries(TIMELINE_PROPS);
         <span class="name" />
         <div ref="ruler" class="lane">
           <span v-for="x in ticks" :key="x" class="tick" :style="{ left: pct(x) }">{{ x }}</span>
+          <div v-if="focus" class="focusband" :style="{ left: pct(focus.from), width: `${((focus.to - focus.from) / L) * 100}%` }" title="The focus range: Play loops it. Drag it, or its ends" @pointerdown="focusDown($event, 'move')">
+            <i class="fe from" @pointerdown="focusDown($event, 'from')" /><i class="fe to" @pointerdown="focusDown($event, 'to')" />
+          </div>
           <div class="head-line" :style="{ left: pct(now) }" />
         </div>
       </div>
@@ -386,6 +412,12 @@ const PROPS = Object.entries(TIMELINE_PROPS);
 .row.child .lane { background: color-mix(in srgb, var(--panel-3) 35%, transparent); }
 .pad { padding: 4px 0; margin: 0; }
 .views { flex: none; }
+.tk.solo { border-radius: 10px; }
+/* the focus range on the ruler: a lit band, its ends to drag */
+.focusband { position: absolute; top: 1px; bottom: 1px; z-index: 2; border-radius: 4px; background: color-mix(in srgb, var(--active) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--active) 60%, transparent); cursor: grab; }
+.fe { position: absolute; top: -1px; bottom: -1px; width: 6px; background: var(--active); cursor: ew-resize; }
+.fe.from { left: -3px; border-radius: 3px 0 0 3px; }
+.fe.to { right: -3px; border-radius: 0 3px 3px 0; }
 .graphview { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 0 12px 8px; }
 .glist { width: 190px; flex: none; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
 .glist .name { width: auto; display: flex; align-items: center; gap: 6px; padding: 4px 6px; }

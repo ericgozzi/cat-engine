@@ -9,7 +9,8 @@ import { moveItem, nodeNear, addNodeFrom, movePart, moveLocal, movePlace, moveSp
   meshPick, meshMoved, setMesh, CHAR_POSES, REF_POSES, setClip, paintPart, addAt, targetName, keyThing, setCamera, setMainCamera, setLighting, setLight, addLight, addLightAt, keyCamera, cameraFromView, addOpeningAt, moveOpening, addRoof, moveRoof, addStairs, moveStairs, addCamera } from "../actions.js";
 import { keyValues } from "../commands.js";
 import * as A from "../actions.js";
-import { defaultLook, timelineTime, withCast as castIn, resolveScene } from "@engine/index.js";
+import { defaultLook, timelineTime, withCast as castIn, resolveScene, animationLength } from "@engine/index.js";
+import { loadFocus, saveFocus, startIn, pastFocus, cleanFocus } from "../focus.js";
 import { ROAD_KINDS } from "@engine/scene/data.js";
 import { FENCE_KINDS } from "@engine/scene/fences.js";
 import { view } from "../viewapi.js";
@@ -311,13 +312,31 @@ const placeNew = (what) => { state.tool = null; select(null); state.placing = st
 // (an asset: the same, with the animation being shown)
 watch(() => state.playing, (on) => {
   if (!vp || !state.scene) return;
-  const scene = state.doc === "scene", from = on && timed() ? state.tl.t : 0;
+  const scene = state.doc === "scene", from = on && timed() ? startIn(state.tl.focus, state.tl.t) : 0;
   if (!on && timed() && state.tl.t > 0) seekNow();
   else if (from > 0) vp.seek(forView(clone(state.scene)), from, showing(true));
   else vp.show(on && scene ? withCast(clone(state.scene)) : clone(state.scene), showing(true));
   vp.select(state.sel, state.multi);
   vp.setPlaying(on, from);
 });
+// the focus range (focus.js): kept per file (an asset's: per animation) in this browser; while :play:, past its end the
+// timeline goes back to its start
+const focusFile = () => (state.file ? [state.file, state.doc === "asset" ? state.anim : null] : null);
+watch(focusFile, (k) => { state.tl.focus = k ? loadFocus(localStorage, k[0], k[1]) : null; }, { immediate: true });
+watch(() => state.tl.focus, (f) => { const k = focusFile(); if (k) saveFocus(localStorage, k[0], k[1], f); }, { deep: true });
+const tlLength = () => (state.doc === "asset" ? animationLength(tlOf()) : tlOf()?.length || 10);
+let focusRaf = 0;
+function focusLoop() {
+  focusRaf = requestAnimationFrame(focusLoop);
+  const f = state.tl.focus && cleanFocus(state.tl.focus, tlLength());
+  if (!f || !state.playing || !vp || !timed()) return;
+  if (!pastFocus(f, timelineTime({ ...tlOf(), length: tlLength() }, vp.time))) return;
+  try { vp.seek(forView(clone(state.scene)), f.from, showing(true)); } catch {}
+  vp.select(state.sel, state.multi);
+  vp.setPlaying(true, f.from);
+}
+onMounted(() => { focusRaf = requestAnimationFrame(focusLoop); });
+onBeforeUnmount(() => cancelAnimationFrame(focusRaf));
 // the timeline's playhead, moved (paused): the scene at that moment
 function seekNow() {
   try { vp.seek(forView(clone(state.scene)), state.tl.t, showing(true)); failed.value = null; } catch (e) { failed.value = `Couldn't build the scene: ${e.message}`; }
