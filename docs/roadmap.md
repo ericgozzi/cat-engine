@@ -612,8 +612,10 @@ package of their own, **catUIX** (`packages/catuix`), to reuse in other projects
       switch is the theme.
 - [ ] More of the editor's pieces when they're general: the panel docks and windows (`DockStack`, `PanelWindow`), the
       curve editor (phase 16 makes it general), the file tabs, the outliner's rows.
-- [ ] Its own tests (the colour maths, the controls' keys and drags) and a check that a story looks the same in both
-      themes.
+- [x] Its own tests (the colour maths, the controls' keys and drags) and a check that a story looks the same in both
+      themes. Done 2026-12-01 with Vitest in happy-dom (`npm test` in the package, 42 cases); the theme check is on
+      the tokens (both themes set the same ones, and every token a control reads is set), not on pictures: a story's
+      screenshot in both themes stays a by-hand check (rule 8). It found a bug: an emptied Fader screen set 0.
 - [ ] Publishing: the npm name `catuix` is someone else's: a scope or another name first.
 
 **Started 2026-12-01.** Checked: every story builds and shows (both themes, the colour picker open in its story), the

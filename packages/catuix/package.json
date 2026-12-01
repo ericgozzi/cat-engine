@@ -12,12 +12,20 @@
     "./color": "./src/color.js",
     "./components/*": "./src/components/*"
   },
-  "files": ["src", "README.md"],
-  "sideEffects": ["*.css", "*.vue"],
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "sideEffects": [
+    "*.css",
+    "*.vue"
+  ],
   "scripts": {
     "story:dev": "histoire dev",
     "story:build": "histoire build",
-    "story:preview": "histoire preview"
+    "story:preview": "histoire preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "peerDependencies": {
     "@lucide/vue": "^1.0.0",
@@ -27,8 +35,11 @@
     "@histoire/plugin-vue": "1.0.0-beta.2",
     "@lucide/vue": "1.62.0",
     "@vitejs/plugin-vue": "6.0.10",
+    "@vue/test-utils": "2.6.0",
+    "happy-dom": "21.0.4",
     "histoire": "1.0.0-beta.2",
     "vite": "8.3.4",
+    "vitest": "5.1.2",
     "vue": "3.5.44"
   }
 }

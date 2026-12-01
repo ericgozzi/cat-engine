@@ -50,7 +50,8 @@ function key(e) {
 }
 function typed(e) {
   const v = Number(e.target.value);
-  if (!Number.isFinite(v)) return;
+  // (emptied, or not a number, which a number field turns into "": what it was, not 0)
+  if (e.target.value.trim() === "" || !Number.isFinite(v)) { e.target.value = fmt(now.value); return; }
   now.value = Math.min(props.max, Math.max(props.min, v));
   emit("change", fmt(now.value));
 }

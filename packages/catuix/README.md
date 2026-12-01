@@ -50,6 +50,8 @@ cd packages/catuix
 npm install          # its own: Histoire, Vite, Vue
 npm run story:dev    # the stories, at the address it prints
 npm run story:build  # a static site of them, in .histoire/dist
+npm test             # its tests (Vitest, in happy-dom): the colour maths, the controls' keys, clicks and drags,
+                     # number fields that drag, and that both themes set every token the controls read
 ```
 
 Histoire's moon / sun switch is the theme. Each story has its docs (the *Docs* tab) and its props to play with.
