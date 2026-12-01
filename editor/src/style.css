@@ -34,3 +34,7 @@ h2.fold.shut::before { transform: none; }
 html.in-app .app > .top { -webkit-app-region: drag; margin-right: 142px; }
 html.in-app .app > .top :is(button, input, select, a, [draggable="true"], [role="tab"], .files, .status) { -webkit-app-region: no-drag; }
 html.in-app .app::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 8px; -webkit-app-region: drag; }
+
+/* a number that's keyed (KeyDot beside its fader): the fader's fill green (it has a track), yellow (a key at the playhead) */
+.row:has(.keydot.track) .fader { --fill: var(--good); }
+.row:has(.keydot.here) .fader { --fill: var(--yellow); }

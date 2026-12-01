@@ -3,6 +3,7 @@
 // filter, in its order. Each: its power key (pressed in: on), its name and a "?", up / down, take it off; its numbers on
 // faders, each with a diamond (a key of it at the playhead); a colour; the focus ones, a thing to follow. Under them, a
 // key per kind not on it yet: add it. The view shows them in the Look view (the camera looked through, else the main one).
+import KeyDot from "./KeyDot.vue";
 import { computed } from "vue";
 import { state, tlOf } from "../store.js";
 import * as A from "../actions.js";
@@ -62,7 +63,7 @@ const inLook = computed(() => !!state.look);
             <div class="row">
               <Fader :value="f[k]" :min="K.min" :max="K.max" :step="K.step" :unit="K.unit || ''" :label="`${plain(FILTERS[f.kind].label)} ${K.label.toLowerCase()}`"
                 @change="(v) => set(f.kind, { [k]: v }, `${plain(FILTERS[f.kind].label).toLowerCase()}: ${K.label.toLowerCase()}`)" />
-              <button v-if="keyed" class="kb" title="A key of it at the playhead" :aria-label="`Key ${K.label}`" @click="key(f, k)"><Icon name="diamond" :size="12" /></button>
+              <KeyDot v-if="keyed" :target="cam.name" :prop="`filter.${f.kind}.${k}`" @key="key(f, k)" />
             </div>
           </template>
         </template>
@@ -102,8 +103,6 @@ const inLook = computed(() => !!state.look);
 .row { display: flex; gap: 6px; align-items: center; min-width: 0; }
 .row > :first-child { flex: 1; min-width: 0; }
 .rows select { min-width: 0; }
-.kb { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); cursor: pointer; }
-.kb:hover { color: var(--hot, #E39B3C); }
 .add { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; padding: 0 12px 10px; }
 .add .sub { font-size: 10.5px; font-weight: 600; color: var(--ink-2); margin-right: 2px; text-transform: uppercase; letter-spacing: .04em; }
 </style>

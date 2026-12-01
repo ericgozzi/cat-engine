@@ -31,8 +31,8 @@ const ticks = computed(() => {
 });
 // aggregate rows: a thing's (a camera's, the look's) tracks under one row, folded, its keys by moment (every key of its
 // tracks at that moment: one ◆); unfold it (its chevron) for a row per number. A moment dragged: its keys move together.
-const unfolded = ref(new Set());
-const toggleFold = (target) => { const u = new Set(unfolded.value); if (u.has(target)) u.delete(target); else u.add(target); unfolded.value = u; };
+const unfolded = computed(() => new Set(state.tl.open));   // (in the store: a number's ◆ "Show its track" unfolds its row)
+const toggleFold = (target) => { state.tl.open = unfolded.value.has(target) ? state.tl.open.filter((x) => x !== target) : [...state.tl.open, target]; };
 const SAME = 0.02;   // (s: keys this close are one moment, as keying at a moment finds them)
 const lines = computed(() => {
   const out = [], groups = new Map();

@@ -12,6 +12,9 @@ import { ref, computed, watch } from "vue";
 import { sender, drag } from "catuix";
 import { LIGHT_TYPES, LIGHT_DEFAULTS, lightType } from "@engine/index.js";
 import { RingKnob } from "catuix";
+import KeyDot from "./KeyDot.vue";
+import { state, tlOf } from "../store.js";
+import { keyThing } from "../actions.js";
 import { MOODS, kelvinHex } from "catuix";
 
 const props = defineProps({ light: { type: Object, required: true } });
@@ -148,6 +151,7 @@ const setSize = (k, e) => { const x = Number(e.target.value); if (!(x > 0)) retu
     <!-- its power, colour, shadows; a spot's cone and edge -->
     <div class="knobs">
       <RingKnob :size="knob" :value="power" :min="0" :max="kind.id === 'probe' ? 4 : 30" :step="kind.id === 'probe' ? 0.05 : 0.5" :color="color" label="power" @change="(x) => emit('change', { power: x }, 'its power')" />
+      <KeyDot v-if="tlOf() && light.name" class="pkey" :target="light.name" prop="power" tip="A key of its power at the playhead" @key="keyThing(light.name, { power }, state.tl.t)" />
       <template v-if="kind.id === 'spot'">
         <RingKnob :size="knob" :value="angle" :min="5" :max="85" :step="1" :color="color" label="cone °" @change="(x) => emit('change', { angle: x }, 'how wide it shines')" />
         <RingKnob :size="knob" :value="soft" :min="0" :max="1" :step="0.05" :color="color" label="edge" @change="(x) => emit('change', { soft: x }, 'its soft edge')" />
@@ -205,4 +209,5 @@ const setSize = (k, e) => { const x = Number(e.target.value); if (!(x > 0)) retu
 .nums .hh { font-size: 10.5px; font-weight: 600; color: var(--ink-3); }
 .nums input { text-align: center; padding: 2px 4px; }
 .key.bake { grid-column: 2 / -1; width: auto; padding: 0 10px; }
+.pkey { align-self: flex-start; margin-left: -6px; }   /* (its power's key, by its knob) */
 </style>

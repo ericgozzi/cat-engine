@@ -2,6 +2,7 @@
 // The inspector's Render key (a scene's): how its page draws it, apart from the sky (the Sun & sky key): its shadows
 // (soft, under people, wide), every lamp's power and colour, and the most it draws at (quality). Each number with a
 // diamond: a key of it at the playhead (a timeline track "look").
+import KeyDot from "./KeyDot.vue";
 import { computed } from "vue";
 import { state } from "../store.js";
 import * as A from "../actions.js";
@@ -25,8 +26,8 @@ const toggleShadows = () => A.setSceneLook("shadows", shadows.value ? null : { s
     <h3><Icon name="sun-dim" :size="13" /> Shadows
       <button class="btn small" :class="{ on: !!shadows }" :aria-pressed="!!shadows" title="Soft shadows of its own, round the scene" @click="toggleShadows">{{ shadows ? "Its own" : "As usual" }}</button></h3>
     <div v-if="shadows" class="grid">
-      <label>Soft</label><div class="row"><Fader :value="shadows.soft" :min="0" :max="1" :step="0.05" label="Shadows soft" @change="(v) => setShadows({ soft: v })" /><button v-if="keyed" class="kb" title="A key of it at the playhead" @click="key('shadows.soft')"><Icon name="diamond" :size="12" /></button></div>
-      <label title="A soft dark spot under each character, where they stand">Under</label><div class="row"><Fader :value="shadows.contact" :min="0" :max="1" :step="0.05" label="Shadows under people" @change="(v) => setShadows({ contact: v || undefined })" /><button v-if="keyed" class="kb" title="A key of it at the playhead" @click="key('shadows.contact')"><Icon name="diamond" :size="12" /></button></div>
+      <label>Soft</label><div class="row"><Fader :value="shadows.soft" :min="0" :max="1" :step="0.05" label="Shadows soft" @change="(v) => setShadows({ soft: v })" /><KeyDot v-if="keyed" target="look" prop="shadows.soft" tip="A key of it at the playhead" @key="key('shadows.soft')" /></div>
+      <label title="A soft dark spot under each character, where they stand">Under</label><div class="row"><Fader :value="shadows.contact" :min="0" :max="1" :step="0.05" label="Shadows under people" @change="(v) => setShadows({ contact: v || undefined })" /><KeyDot v-if="keyed" target="look" prop="shadows.contact" tip="A key of it at the playhead" @key="key('shadows.contact')" /></div>
       <label title="The sun's shadows sharp across a big island: two cascades (not on phones)">Wide</label>
       <select :value="wideOf" aria-label="Wide shadows" @change="setShadows({ wide: { on: true, off: false, auto: undefined }[$event.target.value] })">
         <option value="auto">For a big scene</option><option value="on">Always</option><option value="off">Never</option>
@@ -35,7 +36,7 @@ const toggleShadows = () => A.setSceneLook("shadows", shadows.value ? null : { s
 
     <h3><Icon name="lamp" :size="13" /> Lamps</h3>
     <div class="grid">
-      <label>Power</label><div class="row"><Fader :value="lamps?.power ?? 1" :min="0" :max="4" :step="0.05" unit="×" label="Lamps' power" @change="(v) => A.setSceneLook('lamps', { power: v === 1 ? undefined : v })" /><button v-if="keyed && lamps" class="kb" title="A key of it at the playhead" @click="key('lamps.power')"><Icon name="diamond" :size="12" /></button></div>
+      <label>Power</label><div class="row"><Fader :value="lamps?.power ?? 1" :min="0" :max="4" :step="0.05" unit="×" label="Lamps' power" @change="(v) => A.setSceneLook('lamps', { power: v === 1 ? undefined : v })" /><KeyDot v-if="keyed && lamps" target="look" prop="lamps.power" tip="A key of it at the playhead" @key="key('lamps.power')" /></div>
       <label>Colour</label>
       <div class="row">
         <input type="color" :value="lamps?.color || '#FFE2B0'" :class="{ auto: !lamps?.color }" aria-label="The lamps' colour" @change="A.setSceneLook('lamps', { color: $event.target.value.toUpperCase() })">
@@ -61,8 +62,6 @@ h3 .btn { margin-left: auto; text-transform: none; letter-spacing: 0; }
 .grid select { min-width: 0; }
 .row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .row > :first-child { flex: 1; min-width: 0; }
-.kb { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); cursor: pointer; }
-.kb:hover { color: var(--active); }
 input.auto { opacity: .55; }
 .btn.small { padding: 2px 8px; font-size: 10.5px; flex: none; }
 </style>

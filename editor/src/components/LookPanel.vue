@@ -5,6 +5,7 @@
 // hidden at; thick: a slot); its night (a preview on a cap that is a screen, not saved; stars on a fader with a meter,
 // a moon, fireflies on an encoder; how dark its page opens). Each number with a diamond: a key of it at the playhead
 // (a timeline track "look"). Shadows, lamps and quality: the Render key (RenderPanel.vue).
+import KeyDot from "./KeyDot.vue";
 import { computed, ref, onMounted } from "vue";
 import { RingKnob } from "catuix";
 import { Range } from "catuix";
@@ -59,11 +60,11 @@ const setNight = (v) => { state.lit.night = v; };
       <div v-if="look.sky && look.sky.kind !== 'color'" class="knobs">
         <div v-if="look.sky.kind === 'physical'" class="kn">
           <RingKnob :value="look.sky.haze" :min="0" :max="1" :step="0.05" color="#F08A2C" label="haze" @change="(v) => A.setSceneLook('sky', { haze: v })" />
-          <button v-if="keyed" class="kb" title="A key of it at the playhead" @click="key('sky.haze')"><Icon name="diamond" :size="12" /></button>
+          <KeyDot v-if="keyed" target="look" prop="sky.haze" tip="A key of it at the playhead" @key="key('sky.haze')" />
         </div>
         <div class="kn">
           <RingKnob :value="look.sky.clouds" :min="0" :max="1" :step="0.05" color="#ECECEE" label="clouds" @change="(v) => A.setSceneLook('sky', { clouds: v })" />
-          <button v-if="keyed" class="kb" title="A key of it at the playhead" @click="key('sky.clouds')"><Icon name="diamond" :size="12" /></button>
+          <KeyDot v-if="keyed" target="look" prop="sky.clouds" tip="A key of it at the playhead" @key="key('sky.clouds')" />
         </div>
       </div>
       <div v-if="look.sky?.kind === 'color'" class="swatches s1">
@@ -87,10 +88,10 @@ const setNight = (v) => { state.lit.night = v; };
           <option value="@file">A file…</option>
         </select>
         <template v-if="look.environment">
-          <label>Power</label><div class="row"><Fader :value="look.environment.power" :min="0" :max="4" :step="0.05" label="HDRI power" @change="(v) => A.setSceneLook('environment', { power: v === ENVIRONMENT_DEFAULTS.power ? undefined : v })" /><button v-if="keyed" class="kb" title="A key of it at the playhead" @click="key('environment.power')"><Icon name="diamond" :size="12" /></button></div>
+          <label>Power</label><div class="row"><Fader :value="look.environment.power" :min="0" :max="4" :step="0.05" label="HDRI power" @change="(v) => A.setSceneLook('environment', { power: v === ENVIRONMENT_DEFAULTS.power ? undefined : v })" /><KeyDot v-if="keyed" target="look" prop="environment.power" tip="A key of it at the playhead" @key="key('environment.power')" /></div>
           <label>Behind</label><div class="row"><button class="btn small" :class="{ on: look.environment.background }" :aria-pressed="!!look.environment.background" title="The HDRI's picture as the sky" @click="A.setSceneLook('environment', { background: !look.environment.background || undefined })"><Icon name="image" :size="12" /> As the sky</button></div>
           <template v-if="look.environment.background">
-            <label>Blur</label><div class="row"><Fader :value="look.environment.blur" :min="0" :max="1" :step="0.05" label="Blur" @change="(v) => A.setSceneLook('environment', { blur: v || undefined })" /><button v-if="keyed" class="kb" title="A key of it at the playhead" @click="key('environment.blur')"><Icon name="diamond" :size="12" /></button></div>
+            <label>Blur</label><div class="row"><Fader :value="look.environment.blur" :min="0" :max="1" :step="0.05" label="Blur" @change="(v) => A.setSceneLook('environment', { blur: v || undefined })" /><KeyDot v-if="keyed" target="look" prop="environment.blur" tip="A key of it at the playhead" @key="key('environment.blur')" /></div>
           </template>
         </template>
       </div>
@@ -102,11 +103,11 @@ const setNight = (v) => { state.lit.night = v; };
         <div v-if="fogKind === 'distance'" class="row">
           <Range :from="look.fog.near" :to="look.fog.far" :min="0" :max="400" :step="1" unit="m" color="#2BE38B" label="From · hidden at" :names="['from', 'hidden at']"
             @change="([n, f]) => A.setSceneLook('fog', { near: n, far: f })" />
-          <span v-if="keyed" class="kbs"><button class="kb" title="A key of where it starts at the playhead" @click="key('fog.near')"><Icon name="diamond" :size="12" /></button><button class="kb" title="A key of where it hides all at the playhead" @click="key('fog.far')"><Icon name="diamond" :size="12" /></button></span>
+          <span v-if="keyed" class="kbs"><KeyDot target="look" prop="fog.near" tip="A key of where it starts at the playhead" @key="key('fog.near')" /><KeyDot target="look" prop="fog.far" tip="A key of where it hides all at the playhead" @key="key('fog.far')" /></span>
         </div>
         <div v-else class="row">
           <div class="stack"><span class="sub">Density</span><Fader look="slot" :value="look.fog.density" :min="0" :max="0.2" :step="0.002" color="#2BE38B" label="Fog density" @change="(v) => A.setSceneLook('fog', { density: v })" /></div>
-          <button v-if="keyed" class="kb" title="A key of it at the playhead" @click="key('fog.density')"><Icon name="diamond" :size="12" /></button>
+          <KeyDot v-if="keyed" target="look" prop="fog.density" tip="A key of it at the playhead" @key="key('fog.density')" />
         </div>
         <div class="grid">
           <label>Colour</label>
@@ -124,12 +125,12 @@ const setNight = (v) => { state.lit.night = v; };
         <div class="kn">
           <Fader vertical meter :height="96" :value="look.night.stars" :min="0" :max="1" :step="0.05" color="#B98CFF" label="Stars" @change="(v) => A.setSceneLook('night', { stars: v === NIGHT_DEFAULTS.stars ? undefined : v })" />
           <span class="sub">stars</span>
-          <button v-if="keyed" class="kb" title="A key of it at the playhead" @click="key('night.stars')"><Icon name="diamond" :size="12" /></button>
+          <KeyDot v-if="keyed" target="look" prop="night.stars" tip="A key of it at the playhead" @key="key('night.stars')" />
         </div>
         <div class="nside">
           <button class="btn" :class="{ on: look.night.moon }" :aria-pressed="!!look.night.moon" title="A moon where the light comes from at night (the Sun key's time)" @click="A.setSceneLook('night', { moon: look.night.moon ? false : undefined })"><Icon name="moon" :size="13" /> Moon</button>
           <Encoder :value="look.night.fireflies" :min="0" :max="120" :step="1" color="#FF5C85" label="fireflies" @change="(v) => A.setSceneLook('night', { fireflies: v || undefined })" />
-          <button v-if="keyed" class="kb" title="A key of the fireflies at the playhead" @click="key('night.fireflies')"><Icon name="diamond" :size="12" /></button>
+          <KeyDot v-if="keyed" target="look" prop="night.fireflies" tip="A key of the fireflies at the playhead" @key="key('night.fireflies')" />
         </div>
       </div>
       <p v-else class="hint">A sky or an HDRI first.</p>
@@ -137,7 +138,7 @@ const setNight = (v) => { state.lit.night = v; };
         <label title="How dark it is when its page opens (a page's time of day changes it after)">Opens</label>
         <div class="row">
           <Fader :value="look.dark ?? 0" :min="0" :max="1" :step="0.05" label="Dark when it opens" @change="(v) => { A.setLookValue('dark', v || undefined); state.lit.night = v; }" />
-          <button v-if="keyed && look.dark !== null" class="kb" title="A key of it at the playhead" @click="key('dark')"><Icon name="diamond" :size="12" /></button>
+          <KeyDot v-if="keyed && look.dark !== null" target="look" prop="dark" tip="A key of it at the playhead" @key="key('dark')" />
         </div>
       </div>
     </template>
@@ -162,8 +163,6 @@ h3 small { font-weight: 500; text-transform: none; letter-spacing: 0; color: var
 .row { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .row > :first-child { flex: 1; min-width: 0; }
 .check { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--ink-2); }
-.kb { flex: none; display: grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); cursor: pointer; }
-.kb:hover { color: var(--hot, #E39B3C); }
 input.auto { opacity: .55; }
 .btn.small { padding: 2px 8px; font-size: 10.5px; flex: none; }
 .btn.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }

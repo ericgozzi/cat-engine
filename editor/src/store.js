@@ -28,7 +28,7 @@ export const state = reactive({
   charPose: "stand",   // a character: how it's shown (a pose of CHAR_POSES)
   refCat: { pose: "stand", inside: false },   // an asset: the cat by it (a pose of REF_POSES; inside: in its middle, to sit on it, else beside it)
   bottom: "library",   // a scene: what's under the view: "library" (things to place) | "timeline" (its timeline)
-  tl: { t: 0, cam: false, auto: false, view: "keys", focus: null },   // (focus: { from, to }: the part Play loops, kept per file in this browser: focus.js)   // (view: "keys", a lane per track | "graph", the number tracks as curves)   // the timeline: where the playhead is (s), seen through a camera (true: the live one; a camera's name: that one), :circle-dot: auto key (a move keys it)
+  tl: { t: 0, cam: false, auto: false, view: "keys", focus: null, open: [] },   // (open: the targets whose rows are unfolded)   // (focus: { from, to }: the part Play loops, kept per file in this browser: focus.js)   // (view: "keys", a lane per track | "graph", the number tracks as curves)   // the timeline: where the playhead is (s), seen through a camera (true: the live one; a camera's name: that one), :circle-dot: auto key (a move keys it)
   camShape: savedShape(),   // the screen the cameras are seen on (camshapes.js; remembered on this computer)
   anim: null,          // an asset: which of its animations is shown and edited (null: still)
   scene: null,         // its working copy (plain JSON)

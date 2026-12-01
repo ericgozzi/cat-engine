@@ -628,9 +628,17 @@ people, things, cameras, the look and the filters. What to take:
       the page code to use it); keys, clips, the focus range and the playhead snap to it (6 px); the graph draws it.
       Exported pages (`scene/player.js`) don't have `world.timeline`: they play the whole timeline.
 - [ ] **A sound to time to**: an audio file on the timeline with its waveform (`timeline.sound`), played with it and
-      in exported videos.
-- [ ] **Keyed numbers look keyed** everywhere: a fader whose number has a track shows it (a lit diamond, its fill in
+      in exported videos. **Skipped (2026-12-01, the user's call)**: not part of phase 16 now; later, if wanted.
+- [x] **Keyed numbers look keyed** everywhere: a fader whose number has a track shows it (a lit diamond, its fill in
       the key colour); right-click: key it here, remove its keys, show its track.
+      Done 2026-12-01, with these differences: the ◆ beside each keyable number is one editor component, `KeyDot`
+      (the look's numbers, the render's, a camera's filters, and now a light's power), coloured as Blender does:
+      hollow (no track), green (it has a track), yellow and full (a key at the playhead); a fader in the same row takes
+      that colour as its fill (style.css, `:has`); a ring knob or a range keeps its own. Right-click: key it here,
+      take out the key here, take out all its keys, show its track (the timeline opens, its row unfolded and picked).
+      Not yet: the numbers typed in fields (a thing's x, y, z, its turns), which auto key (⏺) covers.
+
+**Phase 16 done 2026-12-01**, but for the sound (skipped).
 
 ## Part D: the engine's shape
 
