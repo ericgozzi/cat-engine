@@ -6,7 +6,7 @@
 // playhead (:video:: through the timeline's camera). An asset: the same, for the animation being shown (its named parts'
 // and groups' keys; its list is on the right).
 import { computed, ref, onMounted, onBeforeUnmount } from "vue";
-import { state, select, tlOf } from "../store.js";
+import { state, select, tlOf, batch } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
 import { timelineTime, TIMELINE_PROPS, LOOK_PROPS, FILTER_PROPS, animationLength, camerasOf, easeOf, EASE_KINDS } from "@engine/index.js";
@@ -28,6 +28,49 @@ const ticks = computed(() => {
   for (let x = 0; x <= L.value + 1e-6; x += step) out.push(x);
   return out;
 });
+// aggregate rows: a thing's (a camera's, the look's) tracks under one row, folded, its keys by moment (every key of its
+// tracks at that moment: one ◆); unfold it (its chevron) for a row per number. A moment dragged: its keys move together.
+const unfolded = ref(new Set());
+const toggleFold = (target) => { const u = new Set(unfolded.value); if (u.has(target)) u.delete(target); else u.add(target); unfolded.value = u; };
+const SAME = 0.02;   // (s: keys this close are one moment, as keying at a moment finds them)
+const lines = computed(() => {
+  const out = [], groups = new Map();
+  for (const row of rows.value) {
+    if (row.person || row.tr.target === "cuts") { out.push({ row }); continue; }
+    let g = groups.get(row.tr.target);
+    if (!g) { g = { target: row.tr.target, rows: [] }; groups.set(row.tr.target, g); out.push({ group: g }); }
+    g.rows.push(row);
+  }
+  return out.flatMap((x) => {
+    if (x.row) return [{ key: `r${x.row.t}`, row: x.row }];
+    const g = x.group;
+    if (g.rows.length < 2) return [{ key: `r${g.rows[0].t}`, row: g.rows[0] }];
+    const ks = g.rows.flatMap((r) => (r.tr.keys || []).map((k, i) => ({ t: r.t, i, at: k[0] }))).sort((a, b) => a.at - b.at), moments = [];
+    for (const k of ks) { const m = moments.at(-1); if (m && k.at - m.at < SAME) m.members.push(k); else moments.push({ at: k.at, members: [k] }); }
+    const open = unfolded.value.has(g.target);
+    return [{ key: `g${g.target}`, agg: { ...g, moments, open } }, ...(open ? g.rows.map((row) => ({ key: `r${row.t}`, row, child: true })) : [])];
+  });
+});
+const momentOn = (m) => state.sel?.kind === "tkey" && m.members.some((k) => k.t === state.sel.t && k.i === state.sel.i);
+const momentTip = (agg, m) => `${m.at} s · ${m.members.map((k) => agg.rows.find((r) => r.t === k.t)?.tr.prop || "where it is").join(", ")}${agg.open ? "" : " (drag: all of them)"}`;
+function momentDown(e, agg, m) {
+  e.stopPropagation();
+  select({ kind: "tkey", t: m.members[0].t, i: m.members[0].i });
+  drag = { kind: "moment", target: agg.target, members: m.members, x: e.clientX, at0: m.at, moved: false };
+  e.currentTarget.setPointerCapture?.(e.pointerId);
+}
+/** A key of every number of the thing at that moment (what each is in the view now): one step. */
+function aggAdd(e, agg) {
+  if (e.target.closest("[data-key]")) return;
+  const at = timeAt(e);
+  batch(`keyed ${agg.target} at ${at} s`, () => { for (const row of agg.rows) laneAdd(e, row, at); });
+}
+function momentKey(e, m) {
+  if (e.key !== "Delete" && e.key !== "Backspace") return;
+  e.preventDefault();
+  A.removeTlKeys(m.members);
+}
+
 // the graph view (catUIX's CurveGraph): the number tracks (things, lights, the look, filters) as curves, in their colours;
 // a track's chip in the list hides or shows it; "Each fitted": each on its own scale (a power and a turn together)
 const numberRows = computed(() => rows.value.filter((r) => !r.person && r.tr.prop && (r.tr.keys || []).every((k) => typeof k[1] === "number"))
@@ -83,9 +126,9 @@ let drag = null;
 const dragAt = ref(null);   // a clip or a key being dragged: { t, i, at }
 function seekAt(e) { state.playing = false; state.tl.t = timeAt(e); }
 function laneDown(e) { if (e.target.closest("[data-clip], [data-key]")) return; seekAt(e); drag = { seek: true }; e.currentTarget.setPointerCapture?.(e.pointerId); }
-function laneAdd(e, row) {
+function laneAdd(e, row, at = null) {
   if (e.target.closest("[data-clip], [data-key]")) return;
-  const at = timeAt(e);
+  at ??= timeAt(e);
   if (row.person) return A.addClip(row.t, at, "act");
   // (a camera's key: where it is now; a cut: to the picked camera, else the one that's live there)
   if (row.tr.target === "cuts") return A.cutTo(state.sel?.kind === "camera" ? camerasOf(state.scene)[state.sel.i ?? 0]?.name : view.vp?.cameraNow()?.name, at);
@@ -103,17 +146,24 @@ function move(e) {
   if (!drag) return;
   if (drag.seek) return seekAt(e);
   if (Math.abs(e.clientX - drag.x) > 3) drag.moved = true;
-  if (drag.moved) dragAt.value = { t: drag.t, i: drag.i, kind: drag.kind, at: timeAt(e) };
+  if (drag.moved) dragAt.value = { t: drag.t, i: drag.i, kind: drag.kind, at: timeAt(e), target: drag.target, members: drag.members, at0: drag.at0 };
 }
 function up() {
   const d = drag, at = dragAt.value?.at;
   drag = null;
   dragAt.value = null;
   if (!d || d.seek || !d.moved || at === undefined) return;
-  if (d.kind === "clip") A.setClip(d.t, d.i, { at }, `clip moved to ${at} s`);
+  if (d.kind === "moment") A.shiftTlKeys(d.members, at - d.at0, `${d.target}'s keys at ${d.at0} s moved to ${at} s`);
+  else if (d.kind === "clip") A.setClip(d.t, d.i, { at }, `clip moved to ${at} s`);
   else { const k = tl.value.tracks[d.t].keys[d.i]; A.setTlKey(d.t, d.i, at, k[1], `key moved to ${at} s`); }
 }
-const atOf = (kind, t, i, at) => (dragAt.value && dragAt.value.kind === kind && dragAt.value.t === t && dragAt.value.i === i ? dragAt.value.at : at);
+function atOf(kind, t, i, at) {
+  const d = dragAt.value;
+  if (!d) return at;
+  if (d.kind === "moment") return kind === "tkey" && d.members.some((k) => k.t === t && k.i === i) ? Math.max(0, at + d.at - d.at0) : at;   // (its keys go with it)
+  return d.kind === kind && d.t === t && d.i === i ? d.at : at;
+}
+const momentAt = (agg, m) => (dragAt.value?.kind === "moment" && dragAt.value.target === agg.target && dragAt.value.at0 === m.at ? dragAt.value.at : m.at);
 const isSel = (kind, t, i) => state.sel?.kind === kind && state.sel.t === t && (i === undefined || state.sel.i === i);
 const clipText = (k) => (k.go !== undefined ? `${k.as === "run" ? "rabbit" : "footprints"} ${typeof k.go === "string" ? k.go : "there"}` : `${k.act || "idle"}${k.pose && k.pose !== "stand" ? ` (${k.pose})` : ""}`);
 
@@ -198,23 +248,35 @@ const PROPS = Object.entries(TIMELINE_PROPS);
           <div class="head-line" :style="{ left: pct(now) }" />
         </div>
       </div>
-      <div v-for="row in rows" :key="row.t" class="row">
-        <button class="name" :class="{ on: isSel('track', row.t) }" :title="row.tr.target" @click="select({ kind: 'track', t: row.t })">
-          {{ label(row.tr) }}<small v-if="row.tr.prop"> · {{ (row.tr.target === "look" ? LOOK_PROPS : FILTER_PROPS[row.tr.prop] ? FILTER_PROPS : TIMELINE_PROPS)[row.tr.prop]?.label }}</small>
+      <template v-for="line in lines" :key="line.key">
+      <div v-if="line.agg" class="row agg">
+        <button class="name" :class="{ on: line.agg.rows.some((r) => isSel('track', r.t)) }" :title="line.agg.open ? 'Fold its numbers into this row' : 'Unfold: a row per number'" :aria-expanded="line.agg.open" @click="toggleFold(line.agg.target)">
+          <Icon :name="line.agg.open ? 'chevron-down' : 'chevron-right'" :size="12" />{{ label(line.agg.rows[0].tr) }}<small> · {{ line.agg.rows.length }} numbers</small>
         </button>
-        <div class="lane" :title="row.person ? 'Double-click: a clip there' : 'Double-click: a key there (what it is now)'" @pointerdown="laneDown" @dblclick="laneAdd($event, row)">
-          <template v-if="row.person">
-            <div v-for="(k, i) in row.tr.clips || []" :key="i" data-clip class="clip" :class="{ go: k.go !== undefined, on: isSel('clip', row.t, i) }"
-              :style="{ left: pct(atOf('clip', row.t, i, k.at)), width: pct(Math.max(0.15, (row.spans[i]?.[1] ?? k.at) - (row.spans[i]?.[0] ?? k.at))) }"
-              :title="`${k.at} s: ${clipText(k)}`" @pointerdown="itemDown($event, 'clip', row.t, i, k.at)">{{ clipText(k) }}</div>
+        <div class="lane" title="Double-click: a key of each of its numbers there (what they are now)" @pointerdown="laneDown" @dblclick="aggAdd($event, line.agg)">
+          <b v-for="(m, j) in line.agg.moments" :key="j" data-key class="key moment" :class="{ on: momentOn(m), many: m.members.length > 1 }" :style="{ left: pct(momentAt(line.agg, m)) }"
+            tabindex="0" :title="momentTip(line.agg, m)" @pointerdown="momentDown($event, line.agg, m)" @keydown="momentKey($event, m)" />
+          <div class="head-line" :style="{ left: pct(now) }" />
+        </div>
+      </div>
+      <div v-else class="row" :class="{ child: line.child }">
+        <button class="name" :class="{ on: isSel('track', line.row.t) }" :title="line.row.tr.target" @click="select({ kind: 'track', t: line.row.t })">
+          {{ label(line.row.tr) }}<small v-if="line.row.tr.prop"> · {{ (line.row.tr.target === "look" ? LOOK_PROPS : FILTER_PROPS[line.row.tr.prop] ? FILTER_PROPS : TIMELINE_PROPS)[line.row.tr.prop]?.label }}</small>
+        </button>
+        <div class="lane" :title="line.row.person ? 'Double-click: a clip there' : 'Double-click: a key there (what it is now)'" @pointerdown="laneDown" @dblclick="laneAdd($event, line.row)">
+          <template v-if="line.row.person">
+            <div v-for="(k, i) in line.row.tr.clips || []" :key="i" data-clip class="clip" :class="{ go: k.go !== undefined, on: isSel('clip', line.row.t, i) }"
+              :style="{ left: pct(atOf('clip', line.row.t, i, k.at)), width: pct(Math.max(0.15, (line.row.spans[i]?.[1] ?? k.at) - (line.row.spans[i]?.[0] ?? k.at))) }"
+              :title="`${k.at} s: ${clipText(k)}`" @pointerdown="itemDown($event, 'clip', line.row.t, i, k.at)">{{ clipText(k) }}</div>
           </template>
           <template v-else>
-            <b v-for="(k, i) in row.tr.keys || []" :key="i" data-key class="key" :class="{ on: isSel('tkey', row.t, i), cut: row.tr.target === 'cuts', hold: easeOf(k) === 'hold', eased: easeOf(k) !== 'smooth' && easeOf(k) !== 'hold' }" :style="{ left: pct(atOf('tkey', row.t, i, k[0])) }"
-              :title="row.tr.target === 'cuts' ? `${k[0]} s: cut to ${k[1]}` : `${k[0]} s · leaves: ${easeName(k)}`" @pointerdown="itemDown($event, 'tkey', row.t, i, k[0])"><span v-if="row.tr.target === 'cuts'">{{ k[1] }}</span></b>
+            <b v-for="(k, i) in line.row.tr.keys || []" :key="i" data-key class="key" :class="{ on: isSel('tkey', line.row.t, i), cut: line.row.tr.target === 'cuts', hold: easeOf(k) === 'hold', eased: easeOf(k) !== 'smooth' && easeOf(k) !== 'hold' }" :style="{ left: pct(atOf('tkey', line.row.t, i, k[0])) }"
+              :title="line.row.tr.target === 'cuts' ? `${k[0]} s: cut to ${k[1]}` : `${k[0]} s · leaves: ${easeName(k)}`" @pointerdown="itemDown($event, 'tkey', line.row.t, i, k[0])"><span v-if="line.row.tr.target === 'cuts'">{{ k[1] }}</span></b>
           </template>
           <div class="head-line" :style="{ left: pct(now) }" />
         </div>
       </div>
+      </template>
       <p v-if="!rows.length && isAsset" class="hint pad">{{ targets.length ? "No keys yet: ＋ Track, then double-click its lane where a key goes (move the part first: the key is how it is then)." : "To move a part, give it a name first (click it: Name), or put it in a group." }}{{ tl.motions?.length ? ` It also has ${tl.motions.length} motion${tl.motions.length > 1 ? "s" : ""} (on the right).` : "" }}</p>
       <p v-else-if="!rows.length" class="hint pad">No tracks yet: ＋ Track (someone, a named thing, the camera).</p>
     </div>
@@ -253,6 +315,14 @@ const PROPS = Object.entries(TIMELINE_PROPS);
 .key.eased.on { box-shadow: inset 0 0 0 3px var(--red); }
 .key.cut { transform: none; width: auto; height: 16px; top: 4px; margin-left: 0; padding: 0 5px; border-radius: 3px; background: var(--yellow); color: #1F2433; font: 600 10px/16px system-ui, sans-serif; white-space: nowrap; }
 .key.cut.on { background: var(--red); color: #FFF; }   /* (a cut: the camera it cuts to, from there) */
+/* an aggregate row: its moments (a bigger ◆ where several numbers are keyed at once); its tracks indented under it */
+.agg .name { display: flex; align-items: center; gap: 4px; font-weight: 600; }
+.key.moment { background: var(--ink-2); }
+.key.moment.many { width: 13px; height: 13px; top: 5px; margin-left: -6px; }
+.key.moment.on { background: var(--red); }
+.key.moment:focus-visible { outline: 1.5px solid var(--active); outline-offset: 2px; }
+.row.child .name { padding-left: 22px; }
+.row.child .lane { background: color-mix(in srgb, var(--panel-3) 35%, transparent); }
 .pad { padding: 4px 0; margin: 0; }
 .views { flex: none; }
 .graphview { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 0 12px 8px; }

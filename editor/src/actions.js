@@ -2060,6 +2060,20 @@ export function setTlKeyEase(t, i, ease) {
     if (!ease || ease === "smooth") k.length = 2; else k[2] = Array.isArray(ease) ? ease.map((x) => Math.round(x * 1000) / 1000) : ease;
   });
 }
+/** Keys moved together in time (an aggregate row's moment: every key of a thing's tracks at it): [{ t, i }], by seconds. */
+export function shiftTlKeys(members, by, what = `keys moved by ${rt(by)} s`) {
+  if (!members.length || !by) return;
+  change(what, (s) => { for (const { t, i } of members) { const k = tlOf(s).tracks[t]?.keys?.[i]; if (k) k[0] = rt(Math.max(0, k[0] + by)); } });
+}
+/** Takes out keys (an aggregate row's moment): [{ t, i }]. */
+export function removeTlKeys(members) {
+  select(null);
+  change(`took out ${members.length} keys`, (s) => {
+    const by = new Map();
+    for (const { t, i } of members) by.set(t, [...(by.get(t) || []), i]);
+    for (const [t, is] of by) for (const i of is.sort((a, b) => b - a)) tlOf(s).tracks[t].keys.splice(i, 1);
+  });
+}
 export function removeTlKey(t, i) {
   select({ kind: "track", t });
   change(`took out a key`, (s) => { tlOf(s).tracks[t].keys.splice(i, 1); });

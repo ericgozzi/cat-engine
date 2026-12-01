@@ -63,7 +63,9 @@ a local), a named thing and what of it changes (where, how it's turned, its size
 |---|---|
 | the playhead | click the ruler or an empty lane: the view shows the scene at that moment (still); **▶** plays from there, **⏸** (or **Space**) stops it where it got to, **⏮** back to the start; its length, **Loop** |
 | someone | double-click their lane: a clip there. A clip is going somewhere (a point: drag the red dot in the view; a spot, a place, a walking point; walking, running…) or doing something there (what, how long, the pose, the way they face, what they hold). Its block shows how long it takes, as it will play; drag it in time. With a track, they follow it instead of their own steps; the cast starts at **Starts at** |
-| a thing | double-click its lane: a key there, with what it is in the view now (move it there first, or type the value; **⤓ What it is now**). Between keys it goes smoothly; a key wins over what moves on its own |
+| a thing | double-click its lane: a key there, with what it is in the view now (move it there first, or type the value; **⤓ What it is now**). Between keys it goes as the key before leaves (**Leaves**: ease, linear, in, out, hold, a bezier); a key wins over what moves on its own |
+| several numbers | a thing (a camera, the look) with several tracks has one row, folded: a ◆ for each moment one of them is keyed (bigger: several at once). Drag it: all its keys at that moment go together; **Del** on it: they go; double-click its lane: a key of each number there. **›** unfolds it, a row per number |
+| Keys / Graph | **Graph**: the number tracks as curves, each in its colour (click one in the list: hidden or shown; **Each fitted**: each on its own scale); drag a key (Shift: only its value), the picked key's handles (that stretch becomes a bezier); click: the playhead; double-click: a key |
 | the camera | double-click its lane: a key from the view's camera (or **📷 From the view** on a key); **🎥 Its camera**: ▶ through it |
 | take out | **Del**: the picked clip, key or track; the track's panel: **🗑 The whole timeline** |
 

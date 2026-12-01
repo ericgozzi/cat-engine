@@ -594,8 +594,13 @@ people, things, cameras, the look and the filters. What to take:
       that stretch a bezier from the very curve it was (each named ease is a bezier exactly). Not yet: zoom and pan
       (it shows the whole length and all values), a box to pick several keys (that's *Selections of keys*), handles
       on a flat stretch move only in time (a normalised bezier can't say height there).
-- [ ] **Aggregate rows**: a thing's (or a camera's) row shows all its tracks' keys together, folded; unfold it for one
+- [x] **Aggregate rows**: a thing's (or a camera's) row shows all its tracks' keys together, folded; unfold it for one
       row per number. Keys at the same moment move together.
+      Done 2026-12-01, with these differences: only for a target with two tracks or more (one track stays its own
+      row); the look's tracks are one too; "the same moment" is within 0.02 s (as keying at a moment finds a key);
+      folded is the default and it's kept while the editor is open, not in the file. A moment: drag (its keys go
+      together, one undo step), **Del** (they go), click (its first key is picked); double-click the folded lane: a
+      key of each number there, one step. On the Keys view only; the graph shows each number anyway.
 - [ ] **Selections of keys**: box-select, Shift-click, drag them in time, stretch them (Alt-drag the selection's
       edge), copy and paste at the playhead.
 - [ ] **A focus range**: a part of the timeline that Play loops while working (kept per file, not in the scene).
