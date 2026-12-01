@@ -117,4 +117,12 @@ describe("CurveGraph", () => {
     expect(m[1].t).toBe(2); expect(m[1].v).toBeGreaterThan(1);
     expect(said(w, "remove")).toEqual([{ track: "b", i: 0 }]);
   });
+  it("a key it handles doesn't reach the page too (an app's own Delete would take out a second key)", () => {
+    const w = graph(), heard = vi.fn();
+    window.addEventListener("keydown", heard);
+    w.findAll(".key")[0].element.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true }));
+    w.findAll(".key")[0].element.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    window.removeEventListener("keydown", heard);
+    expect(heard).not.toHaveBeenCalled();
+  });
 });

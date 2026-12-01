@@ -601,8 +601,16 @@ people, things, cameras, the look and the filters. What to take:
       folded is the default and it's kept while the editor is open, not in the file. A moment: drag (its keys go
       together, one undo step), **Del** (they go), click (its first key is picked); double-click the folded lane: a
       key of each number there, one step. On the Keys view only; the graph shows each number anyway.
-- [ ] **Selections of keys**: box-select, Shift-click, drag them in time, stretch them (Alt-drag the selection's
+- [x] **Selections of keys**: box-select, Shift-click, drag them in time, stretch them (Alt-drag the selection's
       edge), copy and paste at the playhead.
+      Done 2026-12-01, with these differences: the keys are picked with the editor's own picking (`state.sel` +
+      `state.multi`: keys pick together among themselves, never with things), so **Del** takes them all out as one
+      step and **Leaves** sets all their eases. A box is drawn on the lanes (a click there still moves the playhead;
+      dragging on the lanes no longer scrubs it: the ruler does). "The selection's edge" is its first or last key:
+      Alt-drag either and the others stretch from the other end. **Ctrl C / Ctrl V**: pasted on the tracks of the same
+      thing and number (none here: left out, said), a key at the same moment replaced, the pasted ones picked. A
+      folded row's moment picks all its keys. Keys view only; the graph picks one key at a time still. Also fixed: a
+      key deleted from the graph with **Del** was taken out twice.
 - [ ] **A focus range**: a part of the timeline that Play loops while working (kept per file, not in the scene).
 - [ ] **Markers**: named moments in the file (`timeline.markers: [{ at, name }]`), on the ruler, snapped to; for pages,
       `await world.timeline.reached("door opens")` and `world.timeline.play({ from, to, loop, bounce })`.

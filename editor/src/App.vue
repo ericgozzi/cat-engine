@@ -10,7 +10,7 @@
 import { computed, ref, reactive, watch, onMounted, onBeforeUnmount } from "vue";
 import { state, start, undo, redo, cycleTab, select, pickMany, picked, hidePicked, hideOthers, showAll } from "./store.js";
 import { view } from "./viewapi.js";
-import { mirrorPart, editMesh, setEmode, meshOp, parentPicked, unparentPicked, finishShape } from "./actions.js";
+import { mirrorPart, editMesh, setEmode, meshOp, parentPicked, unparentPicked, finishShape, copyTlKeys, pasteTlKeys, hasKeyClip } from "./actions.js";
 import { COPY, REMOVE, copyPicked, copyAndMove, removePicked, addItems, allCommands, keyPicked, contextItems } from "./commands.js";
 import TopBar from "./components/TopBar.vue";
 import WorkspaceBar from "./components/WorkspaceBar.vue";
@@ -124,6 +124,9 @@ function keys(e) {
   if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
   else if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
   else if (mod && e.key.toLowerCase() === "d" && COPY[state.sel?.kind]) { e.preventDefault(); copyPicked(); }
+  // a timeline's keys: Ctrl C the picked ones, Ctrl V them at the playhead
+  else if (mod && !e.shiftKey && e.key.toLowerCase() === "c" && state.sel?.kind === "tkey") { e.preventDefault(); copyTlKeys(picked().filter((p) => p.kind === "tkey")); }
+  else if (mod && !e.shiftKey && e.key.toLowerCase() === "v" && hasKeyClip() && (state.doc === "scene" || state.doc === "asset")) { e.preventDefault(); pasteTlKeys(state.tl.t); }
   // Ctrl P: what's picked onto the active one (picked last); Alt P: off what it's on
   else if (mod && !e.altKey && e.key.toLowerCase() === "p" && state.doc !== "move") { e.preventDefault(); parentPicked(state.multi, state.sel); }
   else if (!mod && e.altKey && e.key.toLowerCase() === "p" && state.doc !== "move") { e.preventDefault(); unparentPicked(picked()); }

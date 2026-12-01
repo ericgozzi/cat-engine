@@ -4,7 +4,7 @@
 // or standing, the way they face, what they hold). A key: when, its value (a thing's: what it is in the view now, or
 // a number; a camera's: :camera: from the view; a cut: which camera, from then on).
 import { computed } from "vue";
-import { state, select, tlOf } from "../store.js";
+import { state, select, tlOf, picked, batch } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
 import { MOVE_LIST, TIMELINE_PROPS as THING_PROPS, LOOK_PROPS, FILTER_PROPS, resolveScene, camerasOf, EASE_KINDS, easeOf, eased } from "@engine/index.js";
@@ -43,7 +43,13 @@ const EASE_OPTIONS = EASE_KINDS.map(([id, label, icon]) => ({ id, label, icon })
 const ease = computed(() => (key.value ? easeOf(key.value) : "smooth"));
 const easeId = computed(() => (Array.isArray(ease.value) ? "bezier" : ease.value));
 const isLast = computed(() => !!key.value && !(track.value?.keys || []).some((k) => k[0] > key.value[0]));
-const setEase = (id) => A.setTlKeyEase(sel.value.t, sel.value.i, id === "bezier" ? (Array.isArray(ease.value) ? ease.value : [0.25, 0.1, 0.25, 1]) : id);
+// (several keys picked: the ease goes on all of them, one step)
+const others = computed(() => picked().filter((p) => p.kind === "tkey" && !(p.t === sel.value.t && p.i === sel.value.i)));
+function setEase(id) {
+  const e = id === "bezier" ? (Array.isArray(ease.value) ? ease.value : [0.25, 0.1, 0.25, 1]) : id;
+  if (!others.value.length) return A.setTlKeyEase(sel.value.t, sel.value.i, e);
+  batch(`${others.value.length + 1} keys leave: ${Array.isArray(e) ? "a bezier" : e}`, () => { for (const p of [sel.value, ...others.value]) A.setTlKeyEase(p.t, p.i, e); });
+}
 const setBezier = (j, e) => { const v = num(e); if (v === undefined) return; const b = [...ease.value]; b[j] = j % 2 ? v : Math.min(1, Math.max(0, v)); A.setTlKeyEase(sel.value.t, sel.value.i, b); };
 const curve = computed(() => {   // (in a 100 × 60 box, with room above and below for an overshoot)
   const pts = [];
@@ -103,7 +109,7 @@ const props = (e) => { const l = e.target.value.split(",").map((x) => x.trim()).
 
     <!-- a key -->
     <template v-else-if="key">
-      <h2><Icon name="diamond" /> {{ label }} <small class="kind">{{ isCuts ? "a cut" : isCamera ? "a camera key" : TIMELINE_PROPS[track.prop]?.label }}</small></h2>
+      <h2><Icon name="diamond" /> {{ label }} <small class="kind">{{ isCuts ? "a cut" : isCamera ? "a camera key" : TIMELINE_PROPS[track.prop]?.label }}</small><small v-if="others.length" class="kind"> · and {{ others.length }} more picked</small></h2>
       <div class="grid">
         <label>At</label><span class="inline"><input type="number" min="0" step="0.1" :value="key[0]" @change="A.setTlKey(sel.t, sel.i, num($event) ?? 0, key[1], 'its moment')"> s</span>
         <template v-if="isCuts">

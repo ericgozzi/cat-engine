@@ -493,15 +493,17 @@ export const select = (sel) => {
 /** What can be picked together: the scene's things. */
 export const THINGS = ["item", "part", "local", "group"];
 // (spots, places and walking points too: they move with the things, and Ctrl P puts them on the active one)
-export const MULTI = [...THINGS, "spot", "place", "node"];
+// (and a timeline's keys: picked together among themselves, never with things)
+export const MULTI = [...THINGS, "spot", "place", "node", "tkey"];
+const family = (s) => (s?.kind === "tkey" ? "keys" : "things");
 const multiOk = (s) => !!s && MULTI.includes(s.kind) && s.k === undefined;   // (a place's one point: on its own)
-export const sameSel = (a, b) => !!a && !!b && a.kind === b.kind && (a.i ?? a.name ?? a.id) === (b.i ?? b.name ?? b.id);
+export const sameSel = (a, b) => !!a && !!b && a.kind === b.kind && a.t === b.t && (a.i ?? a.name ?? a.id) === (b.i ?? b.name ?? b.id);   // (t: a key's track)
 /** Everything picked: the active one first. */
 export const picked = () => (state.sel ? [state.sel, ...state.multi] : [...state.multi]);
 export const isPicked = (sel) => picked().some((p) => sameSel(p, sel));
 /** Shift-click: in (and the active one) if it wasn't, out if it was the active one (the one before takes over). */
 export function togglePick(sel) {
-  if (!multiOk(sel) || !multiOk(state.sel)) return select(sel);
+  if (!multiOk(sel) || !multiOk(state.sel) || family(sel) !== family(state.sel)) return select(sel);
   if (sameSel(sel, state.sel)) { const [next, ...rest] = state.multi; state.sel = next || null; state.multi = rest; return; }
   state.multi = [state.sel, ...state.multi.filter((m) => !sameSel(m, sel))];
   state.sel = sel;
@@ -509,7 +511,7 @@ export function togglePick(sel) {
 /** Several at once (a box, A): add = to what's picked; the first is the active one (unless one's active already). */
 export function pickMany(list, add = false) {
   list = list.filter(multiOk);
-  const all = add ? [...picked().filter(multiOk), ...list] : list;
+  const all = add ? [...picked().filter((p) => multiOk(p) && family(p) === family(list[0])), ...list] : list;
   const uniq = all.filter((s, k) => all.findIndex((t) => sameSel(s, t)) === k);
   if (state.mesh) state.mesh = null;
   state.sel = uniq[0] || null; state.multi = uniq.slice(1); state.placing = null; state.linking = null;

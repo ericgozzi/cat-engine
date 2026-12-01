@@ -1,6 +1,6 @@
 // What you can do to a scene, each one undoable and saved at once (store.js change()).
 import * as THREE from "three";
-import { state, change, batch, select, status, clone, open as openFile, tlOf } from "./store.js";
+import { state, change, batch, select, status, clone, open as openFile, tlOf, pickMany } from "./store.js";
 import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normalizeLook, randomLook, animalOf, CHANNELS, channelOf, playMove, basePose,
   castStart, personSteps, walkGraph, camerasOf, trackFor, CAMERA_FOV, CAMERA_SETTINGS, reframe, handleOf, SKELETONS, curveOf } from "@engine/index.js";
 import { M } from "./moves.js";
@@ -2064,6 +2064,43 @@ export function setTlKeyEase(t, i, ease) {
 export function shiftTlKeys(members, by, what = `keys moved by ${rt(by)} s`) {
   if (!members.length || !by) return;
   change(what, (s) => { for (const { t, i } of members) { const k = tlOf(s).tracks[t]?.keys?.[i]; if (k) k[0] = rt(Math.max(0, k[0] + by)); } });
+}
+/** Keys put at new moments (a selection dragged or stretched): [{ t, i, at }], one step. */
+export function retimeTlKeys(list, what = `${list.length} keys moved`) {
+  if (!list.length) return;
+  change(what, (s) => { for (const { t, i, at } of list) { const k = tlOf(s).tracks[t]?.keys?.[i]; if (k) k[0] = rt(Math.max(0, at)); } });
+}
+// copied keys (Ctrl C), for Ctrl V at the playhead: each by its track's target and prop, its time from the first one's
+let keyClip = [];
+/** Ctrl C on picked keys: [{ t, i }]. */
+export function copyTlKeys(list) {
+  const tracks = tlOf(state.scene)?.tracks || [];
+  const ks = list.map(({ t, i }) => ({ tr: tracks[t], k: tracks[t]?.keys?.[i] })).filter((x) => x.k);
+  if (!ks.length) return;
+  const first = Math.min(...ks.map((x) => x.k[0]));
+  keyClip = ks.map(({ tr, k }) => ({ target: tr.target, prop: tr.prop, rel: k[0] - first, key: clone(k) }));
+  status(`Copied ${ks.length} key${ks.length > 1 ? "s" : ""}: Ctrl V puts them at the playhead`);
+}
+export const hasKeyClip = () => keyClip.length > 0;
+/** Ctrl V: the copied keys from the playhead on, each on its own track (the same thing and number); a key already at
+ *  that moment is replaced. Tracks that aren't in this timeline: left out (said). The pasted keys are picked. */
+export function pasteTlKeys(at) {
+  if (!keyClip.length || !tlOf(state.scene)) return;
+  const made = [];
+  let missing = 0;
+  change(`pasted ${keyClip.length} key${keyClip.length > 1 ? "s" : ""} at ${rt(at)} s`, (s) => {
+    const tracks = tlOf(s).tracks || [];
+    for (const c of keyClip) {
+      const t = tracks.findIndex((tr) => tr.target === c.target && tr.prop === c.prop && Array.isArray(tr.keys));
+      if (t < 0) { missing++; continue; }
+      const when = rt(at + c.rel), keys = tracks[t].keys, k = [when, ...clone(c.key).slice(1)];
+      const same = keys.findIndex((x) => Math.abs(x[0] - when) < 0.02);
+      if (same >= 0) keys[same] = k; else keys.push(k);
+      made.push({ kind: "tkey", t, i: same >= 0 ? same : keys.length - 1 });
+    }
+  });
+  pickMany(made);
+  if (missing) status(`${missing} of the copied keys have no track here (${[...new Set(keyClip.map((c) => c.target))].join(", ")}): left out`, false);
 }
 /** Takes out keys (an aggregate row's moment): [{ t, i }]. */
 export function removeTlKeys(members) {

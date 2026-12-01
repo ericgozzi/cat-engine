@@ -167,10 +167,11 @@ function groundAdd(e) {
   emit("add", { track: tr.id, t: r2(T(x)), v: r3(V(y, tr.id)) });
 }
 function keyKey(e, tr, k) {
-  if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); return emit("remove", { track: tr.id, i: k.i }); }
+  // (handled here: stopped, so an app's own keys for the page, as a Delete of what's picked, don't do it twice)
+  if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); e.stopPropagation(); return emit("remove", { track: tr.id, i: k.i }); }
   const dx = { ArrowLeft: -1, ArrowRight: 1 }[e.key] || 0, dy = { ArrowDown: -1, ArrowUp: 1 }[e.key] || 0;
   if (!dx && !dy) return;
-  e.preventDefault();
+  e.preventDefault(); e.stopPropagation();
   const [lo, hi] = rangeOf(tr.id), by = e.shiftKey ? 10 : 1;
   emit("move", { track: tr.id, i: k.i, t: r2(Math.min(props.length, Math.max(0, k.t + dx * 0.1 * by))), v: r3(k.v + dy * ((hi - lo) / 100) * by) });
 }

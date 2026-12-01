@@ -38,7 +38,7 @@ export function copyAndMove() {
   nextTick(() => view.vp?.transform("g"));   // (the copies, built)
 }
 // (deleted from the end, so the numbers before still hold)
-const ORDER = { item: 0, local: 1, part: 2, group: 3, spot: 4, place: 4, node: 4 };
+const ORDER = { item: 0, local: 1, part: 2, group: 3, spot: 4, place: 4, node: 4, tkey: 5 };   // (keys: the last index first, so the others keep theirs)
 export function removePicked() {
   const list = picked().filter((s) => REMOVE[s.kind]);
   if (list.length < 2) return list.length && REMOVE[list[0].kind](key(list[0]), list[0]);

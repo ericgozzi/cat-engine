@@ -6,7 +6,7 @@
 // playhead (:video:: through the timeline's camera). An asset: the same, for the animation being shown (its named parts'
 // and groups' keys; its list is on the right).
 import { computed, ref, onMounted, onBeforeUnmount } from "vue";
-import { state, select, tlOf, batch } from "../store.js";
+import { state, select, tlOf, batch, picked, pickMany, unpick } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
 import { timelineTime, TIMELINE_PROPS, LOOK_PROPS, FILTER_PROPS, animationLength, camerasOf, easeOf, EASE_KINDS } from "@engine/index.js";
@@ -51,24 +51,15 @@ const lines = computed(() => {
     return [{ key: `g${g.target}`, agg: { ...g, moments, open } }, ...(open ? g.rows.map((row) => ({ key: `r${row.t}`, row, child: true })) : [])];
   });
 });
-const momentOn = (m) => state.sel?.kind === "tkey" && m.members.some((k) => k.t === state.sel.t && k.i === state.sel.i);
+const momentOn = (m) => m.members.some((k) => keyPicked(k.t, k.i));
 const momentTip = (agg, m) => `${m.at} s · ${m.members.map((k) => agg.rows.find((r) => r.t === k.t)?.tr.prop || "where it is").join(", ")}${agg.open ? "" : " (drag: all of them)"}`;
-function momentDown(e, agg, m) {
-  e.stopPropagation();
-  select({ kind: "tkey", t: m.members[0].t, i: m.members[0].i });
-  drag = { kind: "moment", target: agg.target, members: m.members, x: e.clientX, at0: m.at, moved: false };
-  e.currentTarget.setPointerCapture?.(e.pointerId);
-}
+const memberList = (m) => m.members.map((k) => `${k.t}:${k.i}`).join(",");
+function momentDown(e, m) { e.stopPropagation(); keysDown(e, m.members); }
 /** A key of every number of the thing at that moment (what each is in the view now): one step. */
 function aggAdd(e, agg) {
   if (e.target.closest("[data-key]")) return;
   const at = timeAt(e);
   batch(`keyed ${agg.target} at ${at} s`, () => { for (const row of agg.rows) laneAdd(e, row, at); });
-}
-function momentKey(e, m) {
-  if (e.key !== "Delete" && e.key !== "Backspace") return;
-  e.preventDefault();
-  A.removeTlKeys(m.members);
 }
 
 // the graph view (catUIX's CurveGraph): the number tracks (things, lights, the look, filters) as curves, in their colours;
@@ -123,9 +114,66 @@ function toStart() { state.playing = false; state.tl.t = 0; }
 const lanes = ref(null), ruler = ref(null);
 const timeAt = (e) => { const r = ruler.value.getBoundingClientRect(); return Math.round(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * L.value * 100) / 100; };
 let drag = null;
-const dragAt = ref(null);   // a clip or a key being dragged: { t, i, at }
+const dragAt = ref(null);   // what's being dragged: a clip { kind, t, i, at }; keys { kind: "keys", members, map (their old moment → new) }
+const box = ref(null);      // a box being drawn on the lanes (to pick the keys in it): its CSS box in the lanes' own px
 function seekAt(e) { state.playing = false; state.tl.t = timeAt(e); }
-function laneDown(e) { if (e.target.closest("[data-clip], [data-key]")) return; seekAt(e); drag = { seek: true }; e.currentTarget.setPointerCapture?.(e.pointerId); }
+function rulerDown(e) { seekAt(e); drag = { seek: true }; e.currentTarget.setPointerCapture?.(e.pointerId); }
+
+// ── picked keys: the editor's picking (state.sel the active one, state.multi the others). Click a key: it; Shift-click:
+// in or out; drag a box on the lanes: the keys in it (Shift: added, Ctrl: taken out; a click: the playhead goes there);
+// drag a picked key: all of them; Alt-drag one at an end of them: they stretch from the other end. Ctrl C / Ctrl V
+// (App.vue): copied, and pasted at the playhead. Del: they go. ──
+const pickedKeys = () => picked().filter((p) => p.kind === "tkey");
+const keyPicked = (t, i) => pickedKeys().some((p) => p.t === t && p.i === i);
+const keyAt = (t, i) => tl.value?.tracks?.[t]?.keys?.[i]?.[0] ?? 0;
+const asSel = (k) => ({ kind: "tkey", t: k.t, i: k.i });
+/** A key, or a moment's keys, pressed: own [{ t, i, at }]. */
+function keysDown(e, own) {
+  if (e.shiftKey) {
+    if (own.every((k) => keyPicked(k.t, k.i))) unpick(own.map(asSel)); else pickMany(own.map(asSel), true);
+    return;
+  }
+  const already = own.every((k) => keyPicked(k.t, k.i)), all = pickedKeys();
+  const members = already && all.length > own.length ? all.map((p) => ({ t: p.t, i: p.i, at: keyAt(p.t, p.i) })) : own;
+  if (!already) pickMany(own.map(asSel));
+  drag = { kind: "keys", own, members, grab: own[0].at, x: e.clientX, moved: false, stretch: e.altKey && members.length > 1 };
+  e.currentTarget.setPointerCapture?.(e.pointerId);
+}
+/** Where a dragged selection's keys go: moved by the same (or stretched from the other end, Alt). */
+function mapper(d, at) {
+  if (!d.stretch) { const by = at - d.grab; return (x) => Math.max(0, x + by); }
+  const ts = d.members.map((k) => k.at), lo = Math.min(...ts), hi = Math.max(...ts);
+  const pivot = d.grab - lo < hi - d.grab ? hi : lo;   // (the end it's nearer moves, the other stays)
+  if (Math.abs(d.grab - pivot) < 1e-6) return (x) => x;
+  const f = Math.max(0, (at - pivot) / (d.grab - pivot));
+  return (x) => Math.max(0, pivot + (x - pivot) * f);
+}
+function laneDown(e) {
+  if (e.target.closest("[data-clip], [data-key]")) return;
+  drag = { box: true, x0: e.clientX, y0: e.clientY, add: e.shiftKey, sub: e.ctrlKey || e.metaKey, moved: false };
+  e.currentTarget.setPointerCapture?.(e.pointerId);
+}
+function boxMove(e) {
+  const d = drag;
+  if (!d.moved && Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 4) return;
+  d.moved = true;
+  const r = lanes.value.getBoundingClientRect(), sx = lanes.value.scrollLeft - r.left, sy = lanes.value.scrollTop - r.top;
+  d.rect = { l: Math.min(d.x0, e.clientX), t: Math.min(d.y0, e.clientY), r: Math.max(d.x0, e.clientX), b: Math.max(d.y0, e.clientY) };
+  box.value = { left: `${d.rect.l + sx}px`, top: `${d.rect.t + sy}px`, width: `${d.rect.r - d.rect.l}px`, height: `${d.rect.b - d.rect.t}px` };
+}
+function boxUp(d) {
+  box.value = null;
+  if (!d.moved) return seekAt({ clientX: d.x0 });
+  const list = [];
+  for (const el of lanes.value.querySelectorAll("[data-key]")) {
+    const k = el.getBoundingClientRect();
+    if (k.right < d.rect.l || k.left > d.rect.r || k.bottom < d.rect.t || k.top > d.rect.b) continue;
+    for (const ti of (el.dataset.members || `${el.dataset.t}:${el.dataset.i}`).split(",")) { const [t, i] = ti.split(":").map(Number); if (Number.isFinite(t) && Number.isFinite(i)) list.push({ kind: "tkey", t, i }); }
+  }
+  if (d.sub) unpick(list);
+  else if (list.length || d.add) pickMany(list, d.add);
+  else select(null);
+}
 function laneAdd(e, row, at = null) {
   if (e.target.closest("[data-clip], [data-key]")) return;
   at ??= timeAt(e);
@@ -138,32 +186,42 @@ function laneAdd(e, row, at = null) {
 }
 function itemDown(e, kind, t, i, at) {
   e.stopPropagation();
+  if (kind === "tkey") return keysDown(e, [{ t, i, at }]);
   select({ kind, t, i });
   drag = { kind, t, i, x: e.clientX, at0: at, moved: false };
   e.currentTarget.setPointerCapture?.(e.pointerId);
 }
 function move(e) {
   if (!drag) return;
+  if (drag.box) return boxMove(e);
   if (drag.seek) return seekAt(e);
   if (Math.abs(e.clientX - drag.x) > 3) drag.moved = true;
-  if (drag.moved) dragAt.value = { t: drag.t, i: drag.i, kind: drag.kind, at: timeAt(e), target: drag.target, members: drag.members, at0: drag.at0 };
+  if (!drag.moved) return;
+  if (drag.kind === "keys") dragAt.value = { kind: "keys", members: drag.members, map: mapper(drag, timeAt(e)) };
+  else dragAt.value = { t: drag.t, i: drag.i, kind: drag.kind, at: timeAt(e) };
 }
 function up() {
-  const d = drag, at = dragAt.value?.at;
+  const d = drag, da = dragAt.value;
   drag = null;
   dragAt.value = null;
-  if (!d || d.seek || !d.moved || at === undefined) return;
-  if (d.kind === "moment") A.shiftTlKeys(d.members, at - d.at0, `${d.target}'s keys at ${d.at0} s moved to ${at} s`);
-  else if (d.kind === "clip") A.setClip(d.t, d.i, { at }, `clip moved to ${at} s`);
-  else { const k = tl.value.tracks[d.t].keys[d.i]; A.setTlKey(d.t, d.i, at, k[1], `key moved to ${at} s`); }
+  if (!d) return;
+  if (d.box) return boxUp(d);
+  if (d.kind === "keys" && !d.moved) { if (d.members.length > d.own.length) pickMany(d.own.map(asSel)); return; }   // (a click on one of several: just it)
+  if (d.seek || !d.moved || !da) return;
+  if (d.kind === "keys") {
+    const r2 = (x) => Math.round(x * 100) / 100, n = d.members.length;
+    return A.retimeTlKeys(d.members.map((k) => ({ t: k.t, i: k.i, at: r2(da.map(k.at)) })), n === 1 ? `key moved to ${r2(da.map(d.grab))} s` : d.stretch ? `${n} keys stretched` : `${n} keys moved`);
+  }
+  if (d.kind === "clip") A.setClip(d.t, d.i, { at: da.at }, `clip moved to ${da.at} s`);
 }
+const isMember = (d, t, i) => d.members.some((k) => k.t === t && k.i === i);
 function atOf(kind, t, i, at) {
   const d = dragAt.value;
   if (!d) return at;
-  if (d.kind === "moment") return kind === "tkey" && d.members.some((k) => k.t === t && k.i === i) ? Math.max(0, at + d.at - d.at0) : at;   // (its keys go with it)
+  if (d.kind === "keys") return kind === "tkey" && isMember(d, t, i) ? d.map(at) : at;   // (they go together)
   return d.kind === kind && d.t === t && d.i === i ? d.at : at;
 }
-const momentAt = (agg, m) => (dragAt.value?.kind === "moment" && dragAt.value.target === agg.target && dragAt.value.at0 === m.at ? dragAt.value.at : m.at);
+const momentAt = (agg, m) => (dragAt.value?.kind === "keys" && isMember(dragAt.value, m.members[0].t, m.members[0].i) ? dragAt.value.map(m.at) : m.at);
 const isSel = (kind, t, i) => state.sel?.kind === kind && state.sel.t === t && (i === undefined || state.sel.i === i);
 const clipText = (k) => (k.go !== undefined ? `${k.as === "run" ? "rabbit" : "footprints"} ${typeof k.go === "string" ? k.go : "there"}` : `${k.act || "idle"}${k.pose && k.pose !== "stand" ? ` (${k.pose})` : ""}`);
 
@@ -241,7 +299,7 @@ const PROPS = Object.entries(TIMELINE_PROPS);
       </div>
     </div>
     <div v-else ref="lanes" class="lanes" @pointermove="move" @pointerup="up">
-      <div class="ruler" @pointerdown="laneDown">
+      <div class="ruler" @pointerdown="rulerDown">
         <span class="name" />
         <div ref="ruler" class="lane">
           <span v-for="x in ticks" :key="x" class="tick" :style="{ left: pct(x) }">{{ x }}</span>
@@ -254,8 +312,8 @@ const PROPS = Object.entries(TIMELINE_PROPS);
           <Icon :name="line.agg.open ? 'chevron-down' : 'chevron-right'" :size="12" />{{ label(line.agg.rows[0].tr) }}<small> · {{ line.agg.rows.length }} numbers</small>
         </button>
         <div class="lane" title="Double-click: a key of each of its numbers there (what they are now)" @pointerdown="laneDown" @dblclick="aggAdd($event, line.agg)">
-          <b v-for="(m, j) in line.agg.moments" :key="j" data-key class="key moment" :class="{ on: momentOn(m), many: m.members.length > 1 }" :style="{ left: pct(momentAt(line.agg, m)) }"
-            tabindex="0" :title="momentTip(line.agg, m)" @pointerdown="momentDown($event, line.agg, m)" @keydown="momentKey($event, m)" />
+          <b v-for="(m, j) in line.agg.moments" :key="j" data-key class="key moment" :class="{ on: momentOn(m), many: m.members.length > 1 }" :data-members="memberList(m)" :style="{ left: pct(momentAt(line.agg, m)) }"
+            :title="momentTip(line.agg, m)" @pointerdown="momentDown($event, m)" />
           <div class="head-line" :style="{ left: pct(now) }" />
         </div>
       </div>
@@ -270,13 +328,14 @@ const PROPS = Object.entries(TIMELINE_PROPS);
               :title="`${k.at} s: ${clipText(k)}`" @pointerdown="itemDown($event, 'clip', line.row.t, i, k.at)">{{ clipText(k) }}</div>
           </template>
           <template v-else>
-            <b v-for="(k, i) in line.row.tr.keys || []" :key="i" data-key class="key" :class="{ on: isSel('tkey', line.row.t, i), cut: line.row.tr.target === 'cuts', hold: easeOf(k) === 'hold', eased: easeOf(k) !== 'smooth' && easeOf(k) !== 'hold' }" :style="{ left: pct(atOf('tkey', line.row.t, i, k[0])) }"
+            <b v-for="(k, i) in line.row.tr.keys || []" :key="i" data-key :data-t="line.row.t" :data-i="i" class="key" :class="{ on: keyPicked(line.row.t, i), active: isSel('tkey', line.row.t, i), cut: line.row.tr.target === 'cuts', hold: easeOf(k) === 'hold', eased: easeOf(k) !== 'smooth' && easeOf(k) !== 'hold' }" :style="{ left: pct(atOf('tkey', line.row.t, i, k[0])) }"
               :title="line.row.tr.target === 'cuts' ? `${k[0]} s: cut to ${k[1]}` : `${k[0]} s · leaves: ${easeName(k)}`" @pointerdown="itemDown($event, 'tkey', line.row.t, i, k[0])"><span v-if="line.row.tr.target === 'cuts'">{{ k[1] }}</span></b>
           </template>
           <div class="head-line" :style="{ left: pct(now) }" />
         </div>
       </div>
       </template>
+      <div v-if="box" class="boxsel" :style="box" />
       <p v-if="!rows.length && isAsset" class="hint pad">{{ targets.length ? "No keys yet: ＋ Track, then double-click its lane where a key goes (move the part first: the key is how it is then)." : "To move a part, give it a name first (click it: Name), or put it in a group." }}{{ tl.motions?.length ? ` It also has ${tl.motions.length} motion${tl.motions.length > 1 ? "s" : ""} (on the right).` : "" }}</p>
       <p v-else-if="!rows.length" class="hint pad">No tracks yet: ＋ Track (someone, a named thing, the camera).</p>
     </div>
@@ -295,7 +354,9 @@ const PROPS = Object.entries(TIMELINE_PROPS);
 .tabs { display: flex; align-self: stretch; flex: none; }
 .tabs button { display: flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0 6px; font-weight: 600; font-size: 11.5px; cursor: default; color: var(--ink); white-space: nowrap; }
 .empty { padding: 10px 12px; }
-.lanes { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 8px; user-select: none; }
+.lanes { position: relative; flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 8px; user-select: none; }
+.boxsel { position: absolute; z-index: 5; border: 1px dashed var(--active); background: color-mix(in srgb, var(--active) 12%, transparent); pointer-events: none; }
+.key.on.active { outline: 1.5px solid var(--ink); outline-offset: 1px; }
 .ruler, .row { display: flex; align-items: stretch; }
 .name { width: 150px; flex: none; text-align: left; border: 0; background: none; padding: 2px 6px; font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 6px; }
 .name small { color: var(--ink-2); }
