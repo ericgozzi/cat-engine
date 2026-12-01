@@ -79,3 +79,11 @@ test("the engine says them, and timelineTime is the one it had", () => {
   assert.equal(timelineTime({ length: 4 }, 5), 1);
   assert.equal(timelineTime({ length: 4, loop: false }, 5), 4);
 });
+
+test("catUIX's graph draws the same eases the engine plays (packages/catuix/src/ease.js: its own copy)", async () => {
+  const ui = await import("../packages/catuix/src/ease.js");
+  for (const e of [...Object.keys(EASES), "nope", [0.3, 1.6, 0.6, 1]]) for (const f of [0, 0.2, 0.5, 0.9, 1]) {
+    if (e === "hold" && f === 1) continue;
+    near(ui.eased(e, f), eased(e, f));
+  }
+});

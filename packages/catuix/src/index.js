@@ -23,20 +23,22 @@ import Nudge from "./components/Nudge.vue";
 import Help from "./components/Help.vue";
 import Palette from "./components/Palette.vue";
 import ColorPicker from "./components/ColorPicker.vue";
+import CurveGraph from "./components/CurveGraph.vue";
 import { configure } from "./hooks.js";
 import { installScrub } from "./scrub.js";
 import { installColorPicker } from "./colorpick.js";
 
-export { Icon, Label, Fader, Range, Knob, RingKnob, Encoder, Rotary, Seg, Toggle, Swatches, Nudge, Help, Palette, ColorPicker };
+export { Icon, Label, Fader, Range, Knob, RingKnob, Encoder, Rotary, Seg, Toggle, Swatches, Nudge, Help, Palette, ColorPicker, CurveGraph };
 export { hooks, configure } from "./hooks.js";
 export { sender, drag, decimalsOf, arrow } from "./drag.js";
 export { installScrub } from "./scrub.js";
 export { picker, openPicker, closePicker, setPicked, installColorPicker } from "./colorpick.js";
 export * from "./icons.js";
 export * from "./color.js";
+export { EASES, BEZIER_OF, cubicBezier, eased, isBezier, toBezier, CURVE_COLORS } from "./ease.js";
 
 /** Every component, by its name (CatUIX registers them all; prefix: "Cx" → CxFader…). */
-export const COMPONENTS = { Icon, Label, Fader, Range, Knob, RingKnob, Encoder, Rotary, Seg, Toggle, Swatches, Nudge, Help, Palette, ColorPicker };
+export const COMPONENTS = { Icon, Label, Fader, Range, Knob, RingKnob, Encoder, Rotary, Seg, Toggle, Swatches, Nudge, Help, Palette, ColorPicker, CurveGraph };
 
 /**
  * The Vue plugin: app.use(CatUIX, options). options: the hooks (configure's: dragStart, dragEnd, openPage, colors);

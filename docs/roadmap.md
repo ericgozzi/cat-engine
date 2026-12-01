@@ -584,8 +584,16 @@ people, things, cameras, the look and the filters. What to take:
       included (cuts themselves have none). The editor: a key's *Leaves* keys, the bezier's numbers, its curve drawn;
       on the lane a hold is a square, another ease a hollow diamond. Not yet: dragging the bezier's handles (the
       graph view, below).
-- [ ] **A graph view** for number tracks (things, lights, the look, filters): the Moves' `CurveEditor.vue` made
+- [x] **A graph view** for number tracks (things, lights, the look, filters): the Moves' `CurveEditor.vue` made
       general, values on a scale, handles to drag, several tracks at once in their own colours.
+      Done 2026-12-01, with these differences: not Moves' `CurveEditor.vue` made general but a new catUIX component,
+      **`CurveGraph`** (it knows nothing of the engine: tracks of `[t, v, ease]`, it says `move`, `ease`, `add`,
+      `remove`, `seek`), since Moves' curves are another model (a side each, handles in seconds); Moves keeps its own
+      editor for now. The timeline's header has **Keys / Graph**; the graph's list shows or hides each track, and
+      *Each fitted* puts each on its own scale (default on). Handles: the picked key's two stretches; dragging one makes
+      that stretch a bezier from the very curve it was (each named ease is a bezier exactly). Not yet: zoom and pan
+      (it shows the whole length and all values), a box to pick several keys (that's *Selections of keys*), handles
+      on a flat stretch move only in time (a normalised bezier can't say height there).
 - [ ] **Aggregate rows**: a thing's (or a camera's) row shows all its tracks' keys together, folded; unfold it for one
       row per number. Keys at the same moment move together.
 - [ ] **Selections of keys**: box-select, Shift-click, drag them in time, stretch them (Alt-drag the selection's
@@ -617,7 +625,8 @@ package of their own, **catUIX** (`packages/catuix`), to reuse in other projects
 - [x] **Stories**: tokens, keys and fields, icons, every control with its variants and docs; Histoire's moon / sun
       switch is the theme.
 - [ ] More of the editor's pieces when they're general: the panel docks and windows (`DockStack`, `PanelWindow`), the
-      curve editor (phase 16 makes it general), the file tabs, the outliner's rows.
+      curve editor (phase 16 makes it general: done 2026-12-01 as `CurveGraph`, with `ease.js`), the file tabs, the
+      outliner's rows.
 - [x] Its own tests (the colour maths, the controls' keys and drags) and a check that a story looks the same in both
       themes. Done 2026-12-01 with Vitest in happy-dom (`npm test` in the package, 42 cases); the theme check is on
       the tokens (both themes set the same ones, and every token a control reads is set), not on pictures: a story's

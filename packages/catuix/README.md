@@ -38,6 +38,7 @@ Storybook. Or take one at a time: `import { Fader, configure } from "catuix"`.
 | `Nudge` | move and turn something by steps, seen from above |
 | `ColorPicker` | OKLCH: mountain, planet, light, palette, harmony |
 | `Help`, `Palette` | a "?" with a bubble or a popover; a menu to type in |
+| `CurveGraph` | a timeline's graph: tracks of keys `[t, v, ease]` as curves, keys and bezier handles to drag (`ease.js`: the eases, `CURVE_COLORS`) |
 | `Icon`, `Label` | a Lucide icon by name; a label with `:name:` icons in it |
 | `catuix/styles.css` | the tokens (`tokens.css`) and plain elements: `.btn` (`.on`: pressed in), fields, sliders, `.ptabs`, `.dropmenu`, `kbd` |
 

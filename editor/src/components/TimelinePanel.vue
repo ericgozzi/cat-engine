@@ -10,6 +10,7 @@ import { state, select, tlOf } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
 import { timelineTime, TIMELINE_PROPS, LOOK_PROPS, FILTER_PROPS, animationLength, camerasOf, easeOf, EASE_KINDS } from "@engine/index.js";
+import { CURVE_COLORS } from "catuix";
 
 const isAsset = computed(() => state.doc === "asset");
 const tl = computed(() => tlOf());
@@ -27,6 +28,36 @@ const ticks = computed(() => {
   for (let x = 0; x <= L.value + 1e-6; x += step) out.push(x);
   return out;
 });
+// the graph view (catUIX's CurveGraph): the number tracks (things, lights, the look, filters) as curves, in their colours;
+// a track's chip in the list hides or shows it; "Each fitted": each on its own scale (a power and a turn together)
+const numberRows = computed(() => rows.value.filter((r) => !r.person && r.tr.prop && (r.tr.keys || []).every((k) => typeof k[1] === "number"))
+  .map((r, n) => ({ ...r, color: CURVE_COLORS[n % CURVE_COLORS.length] })));
+const hidden = ref(new Set());
+const fit = ref(true);
+const toggleShown = (t) => { const h = new Set(hidden.value); if (h.has(t)) h.delete(t); else h.add(t); hidden.value = h; };
+const graphTracks = computed(() => numberRows.value.filter((r) => !hidden.value.has(r.t)).map((r) => ({ id: r.t, label: `${label(r.tr)} · ${r.tr.prop}`, color: r.color, keys: r.tr.keys || [] })));
+const graphSel = computed(() => (state.sel?.kind === "tkey" ? { track: state.sel.t, i: state.sel.i } : null));
+const propLabel = (tr) => (tr.target === "look" ? LOOK_PROPS : FILTER_PROPS[tr.prop] ? FILTER_PROPS : TIMELINE_PROPS)[tr.prop]?.label || tr.prop;
+const graphBox = ref(null), graphH = ref(200);
+let graphRO = null;
+function watchGraph(el) {
+  graphRO?.disconnect();
+  graphBox.value = el;
+  if (!el || typeof ResizeObserver === "undefined") return;
+  graphRO = new ResizeObserver(() => { graphH.value = Math.max(120, Math.floor(el.clientHeight) - 4); });
+  graphRO.observe(el);
+}
+onBeforeUnmount(() => graphRO?.disconnect());
+const G = {
+  select: ({ track, i }) => select({ kind: "tkey", t: track, i }),
+  move: ({ track, i, t, v }) => A.setTlKey(track, i, t, v, `key moved to ${t} s, ${v}`),
+  ease: ({ track, i, ease }) => A.setTlKeyEase(track, i, ease),
+  add: ({ track, t, v }) => A.addTlKey(track, t, v),
+  remove: ({ track, i }) => A.removeTlKey(track, i),
+  seek: (t) => { state.playing = false; state.tl.t = t; },
+};
+const VIEWS = [{ id: "keys", icon: "diamond", label: "Keys", tip: "Keys: a lane per track" }, { id: "graph", icon: "spline", label: "Graph", tip: "Graph: the number tracks as curves, their handles to drag" }];
+
 // (how a key leaves: a hold is a square, another ease than the default a diamond with a hole, as Blender draws them)
 const easeName = (k) => { const e = easeOf(k); return Array.isArray(e) ? "bézier" : (EASE_KINDS.find((x) => x[0] === e)?.[1] || e).toLowerCase(); };
 const pct = (x) => `${(Math.min(Math.max(x, 0), L.value) / L.value) * 100}%`;
@@ -111,6 +142,7 @@ const PROPS = Object.entries(TIMELINE_PROPS);
           <button class="tk last" :class="{ on: state.playing }" :title="state.playing ? 'Pause (it stays there)' : 'Play from the playhead (Space)'" :aria-label="state.playing ? 'Pause' : 'Play'" @click="play"><Icon :name="state.playing ? 'pause' : 'play'" :size="15" /></button>
         </span>
         <code class="time">{{ now.toFixed(1) }} / {{ L }} s</code>
+        <Seg class="views" :value="state.tl.view || 'keys'" :options="VIEWS" label="How the timeline is shown" @change="state.tl.view = $event" />
         <label>Length <input type="number" :min="isAsset ? 0.1 : 1" max="600" :step="isAsset ? 0.1 : 1" :value="L" @change="A.setTimeline({ length: Math.max(0.1, Number($event.target.value) || 2) }, 'its length')"> s</label>
         <label title="Off: it plays once"><input type="checkbox" :checked="tl.loop !== false" @change="A.setTimeline({ loop: $event.target.checked ? undefined : false }, 'looping')"> Loop</label>
         <label v-if="tl.loop === false" title="When it's played to its end">then
@@ -143,6 +175,20 @@ const PROPS = Object.entries(TIMELINE_PROPS);
     <div v-if="!tl" class="empty">
       <button v-if="isAsset" class="btn" @click="A.addAnimation()"><Icon name="plus" /> A new animation</button>
       <button v-else class="btn" @click="A.addTimeline()"><Icon name="plus" /> A timeline for this scene</button>
+    </div>
+    <div v-else-if="state.tl.view === 'graph'" class="graphview">
+      <div class="glist">
+        <button v-for="r in numberRows" :key="r.t" class="name" :class="{ on: isSel('track', r.t) || graphSel?.track === r.t, off: hidden.has(r.t) }"
+          :title="hidden.has(r.t) ? 'Hidden: click to show it' : 'Click: hide it from the graph'" @click="toggleShown(r.t)">
+          <i class="chip" :style="{ background: hidden.has(r.t) ? 'transparent' : r.color, borderColor: r.color }" />{{ label(r.tr) }}<small> · {{ propLabel(r.tr) }}</small>
+        </button>
+        <p v-if="!numberRows.length" class="hint pad">No number tracks yet: a thing's, a light's, the look's or a filter's (Track…). People's clips, cameras and cuts are on the Keys view.</p>
+        <Toggle v-else class="fit" :value="fit" label="Each fitted" tip="Each track on its own scale (a light's power and a turn in degrees seen together); off: one scale, its numbers on the left" @change="fit = $event" />
+      </div>
+      <div :ref="watchGraph" class="gbox">
+        <CurveGraph :tracks="graphTracks" :length="L" :now="now" :selected="graphSel" :normalize="fit" :height="graphH" label="The timeline's curves"
+          @select="G.select" @move="G.move" @ease="G.ease" @add="G.add" @remove="G.remove" @seek="G.seek" />
+      </div>
     </div>
     <div v-else ref="lanes" class="lanes" @pointermove="move" @pointerup="up">
       <div class="ruler" @pointerdown="laneDown">
@@ -208,6 +254,21 @@ const PROPS = Object.entries(TIMELINE_PROPS);
 .key.cut { transform: none; width: auto; height: 16px; top: 4px; margin-left: 0; padding: 0 5px; border-radius: 3px; background: var(--yellow); color: #1F2433; font: 600 10px/16px system-ui, sans-serif; white-space: nowrap; }
 .key.cut.on { background: var(--red); color: #FFF; }   /* (a cut: the camera it cuts to, from there) */
 .pad { padding: 4px 0; margin: 0; }
+.views { flex: none; }
+.graphview { flex: 1; min-height: 0; display: flex; gap: 10px; padding: 0 12px 8px; }
+.glist { width: 190px; flex: none; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
+.glist .name { width: auto; display: flex; align-items: center; gap: 6px; padding: 4px 6px; }
+.glist .name.off { color: var(--ink-3); }
+.glist .fit { margin: 6px 6px 0; }
+.chip { flex: none; width: 10px; height: 10px; border-radius: 3px; border: 2px solid; }
+.gbox { flex: 1 1 0; min-width: 0; min-height: 0; }
+/* (narrow: the list a row of chips over the graph, which gets the width) */
+.timeline { container-type: inline-size; }
+@container (max-width: 640px) {
+  .graphview { flex-direction: column; gap: 4px; }
+  .glist { width: auto; flex-direction: row; flex-wrap: wrap; align-items: center; overflow: visible; }
+  .glist .fit { margin: 0 6px; }
+}
 .transport { display: flex; gap: 3px; }
 .tk { display: grid; place-items: center; width: 40px; height: 28px; border: 0; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); cursor: pointer; border-radius: 4px; }
 .tk.first { border-radius: 10px 4px 4px 10px; }
