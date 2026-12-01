@@ -3,18 +3,18 @@
   "id": "cafe",
   "label": "Cafe",
   "layout": [
-    { "asset": "bistroTable", "name": "bistroTable", "x": -0.095, "z": -0.838, "room": "room" },
-    { "asset": "partyChair", "name": "partyChair", "x": -0.908, "z": -0.978, "room": "room", "turn": 1.745 },
-    { "asset": "armchair", "name": "armchair", "x": 1.45, "z": -1.16, "room": "room", "turn": -0.524 },
-    { "asset": "pottedPlant", "name": "pottedPlant", "x": 2.35, "z": 0.44, "room": "room" }
+    { "asset": "bistroTable", "name": "bistroTable", "x": -0.095, "z": -0.838 },
+    { "asset": "partyChair", "name": "partyChair", "x": -0.908, "z": -0.978, "turn": 1.745 },
+    { "asset": "armchair", "name": "armchair", "x": 1.45, "z": -1.16, "turn": -0.524 },
+    { "asset": "pottedPlant", "name": "pottedPlant", "x": 2.35, "z": 0.44 }
   ],
   "rooms": {
-    "room": { "label": "Room", "rect": [-2.95, -2.95, 6.05, 4], "floor": "#D8B48A" },
-    "room2": { "label": "Room", "rect": [-5.05, -2.95, 2.1, 4], "floor": "#A9A39A", "material": "@terrazzo" }
+    "room2": { "label": "Room", "rect": [-5.05, -2.95, 2.1, 4], "floor": "#A9A39A", "material": "@terrazzo" },
+    "room": { "label": "Room", "rect": [-2.95, -2.95, 6.2, 4], "floor": "#D8B48A" }
   },
   "walls": [
-    { "a": [-2.95, 1.05], "b": [-2.95, -2.95], "kind": "ext", "openings": [{ "from": 0.45, "to": 2.65, "type": "arch", "top": 2.4 }], "show": "full", "t": 0.16 },
-    { "a": [-2.95, -2.95], "b": [3.1, -2.95], "kind": "ext", "openings": [{ "from": 0.96, "to": 3.07, "type": "window", "sill": 0.88 }], "show": "full" }
+    { "a": [-2.95, -2.95], "b": [3.25, -2.95], "kind": "int", "openings": [], "t": 0.3, "cutH": 1.9 },
+    { "a": [-2.95, 1.05], "b": [-2.95, -2.95], "kind": "int", "openings": [], "show": "full" }
   ],
   "parts": [],
   "paths": {
@@ -49,20 +49,23 @@
     "links": [{ "from": "start1", "to": "walk1" }, { "from": "walk1", "to": "do1" }, { "from": "do1", "to": "say1" }]
   },
   "lighting": {
-    "sun": { "at": [-16.2, 3.2, -7.1], "look": [0, 0, 0], "color": "#FFB781", "power": 2 },
-    "sky": { "color": "#F2F2F6", "ground": "#CBBEAD", "power": 1.5 }
+    "sun": { "at": [6, 12, -4], "look": [0, 0, 0], "color": "#8FA6FF", "power": 0.35 },
+    "sky": { "color": "#3A4580", "ground": "#1E1A2E", "power": 0.55 }
   },
   "badge": { "emoji": "☕" },
   "look": {
-    "shadows": { "soft": 0.35, "contact": 0.4 },
-    "preset": "golden-hour",
-    "night": { "fireflies": 26, "stars": 0.75 },
-    "dark": 1
+    "shadows": { "soft": 0.3, "contact": 0.5 },
+    "preset": "party-night",
+    "dark": 1,
+    "sky": { "kind": "painted", "top": "#0E1030", "horizon": "#3B2A66", "ground": "#14122A", "clouds": 0.15 },
+    "environment": { "hdri": "night", "power": 0.6 },
+    "weather": "overcast",
+    "night": { "stars": 0.8, "fireflies": 30 },
+    "lamps": { "power": 1.6, "color": "#FF7AD9" }
   },
   "lights": [
     { "name": "spot1", "type": "area", "at": [2.17, 3.64, -0.75], "power": 21.5, "look": [1.5, 0.5, -0.1], "color": "#C52869", "width": 0.79, "height": 0.91 },
-    { "name": "spot2", "type": "spot", "at": [-2.24, 3.64, 1.88], "color": "#007BFF", "power": 30, "reach": 10.5, "look": [-0.77, 0, -0.84], "angle": 22, "soft": 0.5 },
-    { "name": "spot3", "type": "spot", "at": [-1.74, 3.64, -1.28], "color": "#F7BB07", "power": 22, "reach": 10.5, "look": [-0.27, 0, -2.12], "angle": 22, "soft": 0.15 }
+    { "name": "spot2", "type": "spot", "at": [-5.88, 3.12, -1.75], "color": "#FF8400", "power": 8, "reach": 7.5, "look": [-2.68, 0, 0], "angle": 35 }
   ],
   "places": { "place": [2.55, 0, -0.69] },
   "cameras": [
