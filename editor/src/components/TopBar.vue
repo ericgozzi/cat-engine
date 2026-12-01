@@ -8,6 +8,9 @@ import { computed } from "vue";
 import { state, open, undo, redo, isCast, moveFile, askNew } from "../store.js";
 import { CHARACTERS, MOVE_LIST } from "@engine/index.js";
 import FileTabs from "./FileTabs.vue";
+import { openAppMenu } from "../desktop.js";
+
+const inApp = !!window.catEngine?.menu;   // (the desktop app: the cat opens its menu)
 
 const lastUndo = computed(() => plainLabel(state.undo.at(-1) || ""));
 const lastRedo = computed(() => plainLabel(state.redo.at(-1) || ""));
@@ -44,7 +47,8 @@ const toggle = (page) => { state.page = state.page === page ? null : page; };
 
 <template>
   <header class="bar">
-    <strong class="name" :title="where.tip"><Icon name="cat" :size="19" /></strong>
+    <button v-if="inApp" class="name app" title="The menu: projects, windows, the docs" aria-label="Menu" @click="openAppMenu($event.currentTarget)"><Icon name="cat" :size="19" /></button>
+    <strong v-else class="name" :title="where.tip"><Icon name="cat" :size="19" /></strong>
     <span v-if="state.config" class="where" :class="{ solo: state.config.solo }" :title="where.tip"><Icon :name="where.icon" :size="12" /> {{ where.text }}</span>
     <span class="kinds">
       <template v-for="k in KINDS" :key="k.doc">
@@ -68,6 +72,8 @@ const toggle = (page) => { state.page = state.page === page ? null : page; };
 <style scoped>
 .bar { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 10px 0 14px; color: var(--chrome-ink); }
 .name { display: flex; align-items: center; color: var(--chrome-ink); margin-right: 2px; }
+.name.app { padding: 4px; margin-left: -4px; border: 0; border-radius: 8px; background: none; cursor: pointer; }
+.name.app:hover { background: var(--key); color: var(--active); }
 .where { display: flex; align-items: center; gap: 6px; height: 28px; font-size: 11px; font-weight: 600; padding: 0 10px; border-radius: 8px; background: var(--screen); color: var(--screen-ink-2); box-shadow: var(--screen-shadow); white-space: nowrap; cursor: default; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
 .where.solo { color: var(--active); }
 .kinds { display: flex; gap: 5px; }
@@ -77,7 +83,7 @@ const toggle = (page) => { state.page = state.page === page ? null : page; };
 /* round hardware keys; the one in use a light cap */
 .ib { display: grid; place-items: center; flex: none; border: 0; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); }
 .ib:hover:not(:disabled) { filter: brightness(1.1); }
-.ib.on { background: var(--cap); color: var(--cap-ink); box-shadow: var(--cap-shadow); }
+.ib.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
 .ib:disabled { opacity: .4; cursor: default; }
 .status { display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border-radius: 8px; background: var(--screen); color: var(--screen-ink); box-shadow: var(--screen-shadow); font: 500 10.5px var(--mono); max-width: 280px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 2px; }
 .status i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--good); box-shadow: 0 0 6px var(--good); }

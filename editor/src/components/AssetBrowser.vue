@@ -161,7 +161,7 @@ const pick = (id) => {
 /* a thing: a little screen on a key */
 .tile { display: grid; gap: 4px; padding: 4px 4px 5px; border: 0; border-radius: 10px; background: var(--key); box-shadow: var(--key-shadow); color: var(--key-ink); cursor: pointer; min-width: 0; }
 .tile:hover { filter: brightness(1.08); }
-.tile.on { background: var(--cap); color: var(--cap-ink); box-shadow: var(--cap-shadow); }
+.tile.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
 .scr { display: grid; place-items: center; height: 48px; border-radius: 7px; background: var(--screen); color: var(--screen-ink); box-shadow: var(--screen-shadow); }
 .em { font-family: var(--emoji); font-size: 22px; line-height: 1; }
 .sw { width: 30px; height: 30px; border-radius: 50%; }

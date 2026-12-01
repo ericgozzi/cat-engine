@@ -8,13 +8,17 @@ import { computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { plainLabel } from "../icons.js";
 import { foldable } from "../folds.js";
 import { state, select, isCast, open, tlOf } from "../store.js";
+import { isShown } from "../panels.js";
 import { ANIMALS, TOPS, PANTS, HATS, ACCS, TOP_COLORS, PANTS_COLORS, animalOf, normalizeLook, CHARACTER_LIST } from "@engine/index.js";
 import * as A from "../actions.js";
 import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, paramsDef, paramsOf, validateScene, resolveScene, animationsOf, defaultAnimation, animationLength, STILL } from "@engine/index.js";
 import PlanProps from "./PlanProps.vue";
 import AssetBrowser from "./AssetBrowser.vue";
-import SunPanel from "./SunPanel.vue";
-import LookPanel from "./LookPanel.vue";
+import SkyPanel from "./SkyPanel.vue";
+import Nudge from "./Nudge.vue";
+import ShapeScope from "./ShapeScope.vue";
+import PathScope from "./PathScope.vue";
+import RenderPanel from "./RenderPanel.vue";
 import ArchProps from "./ArchProps.vue";
 import LinkProps from "./LinkProps.vue";
 import StageProps from "./StageProps.vue";
@@ -31,11 +35,13 @@ import { MATERIALS, FINISHES, FINISH_INFO } from "@engine/index.js";
 import { badgeOf, badgeText } from "@engine/core/badge.js";
 
 // the side tabs: "picked" (what's picked) or "doc" (the file's own settings); picking something shows it
-const propTab = ref("picked");   // the rail's key down: "picked" | "doc" (the file's own) | "sun" (a scene's sun and sky) | "look" (its look) | "library"
-// (the Look workspace: its look's key; leaving it: back to what's picked)
-watch(() => state.look && state.doc === "scene", (on) => { if (on) propTab.value = "look"; else if (propTab.value === "look") propTab.value = "picked"; }, { immediate: true });
+const propTab = ref("picked");   // the rail's key down: "picked" | "doc" (the file's own) | "sky" (a scene's sun and sky: its screen, sky, fog, night) | "render" (its shadows, lamps, quality) | "library"
+// (the Look workspace: the Sun & sky key on its Sky focus; leaving it: back to what's picked)
+watch(() => state.look && state.doc === "scene", (on) => { if (on) { state.skyFocus = "sky"; if (!isShown("sky")) propTab.value = "sky"; } else if (propTab.value === "sky") propTab.value = "picked"; }, { immediate: true });
 // (something picked: shown, unless the library is open: placing one picks it, and the library stays)
 watch(() => state.sel, (s) => { if (s && propTab.value === "doc") propTab.value = "picked"; });
+// (the Library, Sun & sky or Render shown as a panel of its own (panels.js): its rail key goes while it is)
+watch(() => ["library", "sky", "render"].filter(isShown), (out) => { if (out.includes(propTab.value)) propTab.value = "picked"; });
 const railOn = (k) => (k === "picked" ? !!state.sel && propTab.value === "picked" : k === "doc" ? propTab.value === "doc" || (!state.sel && propTab.value === "picked") : propTab.value === k);
 const sel = computed(() => (propTab.value === "doc" ? null : state.sel));
 const SEL_ICON = { part: "puzzle", group: "group", local: "smile", spot: "armchair", place: "map-pin", node: "dot", route: "footprints", wall: "brick-wall", room: "square", roof: "house", stairs: "stairs", camera: "camera", sun: "sun", light: "lightbulb", track: "film", clip: "film", tkey: "diamond" };
@@ -154,6 +160,13 @@ const ASSET_GROUPS = ["nature", "furniture", "home", "lights", "people", "build"
 const WEAR = { "": "not worn: placed", head: "on the head (a hat)", face: "on the face", chest: "on the chest", back: "on the back", hand: "in the hand", waist: "at the waist" };
 
 // a local: where ([x, z, y?])
+// Nudge's numbers ({ x, y, z, turn in degrees}) into each kind's own (an item: x, z, y, turn in radians; a local:
+// at [x, z, y?]; a part, a group: at [x, y, z], rot in degrees, the turn round y)
+const nudgeItem = (v) => A.setItem(i(), { x: v.x, z: v.z, y: v.y || undefined, turn: degToRad(v.turn) }, "where it is");
+const nudgeLocal = (v) => A.setLocal(i(), { at: v.y ? [v.x, v.z, v.y] : [v.x, v.z], turn: degToRad(v.turn) || undefined }, "where they are");
+const rotY = (r, deg) => { const a = [...(r || [0, 0, 0])]; a[1] = deg; return a; };
+const nudgePart = (v) => A.setPart(i(), { at: [v.x, v.y, v.z], rot: rotY(part.value.rot, v.turn) });
+const nudgeGroup = (v) => A.setGroup(sel.value.name, { at: [v.x, v.y, v.z], rot: rotY(group.value.rot, v.turn) });
 const setAt = (k, e) => {
   const v = num(e);
   if (v === undefined) return;
@@ -221,14 +234,14 @@ onBeforeUnmount(() => unfold?.());
     <nav class="side" aria-label="What the inspector shows">
       <span class="rk"><button :class="{ on: railOn('picked') }" :disabled="!state.sel" :title="state.sel ? 'What is picked' : 'Nothing picked'" :aria-label="state.sel ? 'What is picked' : 'Nothing picked'" @click="propTab = 'picked'"><Icon name="crosshair" :size="16" /></button><i :class="{ lit: railOn('picked') }" /></span>
       <span class="rk"><button :class="{ on: railOn('doc') }" :title="DOC_TAB[state.doc]?.[1]" :aria-label="DOC_TAB[state.doc]?.[1]" @click="propTab = 'doc'"><Icon :name="DOC_TAB[state.doc]?.[0] || 'clapperboard'" :size="16" /></button><i :class="{ lit: railOn('doc') }" /></span>
-      <span v-if="state.doc === 'scene'" class="rk"><button :class="{ on: railOn('sun') }" title="Sun and sky: the time of day, how bright" aria-label="Sun and sky" @click="propTab = 'sun'"><Icon name="sun" :size="16" /></button><i :class="{ lit: railOn('sun') }" /></span>
-      <span v-if="state.doc === 'scene'" class="rk"><button :class="{ on: railOn('look') }" title="Look: the sky, the light all round (an HDRI), fog, night" aria-label="Look" @click="propTab = 'look'"><Icon name="cloud-sun" :size="16" /></button><i :class="{ lit: railOn('look') }" /></span>
-      <span class="rk"><button :class="{ on: railOn('library') }" :title="LIBRARY_TIP[state.doc] || 'The library'" :aria-label="LIBRARY_TIP[state.doc] || 'The library'" @click="propTab = 'library'"><Icon name="library" :size="16" /></button><i :class="{ lit: railOn('library') }" /></span>
+      <span v-if="state.doc === 'scene' && !isShown('sky')" class="rk"><button :class="{ on: railOn('sky') }" title="Sun and sky: the time of day, where, the sky, fog, night" aria-label="Sun and sky" @click="propTab = 'sky'"><Icon name="sun" :size="16" /></button><i :class="{ lit: railOn('sky') }" /></span>
+      <span v-if="state.doc === 'scene' && !isShown('render')" class="rk"><button :class="{ on: railOn('render') }" title="Render: shadows, lamps, quality" aria-label="Render" @click="propTab = 'render'"><Icon name="gauge" :size="16" /></button><i :class="{ lit: railOn('render') }" /></span>
+      <span v-if="!isShown('library')" class="rk"><button :class="{ on: railOn('library') }" :title="LIBRARY_TIP[state.doc] || 'The library'" :aria-label="LIBRARY_TIP[state.doc] || 'The library'" @click="propTab = 'library'"><Icon name="library" :size="16" /></button><i :class="{ lit: railOn('library') }" /></span>
     </nav>
     <AssetBrowser v-if="propTab === 'library'" class="lib" />
-    <SunPanel v-else-if="propTab === 'sun' && state.doc === 'scene'" class="lib" />
-    <LookPanel v-else-if="propTab === 'look' && state.doc === 'scene'" class="lib" />
-    <div v-show="propTab !== 'library' && !(['sun', 'look'].includes(propTab) && state.doc === 'scene')" ref="bodyEl" class="body">
+    <SkyPanel v-else-if="propTab === 'sky' && state.doc === 'scene'" class="lib" />
+    <RenderPanel v-else-if="propTab === 'render' && state.doc === 'scene'" class="lib" />
+    <div v-show="propTab !== 'library' && !(['sky', 'render'].includes(propTab) && state.doc === 'scene')" ref="bodyEl" class="body">
     <!-- :earth: ground mode: the ground -->
     <GroundProps v-if="state.doc === 'scene' && state.mode === 'ground' && !sel" />
     <!-- a placed thing -->
@@ -249,12 +262,7 @@ onBeforeUnmount(() => unfold?.());
         </template>
       </div>
       <h2>Where</h2>
-      <div class="grid xyz">
-        <label>x</label><input type="number" step="0.05" :value="item.x" @change="A.setItem(i(), { x: num($event) ?? 0 })">
-        <label>z</label><input type="number" step="0.05" :value="item.z" @change="A.setItem(i(), { z: num($event) ?? 0 })">
-        <label>y</label><input type="number" step="0.05" :value="item.y || 0" title="raised (on a stand…)" @change="A.setItem(i(), { y: num($event) })">
-      </div>
-      <div class="grid knobrow"><label>Turn</label><Knob :value="toDeg(item.turn)" label="Turn" @change="(d) => A.setItem(i(), { turn: degToRad(d) })" /></div>
+      <Nudge :x="item.x || 0" :y="item.y || 0" :z="item.z || 0" :turn="toDeg(item.turn)" :label="item.name || item.asset" @change="nudgeItem" />
       <div v-if="itemAnims.length" class="grid">
         <label>Animation</label>
         <select :value="item.anim || ''" title="what it does here (Play to see it)" @change="A.setItem(i(), { anim: $event.target.value || undefined }, 'its animation')">
@@ -345,19 +353,10 @@ onBeforeUnmount(() => unfold?.());
           <label>Reach</label><input type="number" step="0.1" :value="part.reach ?? 3.5" @change="A.setPart(i(), { reach: num($event) })">
         </template>
       </div>
-      <h2>Where · size · turn</h2>
-      <div class="grid vec">
-        <span />
-        <b>x</b><b>y</b><b>z</b>
-        <label>At</label>
-        <input v-for="k in 3" :key="`a${k}`" type="number" step="0.05" :value="(part.at || [0, 0, 0])[k - 1]" @change="setVec('at', k - 1, $event, [0, 0, 0])">
-        <template v-if="!['light', 'character'].includes(part.shape)">
-          <label>Size</label>
-          <input v-for="k in 3" :key="`s${k}`" type="number" step="0.05" min="0.005" :value="(part.size || [0.3, 0.3, 0.3])[k - 1]" @change="setVec('size', k - 1, $event, [0.3, 0.3, 0.3])">
-        </template>
-        <label>Turn °</label>
-        <input v-for="k in 3" :key="`r${k}`" type="number" step="15" :value="(part.rot || [0, 0, 0])[k - 1]" @change="setVec('rot', k - 1, $event, [0, 0, 0])">
-      </div>
+      <h2>Where</h2>
+      <Nudge :x="(part.at || [0, 0, 0])[0]" :y="(part.at || [0, 0, 0])[1]" :z="(part.at || [0, 0, 0])[2]" :turn="(part.rot || [0, 0, 0])[1]" :label="part.name || part.shape" @change="nudgePart" />
+      <h2>Size · turn</h2>
+      <ShapeScope :size="['light', 'character'].includes(part.shape) ? null : part.size || [0.3, 0.3, 0.3]" :rot="part.rot || [0, 0, 0]" @change="({ size, rot }) => A.setPart(i(), size ? { size, rot } : { rot }, 'its size and turn')" />
       <MeshProps v-if="part.shape === 'mesh'" :i="sel.i" />
       <p class="hint pad">The arrows move it, <kbd>R</kbd> turns it, <kbd>S</kbd> sizes it.{{ part.in ? ` Its numbers are in ${part.in}'s.` : "" }}</p>
       <p v-if="part.name && motionsOf(part.name).length" class="hint pad"><Icon name="rotate-cw" /> It moves on its own: {{ motionsOf(part.name).map(motionText).join(" · ") }} (<Icon name="play" /> Play).</p>
@@ -381,17 +380,10 @@ onBeforeUnmount(() => unfold?.());
           <option v-for="g in groupNames.filter((x) => x !== sel.name)" :key="g" :value="g">{{ g }}</option>
         </select>
       </div>
-      <h2>Where · turn · size</h2>
-      <div class="grid vec">
-        <span />
-        <b>x</b><b>y</b><b>z</b>
-        <label>At</label>
-        <input v-for="k in 3" :key="`a${k}`" type="number" step="0.05" :value="(group.at || [0, 0, 0])[k - 1]" @change="setGroupVec('at', k - 1, $event, [0, 0, 0])">
-        <label>Turn °</label>
-        <input v-for="k in 3" :key="`r${k}`" type="number" step="15" :value="(group.rot || [0, 0, 0])[k - 1]" @change="setGroupVec('rot', k - 1, $event, [0, 0, 0])">
-        <label>Scale</label>
-        <input v-for="k in 3" :key="`s${k}`" type="number" step="0.1" min="0.01" :value="(group.scale || [1, 1, 1])[k - 1]" @change="setGroupVec('scale', k - 1, $event, [1, 1, 1])">
-      </div>
+      <h2>Where</h2>
+      <Nudge :x="(group.at || [0, 0, 0])[0]" :y="(group.at || [0, 0, 0])[1]" :z="(group.at || [0, 0, 0])[2]" :turn="(group.rot || [0, 0, 0])[1]" :label="sel.name" @change="nudgeGroup" />
+      <h2>Scale · turn</h2>
+      <ShapeScope :size="group.scale || [1, 1, 1]" unit="×" :min="0.01" :rot="group.rot || [0, 0, 0]" @change="({ size, rot }) => A.setGroup(sel.name, { scale: size, rot })" />
       <p class="hint pad">The arrows move all of it, <kbd>R</kbd> turns it round its middle (at), <kbd>S</kbd> sizes it.</p>
       <p v-if="motionsOf(sel.name).length" class="hint pad"><Icon name="rotate-cw" /> It moves on its own: {{ motionsOf(sel.name).map(motionText).join(" · ") }} (<Icon name="play" /> Play).</p>
       <h2>In it</h2>
@@ -443,12 +435,7 @@ onBeforeUnmount(() => unfold?.());
         <label>Carries</label><input type="text" :value="(local.props || []).join(', ')" placeholder="cup, bags…" @change="A.setLocal(i(), { props: $event.target.value.split(',').map((x) => x.trim()).filter(Boolean) || undefined })">
       </div>
       <h2>Where</h2>
-      <div class="grid xyz">
-        <label>x</label><input type="number" step="0.05" :value="local.at?.[0]" @change="setAt(0, $event)">
-        <label>z</label><input type="number" step="0.05" :value="local.at?.[1]" @change="setAt(1, $event)">
-        <label>y</label><input type="number" step="0.05" :value="local.at?.[2] || 0" @change="setAt(2, $event)">
-      </div>
-      <div class="grid knobrow"><label>Turn</label><Knob :value="toDeg(local.turn)" label="Turn" @change="(d) => A.setLocal(i(), { turn: degToRad(d) || undefined })" /></div>
+      <Nudge :x="local.at?.[0] || 0" :y="local.at?.[2] || 0" :z="local.at?.[1] || 0" :turn="toDeg(local.turn)" :label="local.name || 'them'" @change="nudgeLocal" />
       <p v-if="local.steps" class="hint pad">They walk a route of {{ local.steps.length }} steps (<Icon name="play" /> Play to see it): this is where they stand while you edit.</p>
       <div class="actions">
         <button v-if="local.steps" class="btn" @click="select({ kind: 'route', key: `local:${sel.i}`, j: 0 })"><Icon name="footprints" /> Their route</button>
@@ -475,6 +462,7 @@ onBeforeUnmount(() => unfold?.());
       <h2><Icon :name="spotOrPlace.kind === 'spot' ? 'armchair' : 'map-pin'" /> {{ spotOrPlace.name }}</h2>
       <p class="hint pad">{{ resolved?.on ? `On ${resolved.on}: it moves and turns with it.` : `The scene's own ${spotOrPlace.kind}.` }}
         {{ spotOrPlace.kind === "spot" ? "Where someone goes to sit, stand or sleep." : "The app puts something here, by this name." }}</p>
+      <PathScope :sel="spotOrPlace" />
       <div v-if="spotOrPlace.k === undefined && !pointOwners.length || pointOwners.length === 1" class="grid">
         <label>On</label>
         <select :value="markOn(spotOrPlace)" title="On a placed thing it moves and turns with it (Ctrl P / Alt P); it stays where it is" @change="setOn(spotOrPlace, $event)">
@@ -530,11 +518,7 @@ onBeforeUnmount(() => unfold?.());
             <button title="Take it out (Del)" @click.stop="A.removePlacePoint(spotOrPlace.name, o.owner, k)"><Icon name="x" /></button>
           </div>
         </template>
-        <p class="hint pad">Click a point (here, or a yellow one in the view with Places on), drag it with the arrows.{{ pointOwners.some((o) => o.owner !== null) ? " On a thing, its numbers stay the thing's own." : "" }}</p>
-      </template>
-      <template v-else>
-        <pre class="value">{{ JSON.stringify(resolved?.raw) }}</pre>
-        <p class="hint pad">Drag the red dot to move it, R to turn it. Its numbers are kept in the form they have.</p>
+        <p class="hint pad">Click a point here, on the map or in the view (Places on).{{ pointOwners.some((o) => o.owner !== null) ? " On a thing, its numbers stay the thing's own." : "" }}</p>
       </template>
       <div class="actions">
         <button class="btn danger" :title="`Delete this ${spotOrPlace.kind} (Del)`" @click="spotOrPlace.kind === 'spot' ? A.removeSpot(spotOrPlace.name) : A.removePlace(spotOrPlace.name)"><Icon name="trash" /></button>
@@ -741,7 +725,7 @@ onBeforeUnmount(() => unfold?.());
 .rk { display: grid; justify-items: center; gap: 5px; }
 .side button { display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); cursor: pointer; }
 .side button:hover:not(:disabled) { filter: brightness(1.1); }
-.side button.on { background: var(--cap); color: var(--cap-ink); box-shadow: var(--cap-shadow); }
+.side button.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
 .side button:disabled { opacity: .35; cursor: default; }
 .rk i { width: 5px; height: 5px; border-radius: 50%; background: var(--line-2); }
 .rk i.lit { background: var(--active); box-shadow: 0 0 6px var(--active); }

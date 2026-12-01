@@ -56,7 +56,7 @@ online, `npm run build` makes a `dist/` folder that any static host can serve as
 - **what**: a scene file's URL (`"scenes/first.json"`), the scene's JSON if you already have it, or the name of a
   starter scene (`"park"`).
 - **options** (optional): `{ time: "21:30" }` to start at that time of day, `{ latitude: 47.4 }` for where the sun
-  should be.
+  should be (a scene whose Sun key says where it is, `lighting.place`, keeps its own).
 
 Everything else in this guide is something you do with `world`.
 
@@ -430,6 +430,10 @@ await world.camera.moveTo({ at: [1, 1.6, 3], look: [1, 0.8, 0], fov: 40 });   //
 await world.camera.home();                       // back to the flat view
 ```
 
+Such a camera shows all it sees, as in the editor. (A shot of someone takes out what stands in front of them.) Its lens
+is set from top to bottom, so a tall phone sees much less to the sides than a wide screen: make a camera for the phone
+too, and choose by the shape of your view. In the editor, *Screen* (under the camera's lens) shows what each one sees.
+
 **A shot of someone**, worked out from their size and the way they face, so it works wherever they are:
 
 ```js
@@ -454,6 +458,17 @@ world.camera.follow(cat, { shot: "full", from: "view" });   // a shot that goes 
 await cat.walkTo("stove", { do: "stir" });
 world.camera.stop();
 ```
+
+**Filters.** A scene's camera can have filters (set in the editor, on the camera: glow, focus, lines, colour…; see
+[scene-format.md](scene-format.md), *Camera filters*). A shot from that camera (`cut`, `moveTo`) is drawn through them,
+keys and all. A page can set its own for any view, and take them off again:
+
+```js
+world.camera.filters = [{ kind: "focus", focus: "cat", range: 1.5 }, { kind: "vignette", power: 0.6 }];
+world.camera.filters = null;                     // the scene's again
+```
+
+They need WebGPU (a phone draws the scene without them).
 
 ### A picture of someone
 

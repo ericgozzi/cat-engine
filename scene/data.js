@@ -3,6 +3,8 @@
 // network and a way to walk it, and a check that a file makes sense. No three.js here: an app can read a scene
 // before the 3D has loaded, and the dev server checks the files with it.
 import { lookProblems, LOOK_PROPS } from "./look.js";
+import { filterProblems, FILTER_PROPS } from "./filters.js";
+import { nodesProblems } from "../core/nodes.js";
 
 export const FORMAT = 1;
 
@@ -210,6 +212,48 @@ export function wallJoins(json) {
   });
 }
 
+/**
+ * A room's outline fitted to its walls (as it's built: its floor flush with them, whatever its own numbers say): each
+ * edge that runs along a wall of its floor (parallel, within near metres, beside it for a good part) is moved onto
+ * that wall's middle line; the corners are where the edges meet again. → { pts (the floor's outline: under the walls to
+ * their middle), slab (the outline out to the walls' outer faces: what the floor stands on), fitted (any edge moved) }.
+ * An outline it would spoil (half as big, or twice) stays as it was.
+ */
+export function fitRoomToWalls(pts, walls = [], level = null, near = 0.6) {
+  const n = pts.length, here = walls.filter((w) => (w.level ?? null) === (level ?? null) && w.a && w.b);
+  if (n < 3 || !here.length) return { pts, slab: pts, fitted: false };
+  const ccw = signedArea(pts) > 0;
+  // each edge: a line (a point on it, its way) and how far its slab goes past it (the wall's half thickness, or 0)
+  const lines = pts.map((p, i) => {
+    const q = pts[(i + 1) % n], u = unit(v2(p, q)), len = Math.hypot(q[0] - p[0], q[1] - p[1]), mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    let best = null;
+    for (const w of here) {
+      const f = unit(v2(w.a, w.b)), wl = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      if (Math.abs(cross(u, f)) > 0.087 || wl < 0.05) continue;   // (more than 5° apart: not along it)
+      const d = cross(f, v2(w.a, mid));
+      if (Math.abs(d) > near) continue;
+      // (beside each other for a good part: the edge's ends along the wall)
+      const t0 = (p[0] - w.a[0]) * f[0] + (p[1] - w.a[1]) * f[1], t1 = (q[0] - w.a[0]) * f[0] + (q[1] - w.a[1]) * f[1];
+      const overlap = Math.min(Math.max(t0, t1), wl) - Math.max(Math.min(t0, t1), 0);
+      if (overlap < 0.3 * len) continue;   // (beside a good part of the edge: a short bit of wall doesn't pull it)
+      if (!best || Math.abs(d) < Math.abs(best.d)) best = { d, w, f };
+    }
+    if (!best) return { at: p, u, face: 0 };
+    const same = best.f[0] * u[0] + best.f[1] * u[1] >= 0, fu = same ? best.f : [-best.f[0], -best.f[1]];   // (the wall's way, as the edge goes)
+    return { at: best.w.a, u: fu, face: wallThickness(best.w) / 2, moved: Math.abs(best.d) > 1e-4 };
+  });
+  // a line moved out (away from the room) by its face: the outer side of an edge (the room's inside: left when ccw)
+  const outward = (L) => { const nl = leftOf(L.u), sg = ccw ? -1 : 1; return { at: [L.at[0] + sg * nl[0] * L.face, L.at[1] + sg * nl[1] * L.face], u: L.u }; };
+  const meet = (A, B, fallback) => { const k = cross(A.u, B.u); if (Math.abs(k) < 1e-6) return fallback; const t = cross(v2(A.at, B.at), B.u) / k; return [A.at[0] + A.u[0] * t, A.at[1] + A.u[1] * t]; };
+  const corners = (ls) => ls.map((L, i) => meet(ls[(i - 1 + n) % n], L, pts[i]));
+  const fitted = lines.some((L) => L.face > 0);
+  if (!fitted) return { pts, slab: pts, fitted: false };
+  const P = corners(lines), Q = corners(lines.map(outward));
+  const a0 = Math.abs(signedArea(pts)), a1 = Math.abs(signedArea(P));
+  if (!(a1 > a0 * 0.5 && a1 < a0 * 2) || P.some((c) => !Number.isFinite(c[0]) || !Number.isFinite(c[1]))) return { pts, slab: pts, fitted: false };
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  return { pts: P.map(([x, z]) => [r3(x), r3(z)]), slab: Q.map(([x, z]) => [r3(x), r3(z)]), fitted: true };
+}
 /** A room's outline: its points ([[x, z]…]), or its rect's four corners. */
 export function roomPoints(r) {
   if (Array.isArray(r?.points) && r.points.length >= 3) return r.points;
@@ -359,12 +403,14 @@ export function stairsLayout(json, st) {
     out.path.push([...at(A + 0.4 / rm, rm), H]);
     out.edges.push(Array.from({ length: n + 1 }, (_, k) => [...at((A * k) / n, R), h * Math.max(1, k)]));
     out.pole = { r: r0 * 0.8, h: H + 1 };
-    out.foot = out.path[0]; out.top = out.path.at(-1);
-    return out;
+    const tA = [s2 * Math.cos(s2 * A), -s2 * Math.sin(s2 * A)];   // (the way round, at the last step)
+    out.topEdge = { at: at(A, rm), dir: unit(tA), half: (R - r0) / 2 };
+    return topLanding(json, st, out, H);
   }
   if (shape === "straight") {
     for (let k = 0; k < n; k++) out.treads.push({ x0: -W / 2, x1: W / 2, z0: (L1 * k) / n, z1: (L1 * (k + 1)) / n, top: h * (k + 1) });
     out.path = [[0, -0.3, 0], [0, 0, h], [0, L1, H], [0, L1 + 0.4, H]];
+    out.topEdge = { at: [0, L1], dir: [0, 1], half: W / 2 };
     out.edges = [[[W / 2, 0, h], [W / 2, L1, H]], [[-W / 2, 0, h], [-W / 2, L1, H]]];
   } else {
     // a run, a landing (a step of its own), a run: the steps shared as the runs' lengths are
@@ -378,6 +424,7 @@ export function stairsLayout(json, st) {
         out.treads.push({ x0: Math.min(a, b), x1: Math.max(a, b), z0: L1, z1: L1 + W, top: h * (n1 + 2 + j) });
       }
       const zc = L1 + W / 2, xe = xs + side * L2;
+      out.topEdge = { at: [xe, zc], dir: [side, 0], half: W / 2 };
       out.path = [[0, -0.3, 0], [0, 0, h], [0, L1, h * n1], [0, zc, yL], [xs, zc, yL], [xe, zc, H], [xe + side * 0.4, zc, H]];
       out.edges = [
         [[-side * W / 2, 0, h], [-side * W / 2, L1, h * n1], [-side * W / 2, L1 + W, yL], [xe, L1 + W, H]],   // (outside the turn)
@@ -388,6 +435,7 @@ export function stairsLayout(json, st) {
       out.treads.push({ x0: xa, x1: xb, z0: L1, z1: L1 + W, top: yL });
       for (let j = 0; j < n2; j++) out.treads.push({ x0: x2 - W / 2, x1: x2 + W / 2, z0: L1 - (L2 * (j + 1)) / n2, z1: L1 - (L2 * j) / n2, top: h * (n1 + 2 + j) });
       const zc = L1 + W / 2;
+      out.topEdge = { at: [x2, L1 - L2], dir: [0, -1], half: W / 2 };
       out.path = [[0, -0.3, 0], [0, 0, h], [0, L1, h * n1], [0, zc, yL], [x2, zc, yL], [x2, L1, h * (n1 + 1)], [x2, L1 - L2, H], [x2, L1 - L2 - 0.4, H]];
       out.edges = [
         [[-side * W / 2, 0, h], [-side * W / 2, L1, h * n1], [-side * W / 2, L1 + W, yL], [x2 + side * W / 2, L1 + W, yL], [x2 + side * W / 2, L1 - L2, H]],
@@ -396,8 +444,77 @@ export function stairsLayout(json, st) {
       ];
     }
   }
+  return topLanding(json, st, out, H);
+}
+/**
+ * The stairs' top, joined to the floor up there: where the last step ends (topEdge), a landing (out.landing: { pts (in
+ * the stairs' numbers), top, thick }) on to the nearest floor of the floor they reach (rooms' and slabs' outlines, within
+ * 1.5 m straight on; none there: 0.9 m long), unless the floor is right there or there's none up there (landing: false:
+ * none). The walking line
+ * goes on to the floor.
+ */
+function topLanding(json, st, out, H) {
+  const E = out.topEdge, ahead = (d, side = 0) => [E.at[0] + E.dir[0] * d - E.dir[1] * side, E.at[1] + E.dir[1] * d + E.dir[0] * side];
+  const top = levelY(json, st.level) + H, level = levelsOf(json).find((l) => Math.abs((l.y ?? 0) - top) < 0.05);
+  const outlines = (level || top < 0.05 ? floorOutlines(json, level?.id ?? null) : []).map((o) => o.map((p) => sceneToStairs(st, p)));
+  const onFloor = (d) => [0, -E.half * 0.8, E.half * 0.8].some((sd) => { const [x, z] = ahead(d, sd); return outlines.some((o) => insidePolygon(o, x, z)); });
+  let d = 0, found = false;
+  if (st.landing !== false && outlines.length && !onFloor(0.12)) {   // (no floor up there: nothing to join)
+    for (let k = 0.15; k <= 1.5 + 1e-9; k += 0.05) if (onFloor(k)) { d = k + 0.05; found = true; break; }
+    if (!found) d = 0.9;
+    const a = ahead(0, -E.half), b = ahead(0, E.half), c = ahead(d, E.half), e = ahead(d, -E.half);
+    out.landing = { pts: [a, b, c, e], top: H, thick: 0.3, level: level?.id ?? null };   // (level: the floor it's on)
+  }
+  const go = found ? d + 0.25 : d ? d - 0.3 : 0.4, end = ahead(go);
+  out.path[out.path.length - 1] = [end[0], end[1], H];
   out.foot = out.path[0]; out.top = out.path.at(-1);
   return out;
+}
+/** The floors of a floor (level id) as outlines in the scene's x, z: its rooms' (fitted to their walls: out to their outer faces) and its slabs'. */
+export function floorOutlines(json, level) {
+  const here = (x) => (x.level ?? null) === (level ?? null) || (level != null && x.level == null && levelOf(json, null).id === level);
+  const rooms = Object.values(json.rooms || {}).filter((r) => r && (r.rect || r.points) && here(r)).map((r) => fitRoomToWalls(roomPoints(r), json.walls || [], r.level ?? null).slab);
+  const slabs = (json.slabs || []).filter((x) => Array.isArray(x.rect) && here(x)).map((x) => roomPoints(x));
+  return [...rooms, ...slabs];
+}
+/** A point in the scene's x, z in the stairs' own numbers. */
+function sceneToStairs(st, [X, Z]) {
+  const t = st.turn || 0, c = Math.cos(t), sn = Math.sin(t), dx = X - st.at[0], dz = Z - st.at[1];
+  return [dx * c - dz * sn, dx * sn + dz * c];
+}
+/**
+ * The stairwells through a floor at height y: where stairs go up under it (their steps below it, a little wider), as
+ * convex outlines in the scene's x, z: the floor, its slab and the ceiling under it leave them open.
+ */
+export function stairwellsAt(json, y) {
+  const wells = [];
+  for (const st of json.stairs || []) {
+    if (!Array.isArray(st.at)) continue;
+    const base = levelY(json, st.level), H = stairsRise(json, st), rel = y - base;
+    if (rel < 0.3 || rel > H + 0.05) continue;
+    const L = stairsLayout(json, st), m = 0.02, toScene = (pts) => pts.map(([x, z]) => stairsToScene(json, st, [x, z, 0]).slice(0, 2));
+    // the steps under it, a run at a time (side by side, the same width: one outline)
+    const under = L.treads.filter((t) => t.top < rel - 0.01).map((t) => ({ ...t }));
+    const runs = [];
+    for (const t of under) {
+      const r = runs.at(-1);
+      if (r && Math.abs(r.x0 - t.x0) < 1e-6 && Math.abs(r.x1 - t.x1) < 1e-6 && (Math.abs(r.z1 - t.z0) < 1e-6 || Math.abs(r.z0 - t.z1) < 1e-6)) { r.z0 = Math.min(r.z0, t.z0); r.z1 = Math.max(r.z1, t.z1); }
+      else if (r && Math.abs(r.z0 - t.z0) < 1e-6 && Math.abs(r.z1 - t.z1) < 1e-6 && (Math.abs(r.x1 - t.x0) < 1e-6 || Math.abs(r.x0 - t.x1) < 1e-6)) { r.x0 = Math.min(r.x0, t.x0); r.x1 = Math.max(r.x1, t.x1); }
+      else runs.push(t);
+    }
+    for (const r of runs) wells.push(toScene([[r.x0 - m, r.z0 - m], [r.x1 + m, r.z0 - m], [r.x1 + m, r.z1 + m], [r.x0 - m, r.z1 + m]]));
+    // a spiral's: slices round its pole (60° at most: each one convex)
+    const wd = L.wedges.filter((w) => w.top < rel - 0.01);
+    if (wd.length) {
+      const s2 = st.side === "left" ? 1 : -1, R = wd[0].r1 + m, a0 = wd[0].a0 - 0.02, a1 = wd.at(-1).a1, k = Math.max(1, Math.ceil((a1 - a0) / (Math.PI / 3)));
+      for (let j = 0; j < k; j++) {
+        const from = a0 + ((a1 - a0) * j) / k, to = a0 + ((a1 - a0) * (j + 1)) / k, pts = [[0, 0]];
+        for (let q = 0; q <= 6; q++) { const a = from + ((to - from) * q) / 6, r = R / Math.cos((to - from) / 12); pts.push([Math.sin(s2 * a) * r, Math.cos(s2 * a) * r]); }
+        wells.push(toScene(pts));
+      }
+    }
+  }
+  return wells;
 }
 /** A point of the stairs (in their own numbers) where it is in the scene: [x, z, y]. */
 export function stairsToScene(json, st, [x, z, y]) {
@@ -731,6 +848,11 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   const camProblems = (c, p) => {
     if (!is3(c.at) || !is3(c.look)) err(p, "at and look should be [x, y, z]");
     if (c.fov !== undefined && !(isNum(c.fov) && c.fov > 1 && c.fov < 170)) err(`${p}.fov`, "degrees, between 1 and 170");
+    // (its other settings: scene/lighting.js CAMERA_SETTINGS)
+    for (const [k, lo, hi] of [["zoom", 0.01, 100], ["roll", -180, 180], ["shiftX", -2, 2], ["shiftY", -2, 2], ["exposure", 0, 20], ["shake", 0, 1], ["shakeSpeed", 0, 20], ["near", 0.001, 100], ["far", 1, 100000]])
+      if (c[k] !== undefined && !(isNum(c[k]) && c[k] >= lo && c[k] <= hi)) err(`${p}.${k}`, `a number, ${lo} … ${hi}`);
+    if (c.near !== undefined && c.far !== undefined && c.near >= c.far) err(`${p}.near`, "nearer than far");
+    filterProblems(c.filters, err, `${p}.filters`);   // (scene/filters.js)
   };
   if (json.camera) camProblems(json.camera, "camera");
   const camNames = new Set();
@@ -742,6 +864,11 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   });
   if (json.camera && json.cameras) warn("camera", "an older file's camera, besides cameras: left out");
   for (const k of ["at", "look"]) if (json.lighting?.sun?.[k] !== undefined && !is3(json.lighting.sun[k])) err(`lighting.sun.${k}`, "should be [x, y, z]");
+  const place = json.lighting?.place;
+  if (place !== undefined) {
+    if (!place || typeof place !== "object") err("lighting.place", "{ lat, lon, north }");
+    else for (const [k, lim] of [["lat", 90], ["lon", 180], ["north", 360]]) if (place[k] !== undefined && !(isNum(place[k]) && Math.abs(place[k]) <= lim)) err(`lighting.place.${k}`, `degrees, −${lim} … ${lim}`);
+  }
   (json.lights || []).forEach((l, i) => {
     if (!is3(l.at)) err(`lights[${i}].at`, "should be [x, y, z]");
     if (l.type !== undefined && !["point", "spot", "area", "probe"].includes(l.type)) err(`lights[${i}].type`, "point, spot, area or probe");
@@ -822,6 +949,7 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
     if (typeof l.look === "string" && (!l.look.startsWith("@") || (characterIds && !characterIds.has(l.look.slice(1))))) err(`locals[${i}].look`, `no character called ${l.look.replace(/^@/, "")} (a look is "@name", a number or { animal, … })`);
   });
   lookProblems(json.look, err);
+  for (const [id, m] of Object.entries(json.materials || {})) if (m?.nodes !== undefined) nodesProblems(m.nodes, err, `materials.${id}.nodes`);   // (its own materials' graphs)
   timelineProblems(json.timeline, err, new Set([...(json.cameras || []).map((c) => c.name), ...(json.camera ? ["camera"] : [])]));
   const names = (json.layout || []).map((it) => it.name).filter(Boolean);
   names.forEach((n, i) => { if (names.indexOf(n) !== i) warn(`layout`, `two things called ${n}`); });
@@ -861,6 +989,7 @@ function timelineProblems(tl, err, cameras = new Set()) {
     if (person) (tr.clips || []).forEach((k, j) => { if (typeof k.at !== "number" || (k.go === undefined && k.act === undefined)) err(`${p}.clips[${j}]`, "a clip is { at, go } or { at, act, for }"); });
     else if (tr.target === "look") { if (!LOOK_PROPS[tr.prop]) err(`${p}.prop`, `one of ${Object.keys(LOOK_PROPS).join(", ")}`); }
     else if (tr.target === "cuts") (tr.keys || []).forEach((k, j) => { if (!cameras.has(k?.[1])) err(`${p}.keys[${j}]`, `a cut is [seconds, a camera's name] (${[...cameras].join(", ") || "no cameras"})`); });
+    else if (cameras.has(tr.target) && tr.prop !== undefined) { if (!FILTER_PROPS[tr.prop]) err(`${p}.prop`, `a camera's track keys where it is (no prop), or one of its filters' numbers: ${Object.keys(FILTER_PROPS).slice(0, 3).join(", ")}…`); }
     else if (tr.target !== "camera" && !cameras.has(tr.target) && !TL_PROPS.includes(tr.prop)) err(`${p}.prop`, `one of ${TL_PROPS.join(", ")}`);
     if (!person) (tr.keys || []).forEach((k, j) => { if (!Array.isArray(k) || typeof k[0] !== "number") err(`${p}.keys[${j}]`, "a key is [seconds, value]"); });
   });

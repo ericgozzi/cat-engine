@@ -24,6 +24,7 @@ Written 2026-11-19. Tick the boxes as phases land; when a decision changes, chan
 | Physics | **Last and optional** (Rapier, loaded only by scenes that use it) | Big dependency; nothing before it needs it |
 | Old files | **Always open, upgraded on save** (`format` + `upgradeScene()`, as [scene-format.md](scene-format.md) has it) | Nobody's scenes break |
 | Order | **UI first** (phases 1–4), then rendering (5–14); **phase 9 before 8** (2026-11-20: materials and the node editor first, camera filters after) | The Look workspace is ready when the rendering features arrive |
+| Timeline | **Theatre.js's ideas, not its code** (2026-12-01): easing per key, a graph view, aggregate rows, key selections, markers, a sound (phase 16, done right after phase 10) | Its studio is AGPL-3.0; our scene file stays the format |
 
 ---
 
@@ -270,6 +271,25 @@ WebGPU turned off.
   and Storybook; 1600 and 1280 px; WebGPU and WebGL), `open()`'s flat stage and the player, each on WebGPU and WebGL.
 - Not yet: the night doesn't dim the scene's own lighting in the player (the API's `world.time` does that for pages);
   the island's wide shadow catcher shows its shadow against a sky too.
+- Added after it (2026-11-20): **the sky screen** (`SkyScope.vue`, from the HUD mockups' "One screen for the sky"):
+  one schematic on top of the inspector's **Sun & sky** key (`SkyPanel.vue`: the Sun and Look keys made one, the
+  looks to start from as small keys over it), lines on black (an instrument, black in both themes): the hours
+  across, the sun's day at the scene's place, the moon's night, the sky's colours, clouds and haze, the fog from the
+  eye along the ground, stars, fireflies, a compass. Keys under it pick a focus (Sun, Sky, Fog, Night): its lines
+  light up, the rest dim, and the panel shows its controls: a pair of standing faders as a mixer (sun, sky), ring
+  knobs (haze, clouds), a range (fog's from and hidden-at), a slot with a scale (fog's density), a cap that is a
+  screen (the night preview), a fader with a meter (stars), an endless encoder (fireflies): `Fader.vue`'s looks
+  (`look`, `vertical`, `meter`), `RingKnob.vue`, `Range.vue`, `Encoder.vue`, `controls.js`. The moon has no knob of
+  its own: it's where the light comes from at night (the Sun key's time).
+  Shadows, lamps and quality went to a **Render** key of their own (`RenderPanel.vue`); each focus shows only its own
+  controls, no hints (where the scene is: one line, opened for its numbers). Panels: `sky` and `render` (`panels.js`).
+- And **where the scene is**: `lighting.place: { lat, lon, north }` (`core/sun.js`: `sunAt` takes a longitude,
+  `sunDirection` turns north, `placeOf`): the Sun key's latitude, longitude, a city, and north on a knob; the hour
+  stays and the sun moves; south of the equator the "summer's day" is in December. A page's `world.time` puts the
+  sun as at the scene's place too (`open()`'s `latitude`: only for a scene that doesn't say). `test/sun.test.mjs`.
+- And **a key that's on looks pressed in** (`--on`, `--on-ink`, `--on-shadow` in `style.css`: Graphite, sunk with
+  its label lit orange; Storybook, sunk and navy), never a light cap or a grey fill: every key, tab, segment and
+  tool across the editor. The light cap stays for what's dragged (a fader's cap) and the picked row.
 
 ### Phase 7: Lights
 - [x] **Area lights** (`type: "area"`, a width and height: windows, screens, a soft box).
@@ -313,11 +333,54 @@ WebGPU turned off.
   the editor's night preview uses the same) and switches an island's lamps on. Golden hour is warmer.
 
 ### Phase 8: Camera filters
-- [ ] With the renderer's post-processing (TSL): **tilt-shift / depth of field** (focus on a thing or a distance),
+- [x] With the renderer's post-processing (TSL): **tilt-shift / depth of field** (focus on a thing or a distance),
       **bloom**, **ambient occlusion** (GTAO), **outlines** (cartoon lines, and the editor's selection), **colour
       grading** (LUT), vignette, film grain, pixelate, halftone.
-- [ ] Per camera, in order, each one on/off; every number keyable (a timeline track `camera-name.filter.key`).
-- [ ] Quality: AO and DOF at half resolution on `medium`, off on `low`.
+- [x] Per camera, in order, each one on/off; every number keyable (a timeline track `camera-name.filter.key`).
+- [x] Quality: AO and DOF at half resolution on `medium`, off on `low`.
+
+**Done 2026-12-01, with these differences from the plan:**
+- The data is `scene/filters.js` (no three.js, and no imports at all: see below): `FILTERS` (ten kinds, each a label
+  with an icon, a tip, a stage, its numbers with their range and default, its colours), `filtersOf`, `drawOrder`,
+  `forQuality`, `filterProblems` (validateScene checks each camera's). The friendly names: `shade` (GTAO), `focus`
+  (depth of field), `tiltShift`, `bloom`, `lines`, `grade`, `vignette`, `grain`, `pixels`, `halftone`. A camera's
+  `filters: [{ kind, on, ...numbers }]`, one of each kind; `on: false` keeps one without drawing it; the focus kinds
+  follow a thing by its name (`focus: "fox"`). No `format` bump (a new optional field).
+- "In order" is two stages: the light ones (shade, focus, tilt-shift, glow) work on the scene's light before tone
+  mapping, always in that order; then tone mapping; then the picture ones in the camera's order.
+- Drawn by `core/post.js` (`createPost(renderer, scene).render(camera, filters, { where })`): three's `RenderPipeline`
+  and its TSL nodes (GTAO, DepthOfField, GaussianBlur for tilt-shift, Bloom, Film, FXAA), loaded the first time a
+  camera has one on; lines, grade, vignette, pixels and halftone are our own TSL. Built again only when the kinds, their
+  order, the camera or the quality change; the numbers are uniforms. Only WebGPURenderer draws them (either backend);
+  the old WebGLRenderer draws the scene as it is (`canFilter`), and the camera's inspector says so.
+- Shade, focus and lines read the depth, which a multisampled pass can't give them: with one of them on, the scene's
+  pass has one sample and FXAA smooths the picture at the end. Lines are where the depth bends (1 / depth changes
+  evenly across a plane, so steep floors get none) or the surface turns; none past 150 m (the sky).
+- **Colour grading is numbers, not a LUT** (contrast, vivid, warmth, tint, light); `.cube` LUTs can come later.
+- **Not the editor's selection outline**: the editor keeps its own selection box.
+- Phase 5's background trick (a colour background drawn through ACES's inverse) also works in a filter pass: the
+  pipeline turns tone mapping off while it draws, so `post.render` hands the real one over
+  (`renderer.userData.toneLater`).
+- Keys: a track `{ target: "<camera>", prop: "filter.bloom.power" }` (`FILTER_PROPS`); the camera's own track of where
+  it is has no `prop` (`poseTrack`, used by `cameraPose`; the editor's camera keys skip the filter tracks).
+  `filtersAt(json, cam, t)` lives in `scene/lighting.js`.
+- Where they show: the player (the camera live on the timeline, else the one its view came from, else the main one;
+  its pictures and videos too), `open()` (a shot from a scene camera; `world.camera.filters` sets a page's own;
+  `stage.setFilters(fn, at)`), and the editor's Look view only (the open question, as proposed: the camera looked
+  through, else the main one; the rack says "Shown in the Look view" otherwise).
+- The editor: a **Filters** rack on the camera's inspector (`FilterRack.vue`): a module per filter (its on key pressed
+  in, a "?" with its tip, up / down, take it off; faders with a diamond each; a colour; *Follows* a thing), and an Add
+  key per kind it doesn't have yet. Filter tracks show on the timeline as "Glow: power".
+- On the way: the editor's dev server hung at start (Vite's `createServer` never returned) once `scene/data.js`
+  imported `scene/filters.js` while that imported the timeline (an import cycle with a top-level await in it, in the
+  config's bundle). filters.js now imports nothing, and a test says so.
+- Checked: `test/filters.test.mjs` (defaults, ranges, the order drawn, quality, keys without disturbing the camera's
+  pose, validation, the fallback); the editor in Electron 45 on WebGPU, Graphite at 1600 px and Storybook at 1280 px:
+  lines, glow, colour and vignette through the main camera, glow keyed 0 to 2.5, shade, focus on a thing and grain
+  through a second camera, halftone, pixels with tilt-shift; no console errors. On WebGL: the scene without them, and
+  the rack's note.
+- Not yet: look presets that bring filters (phase 7's note); the player's and `open()`'s pages looked at in a browser
+  (only the editor's view was); a LUT.
 
 ### Phase 9: Physical materials
 - [x] `MeshPhysicalMaterial` behind new finishes: **velvet** (sheen: wool, fur), **glazed** (clearcoat: ceramic, car
@@ -370,12 +433,33 @@ this works on top of channels, so moves and poses keep working.
       waterfalls.
 
 ### Phase 12: Node materials, plugin kinds, code
-- [ ] **Node material editor** (the material's *Nodes* workspace) on Vue Flow, like the script graph: noise, gradient,
+- [x] **Node material editor** (the material's *Nodes* workspace) on Vue Flow, like the script graph: noise, gradient,
       time, position, normal, fresnel, mix, maths, the material's own colour/finish as inputs; compiles to TSL.
       A material with `nodes` uses the graph; one without stays simple. Save as a library material (`@lava`).
 - [ ] **Plugin kinds**: `registerKind("lava-lamp", { build, props, editor })` gives a project's own kind of thing a
       panel, a timeline track and saving, like the built-in ones (in `content/kinds/`).
 - [ ] **Escape hatches**: a *code* script box, and `world.three` (the scene, renderer, camera) for raw three.js.
+
+**The node editor done 2026-11-20 (plugin kinds and the escape hatches not yet), with these differences from the plan:**
+- The graph is the material's `nodes: { boxes: [{ id, kind, at, …its values }], links: [{ from, out, to, in }] }`,
+  read left to right into its one Output (`color`, `rough`, `metal`, `glow`, `opacity`, `puff`: pushed out along the
+  surface). `core/nodes.js`: `NODE_KINDS` (its own colour/roughness/metal, colour, number, time, where, facing, rim
+  (fresnel), noise (smooth or cells), stripes, checks, gradient, maths, mix, range, output), `nodesProblems()`
+  (validateScene checks a scene's own materials' graphs), `compileNodes()` → TSL, `nodeMaterial()`. A way in that
+  nothing is joined to takes the box's own value; joined across types it converts (a number → a grey, a colour → its
+  brightness). The finish stays: a velvet material with a graph is a physical node material with its sheen.
+- Only WebGPURenderer draws node materials (its WebGL 2 backend too). The old WebGLRenderer (phones,
+  `?renderer=webgl`, a page without three/webgpu) draws the material without its graph (`nodeMaterialsOK()` in
+  `core/renderer.js`); the editor says so under the graph. three/tsl loads with the engine where node materials can
+  be drawn (it's small next to three/webgpu, which is loaded already).
+- The editor: a material's *Nodes* workspace puts the graph under its preview (the bottom panel, as the timeline):
+  boxes on the left (click or drag in), drag a right dot onto a left dot to join (one thing per way in), Del takes out,
+  values on the boxes; *Use nodes* starts with its own colour into the output, *No nodes* takes the graph out. The
+  material's inspector has a *Nodes* line. The look of the boxes is a first pass.
+- Checked: `test/nodes.test.mjs` (every box compiles, problems, loops, types, a node material with its finish, the
+  fallback, a scene's materials checked); the editor in Electron: a lava graph (where → noise → mix → colour and glow)
+  on WebGPU, and the fallback on WebGL.
+- Not yet: graphs for water, sky and particles (the open question below); a box's preview; groups of boxes.
 
 ### Phase 13: Particles
 - [ ] Particles as data: confetti, leaves, rain, snow, steam, sparkles, smoke; an emitter (a point, a shape, a thing)
@@ -389,10 +473,75 @@ this works on top of channels, so moves and poses keep working.
 
 ---
 
+## Part C: the editor again
+
+### Phase 15: Panels you move, stack and pop out
+Decided 2026-11-20: **three docks** (left, right, bottom) round the view, not Blender's free tiling; pop-outs **in the
+browser too** (popups), not only the desktop app; a panel in its own window **follows the tab in front** (Blender).
+- [x] **Panels by name** (`editor/src/panels.js`): Outliner, Inspector, Library, Sun & sky, Look, Timeline, Nodes;
+      each with its icon, title, the kinds of file it's for and its home dock.
+- [x] **A layout is data**, one per workspace (`doc:workspace`), kept in this browser: each dock up to two stacks of
+      tabs, the docks' sizes and the split between two stacks. The grid in `App.vue` is drawn from it; a dock with
+      nothing for the file in front takes no room. Sizes are per workspace (the open note of phase 2).
+- [x] **Tab bars**: every stack has one (icon + title, ⧉ its own window, × close). Drag a tab: orange drop zones (a
+      tab in that stack, a second stack in that dock, an empty dock along the view's edge); let go outside the
+      window: its own window. Right-click: move to left / right / bottom / own window, close.
+- [x] **Panels menu** (the workspace bar's layout key and the command search): show any panel, reset the layout.
+- [x] Library, Sun & sky and Look stay the Inspector's rail keys too; a rail key hides while its panel is shown
+      elsewhere.
+- [x] **Own windows**: `window.open` + Vue `<Teleport>`, so a window is the same app with the same `state` (no
+      syncing); its styles and theme copied in, its keys sent on to the editor's, number fields drag there too
+      (`scrub.js` per window). Closing it docks the panel back; the editor closing closes them (and they come back
+      next time where they were). Electron: `setWindowOpenHandler` allows them, kept on a screen that's there.
+- [ ] Later: a **second view** in a window (the scene through a camera, or as its page shows it).
+
+*Done when:* in a scene's Layout the Outliner goes to the right under the Inspector, the Library to the bottom, the
+Timeline into its own window on a second screen and back; each workspace keeps its own layout after a restart;
+screenshots in both themes, 1600 and 1280 px.
+
+**Done 2026-11-20 (not the second view), with these differences from the plan:**
+- The components are mapped in `DockStack.vue`, not `panels.js` (the Inspector imports `panels.js`: no cycle).
+- A window holds one stack; tabs aren't dragged into or out of a window: ⧉ / let go outside sends a panel out, the
+  window's *Back* key or closing it brings it back (into the dock it came from).
+- Windows are the editor's, not a workspace's: they stay while you switch workspaces; their panel leaves the docks.
+- A browser that blocks popups when the editor starts: the workspace bar shows *Open n windows* (a click opens them).
+- Right-click menus (the Outliner's…) of a panel in a window still open in the editor's window.
+- The old `editor-panels` sizes seed each workspace's first layout; Settings' reset puts every workspace back.
+- Checked in Electron: drag to the right dock, the Library under the view, the Timeline in a window and back, F3 from
+  the window, kept after a reload, Graphite and Storybook at 1600 and 1280 px, a material's Nodes, a script (no docks).
+
+---
+
+### Phase 16: The timeline, after Theatre.js
+Added 2026-12-01 from a reference the user found: [Theatre.js](https://www.theatrejs.com), a motion-design editor for
+the web (a sequence editor with keyframe rows, a graph editor with bezier tweens, a details panel where any number can
+be "sequenced"). **Its ideas, not the library**: its studio (the editor part) is AGPL-3.0 (only `@theatre/core` is
+Apache-2.0), it keeps its own state format where ours is the scene file (rule 1), and our timeline already plays
+people, things, cameras, the look and the filters. What to take:
+- [ ] **Easing per key** on a scene's number tracks: `[t, v, ease]`, `ease` one of `linear`, `smooth` (today's, the
+      default), `in`, `out`, `hold`, or a bezier `[x1, y1, x2, y2]`: the same kinds as the Moves curve editor has.
+- [ ] **A graph view** for number tracks (things, lights, the look, filters): the Moves' `CurveEditor.vue` made
+      general, values on a scale, handles to drag, several tracks at once in their own colours.
+- [ ] **Aggregate rows**: a thing's (or a camera's) row shows all its tracks' keys together, folded; unfold it for one
+      row per number. Keys at the same moment move together.
+- [ ] **Selections of keys**: box-select, Shift-click, drag them in time, stretch them (Alt-drag the selection's
+      edge), copy and paste at the playhead.
+- [ ] **A focus range**: a part of the timeline that Play loops while working (kept per file, not in the scene).
+- [ ] **Markers**: named moments in the file (`timeline.markers: [{ at, name }]`), on the ruler, snapped to; for pages,
+      `await world.timeline.reached("door opens")` and `world.timeline.play({ from, to, loop, bounce })`.
+- [ ] **A sound to time to**: an audio file on the timeline with its waveform (`timeline.sound`), played with it and
+      in exported videos.
+- [ ] **Keyed numbers look keyed** everywhere: a fader whose number has a track shows it (a lit diamond, its fill in
+      the key colour); right-click: key it here, remove its keys, show its track.
+
 ## Open questions (decide when the phase starts)
 - **Phase 2:** can a file be open in two tabs at once (two views of one scene)? Proposed: no, the tab is focused instead.
 - **Phase 3:** where the app keeps its own settings and recent projects (Electron's `userData`), and whether the
   workshops open as tabs or in their own windows.
-- **Phase 8:** whether the editor viewport shows filters all the time or only in *Look* view (proposed: only in Look).
+- **Phase 8:** whether the editor viewport shows filters all the time or only in *Look* view. Done as proposed: only
+  in Look (2026-12-01).
+- **Phase 16:** where it goes in the order: decided 2026-12-01, **right after phase 10** (rigging adds the most
+  tracks). Still open: whether easing per key changes how files that don't say are eased (proposed: no, their `ease`
+  is today's smoothstep).
 - **Phase 12:** whether node graphs can also drive water, sky and particles (proposed: yes, later, with the same
   editor).

@@ -14,11 +14,11 @@ import { mirrorPart, editMesh, setEmode, meshOp, parentPicked, unparentPicked, f
 import { COPY, REMOVE, copyPicked, copyAndMove, removePicked, addItems, allCommands, keyPicked, contextItems } from "./commands.js";
 import TopBar from "./components/TopBar.vue";
 import WorkspaceBar from "./components/WorkspaceBar.vue";
-import Outliner from "./components/Outliner.vue";
 import Viewport from "./components/Viewport.vue";
 import MovesView from "./components/MovesView.vue";
-import Properties from "./components/Properties.vue";
-import TimelinePanel from "./components/TimelinePanel.vue";
+import DockStack from "./components/DockStack.vue";
+import PanelWindow from "./components/PanelWindow.vue";
+import { stacksOf, layout, windows, drag, setSize, unsize, resetAll, panelItems, titleOf } from "./panels.js";
 import Palette from "./components/Palette.vue";
 import Settings from "./components/Settings.vue";
 import Browser from "./components/Browser.vue";
@@ -26,6 +26,9 @@ import PlayPage from "./components/PlayPage.vue";
 import WorldPage from "./components/WorldPage.vue";
 import ScriptView from "./components/ScriptView.vue";
 import BadgePicker from "./components/BadgePicker.vue";
+import NetworkMap from "./components/NetworkMap.vue";
+import ColorPicker from "./components/ColorPicker.vue";
+import HelpPage from "./components/HelpPage.vue";
 
 // the theme (Pro gray, Storybook, as the computer), kept in the browser with the other settings
 const dark = matchMedia("(prefers-color-scheme: dark)");
@@ -35,31 +38,42 @@ dark.addEventListener("change", applyTheme);
 const SNAP_LABEL = { increment: "by steps", grid: "grid", surface: "surface", corner: "corner" };
 const pickedText = computed(() => { const n = picked().length; return n > 1 ? `${n} picked` : n ? "1 picked" : ""; });
 
-// under the view: a scene's timeline, or an asset's animation (else nothing: the view goes down to the bottom; the
-// library is the inspector's, its rail's Library key)
-const timeline = computed(() => (state.doc === "scene" || state.doc === "asset") && state.bottom === "timeline");
-// the panels' sizes: drag the lines between them (double-click: back as they were); kept for next time
-const SIZES = { left: 260, right: 340, bottom: 168, tall: 250 };   // (tall: under the view with the timeline, room for its tracks)
-const sizes = reactive({ ...SIZES, ...(() => { try { return JSON.parse(localStorage.getItem("editor-panels")) || {}; } catch { return {}; } })() });
-const below = computed(() => (timeline.value ? "tall" : "bottom"));
+// the docks round the view (panels.js): left, right and under it, each up to two stacks of panels; a dock with
+// nothing for the file in front takes no room. Drag the lines between them (double-click: as it was); their sizes, the
+// split between two stacks and what's where are kept per workspace.
+const left = computed(() => stacksOf("left")), right = computed(() => stacksOf("right")), bottom = computed(() => stacksOf("bottom"));
+const docks = computed(() => ({ left: left.value, right: right.value, bottom: bottom.value }));
+const sz = computed(() => layout.value.sizes);
 // (the modules: 8 px apart and from the edge; the top bar 50, the workspaces 38, the status line 22)
-const grid = computed(() => ({ gridTemplateColumns: `${sizes.left}px minmax(0, 1fr) ${sizes.right}px`, gridTemplateRows: `50px 38px minmax(0, 1fr) ${timeline.value ? sizes.tall : 0}px 22px` }));
-const clamp = (v, a, b) => Math.round(Math.max(a, Math.min(b, v)));
-const keepSizes = () => { try { localStorage.setItem("editor-panels", JSON.stringify(sizes)); } catch {} };
-function resize(which, e) {
+const grid = computed(() => {
+  const L = left.value.length, R = right.value.length, B = bottom.value.length;
+  const row = (mid) => `"${[L && "left", mid, R && "right"].filter(Boolean).join(" ")}"`;
+  const span = (a) => `"${Array(1 + !!L + !!R).fill(a).join(" ")}"`;
+  return {
+    gridTemplateColumns: [L && `${sz.value.left}px`, "minmax(0, 1fr)", R && `${sz.value.right}px`].filter(Boolean).join(" "),
+    gridTemplateRows: `50px 38px minmax(0, 1fr) ${B ? sz.value.bottom : 0}px 22px`,
+    gridTemplateAreas: [span("top"), span("ws"), row("view"), row(B ? "bottom" : "view"), span("status")].join(" "),
+  };
+});
+function resize(dock, e) {
   const el = e.currentTarget;
   el.setPointerCapture(e.pointerId);
-  const move = (ev) => {
-    if (which === "left") sizes.left = clamp(ev.clientX - 12, 160, innerWidth * 0.4);
-    else if (which === "right") sizes.right = clamp(innerWidth - ev.clientX - 12, 240, innerWidth * 0.45);
-    else sizes[below.value] = clamp(innerHeight - ev.clientY - 42, 80, innerHeight * 0.7);
-  };
-  const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); keepSizes(); };
+  const move = (ev) => setSize(dock, dock === "left" ? ev.clientX - 12 : dock === "right" ? innerWidth - ev.clientX - 12 : innerHeight - ev.clientY - 42);
+  const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); };
   el.addEventListener("pointermove", move);
   el.addEventListener("pointerup", up);
 }
-const resetSizes = () => { Object.assign(sizes, SIZES); keepSizes(); };
-const unsize = (which) => { if (which === "bottom") sizes[below.value] = SIZES[below.value]; else sizes[which] = SIZES[which]; keepSizes(); };
+// two stacks in a dock: the line between them
+function split(dock, e) {
+  const el = e.currentTarget, box = el.parentElement.getBoundingClientRect();
+  el.setPointerCapture(e.pointerId);
+  const move = (ev) => { const f = dock === "bottom" ? (ev.clientX - box.left) / box.width : (ev.clientY - box.top) / box.height; layout.value.split[dock] = Math.round(Math.max(0.15, Math.min(0.85, f)) * 100) / 100; };
+  const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); };
+  el.addEventListener("pointermove", move);
+  el.addEventListener("pointerup", up);
+}
+const flexOf = (dock, k, n) => (n < 2 ? "1 1 0" : `${k ? 1 - layout.value.split[dock] : layout.value.split[dock]} 1 0`);
+const resetSizes = () => resetAll();   // (Settings: every workspace's panels as they first were)
 // Shift A (by the mouse) or F3 (at the top): a menu to type in
 const palette = ref(null);
 const mouse = { x: 0, y: 0 };
@@ -72,8 +86,10 @@ function openAdd() {
 const openMenu = (at) => { const items = contextItems(); if (items.length) palette.value = { title: "", placeholder: "Do…", items, at }; };
 view.menu = openMenu;
 view.add = () => setTimeout(openAdd);   // (from the menu: after it's closed)
-view.search = () => openSearch();   // (the top bar's :search:)
-const openSearch = () => { palette.value = { title: "", placeholder: "What to do… (type: top, undo, add chair, open cinema)", items: allCommands(), at: null }; };
+view.search = () => openSearch();
+view.panelMenu = (items, at) => { palette.value = { title: "", placeholder: "Where it goes…", items, at }; };   // (a panel's tab, right-clicked)
+view.panels = () => { palette.value = { title: "Panels", placeholder: "Show a panel…", items: panelItems(), at: null }; };   // (the workspace bar's key)   // (the top bar's :search:)
+const openSearch = () => { palette.value = { title: "", placeholder: "What to do… (type: top, undo, add chair, open cinema)", items: [...allCommands(), ...panelItems()], at: null }; };
 // :pencil: editing a mesh's shape: Tab done, 1 points, 2 edges, 3 faces, 4 sculpt, E extrude, I inset, M merge, X / Del delete, A all,
 // Ctrl R loop cut, O soft (the points nearby follow), Esc lets go
 const MESH_KEYS = { e: "extrude", i: "inset", m: "merge", x: "delete", delete: "delete", backspace: "delete", a: "all" };
@@ -140,17 +156,27 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
   <div class="app" :style="grid">
     <TopBar class="top module" />
     <WorkspaceBar class="ws" />
-    <Outliner v-if="state.doc !== 'script'" class="left module" />
-    <Viewport v-show="state.doc !== 'move' && state.doc !== 'script'" class="view module" :class="{ tall: !timeline }" />
-    <!-- (an animation: its view takes the space under it too, for its keys and curves) -->
+    <div v-for="dock in ['left', 'right', 'bottom']" v-show="docks[dock].length" :key="dock" class="dock" :class="dock">
+      <template v-for="(st, k) in docks[dock]" :key="`${dock}${st.i}`">
+        <div v-if="k" class="split" :class="dock === 'bottom' ? 'cols' : 'rows'" title="Drag: more for one, less for the other" @pointerdown="split(dock, $event)" />
+        <DockStack :where="dock" :stack="st" :style="{ flex: flexOf(dock, k, docks[dock].length) }" />
+      </template>
+    </div>
+    <Viewport v-show="state.doc !== 'move' && state.doc !== 'script'" class="view module" data-view />
+    <!-- (an animation: its view in the view's place, for its keys and curves) -->
     <!-- (a script: its page takes all of the work's space: its list and boxes, the graph, its code) -->
-    <ScriptView v-if="state.doc === 'script'" :key="state.file" class="work module" />
-    <MovesView v-else-if="state.doc === 'move'" class="view tall module" />
-    <TimelinePanel v-else-if="timeline" class="bottom module" />
-    <Properties v-if="state.doc !== 'script'" class="right module" />
-    <div v-if="state.doc !== 'script'" class="gutter cols" :style="{ left: `${sizes.left + 6}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('left', $event)" @dblclick="unsize('left')" />
-    <div v-if="state.doc !== 'script'" class="gutter cols" :style="{ right: `${sizes.right + 6}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('right', $event)" @dblclick="unsize('right')" />
-    <div v-if="timeline" class="gutter rows" :style="{ left: `${sizes.left + 16}px`, right: `${sizes.right + 16}px`, bottom: `${sizes[below] + 36}px` }" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resize('bottom', $event)" @dblclick="unsize('bottom')" />
+    <ScriptView v-if="state.doc === 'script'" :key="state.file" class="view module" />
+    <MovesView v-else-if="state.doc === 'move'" class="view module" data-view />
+    <div v-if="left.length" class="gutter cols" :style="{ left: `${sz.left + 6}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('left', $event)" @dblclick="unsize('left')" />
+    <div v-if="right.length" class="gutter cols" :style="{ right: `${sz.right + 6}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('right', $event)" @dblclick="unsize('right')" />
+    <div v-if="bottom.length" class="gutter rows" :style="{ left: `${left.length ? sz.left + 16 : 8}px`, right: `${right.length ? sz.right + 16 : 8}px`, bottom: `${sz.bottom + 36}px` }" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resize('bottom', $event)" @dblclick="unsize('bottom')" />
+    <!-- a tab being dragged: where it would go -->
+    <div v-if="drag.id && drag.box" class="dropzone" :style="{ left: `${drag.box.left}px`, top: `${drag.box.top}px`, width: `${drag.box.width}px`, height: `${drag.box.height}px` }" />
+    <div v-if="drag.id" class="dragchip" :style="{ left: `${Math.min(drag.x + 12, 99999)}px`, top: `${drag.y + 10}px` }">{{ titleOf(drag.id) }}<small>{{ drag.to?.window ? " · a window of its own" : drag.to ? "" : " · let go outside the window: a window of its own" }}</small></div>
+    <PanelWindow v-for="w in windows" :key="w.id" :win="w" />
+    <NetworkMap v-if="state.netMap && state.doc === 'scene'" />
+    <ColorPicker />
+    <HelpPage />
     <Settings v-if="state.page === 'settings'" class="page module" @reset-panels="resetSizes" />
     <Browser v-else-if="state.page === 'browse'" class="page module" />
     <PlayPage v-else-if="state.page === 'play' && state.doc === 'scene' && state.scene" :key="state.file" class="page module" />
@@ -178,7 +204,7 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
 }
 /* the modules: rounded, their insides kept in */
 .module { overflow: hidden; min-width: 0; min-height: 0; }
-.page { grid-area: 3 / 1 / 5 / 4; z-index: 10; }
+.page { grid-row: 3 / 5; grid-column: 1 / -1; z-index: 10; }
 /* the status bar: what's picked, the keys for now, snapping */
 .status { grid-area: status; display: flex; align-items: center; gap: 14px; padding: 0 6px; background: var(--status); color: var(--status-ink); font-size: 11px; white-space: nowrap; overflow: hidden; }
 .status b { color: var(--status-strong); font-weight: 600; }
@@ -193,10 +219,17 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
 .gutter:hover { background: var(--accent-soft); }
 .top { grid-area: top; }
 .ws { grid-area: ws; }
-.left { grid-area: left; }
 .view { grid-area: view; }
-.view.tall { grid-area: 3 / 2 / 5 / 3; }
-.work { grid-area: 3 / 1 / 5 / 4; }
-.bottom { grid-area: bottom; }
-.right { grid-area: right; }
+/* the docks: their stacks one over the other (under the view: side by side), 8 px apart */
+.dock { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; position: relative; }
+.dock.left { grid-area: left; }
+.dock.right { grid-area: right; }
+.dock.bottom { grid-area: bottom; flex-direction: row; }
+.split { flex: none; margin: -7px 0; height: 6px; cursor: row-resize; border-radius: 3px; z-index: 5; }
+.split.cols { margin: 0 -7px; width: 6px; height: auto; cursor: col-resize; }
+.split:hover { background: var(--accent-soft); }
+/* dragging a panel's tab: the zone it'd go to, lit; a chip with its name by the pointer */
+.dropzone { position: fixed; z-index: 60; pointer-events: none; border-radius: var(--radius); background: color-mix(in srgb, var(--active) 18%, transparent); box-shadow: inset 0 0 0 2px var(--active); transition: all .08s; }
+.dragchip { position: fixed; z-index: 61; pointer-events: none; padding: 4px 9px; border-radius: 7px; background: var(--float, var(--panel)); color: var(--ink); box-shadow: var(--module-shadow), var(--shadow, none); font-weight: 600; white-space: nowrap; }
+.dragchip small { font-weight: 400; color: var(--ink-2); }
 </style>

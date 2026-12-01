@@ -7,6 +7,7 @@ import { disposeTree } from "./kit.js";
 import { withEmoji } from "./emoji.js";
 import { createRenderer } from "./renderer.js";
 import { createEnvironment } from "../scene/environment.js";
+import { createPost } from "./post.js";
 
 const POLAR = 0.96; // same view angle as the apartment
 
@@ -72,6 +73,7 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
   const frames = [];
   // a scene's look (scene/look.js: its sky, HDRI, fog, night), made the first time one is set
   let env = null, night = 0;
+  let post = null, filtersOf = null, where = null;   // (setFilters)
   let viewOf = () => camera;   // the camera it's seen through (setView: another one, now and then)
   const timer = new THREE.Timer();
   let visible = true, paused = false;
@@ -84,7 +86,8 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
     controls.update();
     for (const fn of frames) fn(t, dt);
     env?.update(viewOf(), { t, dt, night, sun });
-    renderer.render(scene, viewOf());
+    if (filtersOf) (post ??= createPost(renderer, scene)).render(viewOf(), filtersOf(), { where });   // (a camera's filters: core/post.js)
+    else renderer.render(scene, viewOf());
   });
 
   return {
@@ -93,6 +96,8 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
     /** fn() → the camera to draw through, every frame (default: the stage's own) */
     setView(fn) { viewOf = fn || (() => camera); },
     setPaused(p) { paused = p; },
+    /** fn() → the filters to draw through, every frame (scene/filters.js's, whole; null: none); at(name) → where a thing is (a Vector3). */
+    setFilters(fn, at = null) { filtersOf = fn; where = at; },
     /** A scene file's look (its sky, HDRI, fog, night's things; null: none) → a promise, when it's in. area: where fireflies fly. */
     setLook(json, area = null) {
       if (!json?.look && !json?.lights?.some((l) => l.type === "probe") && !env) return Promise.resolve();   // (a probe: baked by the look)
@@ -109,6 +114,7 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
     dispose() {
       renderer.setAnimationLoop(null);
       env?.dispose();
+      post?.dispose();
       ro.disconnect(); io.disconnect(); controls.dispose();
       disposeTree(scene);   // (not the shared geometries: other stages still draw them)
       renderer.dispose(); renderer.forceContextLoss();

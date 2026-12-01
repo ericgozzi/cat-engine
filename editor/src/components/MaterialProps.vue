@@ -12,6 +12,7 @@ import * as api from "../api.js";
 import BadgeField from "./BadgeField.vue";
 import { LIBRARY, FINISHES, FINISH_INFO, FINISH_KEYS, PATTERNS, MATERIAL_GROUPS, HDRIS, materialSwatch, darkerOf } from "@engine/index.js";
 import { view } from "../viewapi.js";
+import { applyWorkspace } from "../workspaces.js";
 
 const m = computed(() => state.scene);
 const pattern = computed(() => m.value?.pattern || null);
@@ -164,6 +165,10 @@ watch(previewLight, (id) => view.vp?.setPreviewLight?.(id));
       </template>
     </div>
     <p class="hint pad">The pattern is drawn in metres: a big table and a little stool get the same grain. With its own second colour, a tint changes only the first one.</p>
+    <h2>Nodes <small class="kind">{{ m.nodes ? `a graph of ${m.nodes.boxes?.length || 0} boxes` : "none" }}</small></h2>
+    <div class="actions">
+      <button class="btn small" title="Its graph under the preview: the Nodes workspace" @click="applyWorkspace('nodes')"><Icon name="workflow" /> {{ m.nodes ? "Edit its graph" : "Use nodes…" }}</button>
+    </div>
     <h2>Pictures <small class="kind">from content/textures/</small></h2>
     <div class="grid">
       <template v-for="[k, label, tip] in PICTURE_KINDS" :key="k">

@@ -50,6 +50,8 @@ export function atMost(level = "auto", most = null) {
 }
 
 const wanted = (backend) => askedFor() || backend || SETTINGS.renderer || "auto";
+/** Can this page draw node materials (core/nodes.js)? Only WebGPURenderer can (its WebGL 2 backend too). */
+export const nodeMaterialsOK = () => HAS_WEBGPU_BUILD && !["webgl", "none"].includes(wanted()) && can3D();
 
 /**
  * A renderer with the engine's settings. canvas: draw on this one (else its own: renderer.domElement); alpha: see
@@ -73,7 +75,27 @@ export function createRenderer({ canvas, alpha = false, quality = "auto", backen
   renderer.localClippingEnabled = true;   // (an interior's walls are cut by planes of their own)
   renderer.ready = gpu ? renderer.init().then(() => renderer) : Promise.resolve(renderer);
   if (gpu) asWebGL(renderer);
+  skipUnseen(renderer);
   return renderer;
+}
+
+/**
+ * :eye-off: What isn't drawn but still casts its shadows (an object's userData.unseen: scene/rooms.js's invisible walls,
+ * roofs, slabs): left out of what the camera draws, not out of the shadows' pictures (they draw with their own
+ * function, WebGPU; their own depth material, WebGL). WebGPU: the camera's pass skips it; WebGL: drawn writing nothing.
+ */
+const UNSEEN = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+function skipUnseen(renderer) {
+  if (renderer.setRenderObjectFunction) {
+    renderer.setRenderObjectFunction(function (object, ...rest) { if (!object.userData.unseen) this.renderObject(object, ...rest); });
+    return;
+  }
+  const render = renderer.render.bind(renderer);
+  renderer.render = (scene, camera) => {
+    const swapped = [];
+    scene.traverse((o) => { if (o.isMesh && o.userData.unseen && o.material !== UNSEEN) { swapped.push([o, o.material]); o.material = UNSEEN; } });
+    try { render(scene, camera); } finally { for (const [o, m] of swapped) o.material = m; }
+  };
 }
 
 // ── A browser that can't draw 3D (neither WebGPU nor WebGL 2): a message where the view would be ──
@@ -115,11 +137,13 @@ function asWebGL(renderer) {
   renderer.render = (scene, camera) => {
     if (!renderer.initialized) return;   // (not ready yet: the next frame draws)
     const bg = scene.isScene && scene.background?.isColor ? scene.background : null;
-    if (!bg || renderer.getRenderTarget() !== null) return render(scene, camera);
+    // (into a picture of its own: as it is, unless it's a camera filters' pass, tone-mapped at its end: core/post.js)
+    if (!bg || (renderer.getRenderTarget() !== null && !renderer.userData?.toneLater)) return render(scene, camera);
     shown.copy(bg);
+    const later = renderer.getRenderTarget() !== null ? renderer.userData.toneLater : null, tm = later?.tm ?? renderer.toneMapping, ex = later?.ex ?? renderer.toneMappingExposure;
     let c = own.get(bg);
-    if (!c || !c.from.equals(bg) || c.tm !== renderer.toneMapping || c.ex !== renderer.toneMappingExposure) {
-      c = { from: bg.clone(), tm: renderer.toneMapping, ex: renderer.toneMappingExposure, to: untoneMapped(bg, renderer.toneMapping, renderer.toneMappingExposure) };
+    if (!c || !c.from.equals(bg) || c.tm !== tm || c.ex !== ex) {
+      c = { from: bg.clone(), tm, ex, to: untoneMapped(bg, tm, ex) };
       own.set(bg, c);
     }
     bg.copy(c.to);

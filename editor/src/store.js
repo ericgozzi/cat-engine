@@ -11,6 +11,7 @@ import { camerasOf } from "@engine/scene/lighting.js";
 import { badgeOf, upgradeBadge } from "@engine/core/badge.js";
 import { M } from "./moves.js";
 import { view } from "./viewapi.js";
+import { savedShape } from "./camshapes.js";
 import { defaultWorkspace, applyWorkspace } from "./workspaces.js";
 
 export const state = reactive({
@@ -28,6 +29,7 @@ export const state = reactive({
   refCat: { pose: "stand", inside: false },   // an asset: the cat by it (a pose of REF_POSES; inside: in its middle, to sit on it, else beside it)
   bottom: "library",   // a scene: what's under the view: "library" (things to place) | "timeline" (its timeline)
   tl: { t: 0, cam: false, auto: false },   // the timeline: where the playhead is (s), seen through a camera (true: the live one; a camera's name: that one), :circle-dot: auto key (a move keys it)
+  camShape: savedShape(),   // the screen the cameras are seen on (camshapes.js; remembered on this computer)
   anim: null,          // an asset: which of its animations is shown and edited (null: still)
   scene: null,         // its working copy (plain JSON)
   tabs: [],            // the files open in tabs: [{ file, doc, label, badge, snap }] (snap: the tab put away; null: not read yet, or the one in front)
@@ -39,6 +41,8 @@ export const state = reactive({
   // :lightbulb: the lights, previewed (not saved): night 0 (as the file has it) … 1 (the sun a moon, the sky dark, the lamps on);
   // off: the lights switched off in the view ("sun", "sky", "light:2" its own, "item:3" a placed thing's lamps, "part:5")
   lit: { night: 0, off: [] },
+  netMap: false,       // the paths' map open big (NetworkMap.vue; not saved)
+  skyFocus: "sun",     // the Sun & sky key's screen (SkyScope.vue): "sun" | "sky" | "fog" | "night" (not saved)
   locked: [],          // :lock: not picked in the view (a click goes through it, a box leaves it out; the outliner still picks it; not saved): the same keys
   multi: [],           // picked too (Shift-click, a box, A), besides sel (the active one): MULTI kinds only
   placing: null,       // an asset id while placing one (click in the viewport); "@local": a new local; "@shape:box": a new part
@@ -52,6 +56,7 @@ export const state = reactive({
   fenceKind: "railing", // :construction: what the fence tool draws: railing | fence | hedge | wall
   roadKind: "walkway", // :road: what the road tool draws: walkway | path | road | street
   walls: "cutaway",    // :brick-wall: the walls in the view: "up" (all full height), "cutaway" (each as it says) or "down" (all cut); only here, not in the file
+  floorShow: {},       // :building: how a floor is shown in the view, by its id: "on" (all of it), "ghost" (faint), "off" (hidden) (not saved); not there: as usual (above the one worked on hidden, below it ghosted)
   level: null,         // :building: the floor being worked on (its id in the scene's levels; null: the ground floor): drawn on, and what's above it cut away
   mode: "things",      // "things" (what's in the scene) | "walls" (its plan: rooms, walls, doors, windows) | "paths" (network, spots, places, routes) | "lights" (only the lights, with their helpers)
   tool: null,          // drawing in walls mode: "wall" | "room"; in paths mode: "node" (walking points, linked one by one) | "link"
@@ -196,7 +201,7 @@ export async function refreshScenes() {
 // ── Tabs: each open file keeps its own selection, undo, mode, playhead, floor and camera while another is in front ──
 // (the rest of the editor reads state.sel, state.scene… as before: switching puts the tab in front's away and brings
 // the other's back)
-const PER_TAB = ["file", "doc", "scene", "sel", "multi", "hidden", "locked", "undo", "redo", "tl", "anim", "mesh", "level", "mode",
+const PER_TAB = ["file", "doc", "scene", "sel", "multi", "hidden", "locked", "undo", "redo", "tl", "anim", "mesh", "level", "floorShow", "mode",
   "tool", "draft", "draftNode", "bottom", "lit", "walls", "charPose", "refCat", "placing", "placeInto", "linking", "playing",
   "error", "look"];
 const tabsKey = () => `editor-tabs:${state.config?.solo ? "engine" : state.config?.name || "project"}`;
@@ -324,7 +329,7 @@ async function load(file) {
   state.tool = null; state.draft = null;
   state.undo = []; state.redo = []; U.length = 0; R.length = 0;
   state.error = null;
-  state.level = null;
+  state.level = null; state.floorShow = {};
   state.look = false;
   applyWorkspace(defaultWorkspace(state.doc, json));
   const t = state.tabs[state.tab];

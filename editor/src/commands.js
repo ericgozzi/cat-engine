@@ -9,6 +9,7 @@ import { view } from "./viewapi.js";
 import { LIBRARY } from "@engine/index.js";
 import { badgeOf } from "@engine/core/badge.js";
 import { KIND_ICON } from "./icons.js";
+import { CAM_SHAPES } from "./camshapes.js";
 import { MATERIALS } from "@engine/registry.js";
 import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep, removeNode, removePlacePoint, removeSpot, removePlace,
   removeClip, removeTlKey, removeTrack, removeRoof, removeStairs, removeSlab, removeRoad, removeFence, removeLight, copyLight, addCamera, copyCamera, removeCamera, cameraFromView, addLight, keyCamera, mirrorPart, editMesh, addAt, NEW_SHAPES, NEW_MESHES, sharedMeshes, targetName, keyThing,
@@ -146,8 +147,9 @@ export function allCommands() {
     [":eye: View", "eye-off", "Hide what's picked", "H", hidePicked, spatial && has()],
     [":eye: View", "eye-off", "Hide everything else", "Shift H", () => hideOthers(vp()?.everything() || []), spatial && has()],
     [":eye: View", "eye", "Show everything hidden", "Alt H", showAll, state.hidden.length],
-    [":eye: View", "camera", state.tl.cam ? "Stop looking through the camera" : "Look through the camera", "Numpad 0", () => { state.tl.cam = !state.tl.cam; }, state.doc === "scene" && vp()?.cameraNow()],
-    [":eye: View", "camera", state.sel?.kind === "camera" ? "This camera, from the view" : "A camera, from the view", "Ctrl Alt Numpad 0", () => cameraFromView(vp()?.cameraPose()), state.doc === "scene"],
+    [":eye: View", "camera", state.tl.cam ? "Stop looking through the camera" : "Look through the camera", "0", () => { state.tl.cam = !state.tl.cam; }, state.doc === "scene" && vp()?.cameraNow()],
+    ...CAM_SHAPES.map((s) => [":eye: View", s.icon, `Cameras seen on: ${s.label}`, "", () => { state.camShape = s.id; }, state.doc === "scene" && state.camShape !== s.id]),
+    [":eye: View", "camera", state.sel?.kind === "camera" ? "This camera, from the view" : "A camera, from the view", "Ctrl Alt 0", () => cameraFromView(vp()?.cameraPose()), state.doc === "scene"],
     [":magnet: Snap", "magnet", `Snapping ${state.snap.on ? "off" : "on"}`, "Shift Tab", () => { state.snap.on = !state.snap.on; }, spatial],
     [":magnet: Snap", "ellipsis", "Snap by steps (5 cm, 15°)", "", () => { state.snap = { on: true, to: "increment" }; }, spatial],
     [":magnet: Snap", "grid-3x3", "Snap onto the grid", "", () => { state.snap = { on: true, to: "grid" }; }, spatial],

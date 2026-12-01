@@ -1,14 +1,19 @@
 <script setup>
-// The stage's settings, part of the properties panel: a camera (its name, where it is, where it looks, how wide it
-// sees; the main one or not; from the view; through it; its keys; a cut to it), the sun and the sky (where the sun is and what it shines at, their colours and
+// The stage's settings, part of the properties panel: a camera (its name; its filters, FilterRack.vue; its screen, CameraScope.vue: where it is,
+// where it looks, how wide it sees, perspective or iso, zoom; icon keys: from the view, through it, main, a key, a cut
+// to it, copy, delete), the sun and the sky (where the sun is and what it shines at, their colours and
 // power), or a light (point, spot, area: a panel, probe: a room's bounce light; where, its colour, power, reach; a spot's
 // cone, a panel's size, and where they shine; a probe's room, baked again on Bake).
 import { computed } from "vue";
 import { state, select, tlOf } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
-import { lightingOf, LIGHTING, CAMERA_FOV, camerasOf, mainCamera, LIGHT_TYPES, LIGHT_DEFAULTS, lightType } from "@engine/index.js";
+import { lightingOf, LIGHTING, CAMERA_FOV, camerasOf, mainCamera, lightType } from "@engine/index.js";
 import { keyPicked } from "../commands.js";
+import CameraScope from "./CameraScope.vue";
+import LightScope from "./LightScope.vue";
+import Nudge from "./Nudge.vue";
+import FilterRack from "./FilterRack.vue";
 
 const sel = computed(() => state.sel);
 const ci = computed(() => sel.value?.i ?? 0);
@@ -20,7 +25,6 @@ const keyed = computed(() => !!cam.value && !!tlOf()?.tracks?.some((tr) => tr.ta
 const num = (e) => { const v = Number(e.target.value); return Number.isFinite(v) ? Math.round(v * 100) / 100 : undefined; };
 // one number of a point ([x, y, z]) changed
 const withK = (p, k, e) => { const v = num(e); if (v === undefined) return null; const q = [...p]; q[k] = v; return q; };
-const setCam = (key, k, e) => { const q = withK(cam.value[key], k, e); if (q) A.setCamera(ci.value, { [key]: q }); };
 const rename = (e) => {
   const v = e.target.value.trim();
   if (!/^[A-Za-z][\w-]*$/.test(v) || camerasOf(state.scene).some((c, j) => c.name === v && j !== ci.value)) { e.target.value = cam.value.name; return; }
@@ -30,9 +34,6 @@ const setSun = (key, k, e) => { const q = withK(L.value.sun[key], k, e); if (q) 
 const setLightAt = (key, k, e) => { const q = withK(light.value[key], k, e); if (q) A.setLight(sel.value.i, { [key]: q }); };
 const AXES = ["x", "y", "z"];
 const kind = computed(() => (light.value ? lightType(light.value) : null));
-const D = computed(() => LIGHT_DEFAULTS[kind.value?.id] || LIGHT_DEFAULTS.point);
-const setSize = (k, e) => { const q = withK(light.value.size || D.value.size, k, e); if (q && q.every((x) => x > 0)) A.setLight(sel.value.i, { size: q }); };
-const SIZE_AXES = ["width", "height", "depth"];
 </script>
 
 <template>
@@ -42,35 +43,18 @@ const SIZE_AXES = ["width", "height", "depth"];
     <div class="grid">
       <label>Name</label><input type="text" :value="cam.name" title="its track and the cuts find it by it" @change="rename">
     </div>
-    <div class="grid">
-      <label title="Perspective: a fixed view, through a lens. Iso: flat, nothing gets smaller with distance, and fingers can still turn it">Type</label>
-      <select :value="cam.projection || 'perspective'" @change="A.setCamera(ci, { projection: $event.target.value === 'perspective' ? '' : $event.target.value }, `${cam.name}: ${$event.target.value}`)"><option value="perspective">Perspective</option><option value="iso">Iso</option></select>
-      <label title="How close: 2 is twice as close">Zoom</label>
-      <input type="number" step="0.1" min="0.05" :value="cam.zoom ?? 1" @change="A.setCamera(ci, { zoom: num($event) === 1 ? '' : num($event) })">
+    <CameraScope :cam="cam" :main="isMain" :live="state.tl.cam === cam.name" :keyed="keyed" @change="(patch, what) => A.setCamera(ci, patch, what)" />
+    <div class="camkeys">
+      <button class="ck" title="This camera where the view is (Ctrl Alt 0)" aria-label="From the view" @click="A.cameraFromView(view.vp?.cameraPose(), ci)"><Icon name="scan" :size="15" /></button>
+      <button class="ck" :class="{ on: state.tl.cam === cam.name }" :aria-pressed="state.tl.cam === cam.name" title="Look through it (0: the one that's live; Esc: back)" aria-label="Through it" @click="state.tl.cam = state.tl.cam === cam.name ? false : cam.name"><Icon name="eye" :size="15" /></button>
+      <button class="ck" :class="{ on: isMain }" :aria-pressed="isMain" :disabled="isMain" title="The main camera: the one seen through (unless the cuts say otherwise), and the export's (Ctrl Numpad 0)" aria-label="Main" @click="A.setMainCamera(ci)"><Icon name="star" :size="15" /></button>
+      <button v-if="tlOf()" class="ck" title="A key of it at the playhead, as it is now (I)" aria-label="Key it" @click="keyPicked()"><Icon name="diamond" :size="15" /></button>
+      <button v-if="tlOf() && camerasOf(state.scene).length > 1" class="ck" title="From the playhead on, the scene is seen through this one (a cut, on the timeline)" aria-label="Cut to it here" @click="A.cutTo(cam.name, state.tl.t)"><Icon name="clapperboard" :size="15" /></button>
+      <span class="sp" />
+      <button class="ck" title="A copy (Ctrl D)" aria-label="Copy" @click="A.copyCamera(ci)"><Icon name="copy" :size="15" /></button>
+      <button class="ck danger" title="Delete it, its keys and the cuts to it (Del)" aria-label="Delete" @click="A.removeCamera(ci)"><Icon name="trash" :size="15" /></button>
     </div>
-    <div class="grid vec">
-      <span /><b v-for="a in AXES" :key="a">{{ a }}</b>
-      <label>Where</label><input v-for="(a, k) in AXES" :key="a" type="number" step="0.1" :value="cam.at[k]" @change="setCam('at', k, $event)">
-      <label>Looks at</label><input v-for="(a, k) in AXES" :key="a" type="number" step="0.1" :value="cam.look[k]" @change="setCam('look', k, $event)">
-    </div>
-    <div class="grid">
-      <label title="how wide it sees (degrees, top to bottom): small = a long lens">Field</label>
-      <Fader :value="Number(cam.fov ?? CAMERA_FOV)" :min="10" :max="90" :step="1" unit="°" :class="{ off: cam.projection === 'iso' }" @change="(v) => A.setCamera(ci, { fov: v === CAMERA_FOV ? undefined : v }, 'how wide it sees')" />
-    </div>
-    <div class="actions">
-      <button class="btn" title="Ctrl Alt Numpad 0: this camera where the view is" @click="A.cameraFromView(view.vp?.cameraPose(), ci)"><Icon name="camera" /> From the view</button>
-      <button class="btn" :class="{ on: state.tl.cam === cam.name }" title="Look through this one (Numpad 0: the one that's live)" @click="state.tl.cam = state.tl.cam === cam.name ? false : cam.name"><Icon name="eye" /> Through it</button>
-      <button v-if="!isMain" class="btn" title="Ctrl Numpad 0: the one seen through (unless the cuts say otherwise), and the export's" @click="A.setMainCamera(ci)"><Icon name="star" /> Main</button>
-    </div>
-    <div v-if="tlOf()" class="actions">
-      <button class="btn" title="I: a key of it at the playhead, as it is now" @click="keyPicked()"><Icon name="diamond" /> Key it</button>
-      <button v-if="camerasOf(state.scene).length > 1" class="btn" title="From the playhead on, the scene is seen through this one (a cut, on the timeline)" @click="A.cutTo(cam.name, state.tl.t)"><Icon name="clapperboard" /> Cut to it here</button>
-    </div>
-    <div class="actions">
-      <button class="btn" title="Ctrl D" @click="A.copyCamera(ci)"><Icon name="copy" /> Copy</button>
-      <button class="btn danger" title="Del (its keys and the cuts to it too)" @click="A.removeCamera(ci)"><Icon name="trash" /> Delete</button>
-    </div>
-    <p class="hint pad">Drag it (or <kbd>G</kbd>), and the dot it looks at. On the timeline its keys move it (<kbd>I</kbd>, or <Icon name="circle-dot" /> Auto key); with several cameras, <Icon name="clapperboard" /> cuts choose which one is seen through, from when.</p>
+    <FilterRack :cam="cam" :i="ci" />
   </template>
 
   <!-- the sun and the sky -->
@@ -102,45 +86,30 @@ const SIZE_AXES = ["width", "height", "depth"];
     <h2><Icon :name="kind.icon" /> {{ light.name || "Light" }} <small class="kind">{{ kind.note }}</small></h2>
     <div class="grid">
       <label>Name</label><input type="text" :value="light.name" title="its timeline keys find it by it" @change="A.setLight(sel.i, { name: $event.target.value.trim() })">
-      <label>Kind</label>
-      <select :value="light.type || 'point'" @change="A.setLight(sel.i, { type: $event.target.value })">
-        <option v-for="t in LIGHT_TYPES" :key="t.id" :value="t.id">{{ t.label }}: {{ t.note }}</option>
-      </select>
-      <template v-if="kind.id !== 'probe'"><label>Colour</label><input type="color" :value="light.color || D.color" @change="A.setLight(sel.i, { color: $event.target.value.toUpperCase() })"></template>
-      <label>Power</label><Fader :value="Number(light.power ?? D.power)" :color="light.color || D.color" label="Power" :min="0" :max="kind.id === 'probe' ? 4 : 30" :step="kind.id === 'probe' ? 0.05 : 0.5" @change="(v) => A.setLight(sel.i, { power: v })" />
-      <template v-if="kind.id === 'point' || kind.id === 'spot'"><label>Reach</label><Fader :value="Number(light.reach ?? 6)" :min="0.5" :max="20" :step="0.5" unit="m" @change="(v) => A.setLight(sel.i, { reach: v })" /></template>
-      <template v-if="kind.id === 'area'">
-        <label>Width</label><Fader :value="Number(light.width ?? D.width)" :min="0.1" :max="8" :step="0.05" unit="m" @change="(v) => A.setLight(sel.i, { width: v })" />
-        <label>Height</label><Fader :value="Number(light.height ?? D.height)" :min="0.1" :max="8" :step="0.05" unit="m" @change="(v) => A.setLight(sel.i, { height: v })" />
-      </template>
-      <template v-if="light.type === 'spot'">
-        <label>Cone</label><Fader :value="Number(light.angle ?? 35)" :min="5" :max="85" :step="1" unit="°" @change="(v) => A.setLight(sel.i, { angle: v })" />
-        <label>Edge</label><Fader :value="Number(light.soft ?? 0.3)" :min="0" :max="1" :step="0.05" @change="(v) => A.setLight(sel.i, { soft: v })" />
-      </template>
-      <template v-if="kind.id !== 'probe'"><label>Shadows</label><input type="checkbox" class="check" :checked="!!light.shadow" :title="kind.id === 'area' ? 'it casts soft shadows (a soft spot on the panel carries part of its light; costs a little)' : 'it casts shadows (costs a little)'" @change="A.setLight(sel.i, { shadow: $event.target.checked || undefined })"></template>
     </div>
-    <template v-if="kind.id === 'probe'">
-      <div class="grid vec">
-        <span /><b v-for="a in SIZE_AXES" :key="a">{{ a[0] }}</b>
-        <label title="The room it lights: a box round where it is (m)">Room</label><input v-for="(a, k) in SIZE_AXES" :key="a" type="number" step="0.1" min="0.2" :value="(light.size || D.size)[k]" :aria-label="`The room's ${a}`" @change="setSize(k, $event)">
-      </div>
-      <p class="hint pad">The light bouncing round the room, baked from where it is (a probe every metre or so; not on phones). It fades out past its box.</p>
-      <div class="actions"><button class="btn" title="Bake it again: the room as it is now" @click="view.vp?.bakeProbes()"><Icon name="refresh-cw" /> Bake again</button></div>
-    </template>
-    <div class="grid vec">
+    <LightScope :light="light" @change="(patch, what) => A.setLight(sel.i, patch, what)" @bake="view.vp?.bakeProbes()" />
+    <h2>Where</h2>
+    <Nudge no-turn :x="light.at[0]" :y="light.at[1]" :z="light.at[2]" :label="light.name || kind.label" @change="(v) => A.setLight(sel.i, { at: [v.x, v.y, v.z] }, 'where it is')" />
+    <div v-if="kind.aims" class="grid vec">
       <span /><b v-for="a in AXES" :key="a">{{ a }}</b>
-      <label>Where</label><input v-for="(a, k) in AXES" :key="a" type="number" step="0.1" :value="light.at[k]" @change="setLightAt('at', k, $event)">
-      <template v-if="kind.aims"><label>{{ kind.id === "area" ? "Faces" : "Shines at" }}</label><input v-for="(a, k) in AXES" :key="a" type="number" step="0.1" :value="light.look[k]" @change="setLightAt('look', k, $event)"></template>
+      <label>{{ kind.id === "area" ? "Faces" : "Shines at" }}</label><input v-for="(a, k) in AXES" :key="a" type="number" step="0.1" :value="light.look[k]" @change="setLightAt('look', k, $event)">
     </div>
-    <p class="hint pad">On the timeline: <kbd>I</kbd> keys where it is and its power (a track of its <b>power</b> fades it in and out).</p>
-    <div class="actions">
-      <button class="btn" title="Ctrl D" @click="A.copyLight(sel.i)"><Icon name="copy" /> Copy</button>
-      <button class="btn danger" title="Del" @click="A.removeLight(sel.i)"><Icon name="trash" /> Delete</button>
+    <div class="camkeys">
+      <button v-if="tlOf()" class="ck" title="A key of where it is and its power at the playhead (I)" aria-label="Key it" @click="keyPicked()"><Icon name="diamond" :size="15" /></button>
+      <span class="sp" />
+      <button class="ck" title="A copy (Ctrl D)" aria-label="Copy" @click="A.copyLight(sel.i)"><Icon name="copy" :size="15" /></button>
+      <button class="ck danger" title="Delete it (Del)" aria-label="Delete" @click="A.removeLight(sel.i)"><Icon name="trash" :size="15" /></button>
     </div>
   </template>
 </template>
 
 <style scoped>
+.camkeys { display: flex; gap: 5px; padding: 2px 12px 10px; }
+.camkeys .sp { flex: 1; }
+.ck { display: grid; place-items: center; width: 34px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); cursor: pointer; }
+.ck.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
+.ck:disabled { cursor: default; }
+.ck.danger { color: var(--red); }
 .kind { font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--ink-2); }
 .grid { display: grid; grid-template-columns: 70px 1fr; gap: 4px 8px; align-items: center; padding: 0 12px; margin-bottom: 8px; }
 .grid.vec { grid-template-columns: 70px repeat(3, 1fr); }
@@ -154,5 +123,5 @@ const SIZE_AXES = ["width", "height", "depth"];
 .check { justify-self: start; }
 .pad { padding: 0 12px; margin: 6px 0; }
 .actions { display: flex; gap: 8px; padding: 10px 12px 0; flex-wrap: wrap; }
-.btn.on { background: var(--accent-soft); border-color: var(--accent); }
+.btn.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); border-color: transparent; }
 </style>

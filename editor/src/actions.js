@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import { state, change, batch, select, status, clone, open as openFile, tlOf } from "./store.js";
 import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normalizeLook, randomLook, animalOf, CHANNELS, channelOf, playMove, basePose,
-  castStart, personSteps, walkGraph, camerasOf, trackFor, CAMERA_FOV, reframe, handleOf, SKELETONS, curveOf } from "@engine/index.js";
+  castStart, personSteps, walkGraph, camerasOf, trackFor, CAMERA_FOV, CAMERA_SETTINGS, reframe, handleOf, SKELETONS, curveOf } from "@engine/index.js";
 import { M } from "./moves.js";
 import { MESH_LIST, MATERIALS, register } from "@engine/registry.js";
 import * as api from "./api.js";
@@ -10,7 +10,9 @@ import { levelsOf, levelOf, GROUND_LEVEL, roomPoints, roomAround, insidePolygon,
 import { rawGeometry, fitOf } from "@engine/core/mesh.js";
 import * as ME from "@engine/workshops/meshedit.js";
 import { badgeOf, badgeText } from "@engine/core/badge.js";
-import { presetPatch, presetFrom } from "@engine/scene/look.js";
+import { FILTERS, FILTER_PROPS, newFilter } from "@engine/scene/filters.js";
+import { WEATHERS, presetPatch, presetFrom } from "@engine/scene/look.js";
+import { starterNodes } from "@engine/core/nodes.js";
 import { lightType } from "@engine/scene/lighting.js";
 
 const layout = (s) => (s.layout ??= []);
@@ -59,10 +61,17 @@ export function roomAt(x, z) {
   return null;
 }
 /** Moved with the gizmo: its numbers (a setting at 0 is left out). */
+// :building: a thing's spots keep their height in the scene's numbers (data.js spot()): lifted (or put on another
+// floor), the thing takes them along, by as much (its places and walking points go with it by themselves)
+function liftSpots(it, dy) {
+  if (!dy || !it.spots) return;
+  for (const sp of Object.values(it.spots)) { const y = Math.round(((sp.y || 0) + dy) * 1000) / 1000; if (Math.abs(y) > 0.005) sp.y = y; else delete sp.y; }
+}
 export function moveItem(i, { x, y, z, turn }) {
   change(`moved ${label(state.scene.layout[i])}`, (s) => {
     const it = s.layout[i];
     it.x = x; it.z = z;
+    liftSpots(it, (y || 0) - (it.y || 0));
     if (y) it.y = y; else delete it.y;
     if (turn) it.turn = turn; else delete it.turn;
   });
@@ -71,6 +80,7 @@ export function moveItem(i, { x, y, z, turn }) {
 export function setItem(i, patch, what) {
   change(what || `changed ${label(state.scene.layout[i])}`, (s) => {
     const it = s.layout[i];
+    if ("y" in patch) liftSpots(it, (Number(patch.y) || 0) - (it.y || 0));
     for (const [k, v] of Object.entries(patch)) {
       if (v === undefined || v === "" || ((k === "y" || k === "turn") && !v)) delete it[k];
       else it[k] = v;
@@ -628,7 +638,10 @@ function toItem(it, x, y, z, turn) {
 }
 const r3 = (v) => { const r = Math.round(v * 1000) / 1000; return Object.is(r, -0) ? 0 : r; };
 // a place's value with new numbers, in the form it had ([x, z], [x, y, z] or { at, turn, … })
+// (its height not said: as it was, not the ground floor)
+const oldHeight = (v) => { const a = Array.isArray(v) ? v : v?.at; return a?.length === 3 ? a[1] : 0; };
 function placeValue(old, { x, y, z, turn }) {
+  if (y === undefined) y = oldHeight(old);
   if (Array.isArray(old)) return old.length === 2 && !y ? [x, z] : [x, y, z];
   const v = { ...old, at: old?.at?.length === 2 && !y ? [x, z] : [x, y, z] };
   if (turn) v.turn = turn; else delete v.turn;
@@ -649,18 +662,21 @@ export function moveSpot(name, at) {
   change(`moved spot ${name}`, (s) => writeSpot(s, o, name, at));
 }
 // a spot at { x, y, z, turn } (the scene's numbers; turn undefined: the way it faces stays)
-function writeSpot(s, o, name, { x, y = 0, z, turn }) {
+function writeSpot(s, o, name, { x, y, z, turn }) {
   const it = o.item === null ? null : s.layout[o.item], sp = it ? it.spots[name] : s.spots[name];
   const l = it ? toItem(it, x, 0, z, turn ?? 0) : { x: r3(x), z: r3(z), turn: turn === undefined ? 0 : r3(turn) };
   sp.at = [l.x, l.z];
   if (turn !== undefined) { if (Math.abs(l.turn) > 1e-3 || (sp.face !== undefined && !it)) sp.face = l.turn; else delete sp.face; }
-  if (y > 0.005) sp.y = r3(y); else delete sp.y;
+  // (its height: as said, else as it was; a caller that doesn't say doesn't put it on the ground floor)
+  // (its height: below 0 too, a floor downstairs; about 0: none, the ground floor)
+  if (y !== undefined) { if (Math.abs(y) > 0.005) sp.y = r3(y); else delete sp.y; }
 }
 // ── A place made of several points (candles, lights along a rail; the same name on several things adds them up):
 // a point is picked by who has it (owner: a layout index, or null: the scene's own) and which one (k) ──
 const placesOf = (s, owner) => (owner === null || owner === undefined ? s.places : s.layout[owner].places);
 // a point's value with new numbers, in the form it had ([x, z], [x, y, z] or { at, … })
 function pointValue(old, { x, y, z }) {
+  if (y === undefined) y = oldHeight(old);
   if (Array.isArray(old)) return old.length === 2 && !y ? [x, z] : [x, y, z];
   return { ...old, at: old?.at?.length === 2 && !y ? [x, z] : [x, y, z] };
 }
@@ -1749,7 +1765,7 @@ export function moveStep(key, j, { x, y, z, turn }) {
   changeStep(key, `moved step ${j + 1}`, (list) => {
     const st = list[j];
     st.go = [r3(x), r3(z)];
-    if (y > 0.005) st.y = r3(y); else delete st.y;
+    if (Math.abs(y) > 0.005) st.y = r3(y); else delete st.y;
     if (turn !== undefined && (st.face !== undefined || Math.abs(turn) > 1e-3)) st.face = r3(turn);
   });
 }
@@ -2385,7 +2401,7 @@ export function setCamera(i, patch, what) {
     }
   });
 }
-/** Camera i (or a new one, if there's none) where the view is (Ctrl Alt Numpad 0), as wide as it was. */
+/** Camera i (or a new one, if there's none) where the view is (Ctrl Alt 0 or Ctrl Alt Numpad 0), as wide as it was. */
 export function cameraFromView(pose, i = state.sel?.kind === "camera" ? state.sel.i : null) {
   if (!pose) return;
   if (i === null || !camerasOf(state.scene)[i]) return addCamera(pose);
@@ -2428,9 +2444,10 @@ export function keyCamera(name, value, at) {
   change(`keyed ${name} at ${rt(at)} s`, (s) => {
     camsIn(s);
     const tracks = (tlOf(s).tracks ??= []);
-    let tr = tracks.find((x) => x.target === name);
+    let tr = tracks.find((x) => x.target === name && !x.prop);   // (not one of its filters' tracks)
     if (!tr) tracks.push((tr = { target: name, keys: [] }));
-    const v = { at: v3(value.at), look: v3(value.look), ...(value.fov && value.fov !== CAMERA_FOV ? { fov: value.fov } : {}) };
+    // (all of its settings, every key: the timeline blends each from one key to the next)
+    const v = { at: v3(value.at), look: v3(value.look), ...Object.fromEntries(Object.keys(CAMERA_SETTINGS).map((k) => [k, Math.round((value[k] ?? CAMERA_SETTINGS[k]) * 1000) / 1000])) };
     const same = tr.keys.findIndex((k) => Math.abs(k[0] - at) < 0.02);
     if (same >= 0) tr.keys[same][1] = v; else tr.keys.push([rt(at), v]);
   });
@@ -2497,6 +2514,24 @@ export function applyLookPreset(preset) {
   });
   state.lit.night = dark;
 }
+/**
+ * :cloud-rain: The weather (engine WEATHERS): its clouds (a sky that can have them: a physical one, if it had none or
+ * one colour), its fog (none: none), the sun's and the sky's power and colour; look.weather says which. One undo step.
+ */
+export function setWeather(id) {
+  const w = WEATHERS.find((x) => x.id === id);
+  if (!w) return;
+  change(`the weather: ${w.label.toLowerCase()}`, (s) => {
+    const L = (s.look ??= {});
+    if (!L.sky || L.sky.kind === "color") L.sky = { kind: "physical", haze: 0.3 };
+    L.sky.clouds = w.clouds;
+    if (w.fog) L.fog = { ...w.fog }; else delete L.fog;
+    L.weather = w.id;
+    const lit = (s.lighting ??= {});
+    lit.sun = { ...lit.sun, ...w.sun };
+    lit.sky = { ...lit.sky, ...w.sky };
+  });
+}
 /** The scene's look and light saved as one of the project's (content/looks/<id>.json) → its { id, file }, or null. */
 export async function saveLookPreset(label) {
   label = label?.trim();
@@ -2516,6 +2551,58 @@ export function keySceneLook(prop, value, at) {
     const tracks = (tlOf(s).tracks ??= []);
     let tr = tracks.find((x) => x.target === "look" && x.prop === prop);
     if (!tr) tracks.push((tr = { target: "look", prop, keys: [] }));
+    const v = Math.round(value * 1000) / 1000, same = tr.keys.findIndex((k) => Math.abs(k[0] - at) < 0.02);
+    if (same >= 0) tr.keys[same][1] = v; else tr.keys.push([rt(at), v]);
+  });
+}
+// ── A camera's filters (engine/scene/filters.js): [{ kind, on, …its numbers }], one of each kind, in order ──
+const filtersIn = (s, i) => { const c = camsIn(s)[i]; return c ? (c.filters ??= []) : null; };
+const tidyFilters = (s, i) => { const c = camsIn(s)[i]; if (c && !c.filters?.length) delete c.filters; };
+const filterName = (kind) => FILTERS[kind]?.label.replace(/^:[\w-]+:\s*/, "") || kind;
+/** A filter on camera i (at the end of its list; the light ones are drawn first anyway). */
+export function addFilter(i, kind) {
+  if (!FILTERS[kind]) return;
+  change(`${camerasOf(state.scene)[i]?.name}: ${filterName(kind).toLowerCase()}`, (s) => { const fs = filtersIn(s, i); if (fs && !fs.some((f) => f.kind === kind)) fs.push(newFilter(kind)); });
+}
+/** Camera i's filter of a kind changed: patch ({ on, focus, …its numbers, colours }; undefined: as usual). */
+export function setFilter(i, kind, patch, what) {
+  change(what || `${filterName(kind).toLowerCase()}: changed`, (s) => {
+    const f = filtersIn(s, i)?.find((x) => x.kind === kind);
+    if (!f) return;
+    for (const [k, v] of Object.entries(patch)) {
+      const d = FILTERS[kind].keys[k]?.value ?? FILTERS[kind].colors?.[k];
+      if (v === undefined || v === "" || v === null || v === d || (k === "on" && v === true)) delete f[k];
+      else f[k] = typeof v === "number" ? Math.round(v * 1000) / 1000 : v;
+    }
+  });
+}
+/** Camera i's filter taken off (and its keys). */
+export function removeFilter(i, kind) {
+  const name = camerasOf(state.scene)[i]?.name;
+  change(`${name}: no ${filterName(kind).toLowerCase()}`, (s) => {
+    const fs = filtersIn(s, i);
+    if (fs) fs.splice(fs.findIndex((f) => f.kind === kind) >>> 0, 1);
+    tidyFilters(s, i);
+    const tl = s.timeline;
+    if (tl?.tracks) tl.tracks = tl.tracks.filter((tr) => !(tr.target === name && FILTER_PROPS[tr.prop]?.kind === kind));
+  });
+}
+/** Camera i's filter moved up (-1) or down (+1) its list. */
+export function moveFilter(i, kind, by) {
+  change(`${filterName(kind).toLowerCase()}: moved`, (s) => {
+    const fs = filtersIn(s, i), a = fs?.findIndex((f) => f.kind === kind) ?? -1, b = a + by;
+    if (a < 0 || b < 0 || b >= fs.length) return;
+    [fs[a], fs[b]] = [fs[b], fs[a]];
+  });
+}
+/** A key of a camera's filter's number (prop: "filter.bloom.power") at a moment: a track { target: its name, prop }. */
+export function keyFilter(name, prop, value, at) {
+  if (!tlOf(state.scene)) return status("No timeline yet: :clapperboard: Timeline, then ＋ Timeline", false);
+  if (typeof value !== "number" || !FILTER_PROPS[prop]) return;
+  change(`keyed ${name}'s ${FILTER_PROPS[prop].label.toLowerCase()} at ${rt(at)} s`, (s) => {
+    const tracks = (tlOf(s).tracks ??= []);
+    let tr = tracks.find((x) => x.target === name && x.prop === prop);
+    if (!tr) tracks.push((tr = { target: name, prop, keys: [] }));
     const v = Math.round(value * 1000) / 1000, same = tr.keys.findIndex((k) => Math.abs(k[0] - at) < 0.02);
     if (same >= 0) tr.keys[same][1] = v; else tr.keys.push([rt(at), v]);
   });
@@ -2647,4 +2734,54 @@ export function finishShape() {
   if (state.tool === "outline") setOutline(pts); else if (state.tool === "paint") addPaint(pts);
   state.draft = null;
   return true;
+}
+
+// ── :workflow: A material's graph (engine/core/nodes.js): boxes joined left to right into its Output ──
+/** The material's graph on (from its own colour into the output) or off (drawn as it is again). */
+export function useMaterialNodes(on) {
+  change(on ? "nodes: on" : "nodes: off", (s) => { if (on) s.nodes ??= starterNodes(); else delete s.nodes; });
+}
+const freeBoxId = (g, kind) => { const ids = new Set(g.boxes.map((b) => b.id)); let n = 1; while (ids.has(`${kind}${n}`)) n++; return `${kind}${n}`; };
+/** A new box of a kind at [x, y] → its id (the graph made first, if there's none). */
+export function addMaterialNode(kind, at) {
+  let id;
+  change(`a box: ${kind}`, (s) => {
+    const g = (s.nodes ??= starterNodes());
+    id = kind === "output" && g.boxes.some((b) => b.kind === "output") ? null : freeBoxId(g, kind);
+    if (id) g.boxes.push({ id, kind, at: at.map((v) => Math.round(v)) });
+  });
+  return id;
+}
+/** Boxes moved: { id: [x, y] }. */
+export function moveMaterialNodes(moved) {
+  change("moved boxes", (s) => { for (const b of s.nodes?.boxes || []) if (moved[b.id]) b.at = moved[b.id].map((v) => Math.round(v)); });
+}
+/** from's out joined to to's in (what was joined to that in before: let go). */
+export function linkMaterialNodes(from, out, to, inp) {
+  if (from === to) return;
+  change(`joined ${from} → ${to}`, (s) => {
+    const g = s.nodes;
+    if (!g) return;
+    g.links = (g.links || []).filter((l) => !(l.to === to && l.in === inp));
+    g.links.push({ from, out, to, in: inp });
+  });
+}
+/** Boxes (by id) and links taken out (a box's links go with it; the output stays). */
+export function removeMaterialNodes({ boxes = [], links = [] }) {
+  change("took out", (s) => {
+    const g = s.nodes;
+    if (!g) return;
+    const gone = new Set(boxes.filter((id) => g.boxes.find((b) => b.id === id)?.kind !== "output"));
+    g.boxes = g.boxes.filter((b) => !gone.has(b.id));
+    const same = (a, b) => a.from === b.from && a.out === b.out && a.to === b.to && a.in === b.in;
+    g.links = (g.links || []).filter((l) => !gone.has(l.from) && !gone.has(l.to) && !links.some((x) => same(x, l)));
+  });
+}
+/** A box's settings changed ({ key: value | undefined: its default }). */
+export function setMaterialNode(id, patch) {
+  change(`${id}: ${Object.keys(patch).join(", ")}`, (s) => {
+    const b = s.nodes?.boxes.find((x) => x.id === id);
+    if (!b) return;
+    for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "" || Number.isNaN(v)) delete b[k]; else b[k] = v; }
+  });
 }

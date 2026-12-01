@@ -11,8 +11,9 @@ import { resolveScene, splitStays, walkRoute } from "./data.js";
 import { toData } from "./kit.js";
 import { trackFor, personSteps, castStart, timelineTime } from "./timeline.js";
 import { normalizeLook } from "../looks.js";
-import { createLighting, cameraAt, camerasOf, CAMERA_FOV } from "./lighting.js";
+import { createLighting, cameraAt, camerasOf, mainCamera, applyCamera, filtersAt } from "./lighting.js";
 import { createEnvironment } from "./environment.js";
+import { createPost } from "../core/post.js";
 
 /**
  * The scene with the cast in it, as locals (a copy): cast = [{ id, look }] (the first two). Each follows their
@@ -64,6 +65,7 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
   lighting.set(json, night);   // (the scene's sun and sky, towards a moonlit night as dark as it is)
   const env = createEnvironment(scene, { renderer });   // (its look: the sky, the HDRI, fog, the night's things)
   env.set(json);
+  const post = createPost(renderer, scene);   // (the camera's filters: core/post.js)
   const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 500);   // (as the editor's: the timeline's camera keys are its)
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -91,15 +93,15 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
     controls.update();
   }
   function setView(v) {
-    camera.position.set(...v.at); controls.target.set(...v.look); camera.lookAt(controls.target);
-    if ((v.fov ?? CAMERA_FOV) !== camera.fov) { camera.fov = v.fov ?? CAMERA_FOV; camera.updateProjectionMatrix(); }
+    viewCam = v?.name && camerasOf(json).some((c) => c.name === v.name) ? v.name : null;   // (a scene's camera: its filters too)
+    applyCamera(camera, v, { t, renderer, target: controls.target });
     controls.update();
   }
   // (the timeline moves the cameras, or cuts between them: ▶ goes through the one that's live)
   const names = new Set(["camera", "cuts", ...camerasOf(json).map((c) => c.name)]), moves = !!tl?.tracks?.some((tr) => names.has(tr.target) && tr.keys?.length);
   function following(at) {
     const cam = follow && moves && cameraAt(json, at);
-    if (cam) { camera.position.set(...cam.at); controls.target.set(...cam.look); camera.lookAt(controls.target); if ((cam.fov ?? CAMERA_FOV) !== camera.fov) { camera.fov = cam.fov ?? CAMERA_FOV; camera.updateProjectionMatrix(); } }
+    if (cam) applyCamera(camera, cam, { t: at, renderer, target: controls.target });   // (its zoom, roll, shift, exposure, shake…)
     controls.enabled = !cam;
   }
 
@@ -119,8 +121,16 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
     lastT = t;
     camera.getWorldDirection(dir);
     current.faceCamera(dir, 1);   // (an interior: the walls facing you fold down)
-    renderer.render(scene, camera);
+    post.render(camera, filtersNow(), { where });   // (through the filters of the camera it's seen through)
   }
+  // the filters of the camera seen through now: the one live on the timeline, else the one a view was set from, else the main one
+  let viewCam = null;
+  const filtersNow = () => {
+    const cs = camerasOf(json), live = follow && moves ? cameraAt(json, t) : null, name = live?.name ?? viewCam ?? mainCamera(json)?.name;
+    const cam = cs.find((c) => c.name === name);
+    return cam?.filters ? filtersAt(json, cam, t) : [];
+  };
+  const where = (name) => current?.find?.(name)?.getWorldPosition(new THREE.Vector3()) ?? null;
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(() => {
     timer.update();
@@ -140,6 +150,7 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
     async picture(type = "image/png") {
       await renderer.ready;
       await env.ready;   // (its HDRI, three's Sky)
+      await post.ready;   // (its camera's filters, if it has some)
       if (renderer.isNoRenderer) throw new Error(NO_3D_MESSAGE);
       render();
       return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error("no picture"))), type));
@@ -172,6 +183,6 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
     },
     /** A promise: its look's HDRI and sky are in (pictures wait for it). */
     get ready() { return Promise.all([renderer.ready, env.ready]); },
-    dispose() { renderer.setAnimationLoop(null); ro?.disconnect(); controls.dispose(); current?.dispose(); env.dispose(); renderer.dispose(); canvas.remove(); },
+    dispose() { renderer.setAnimationLoop(null); ro?.disconnect(); controls.dispose(); current?.dispose(); env.dispose(); post.dispose(); renderer.dispose(); canvas.remove(); },
   };
 }

@@ -237,7 +237,7 @@ const whose = (c) => (solo.value ? null : c.code && c.starter ? "The starter pac
 .seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 4px; overflow: hidden; }
 .seg button { border: 0; border-right: 1px solid var(--line); background: var(--field); padding: 2px 8px; cursor: pointer; font-weight: 600; color: var(--ink-2); }
 .seg button:last-child { border-right: 0; }
-.seg button.on { background: var(--hot); color: var(--hot-ink); }
+.seg button.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
 .grid { flex: 1; min-height: 0; overflow: auto; display: grid; grid-auto-rows: max-content; gap: 10px; padding: 12px; align-content: start; }
 .card { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 0 0 6px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--field); cursor: pointer; text-align: left; min-width: 0; }
 .card > .thumb { flex: none; border-radius: 3px 3px 0 0; }

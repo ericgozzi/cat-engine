@@ -16,6 +16,7 @@ import { view } from "../viewapi.js";
 import { createOutline } from "@engine/workshops/outline.js";
 import { createViewport } from "../viewport.js";
 import { plainLabel } from "../icons.js";
+import { shapeOf, keepShape } from "../camshapes.js";
 
 const el = ref(null);
 const failed = ref(null);
@@ -43,9 +44,10 @@ const keys = (e) => {
   if (e.target.matches?.("input, select, textarea") || (e.key === " " && e.target.matches?.("button")) || state.doc === "move" || state.doc === "script") return;
   if (NUMPAD[e.code]) { e.preventDefault(); vp?.view(NUMPAD[e.code][e.ctrlKey || e.metaKey ? 1 : 0]); return; }
   if (e.code === "Numpad5") { vp?.toggleOrtho(); return; }
-  // Numpad 0: through the live camera (and back); Ctrl Numpad 0: the picked camera, the main one, through it;
-  // Ctrl Alt Numpad 0: the picked camera (or a new one) where the view is
-  if (e.code === "Numpad0" && state.doc === "scene") {
+  // Numpad 0 (or 0, with no numpad): through the live camera (and back); Ctrl Numpad 0: the picked camera, the main
+  // one, through it; Ctrl Alt Numpad 0: the picked camera (or a new one) where the view is. Esc: back from a camera.
+  if (e.key === "Escape" && state.tl.cam && state.doc === "scene" && !state.tool && !state.placing && !state.linking) { e.preventDefault(); e.stopImmediatePropagation(); state.tl.cam = false; return; }
+  if ((e.code === "Numpad0" || (e.code === "Digit0" && !((e.ctrlKey || e.metaKey) && !e.altKey))) && state.doc === "scene" && !e.shiftKey) {   // (Ctrl 0 on the main keys: the app's zoom)
     e.preventDefault();
     const picked = state.sel?.kind === "camera" ? state.sel.i ?? 0 : null;
     if ((e.ctrlKey || e.metaKey) && e.altKey) cameraFromView(vp?.cameraPose());
@@ -248,7 +250,7 @@ const WALLS = [["up", "arrow-up", "Walls up: every wall full height"], ["cutaway
 const look = computed({ get: () => state.look, set: (v) => { state.look = v; } });
 const shown = computed(() => (look.value && state.doc === "scene" ? { ...state.show, paths: false, spots: false, places: false, grid: false, stage: false, dims: false, look: true } : { ...state.show, look: false }));
 const interior = computed(() => (state.version, state.doc === "scene" && !!(state.scene?.walls?.length)));   // (another scene: its ground floor)
-watch(() => [state.level, state.version, state.file], () => { if (vp && state.doc === "scene" && state.scene) vp.setFloor(A.floorView(state.level, state.scene)); });
+watch(() => [state.level, state.version, state.file, JSON.stringify(state.floorShow)], () => { if (vp && state.doc === "scene" && state.scene) vp.setFloor({ ...A.floorView(state.level, state.scene), show: state.floorShow }); });
 watch(() => state.mesh, (m) => vp?.setMeshEdit(m ? clone(m) : null), { deep: true });
 // a turned or cut-out mesh being edited: its outline, drawn in a panel over the view (engine/workshops/outline.js)
 const outlineEl = ref(null);
@@ -322,7 +324,17 @@ watch(() => state.tl.t, () => {
   if (!vp || !state.scene || state.playing || !timed()) return;
   if (seeking()) seekNow(); else { vp.show(clone(state.scene), showing(true)); vp.select(state.sel, state.multi); }
 });
-watch(() => state.tl.cam, (on) => vp?.setFollowCamera(on));
+watch(() => state.tl.cam, (on) => { vp?.setCamAspect(shapeOf(state.camShape).aspect); vp?.setFollowCamera(on); });
+// the screen a camera is seen on (camshapes.js): as big as fits in the view, what's outside it dimmed
+watch(() => state.camShape, (id) => { vp?.setCamAspect(shapeOf(id).aspect); keepShape(id); });
+const viewSize = ref({ w: 1, h: 1 });
+let sizer = null;
+onMounted(() => { sizer = new ResizeObserver(() => { viewSize.value = { w: el.value?.clientWidth || 1, h: el.value?.clientHeight || 1 }; }); if (el.value) sizer.observe(el.value); });
+onBeforeUnmount(() => sizer?.disconnect());
+const screenBox = computed(() => {
+  const a = shapeOf(state.camShape).aspect, { w, h } = viewSize.value;
+  return a && state.tl.cam && state.doc === "scene" ? { width: `${Math.min(w, h * a)}px`, height: `${Math.min(h, w / a)}px` } : null;
+});
 watch(() => state.doc, (d) => { if (d !== "scene") state.tl.cam = false; });
 // how the file is shown: a scene, an asset on its own, a character in a pose
 const showing = (keepCamera) => ({ keepCamera, doc: state.doc, pose: CHAR_POSES[state.charPose], anim: state.anim,
@@ -443,6 +455,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 
     <div class="stage" :class="{ look: look && state.doc === 'scene' }">
       <div ref="el" class="canvas" />
+      <div v-if="screenBox" class="camscreen" aria-hidden="true"><i :style="screenBox"><b>{{ shapeOf(state.camShape).label }}</b></i></div>
       <!-- the tool column: move / turn / size what's picked, the mode's tools -->
       <div class="toolcol">
         <template v-if="state.doc === 'scene' && state.mode === 'walls'">
@@ -504,7 +517,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
         <small>Drag a point · click the line: a new one · double-click: corner or round · right-click: delete it · <kbd>Shift</kbd> free</small>
       </div>
       <p v-if="modal" class="live">{{ modal.op }} <b>{{ modal.text }}</b>{{ modal.typed ? ` (typed ${modal.typed})` : "" }}</p>
-      <p v-if="state.tl.cam && state.doc === 'scene'" class="through"><Icon name="camera" /> Through {{ typeof state.tl.cam === "string" ? state.tl.cam : "the camera" }} (at the playhead, as keyed) · <kbd>Numpad 0</kbd> back</p>
+      <p v-if="state.tl.cam && state.doc === 'scene'" class="through"><Icon name="camera" /> Through {{ typeof state.tl.cam === "string" ? state.tl.cam : "the camera" }} (at the playhead, as keyed) <button class="back" title="Back to the editor's view (Esc, or 0)" @click="state.tl.cam = false"><Icon name="undo-2" :size="13" /> Back</button></p>
       <pre v-if="state.error || failed" class="error">{{ state.error || failed }}</pre>
     </div>
 
@@ -565,12 +578,12 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 <style scoped>
 .viewport { position: relative; overflow: hidden; display: flex; flex-direction: column; min-height: 0; padding: 0 8px 8px; }
 /* the header strip */
-.vhead { display: flex; align-items: center; gap: 4px; height: 42px; flex: none; padding: 0 2px; container-type: inline-size; overflow: hidden; background: none; }
+.vhead { position: relative; z-index: 6; display: flex; align-items: center; gap: 4px; height: 42px; flex: none; padding: 0 2px; container-type: inline-size; overflow: clip visible; background: none; }   /* (cut at its sides when narrow; its menus hang below it, over the view) */
 .modes { display: flex; align-self: stretch; }
 .modes button { display: flex; align-items: center; gap: 6px; flex: none; border: 0; border-right: 1px solid var(--line); background: none; padding: 0 12px; font-weight: 600; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
 /* (a narrow view: the modes as icons only; their names in the tooltips) */
 @container (max-width: 1180px) { .modes .t { display: none; } .modes button { padding: 0 9px; } }
-.modes button.on { color: var(--ink); background: var(--panel-2); box-shadow: inset 0 -2px 0 var(--hot); }
+.modes button.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
 .what { padding: 0 10px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .what small { color: var(--ink-2); font-weight: 400; }
 .night { display: flex; gap: 4px; align-items: center; margin-left: 10px; }
@@ -581,7 +594,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 .drop { position: relative; }
 .hb { display: inline-flex; flex: none; align-items: center; gap: 5px; height: 28px; min-width: 28px; padding: 0 9px; border: 0; border-radius: 8px; background: none; color: var(--ink); font-weight: 500; cursor: pointer; white-space: nowrap; }
 .hb.bd { background: var(--key); box-shadow: var(--key-shadow); }
-.hb.on { background: var(--cap); color: var(--cap-ink); box-shadow: var(--cap-shadow); }
+.hb.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
 .hb.rec { color: var(--red); }
 .hb.rec.on { background: var(--key-down); box-shadow: var(--key-down-shadow); color: var(--active); }
 .dd { color: var(--ink-3); font-size: 10px; }
@@ -609,14 +622,14 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 .toolcol:empty { display: none; }
 .toolcol button { width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; border: 0; border-radius: 8px; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); font-size: 14px; cursor: pointer; }
 .toolcol button:hover { filter: brightness(1.1); }
-.toolcol button.on { background: var(--cap); color: var(--cap-ink); box-shadow: var(--cap-shadow); }
+.toolcol button.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
 .toolcol i { height: 1px; background: var(--line); margin: 2px 3px; }
 /* the floating toolbar: glass, at the bottom of the view */
 .glassbar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 14px;
   background: var(--glass); backdrop-filter: blur(16px) saturate(130%); -webkit-backdrop-filter: blur(16px) saturate(130%); border: 1px solid var(--glass-line); box-shadow: 0 10px 26px rgba(0,0,0,.3); }
 .glassbar button { display: grid; place-items: center; width: 36px; height: 34px; border: 0; border-radius: 9px; background: none; color: var(--ink); cursor: pointer; }
 .glassbar button:hover { background: rgba(255,255,255,.1); }
-.glassbar button.on { background: var(--cap); color: var(--cap-ink); box-shadow: var(--cap-shadow); }
+.glassbar button.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
 .glassbar i { width: 1px; height: 20px; background: var(--glass-line); margin: 0 2px; }
 .outline { position: absolute; right: 12px; top: 12px; width: 300px; display: grid; gap: 6px; padding: 10px; background: var(--panel);
   border: 1px solid var(--line-2); border-radius: 4px; box-shadow: var(--shadow); font-size: 12px; }
@@ -625,7 +638,11 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
 /* G / R / S going on: how far, by the mouse */
 .live { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 4px; background: var(--hot); color: var(--hot-ink); font-weight: 600; white-space: nowrap; }
 .through { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); margin: 0; padding: 4px 12px; border-radius: 4px; background: var(--accent); color: var(--accent-ink); font-size: 12px; font-weight: 600; }
-.through kbd { color: var(--ink); }
+.through { display: flex; align-items: center; gap: 8px; z-index: 5; }
+.camscreen { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.camscreen i { position: relative; box-shadow: 0 0 0 1.5px var(--active), 0 0 0 9999px rgba(10, 10, 12, .72); }
+.camscreen b { position: absolute; left: 8px; bottom: 6px; color: var(--active); font: 700 9.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; text-shadow: 0 0 4px #000; }
+.through .back { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); font-size: 11px; font-weight: 600; cursor: pointer; }
 .hint-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .hint-line kbd.on { background: var(--yellow); color: #1F2433; }   /* (G / R / S: the axis it's going along) */
 .hint-line kbd + kbd { margin-left: 2px; }

@@ -8,7 +8,8 @@
 // second camera, in perspective: on the way to a shot it starts as the flat view's double (far away, nearly flat, the
 // same size), so the glide doesn't jump; on the way back it ends there, and the flat one takes over again.
 import * as THREE from "three";
-import { camerasOf, cameraPose, CAMERA_FOV } from "../scene/lighting.js";
+import { camerasOf, cameraPose, CAMERA_FOV, filtersAt } from "../scene/lighting.js";
+import { filtersOf } from "../scene/filters.js";
 import { notFound } from "./names.js";
 import { quietly, Interrupted } from "./clock.js";
 
@@ -52,7 +53,8 @@ function applyPose(cam, p) {
   cam.far = p.dist + 200;
   cam.updateProjectionMatrix();
 }
-const clonePose = (p) => ({ look: p.look.clone(), dir: p.dir.clone(), dist: p.dist, frame: p.frame });
+// (fixed: a camera put there by hand, the scene's or a view's: it shows what it sees, as in the editor; nothing's taken out of its way)
+const clonePose = (p) => ({ look: p.look.clone(), dir: p.dir.clone(), dist: p.dist, frame: p.frame, fixed: p.fixed });
 const geo = (a, b, k) => a * Math.pow(b / a, k);
 
 /** On the way between two poses. Closing in, it gets over there before it's close (what it goes to stays in the view);
@@ -67,7 +69,7 @@ function lerpPose(a, b, k) {
   return {
     look: a.look.clone().lerp(b.look, kLook),
     dir: a.dir.clone().applyQuaternion(new THREE.Quaternion().slerp(q, k)).normalize(),
-    dist: geo(a.dist, b.dist, k), frame,
+    dist: geo(a.dist, b.dist, k), frame, fixed: b.fixed,
   };
 }
 
@@ -78,7 +80,7 @@ const ray = new THREE.Raycaster();
 function cutAway(root, cam, p, hidden) {
   for (const o of hidden) o.visible = true;
   hidden.clear();
-  if (!(p.dist < 8)) return;   // (from afar it's the diorama: nothing in the way)
+  if (p.fixed || !(p.dist < 8)) return;   // (put there by hand; or from afar, as the diorama: nothing in the way)
   cam.updateMatrixWorld();
   const up = UP.clone().addScaledVector(p.dir, -p.dir.y).normalize(), side = new THREE.Vector3().crossVectors(up, p.dir).normalize();
   const f = p.frame;
@@ -167,7 +169,7 @@ function scenePose(world, json, where) {
   root.updateWorldMatrix(true, false);
   const at = root.localToWorld(new THREE.Vector3(...cam.at)), look = root.localToWorld(new THREE.Vector3(...cam.look));
   const off = at.clone().sub(look), dist = Math.max(1e-3, off.length());
-  return { look, dir: off.normalize(), dist, frame: 2 * dist * Math.tan(((cam.fov ?? CAMERA_FOV) * D2R) / 2) };
+  return { look, dir: off.normalize(), dist, frame: (2 * dist * Math.tan(((cam.fov ?? CAMERA_FOV) * D2R) / 2)) / (cam.zoom ?? 1), fixed: true };
 }
 
 /** → world.camera. Where the camera looks when it's made is "home". high: how high it looks at a place (m). */
@@ -178,6 +180,7 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
   const shot = new THREE.PerspectiveCamera(SHOT_FOV, 1, 0.05, 400);
   shot.name = "shot";
   let view = camera, cur = null, userControls = controls.enabled, follow = null;
+  let shotOf = null, ownFilters = null;   // (the scene's camera the shot is from; filters set by the page)
   const hidden = new Set();   // (what's out of the shot: in the way)
 
   const aspect = () => (camera.isOrthographicCamera ? (camera.right - camera.left) / (camera.top - camera.bottom) : camera.aspect);
@@ -222,6 +225,7 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
 
   /** Glide the shot camera to a pose (or to () => a pose, when it moves) */
   function glide(to, over, then) {
+    shotOf = null;   // (moveTo says which of the scene's cameras it goes to: its filters)
     const from = view === shot ? clonePose(cur) : poseOf(camera, controls.target), want = typeof to === "function" ? to : () => to;
     const curve = eased(speedInto(from, want(), over));
     into();
@@ -322,8 +326,19 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
     moveTo(where, { over = 1.8 } = {}) {
       const p = scenePose(world, json, where);
       stopFollowing();
-      return glide(p, over);
+      const done = glide(p, over);
+      if (typeof where === "string") shotOf = where;
+      return done;
     },
+    /** The filters the view is drawn through (engine/scene/filters.js; WebGPU only): the page's own if it set some
+     *  (world.camera.filters = [{ kind: "bloom", power: 1 }]; null: the scene's again), else, in a shot from one of the
+     *  scene's cameras (moveTo, cut), that camera's, keys and all. The flat view has none of its own. */
+    get filters() {
+      if (ownFilters) return filtersOf({ filters: ownFilters });
+      const c = view === shot && shotOf ? camerasOf(json).find((x) => x.name === shotOf) : null;
+      return c?.filters ? filtersAt(json, c, world.clock.now) : [];
+    },
+    set filters(list) { ownFilters = Array.isArray(list) ? list.map((f) => ({ ...f })) : null; },
     /** Be seen through one of the scene's cameras at once (a cut) */
     cut(where) { return cam.moveTo(where, { over: 0 }); },
     /** Go along with someone (or something that moves) until the camera's told something else: the view keeps them in

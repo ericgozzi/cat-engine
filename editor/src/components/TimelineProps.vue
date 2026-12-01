@@ -7,7 +7,7 @@ import { computed } from "vue";
 import { state, select, tlOf } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
-import { MOVE_LIST, TIMELINE_PROPS as THING_PROPS, LOOK_PROPS, resolveScene, camerasOf } from "@engine/index.js";
+import { MOVE_LIST, TIMELINE_PROPS as THING_PROPS, LOOK_PROPS, FILTER_PROPS, resolveScene, camerasOf } from "@engine/index.js";
 
 const sel = computed(() => state.sel);
 const tl = computed(() => tlOf());
@@ -15,8 +15,8 @@ const track = computed(() => tl.value?.tracks?.[sel.value.t]);
 const clip = computed(() => (sel.value.kind === "clip" ? track.value?.clips?.[sel.value.i] : null));
 const key = computed(() => (sel.value.kind === "tkey" ? track.value?.keys?.[sel.value.i] : null));
 const person = computed(() => /^(cast|local):/.test(track.value?.target || ""));
-// (the look's track: its numbers, LOOK_PROPS; a thing's: TIMELINE_PROPS)
-const TIMELINE_PROPS = computed(() => (track.value?.target === "look" ? LOOK_PROPS : THING_PROPS));
+// (the look's track: its numbers, LOOK_PROPS; a camera filter's: FILTER_PROPS; a thing's: TIMELINE_PROPS)
+const TIMELINE_PROPS = computed(() => (track.value?.target === "look" ? LOOK_PROPS : FILTER_PROPS[track.value?.prop] ? FILTER_PROPS : THING_PROPS));   // (a camera's filter: FILTER_PROPS)
 const label = computed(() => A.trackTargets().find((x) => x.target === track.value?.target)?.label || track.value?.target);
 const ACTS = computed(() => [...new Set(["idle", ...MOVE_LIST.map((m) => m.id)])]);
 const POSES = ["stand", "chair", "sofa", "bed"];

@@ -37,6 +37,17 @@ It's shown on a ball, a cube, a pot, a board and a wall, so you see how it lies 
 The pattern is laid on in metres, not stretched to the part: a big table and a little stool get the same grain, and
 bricks line up from one piece of wall to the next.
 
+## Nodes
+
+The **Nodes** workspace (at the top, next to Material) puts the material's graph under its preview: boxes read left
+to right into its **Output** (colour, roughness, metal, glow, solid, puff). **Use nodes** starts with *Its own* (the
+material's colour, pattern and all) into the output's colour; then add boxes from the left (In: its own, a colour, a
+number, time, where, facing, rim; Patterns: noise, stripes, checks, gradient; Maths: maths, mix, range) and drag a
+box's right dot onto another's left dot. A way in that nothing is joined to has its value right on the box. **No nodes**
+takes the graph out. Graphs are drawn with WebGPU; on a phone (WebGL) the material is drawn without its graph.
+
+In the file: `"nodes": { "boxes": [{ "id", "kind", "at": [x, y], …values }], "links": [{ "from", "out", "to", "in" }] }`.
+
 ## In the files
 
 A material, `oak.json`:

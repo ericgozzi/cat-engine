@@ -9,6 +9,7 @@ import * as A from "../actions.js";
 import { MATERIALS } from "@engine/index.js";
 import { wallHeight, stairsRise, stairsSteps, levelY, ROAD_KINDS, roadKind, roadLanes, roadCrossings, roadLength as lengthOf, LANE_USES, polygonArea, wallThickness } from "@engine/scene/data.js";
 import MaterialPick from "./MaterialPick.vue";
+import ArchScope from "./ArchScope.vue";
 import { FENCE_KINDS } from "@engine/scene/fences.js";
 import { roofOutline } from "@engine/scene/roofs.js";
 
@@ -127,140 +128,130 @@ const setWallMaterial = (v) => {
   A.setSceneProp("wallStyle", Object.values(ws).some((x) => x !== undefined) ? ws : undefined);
 };
 const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
+// ── the controls' choices (Seg, Swatches: shared components) ──
+const floorOpts = computed(() => floors.value.map((f) => ({ id: f.id, label: f.label, icon: f.ground ? "layers" : "layers-2" })));
+const WALL_KINDS = [{ id: "ext", icon: "brick-wall", label: "Outside", tip: "Outside: thick (auto: lowers when it's in the way)" }, { id: "int", icon: "panel-left", label: "Inside", tip: "Inside: thinner (auto: cut low)" }];
+const SHOW_OPTS = [{ id: "auto", icon: "wand-sparkles", tip: "Auto: outside walls lower, inside ones are cut" }, { id: "full", icon: "arrow-up-to-line", tip: "Full: always full height" }, { id: "cutaway", icon: "square-dashed", tip: "Cutaway: lowers when it's in the way" }, { id: "cut", icon: "scissors", tip: "Cut: always cut, like a plan" }];
+const heightOpts = (x, what) => [{ id: "auto", icon: "wand-sparkles", label: "Auto", tip: `Auto: ${floorAboveLabel(x)}` }, ...above(x).map((f) => ({ id: f.id, icon: "arrow-up-to-line", label: f.label, tip: `Up to ${f.label}` })), { id: "own", icon: "ruler", label: "Own", tip: `${what} own height` }];
+const OPEN_TYPES = [{ id: "door", icon: "door-open", label: "Door" }, { id: "window", icon: "app-window", label: "Window" }, { id: "arch", icon: "frame", label: "Arch" }];
+const DOOR_STYLES = [{ id: "", icon: "square-dashed", tip: "Just a gap (a door of your own goes in it)" }, { id: "single", icon: "door-closed", tip: "Single" }, { id: "double", icon: "columns-2", tip: "Double" }, { id: "sliding", icon: "move-horizontal", tip: "Sliding" }, { id: "garage", icon: "warehouse", tip: "Garage" }];
+const WINDOW_STYLES = [{ id: "plain", icon: "app-window", label: "Plain" }, { id: "french", icon: "door-open", label: "French", tip: "French: to the floor" }, { id: "round", icon: "circle", label: "Round" }];
+const ROOF_STYLES = [{ id: "gable", icon: "triangle", label: "Gable", tip: "Gable: two slopes" }, { id: "hip", icon: "pyramid", label: "Hip", tip: "Hip: slopes all round" }, { id: "shed", icon: "triangle-right", label: "Shed", tip: "Shed: one slope" }, { id: "flat", icon: "minus", label: "Flat" }];
+const RIDGES = [{ id: "", label: "Long side", tip: "Along the longer side" }, { id: "x", label: "Along x" }, { id: "z", label: "Along z" }];
+const STAIR_SHAPES = [{ id: "straight", icon: "move-up", label: "Straight" }, { id: "L", icon: "corner-up-right", label: "L", tip: "L: a landing and a turn" }, { id: "U", icon: "undo-2", label: "U", tip: "U: a landing and back beside it" }, { id: "spiral", icon: "rotate-cw", label: "Spiral", tip: "Spiral: round a pole (x, z: its middle)" }];
+const SIDES = [{ id: "left", icon: "corner-up-left", label: "Left" }, { id: "right", icon: "corner-up-right", label: "Right" }];
+const RAILINGS = [{ id: "both", label: "Both" }, { id: "outside", label: "Outside" }, { id: "none", label: "None" }];
+const FENCE_OPTS = Object.entries(FENCE_KINDS).map(([id, k]) => ({ id, icon: k.icon, label: k.label }));
+const ROAD_OPTS = Object.entries(ROAD_KINDS).map(([id, k]) => ({ id, icon: k.icon, label: k.label }));
+const PATTERN_OPTS = [{ id: "planks", icon: "rows-3", tip: "Planks" }, { id: "herringbone", icon: "chevrons-right", tip: "Herringbone" }, { id: "tiles", icon: "grid-3x3", tip: "Small tiles" }, { id: "bigTiles", icon: "grid-2x2", tip: "Big tiles" }, { id: "carpet", icon: "square", tip: "Carpet" }];
+const DRIVE = [{ id: "right", icon: "arrow-right", label: "Right" }, { id: "left", icon: "arrow-left", label: "Left" }];
+const P = {
+  paint: ["#F3EEE6", "#FFFFFF", "#E9DCC6", "#D7E3E8", "#E8D5D5", "#C9D6C3", "#B9B4AA"],
+  roof: ["#A9483B", "#7A3B2E", "#5A5E66", "#3E4148", "#8B6B4A", "#B7A78C"],
+  wood: ["#D8B48A", "#C08A5B", "#8C5E3C", "#E6CFA8", "#A9A39A", "#F0EAE0"],
+  stone: ["#D2C6B6", "#B8B1A6", "#9A948A", "#E3DCD0", "#C9A27A"],
+  door: ["#B98A5E", "#8C5E3C", "#F2EFE8", "#3E4148", "#5B7A99", "#A9483B"],
+  frame: ["#FFFFFF", "#F2EFE8", "#3E4148", "#8C5E3C", "#5B7A99"],
+  shutter: ["#4F7A5A", "#5B7A99", "#A9483B", "#F2EFE8", "#3E4148"],
+  fence: ["#5C5F66", "#2E3136", "#F2EFE8", "#4E7D3E", "#C9B79C", "#8A6A4A"],
+  white: ["#F7F5F0", "#FFFFFF", "#F4F1EA", "#E9E4DA", "#D9D2C5"],
+};
+// an opening's sides along the wall, as a range (from → to, metres from a)
+const setOpeningRange = (j, [from, to]) => A.setOpening(sel.value.i, j, { from, to });
 </script>
 
 <template>
-  <!-- a wall -->
+  <!-- ── a wall ── -->
   <template v-if="wall">
     <h2><Icon name="brick-wall" /> Wall {{ sel.i + 1 }} <small class="kind">{{ wall.kind === "ext" ? "outside" : "inside" }} · {{ len.toFixed(2) }} m</small></h2>
-    <div class="grid">
-      <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(wall)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
-      <label>Kind</label>
-      <select :value="wall.kind" @change="A.setWall(sel.i, { kind: $event.target.value }, 'changed a wall\'s kind')">
-        <option value="ext">Outside: thick (auto: lowers when it's in the way)</option>
-        <option value="int">Inside: thinner (auto: cut low)</option>
-      </select>
-      <label>Length</label><input type="number" step="0.05" min="0.1" :value="len.toFixed(2)" @change="setLength">
-      <label title="How thick it is (m): empty is the usual, 20 cm outside, 12 inside">Thick</label>
-      <input type="number" step="0.01" min="0.03" :value="wall.t ?? ''" :placeholder="`usual: ${wallThickness({ kind: wall.kind })} m`" @change="A.setWall(sel.i, { t: $event.target.value === '' ? undefined : Math.max(0.03, num($event) || 0.12) }, 'a wall: how thick')">
-      <label title="How high it goes: as its floor (up to the floor above), up to a floor of your choice, or its own height">Height</label>
-      <select :value="wallHow(wall)" @change="A.setWallHeight(sel.i, $event.target.value, wallHeight(state.scene, wall))">
-        <option value="auto">Auto: {{ floorAboveLabel(wall) }}</option>
-        <option v-for="f in above(wall)" :key="f.id" :value="f.id">Up to {{ f.label }}</option>
-        <option value="own">Its own height</option>
-      </select>
-      <label />
-      <input type="number" step="0.05" min="0.3" :value="r2(wallHeight(state.scene, wall))" :disabled="wallHow(wall) !== 'own'" title="m, from its floor" @change="A.setWallHeight(sel.i, 'own', num($event) || 2.6)">
-      <label title="How it's shown: full height, lowered when it's between the camera and what you look at, or always cut">Show</label>
-      <select :value="wall.show || 'auto'" @change="A.setWallShow(sel.i, { show: $event.target.value })"><option v-for="x in SHOWS" :key="x.id" :value="x.id">{{ x.label }}</option></select>
-      <label title="Where it's cut when it's lowered (m from its floor): empty is the usual">Cut at</label>
-      <input type="number" step="0.05" min="0" :value="wall.cutH ?? ''" :placeholder="`usual: ${usualCut(wall)} m`" @change="setCut(sel.i, $event)">
-      <label title="all the walls (their tops stay dark, like a cut)">All walls</label>
-      <MaterialPick :value="state.scene.wallStyle?.material || ''" none="— plain" @pick="setWallMaterial" />
+    <ArchScope :sel="sel" />
+    <div class="ctl">
+      <div class="r"><span class="l" title="Off: it isn't drawn, but its shadows stay (the sun's and the lamps'), and clicks go through it">Seen</span><Toggle :value="wall.invisible !== true" :label="wall.invisible ? 'Hidden, its shadow stays' : 'Drawn'" tip="Off: not drawn, its shadow stays (the sun's and the lamps'); pick it again in the outliner" @change="(v) => A.setWall(sel.i, { invisible: v ? undefined : true }, v ? 'a wall: seen again' : 'a wall: hidden, its shadow kept')" /></div>
+      <div v-if="floors.length > 1" class="r"><span class="l">Floor</span><Seg :value="floorOf(wall)" :options="floorOpts" label="Floor" @change="(id) => A.moveToFloor(sel, id)" /></div>
+      <div class="r"><span class="l">Kind</span><Seg :value="wall.kind" :options="WALL_KINDS" label="Kind" @change="(k) => A.setWall(sel.i, { kind: k }, 'changed a wall\'s kind')" /></div>
+      <div class="r"><span class="l" title="How long (b moves along it)">Length</span><Fader :value="Number(len.toFixed(2))" :min="0.3" :max="Math.max(12, Math.ceil(len * 1.5))" :step="0.05" unit="m" label="Length" @change="(v) => setLength({ target: { value: v } })" /></div>
+      <div class="r"><span class="l" title="How thick (usual: 20 cm outside, 12 inside)">Thick</span><Fader look="slot" :value="wall.t ?? wallThickness({ kind: wall.kind })" :min="0.05" :max="0.5" :step="0.01" unit="m" label="Thickness" @change="(v) => A.setWall(sel.i, { t: v }, 'a wall: how thick')" /><button v-if="wall.t" class="mini" title="The usual thickness" @click="A.setWall(sel.i, { t: undefined }, 'a wall: the usual thickness')"><Icon name="rotate-ccw" :size="12" /></button></div>
+      <div class="r col"><span class="l">Height</span><Seg :value="wallHow(wall)" :options="heightOpts(wall, 'Its')" label="Height" @change="(v) => A.setWallHeight(sel.i, v, wallHeight(state.scene, wall))" /></div>
+      <div v-if="wallHow(wall) === 'own'" class="r"><span class="l" /><Fader :value="r2(wallHeight(state.scene, wall))" :min="0.3" :max="8" :step="0.05" unit="m" label="Height" @change="(v) => A.setWallHeight(sel.i, 'own', v)" /></div>
+      <div class="r"><span class="l" title="How it's shown: auto, full, lowered when it's in the way, always cut">Show</span><Seg compact :value="wall.show || 'auto'" :options="SHOW_OPTS" label="Show" @change="(v) => A.setWallShow(sel.i, { show: v })" /></div>
+      <div class="r"><span class="l" title="Where it's cut when it's lowered (m from its floor)">Cut at</span><Fader :value="wall.cutH ?? usualCut(wall)" :min="0" :max="3" :step="0.05" unit="m" label="Cut at" @change="(v) => A.setWallShow(sel.i, { cutH: v })" /><button v-if="wall.cutH !== undefined" class="mini" title="The usual" @click="A.setWallShow(sel.i, { cutH: undefined })"><Icon name="rotate-ccw" :size="12" /></button></div>
+      <div class="r"><span class="l">Same for</span><span class="keys">
+        <button class="mini" title="The inside walls on this floor: shown and cut like this one" @click="A.setWallShow('int', { show: wall.show || 'auto', cutH: wall.cutH })">Inside</button>
+        <button class="mini" title="The outside walls on this floor" @click="A.setWallShow('ext', { show: wall.show || 'auto', cutH: wall.cutH })">Outside</button>
+        <button class="mini" title="Every wall on this floor" @click="A.setWallShow('all', { show: wall.show || 'auto', cutH: wall.cutH })">All</button></span></div>
+      <div class="r"><span class="l" title="All the walls (their tops stay dark, like a cut)">All walls</span><MaterialPick :value="state.scene.wallStyle?.material || ''" none="— plain" @pick="setWallMaterial" /></div>
     </div>
-    <h2>Ends</h2>
+    <h2>Ends <small class="kind">a: green · b: red</small></h2>
     <div class="grid ends">
       <span /><b>x</b><b>z</b>
-      <label class="a">● a</label>
+      <label class="a">a</label>
       <input type="number" step="0.05" :value="wall.a[0]" @change="setEnd('a', 0, $event)">
       <input type="number" step="0.05" :value="wall.a[1]" @change="setEnd('a', 1, $event)">
-      <label class="b">● b</label>
+      <label class="b">b</label>
       <input type="number" step="0.05" :value="wall.b[0]" @change="setEnd('b', 0, $event)">
       <input type="number" step="0.05" :value="wall.b[1]" @change="setEnd('b', 1, $event)">
     </div>
-    <p class="hint pad">The same for:
-      <button class="link" @click="A.setWallShow('int', { show: wall.show || 'auto', cutH: wall.cutH })">the inside walls</button> ·
-      <button class="link" @click="A.setWallShow('ext', { show: wall.show || 'auto', cutH: wall.cutH })">the outside walls</button> ·
-      <button class="link" @click="A.setWallShow('all', { show: wall.show || 'auto', cutH: wall.cutH })">every wall</button> (on this floor)</p>
-    <p class="hint pad">Drag an end (a green, b red) to move it: the walls that meet it there move too. Outside walls go round
-      clockwise (the outside on the left of a → b): <button class="link" @click="A.flipWall(sel.i)"><Icon name="arrow-right-left" /> flip it</button> if it folds the wrong way.</p>
-    <h2>Doors and windows</h2>
-    <div v-for="(o, j) in wall.openings || []" :key="j" class="opening" :class="{ on: sel.opening === j, bad: bad(o) }" @click="pickOpening(j)">
-      <div class="line">
-        <select :value="o.type" @change="A.setOpening(sel.i, j, { type: $event.target.value, sill: $event.target.value === 'window' ? 0.9 : undefined })">
-          <option value="door">Door</option>
-          <option value="window">Window</option>
-          <option value="arch">Arch</option>
-        </select>
-        <small>{{ (o.to - o.from).toFixed(2) }} m wide</small>
-        <button class="x" title="Take it out" @click.stop="A.removeOpening(sel.i, j)"><Icon name="x" /></button>
-      </div>
-      <div class="line nums">
-        <label>from</label><input type="number" step="0.05" :value="o.from" @change="A.setOpening(sel.i, j, { from: num($event) })">
-        <label>to</label><input type="number" step="0.05" :value="o.to" @change="A.setOpening(sel.i, j, { to: num($event) })">
-        <template v-if="o.type === 'window'"><label>sill</label><input type="number" step="0.05" :value="o.sill ?? 0.9" @change="A.setOpening(sel.i, j, { sill: num($event) })"></template>
-        <template v-if="o.type === 'arch'"><label title="How high its round top is, at its middle">top</label><input type="number" step="0.05" :value="o.top ?? 2.25" @change="A.setOpening(sel.i, j, { top: num($event) })"></template>
-      </div>
-      <!-- :door-open: a door: its style, hinge, swing, how far open, by itself; :app-window: a window: its style, frame, shutters -->
-      <div v-if="o.type === 'door' && sel.opening === j" class="line more" @click.stop>
-        <select :value="o.style || ''" title="What it is (none: just a gap, a door of your own goes in it)" @change="A.setOpening(sel.i, j, { style: $event.target.value || undefined })">
-          <option value="">— just a gap</option><option value="single">Single</option><option value="double">Double</option><option value="sliding">Sliding</option><option value="garage">Garage</option>
-        </select>
-        <template v-if="o.style">
-          <button class="mini" title="Hinged at the other end (sliding: slides the other way)" @click="A.setOpening(sel.i, j, { hinge: o.hinge === 'b' ? undefined : 'b' })"><Icon name="arrow-right-left" /> hinge</button>
-          <button class="mini" title="Opens to the other side of the wall" @click="A.setOpening(sel.i, j, { swing: o.swing === 'right' ? undefined : 'right' })"><Icon name="move-vertical" /> side</button>
+    <div class="keys pad"><button class="mini" title="Outside walls go round clockwise: flip it if it folds the wrong way" @click="A.flipWall(sel.i)"><Icon name="arrow-right-left" :size="12" /> Flip a, b</button><button class="mini" title="Two walls, meeting in its middle (to move that corner)" @click="A.splitWall(sel.i)"><Icon name="scissors" :size="12" /> Split</button></div>
+
+    <h2>Doors and windows <small class="kind">{{ (wall.openings || []).length }}</small></h2>
+    <div v-for="(o, j) in wall.openings || []" :key="j" class="card" :class="{ on: sel.opening === j, bad: bad(o) }" @click="pickOpening(j)">
+      <div class="r"><Seg :value="o.type" :options="OPEN_TYPES" label="What it is" @change="(t) => A.setOpening(sel.i, j, { type: t, sill: t === 'window' ? 0.9 : undefined })" /><button class="x" title="Take it out" aria-label="Take it out" @click.stop="A.removeOpening(sel.i, j)"><Icon name="x" :size="13" /></button></div>
+      <Range :from="o.from" :to="o.to" :min="0" :max="Number(len.toFixed(2))" :step="0.05" unit="m" :color="{ door: '#FFD23F', window: '#5ED4E8', arch: '#B98CFF' }[o.type]" :label="`${(o.to - o.from).toFixed(2)} m wide`" :names="['its start', 'its end']" @change="(v) => setOpeningRange(j, v)" />
+      <div v-if="o.type === 'window' && o.style !== 'french'" class="r"><span class="l">Sill</span><Fader :value="o.sill ?? 0.9" :min="0" :max="2" :step="0.05" unit="m" label="Sill" @change="(v) => A.setOpening(sel.i, j, { sill: v })" /></div>
+      <div v-if="o.type === 'arch'" class="r"><span class="l" title="How high its round top is, at its middle">Top</span><Fader :value="o.top ?? 2.25" :min="1" :max="4" :step="0.05" unit="m" label="Top" @change="(v) => A.setOpening(sel.i, j, { top: v })" /></div>
+      <template v-if="sel.opening === j">
+        <!-- a door: its style, which way it opens, how far, by itself, its colour -->
+        <template v-if="o.type === 'door'">
+          <div class="r" @click.stop><span class="l">Style</span><Seg compact :value="o.style || ''" :options="DOOR_STYLES" label="Door style" @change="(v) => A.setOpening(sel.i, j, { style: v || undefined })" /></div>
+          <div v-if="o.style" class="r door" @click.stop>
+            <RingKnob :size="58" :value="o.open ?? 0" :min="0" :max="1" :step="0.05" color="#FFD23F" label="open" @change="(v) => A.setOpening(sel.i, j, { open: v || undefined })" />
+            <div class="stack">
+              <span class="keys"><button class="mini" :class="{ on: o.hinge === 'b' }" :aria-pressed="o.hinge === 'b'" title="Hinged at the other end (sliding: slides the other way)" @click="A.setOpening(sel.i, j, { hinge: o.hinge === 'b' ? undefined : 'b' })"><Icon name="arrow-right-left" :size="12" /> Hinge</button>
+                <button class="mini" :class="{ on: o.swing === 'right' }" :aria-pressed="o.swing === 'right'" title="Opens to the other side of the wall" @click="A.setOpening(sel.i, j, { swing: o.swing === 'right' ? undefined : 'right' })"><Icon name="move-vertical" :size="12" /> Side</button></span>
+              <Toggle :value="!!o.auto" label="Opens by itself" tip="It opens while someone's by it (world.door(name) opens it too)" @change="(v) => A.setOpening(sel.i, j, { auto: v || undefined })" />
+              <Swatches :value="o.color || '#B98A5E'" :palette="P.door" label="Door colour" @change="(c) => A.setOpening(sel.i, j, { color: c })" />
+            </div>
+          </div>
         </template>
-      </div>
-      <div v-if="o.type === 'door' && o.style && sel.opening === j" class="line more" @click.stop>
-        <label title="How far open it is when the scene starts">open</label><input type="range" min="0" max="1" step="0.05" :value="o.open ?? 0" @change="A.setOpening(sel.i, j, { open: Number($event.target.value) || undefined })">
-        <label class="chk" title="It opens by itself while someone's by it (world.door(name) opens it too)"><input type="checkbox" :checked="!!o.auto" @change="A.setOpening(sel.i, j, { auto: $event.target.checked || undefined })">by itself</label>
-        <input type="color" :value="o.color || '#B98A5E'" title="Its colour" @change="A.setOpening(sel.i, j, { color: $event.target.value.toUpperCase() })">
-      </div>
-      <div v-if="o.type === 'window' && sel.opening === j" class="line more" @click.stop>
-        <select :value="o.style || 'plain'" @change="A.setOpening(sel.i, j, { style: $event.target.value === 'plain' ? undefined : $event.target.value, sill: $event.target.value === 'french' ? undefined : o.sill })">
-          <option value="plain">Plain</option><option value="french">French (to the floor)</option><option value="round">Round</option>
-        </select>
-        <input type="color" :value="o.frame || '#FFFFFF'" title="Its frame" @change="A.setOpening(sel.i, j, { frame: $event.target.value.toUpperCase() })">
-        <label class="chk" title="Shutters outside, that open and close"><input type="checkbox" :checked="!!o.shutters" @change="A.setOpening(sel.i, j, { shutters: $event.target.checked || undefined })">shutters</label>
-        <input v-if="o.shutters" type="color" :value="typeof o.shutters === 'string' ? o.shutters : '#4F7A5A'" title="Their colour" @change="A.setOpening(sel.i, j, { shutters: $event.target.value.toUpperCase() })">
-      </div>
-      <div v-if="o.type === 'window' && o.shutters && sel.opening === j" class="line more" @click.stop>
-        <label title="The shutters: 0 shut … 1 open">open</label><input type="range" min="0" max="1" step="0.05" :value="o.open ?? 1" @change="A.setOpening(sel.i, j, { open: Number($event.target.value) === 1 ? undefined : Number($event.target.value) })">
-      </div>
-      <div v-if="(o.style || o.shutters) && sel.opening === j" class="line more" @click.stop>
-        <label title="To open it from a script or the app: world.door(name)">name</label><input type="text" :value="o.name || ''" :placeholder="`wall${sel.i}.${j}`" @change="A.setOpening(sel.i, j, { name: $event.target.value.trim().replace(/[^\w-]/g, '') || undefined })">
-      </div>
+        <!-- a window: its style, its frame, shutters -->
+        <template v-if="o.type === 'window'">
+          <div class="r" @click.stop><span class="l">Style</span><Seg :value="o.style || 'plain'" :options="WINDOW_STYLES" label="Window style" @change="(v) => A.setOpening(sel.i, j, { style: v === 'plain' ? undefined : v, sill: v === 'french' ? undefined : o.sill })" /></div>
+          <div class="r" @click.stop><span class="l">Frame</span><Swatches :value="o.frame || '#FFFFFF'" :palette="P.frame" label="Frame colour" @change="(c) => A.setOpening(sel.i, j, { frame: c })" /></div>
+          <div class="r" @click.stop><span class="l">Shutters</span><Toggle :value="!!o.shutters" tip="Shutters outside, that open and close" @change="(v) => A.setOpening(sel.i, j, { shutters: v || undefined })" /></div>
+          <div v-if="o.shutters" class="r door" @click.stop>
+            <RingKnob :size="58" :value="o.open ?? 1" :min="0" :max="1" :step="0.05" color="#4F7A5A" label="open" @change="(v) => A.setOpening(sel.i, j, { open: v === 1 ? undefined : v })" />
+            <Swatches :value="typeof o.shutters === 'string' ? o.shutters : '#4F7A5A'" :palette="P.shutter" label="Shutters' colour" @change="(c) => A.setOpening(sel.i, j, { shutters: c })" />
+          </div>
+        </template>
+        <div v-if="o.style || o.shutters" class="r" @click.stop><span class="l" title="To open it from a script or the app: world.door(name)">Name</span><input type="text" :value="o.name || ''" :placeholder="`wall${sel.i}.${j}`" @change="A.setOpening(sel.i, j, { name: $event.target.value.trim().replace(/[^\w-]/g, '') || undefined })"></div>
+      </template>
     </div>
-    <p class="hint pad">Metres along the wall from a. <Label :text="(wall.openings || []).some(bad) ? `:warning: One goes past the wall's ends.` : ''" /></p>
-    <div class="actions">
-      <button class="btn" title="In the middle of the wall (or: ＋ at the top, then click on a wall)" @click="A.addOpening(sel.i, 'door')"><Icon name="plus" /> <Icon name="door-open" /> Door</button>
-      <button class="btn" title="In the middle of the wall (or: ＋ at the top, then click on a wall)" @click="A.addOpening(sel.i, 'window')"><Icon name="plus" /> <Icon name="app-window" /> Window</button>
-      <button class="btn" title="An opening with a round top, no door (or: at the top, then click on a wall)" @click="A.addOpening(sel.i, 'arch')"><Icon name="plus" /> <Icon name="frame" /> Arch</button>
-      <button class="btn" title="Two walls, meeting in its middle (to move that corner)" @click="A.splitWall(sel.i)"><Icon name="scissors" /> Split</button>
-      <button class="btn danger" title="Del" @click="A.removeWall(sel.i)"><Icon name="trash" /></button>
+    <p v-if="(wall.openings || []).some(bad)" class="hint pad"><Icon name="warning" /> One goes past the wall's ends.</p>
+    <div class="keys pad">
+      <button class="btn small" title="In the middle of the wall (or: ＋ at the top, then click on a wall)" @click="A.addOpening(sel.i, 'door')"><Icon name="plus" /> <Icon name="door-open" /> Door</button>
+      <button class="btn small" title="In the middle of the wall" @click="A.addOpening(sel.i, 'window')"><Icon name="plus" /> <Icon name="app-window" /> Window</button>
+      <button class="btn small" title="An opening with a round top, no door" @click="A.addOpening(sel.i, 'arch')"><Icon name="plus" /> <Icon name="frame" /> Arch</button>
+      <span class="sp" /><button class="btn small danger" title="Delete the wall (Del)" aria-label="Delete the wall" @click="A.removeWall(sel.i)"><Icon name="trash" /></button>
     </div>
   </template>
 
-  <!-- a roof -->
+  <!-- ── a roof ── -->
   <template v-else-if="roof">
     <h2><Icon name="house" /> Roof {{ sel.i + 1 }} <small class="kind">{{ roof.auto ? "over the top floor" : roof.points ? `${roof.points.length} corners` : `${roof.rect[2]} × ${roof.rect[3]} m` }}</small></h2>
-    <div class="grid">
-      <template v-if="floors.length > 1 && !roof.auto"><label>Floor</label><select :value="floorOf(roof)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
-      <label>Style</label>
-      <select :value="roof.style || (roof.auto ? 'hip' : 'gable')" @change="A.setRoof(sel.i, { style: $event.target.value }, 'the roof style')">
-        <option value="gable">Gable: two slopes</option>
-        <option value="hip">Hip: slopes all round</option>
-        <option value="shed">Shed: one slope</option>
-        <option value="flat">Flat</option>
-      </select>
-      <template v-if="roof.rect && !roof.points && !roof.auto && roof.style !== 'flat' && roof.style !== 'shed'">
-        <label>Ridge</label>
-        <select :value="roof.ridge || ''" @change="A.setRoof(sel.i, { ridge: $event.target.value || undefined }, 'the roof ridge')">
-          <option value="">along the longer side</option>
-          <option value="x">along x</option>
-          <option value="z">along z</option>
-        </select>
-        <label>Height</label><input type="number" step="0.05" min="0.1" :value="roof.h ?? Math.round(Math.min(roof.rect[2], roof.rect[3]) * 33) / 100" title="how high its ridge is above the walls" @change="A.setRoof(sel.i, { h: num($event) })">
-      </template>
-      <template v-else-if="roof.style !== 'flat'">
-        <label title="How steep its slopes are">Pitch °</label><input type="number" step="1" min="1" max="79" :value="roof.pitch ?? 30" @change="A.setRoof(sel.i, { pitch: num($event) })">
-      </template>
-      <template v-if="roof.style === 'shed'">
-        <label title="The way it goes up: 0 towards +z, 90 towards +x">Up to °</label><input type="number" step="15" :value="roof.dir ?? 0" @change="A.setRoof(sel.i, { dir: num($event) })">
-      </template>
-      <label>Overhang</label><input type="number" step="0.05" min="0" :value="roof.over ?? 0.3" title="how far past the walls" @change="A.setRoof(sel.i, { over: num($event) })">
-      <label>Made of</label><MaterialPick :value="roof.material || ''" none="— a colour" :tint="roof.color || ''" @pick="setRoofMaterial" />
-      <label>{{ roof.material ? "Tint" : "Colour" }}</label><input type="color" :value="roof.color || '#A9483B'" @change="A.setRoof(sel.i, { color: $event.target.value.toUpperCase() })">
+    <ArchScope :sel="sel" />
+    <div class="ctl">
+      <div class="r"><span class="l" title="Off: it isn't drawn, but its shadows stay (the sun's and the lamps'), and clicks go through it">Seen</span><Toggle :value="roof.invisible !== true" :label="roof.invisible ? 'Hidden, its shadow stays' : 'Drawn'" tip="Off: not drawn, its shadow stays (the sun's and the lamps'); pick it again in the outliner" @change="(v) => A.setRoof(sel.i, { invisible: v ? undefined : true }, v ? 'a roof: seen again' : 'a roof: hidden, its shadow kept')" /></div>
+      <div v-if="floors.length > 1 && !roof.auto" class="r"><span class="l">Floor</span><Seg :value="floorOf(roof)" :options="floorOpts" label="Floor" @change="(id) => A.moveToFloor(sel, id)" /></div>
+      <div class="r col"><span class="l">Style</span><Seg :value="roof.style || (roof.auto ? 'hip' : 'gable')" :options="ROOF_STYLES" label="Roof style" @change="(v) => A.setRoof(sel.i, { style: v }, 'the roof style')" /></div>
+      <div v-if="roof.rect && !roof.points && !roof.auto && roof.style !== 'flat' && roof.style !== 'shed'" class="r"><span class="l">Ridge</span><Seg :value="roof.ridge || ''" :options="RIDGES" label="Ridge" @change="(v) => A.setRoof(sel.i, { ridge: v || undefined }, 'the roof ridge')" /></div>
+      <div class="knobs">
+        <RingKnob v-if="roof.style !== 'flat' && !(roof.rect && !roof.points && !roof.auto && roof.style !== 'shed')" :value="roof.pitch ?? 30" :min="1" :max="79" :step="1" color="#FF7A45" label="pitch °" @change="(v) => A.setRoof(sel.i, { pitch: v }, 'the roof: how steep')" />
+        <div v-if="roof.style === 'shed'" class="kn"><Knob :value="roof.dir ?? 0" :step="15" label="up to" @change="(v) => A.setRoof(sel.i, { dir: v }, 'the roof: the way it goes up')" /><span class="sub">goes up to</span></div>
+      </div>
+      <div v-if="roof.rect && !roof.points && !roof.auto && roof.style !== 'flat' && roof.style !== 'shed'" class="r"><span class="l" title="How high its ridge is above the walls">Height</span><Fader :value="roof.h ?? Math.round(Math.min(roof.rect[2], roof.rect[3]) * 33) / 100" :min="0.1" :max="6" :step="0.05" unit="m" label="Height" @change="(v) => A.setRoof(sel.i, { h: v }, 'the roof: how high')" /></div>
+      <div class="r"><span class="l" title="How far past the walls">Overhang</span><Fader look="slot" :value="roof.over ?? 0.3" :min="0" :max="1.5" :step="0.05" unit="m" color="#FF7A45" label="Overhang" @change="(v) => A.setRoof(sel.i, { over: v }, 'the roof: its overhang')" /></div>
+      <div class="r"><span class="l">Made of</span><MaterialPick :value="roof.material || ''" none="— a colour" :tint="roof.color || ''" @pick="setRoofMaterial" /></div>
+      <div class="r"><span class="l">{{ roof.material ? "Tint" : "Colour" }}</span><Swatches :value="roof.color || '#A9483B'" :palette="P.roof" label="Roof colour" @change="(c) => A.setRoof(sel.i, { color: c })" /></div>
     </div>
     <template v-if="roof.rect && !roof.points && !roof.auto">
       <h2>Where · how big</h2>
@@ -272,204 +263,175 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
       </div>
     </template>
     <h2>On it</h2>
-    <div v-for="[kind, icon, label] in ON_ROOF" :key="kind">
-      <div v-for="(o, j) in roof[kind] || []" :key="kind + j" class="opening">
-        <div class="line nums">
-          <span><Icon :name="icon" /></span>
+    <div v-for="[kind, icon] in ON_ROOF" :key="kind">
+      <div v-for="(o, j) in roof[kind] || []" :key="kind + j" class="card">
+        <div class="r nums">
+          <Icon :name="icon" :size="14" />
           <label>x</label><input type="number" step="0.1" :value="o.at[0]" @change="A.setOnRoof(sel.i, kind, j, { at: [num($event), o.at[1]] })">
           <label>z</label><input type="number" step="0.1" :value="o.at[1]" @change="A.setOnRoof(sel.i, kind, j, { at: [o.at[0], num($event)] })">
-          <button class="x" title="Take it away" @click="A.removeOnRoof(sel.i, kind, j)"><Icon name="x" /></button>
+          <button class="x" title="Take it away" aria-label="Take it away" @click="A.removeOnRoof(sel.i, kind, j)"><Icon name="x" :size="13" /></button>
         </div>
       </div>
     </div>
-    <div class="actions">
-      <button v-for="[kind, icon, label] in ON_ROOF" :key="kind" class="btn" :title="`In the middle of the roof: move it with its numbers`" @click="A.addOnRoof(sel.i, kind, roofMiddle)"><Icon name="plus" /> {{ icon }} {{ label }}</button>
+    <div class="keys pad">
+      <button v-for="[kind, icon, label] in ON_ROOF" :key="kind" class="btn small" :title="`${label}, in the middle of the roof`" @click="A.addOnRoof(sel.i, kind, roofMiddle)"><Icon name="plus" /> <Icon :name="icon" /> {{ label }}</button>
+      <span class="sp" /><button class="btn small danger" title="Delete the roof (Del)" aria-label="Delete the roof" @click="A.removeRoof(sel.i)"><Icon name="trash" /></button>
     </div>
-    <p class="hint pad">{{ roof.auto ? "It follows the top floor's outside walls (hip and gable: where they meet at right angles; else flat)." : "It sits on the outside walls' tops." }} Untick <b>Roofs</b> at the top to look in from above.</p>
-    <div class="actions"><button class="btn danger" title="Del" @click="A.removeRoof(sel.i)"><Icon name="trash" /> Delete the roof</button></div>
   </template>
 
-  <!-- stairs -->
+  <!-- ── stairs ── -->
   <template v-else-if="stairs">
     <h2><Icon name="stairs" /> Stairs {{ sel.i + 1 }} <small class="kind">{{ stairsSteps(state.scene, stairs) }} steps · {{ r2(stairsRise(state.scene, stairs)) }} m up</small></h2>
+    <ArchScope :sel="sel" />
+    <div class="ctl">
+      <div v-if="floors.length > 1" class="r"><span class="l">Floor</span><Seg :value="floorOf(stairs)" :options="floorOpts" label="Floor" @change="(id) => A.moveToFloor(sel, id)" /></div>
+      <div class="r col"><span class="l">Shape</span><Seg :value="stairs.shape || 'straight'" :options="STAIR_SHAPES" label="Shape" @change="(v) => A.setStairs(sel.i, { shape: v === 'straight' ? undefined : v }, 'the stairs: their shape')" /></div>
+      <div v-if="stairs.shape && stairs.shape !== 'straight'" class="r"><span class="l">Turning</span><Seg :value="stairs.side || 'right'" :options="SIDES" label="Turning" @change="(v) => A.setStairs(sel.i, { side: v === 'right' ? undefined : 'left' })" /></div>
+      <div class="knobs">
+        <div class="kn"><Encoder :value="stairsSteps(state.scene, stairs)" :min="2" :max="60" color="#FF7A45" label="steps" @change="(v) => A.setStairs(sel.i, { steps: v }, 'the stairs: how many steps')" /><button v-if="stairs.steps" class="mini" title="As many as make about 18 cm a step" @click="A.setStairs(sel.i, { steps: undefined })">auto</button></div>
+        <div class="kn"><Knob :value="Math.round((stairs.turn || 0) * D)" :step="15" label="turn" @change="(v) => A.setStairs(sel.i, { turn: v / D || undefined }, 'the stairs: which way')" /></div>
+        <RingKnob v-if="stairs.shape === 'spiral'" :value="stairs.angle ?? 300" :min="90" :max="720" :step="15" color="#FF7A45" label="round °" @change="(v) => A.setStairs(sel.i, { angle: v })" />
+      </div>
+      <div class="r"><span class="l">Wide</span><Fader :value="stairs.width || 0.9" :min="0.5" :max="3" :step="0.05" unit="m" label="Wide" @change="(v) => A.setStairs(sel.i, { width: v })" /></div>
+      <div v-if="stairs.shape !== 'spiral'" class="r"><span class="l">Long</span><Fader :value="stairs.length || 3" :min="0.5" :max="8" :step="0.05" unit="m" label="Long" @change="(v) => A.setStairs(sel.i, { length: v })" /></div>
+      <div v-if="stairs.shape === 'L' || stairs.shape === 'U'" class="r"><span class="l" title="The run after the landing">Then</span><Fader :value="stairs.length2 ?? stairs.length ?? 2" :min="0.5" :max="8" :step="0.05" unit="m" label="Then" @change="(v) => A.setStairs(sel.i, { length2: v })" /></div>
+      <div v-if="stairs.shape === 'U'" class="r"><span class="l" title="Between the two runs">Gap</span><Fader look="slot" :value="stairs.gap ?? 0.1" :min="0" :max="1" :step="0.05" unit="m" label="Gap" @change="(v) => A.setStairs(sel.i, { gap: v })" /></div>
+      <div class="r col"><span class="l" title="Up to a floor: they follow it if it moves">Up to</span><Seg :value="stairsHow(stairs)" :options="heightOpts(stairs, 'Their')" label="Up to" @change="(v) => A.setStairs(sel.i, v === 'own' ? { rise: r2(stairsRise(state.scene, stairs)), to: undefined } : v === 'auto' ? { rise: undefined, to: undefined } : { to: v, rise: undefined })" /></div>
+      <div v-if="stairsHow(stairs) === 'own'" class="r"><span class="l" /><Fader :value="r2(stairsRise(state.scene, stairs))" :min="0.2" :max="8" :step="0.05" unit="m" label="How high" @change="(v) => A.setStairs(sel.i, { rise: v })" /></div>
+      <div class="r"><span class="l">Railings</span><Seg :value="stairs.railing || 'both'" :options="RAILINGS" label="Railings" @change="(v) => A.setStairs(sel.i, { railing: v === 'both' ? undefined : v })" /></div>
+      <div class="r"><span class="l" /><Toggle :value="stairs.walk !== false" label="People walk up them" tip="Walking points up their middle, joined to the floors at the foot and the top" @change="(v) => A.setStairs(sel.i, { walk: v ? undefined : false })" /></div>
+      <div class="r"><span class="l">Made of</span><MaterialPick :value="stairs.material || ''" none="— a colour" :tint="stairs.color || ''" @pick="setStairsMaterial" /></div>
+      <div class="r"><span class="l">{{ stairs.material ? "Tint" : "Colour" }}</span><Swatches :value="stairs.color || '#C9A27A'" :palette="P.wood" label="Stairs colour" @change="(c) => A.setStairs(sel.i, { color: c })" /></div>
+    </div>
+    <h2>Their foot</h2>
     <div class="grid xyz">
       <label>x</label><input type="number" step="0.05" :value="stairs.at[0]" @change="A.setStairs(sel.i, { at: [num($event) ?? stairs.at[0], stairs.at[1]] })">
       <label>z</label><input type="number" step="0.05" :value="stairs.at[1]" @change="A.setStairs(sel.i, { at: [stairs.at[0], num($event) ?? stairs.at[1]] })">
-      <label>turn °</label><input type="number" step="15" :value="Math.round((stairs.turn || 0) * D)" @change="A.setStairs(sel.i, { turn: (num($event) || 0) / D || undefined })">
-      <label>steps</label><input type="number" step="1" min="1" :value="stairsSteps(state.scene, stairs)" :placeholder="`auto: ${stairsSteps(state.scene, { ...stairs, steps: undefined })}`" title="empty: about 18 cm a step" @change="A.setStairs(sel.i, { steps: $event.target.value === '' ? undefined : Math.max(1, Math.round(num($event) || 1)) })">
-      <label>wide</label><input type="number" step="0.05" min="0.3" :value="stairs.width || 0.9" @change="A.setStairs(sel.i, { width: num($event) })">
-      <label>long</label><input type="number" step="0.05" min="0.3" :value="stairs.length || 3" @change="A.setStairs(sel.i, { length: num($event) })">
-      <label>up</label><input type="number" step="0.05" min="0.1" :value="r2(stairsRise(state.scene, stairs))" :disabled="stairsHow(stairs) !== 'own'" title="how high they go (m)" @change="A.setStairs(sel.i, { rise: num($event) })">
     </div>
-    <div class="grid">
-      <label title="Straight; L: a landing and a turn; U: a landing and back beside it; spiral: round a pole (x, z: its middle)">Shape</label>
-      <select :value="stairs.shape || 'straight'" @change="A.setStairs(sel.i, { shape: $event.target.value === 'straight' ? undefined : $event.target.value }, 'the stairs: their shape')">
-        <option value="straight">▮ Straight</option><option value="L">⌐ L, with a landing</option><option value="U">∩ U, with a landing</option><option value="spiral">Spiral</option>
-      </select>
-      <template v-if="stairs.shape && stairs.shape !== 'straight'">
-        <label>Turning</label><select :value="stairs.side || 'right'" @change="A.setStairs(sel.i, { side: $event.target.value === 'right' ? undefined : 'left' })"><option value="right">to the right</option><option value="left">to the left</option></select>
-      </template>
-      <template v-if="stairs.shape === 'L' || stairs.shape === 'U'">
-        <label title="The run after the landing">Then</label><input type="number" step="0.05" min="0.3" :value="stairs.length2 ?? stairs.length ?? 2" @change="A.setStairs(sel.i, { length2: num($event) })">
-      </template>
-      <template v-if="stairs.shape === 'U'">
-        <label title="Between the two runs">Gap</label><input type="number" step="0.05" min="0" :value="stairs.gap ?? 0.1" @change="A.setStairs(sel.i, { gap: num($event) })">
-      </template>
-      <template v-if="stairs.shape === 'spiral'">
-        <label title="How far round it goes (degrees)">Round</label><input type="number" step="15" min="90" :value="stairs.angle ?? 300" @change="A.setStairs(sel.i, { angle: num($event) })">
-      </template>
-      <label>Railings</label><select :value="stairs.railing || 'both'" @change="A.setStairs(sel.i, { railing: $event.target.value === 'both' ? undefined : $event.target.value })"><option value="both">both sides</option><option value="outside">the outside</option><option value="none">none</option></select>
-      <label title="Walking points up their middle, joined to the floors at the foot and the top (off: the paths you drew)">Walking</label>
-      <input type="checkbox" class="check" :checked="stairs.walk !== false" @change="A.setStairs(sel.i, { walk: $event.target.checked ? undefined : false })">
-    </div>
-    <div class="grid">
-      <label title="Up to a floor: they follow it if it moves">Up to</label>
-      <select :value="stairsHow(stairs)" @change="A.setStairs(sel.i, $event.target.value === 'own' ? { rise: r2(stairsRise(state.scene, stairs)), to: undefined } : $event.target.value === 'auto' ? { rise: undefined, to: undefined } : { to: $event.target.value, rise: undefined })">
-        <option value="auto">Auto: {{ floorAboveLabel(stairs) }}</option>
-        <option v-for="f in above(stairs)" :key="f.id" :value="f.id">{{ f.label }}</option>
-        <option value="own">Their own height</option>
-      </select>
-    </div>
-    <div class="grid">
-      <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(stairs)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
-      <label>Made of</label><MaterialPick :value="stairs.material || ''" none="— a colour" :tint="stairs.color || ''" @pick="setStairsMaterial" />
-      <label>{{ stairs.material ? "Tint" : "Colour" }}</label><input type="color" :value="stairs.color || '#C9A27A'" @change="A.setStairs(sel.i, { color: $event.target.value.toUpperCase() })">
-    </div>
-    <p class="hint pad">x, z: the foot of the first step; they go up away from it. Drag the arrows to move them, <kbd>R</kbd> to turn them.
-      Each step {{ Math.round((stairsRise(state.scene, stairs) / stairsSteps(state.scene, stairs)) * 100) }} cm high, {{ Math.round(((stairs.length || 3) / stairsSteps(state.scene, stairs)) * 100) }} cm deep.</p>
-    <div class="actions"><button class="btn danger" title="Del" @click="A.removeStairs(sel.i)"><Icon name="trash" /> Delete the stairs</button></div>
+    <div class="keys pad"><span class="sp" /><button class="btn small danger" title="Delete the stairs (Del)" aria-label="Delete the stairs" @click="A.removeStairs(sel.i)"><Icon name="trash" /></button></div>
   </template>
 
-  <!-- a room -->
+  <!-- ── a fence ── -->
   <template v-else-if="fence">
     <h2><Icon :name="FENCE_KINDS[fence.kind || 'railing'].icon" /> {{ FENCE_KINDS[fence.kind || 'railing'].label }} {{ sel.i + 1 }} <small class="kind">{{ fenceLength.toFixed(1) }} m · {{ fence.points.length }} points</small></h2>
-    <div class="grid">
-      <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(fence)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
-      <label>Kind</label><select :value="fence.kind || 'railing'" @change="A.setFence(sel.i, { kind: $event.target.value })"><option v-for="(k, id) in FENCE_KINDS" :key="id" :value="id">{{ k.emoji }} {{ k.label }}</option></select>
-      <label>High</label><input type="number" step="0.05" min="0.2" :value="fence.height ?? FENCE_KINDS[fence.kind || 'railing'].height" @change="A.setFence(sel.i, { height: num($event) })">
-      <label>Colour</label><input type="color" :value="fence.color || FENCE_KINDS[fence.kind || 'railing'].color" @change="A.setFence(sel.i, { color: $event.target.value.toUpperCase() })">
+    <ArchScope :sel="sel" />
+    <div class="ctl">
+      <div v-if="floors.length > 1" class="r"><span class="l">Floor</span><Seg :value="floorOf(fence)" :options="floorOpts" label="Floor" @change="(id) => A.moveToFloor(sel, id)" /></div>
+      <div class="r col"><span class="l">Kind</span><Seg :value="fence.kind || 'railing'" :options="FENCE_OPTS" label="Kind" @change="(v) => A.setFence(sel.i, { kind: v })" /></div>
+      <div class="r"><span class="l">High</span><Fader :value="fence.height ?? FENCE_KINDS[fence.kind || 'railing'].height" :min="0.2" :max="3" :step="0.05" unit="m" label="High" @change="(v) => A.setFence(sel.i, { height: v })" /></div>
+      <div class="r"><span class="l">Colour</span><Swatches :value="fence.color || FENCE_KINDS[fence.kind || 'railing'].color" :palette="P.fence" label="Fence colour" @change="(c) => A.setFence(sel.i, { color: c })" /></div>
     </div>
     <h2>Gates <small class="kind">they open like doors: world.door(name)</small></h2>
-    <div v-for="(g, j) in fence.gates || []" :key="j" class="opening">
-      <div class="line nums">
-        <label>at</label><input type="number" step="0.1" min="0" :value="g.at" @change="A.setGate(sel.i, j, { at: num($event) })">
-        <label>wide</label><input type="number" step="0.1" min="0.3" :value="g.width ?? 1" @change="A.setGate(sel.i, j, { width: num($event) })">
-        <button class="x" title="Take it out" @click="A.removeGate(sel.i, j)"><Icon name="x" /></button>
-      </div>
-      <div class="line more">
-        <input type="text" :value="g.name || ''" :placeholder="`fence${sel.i}.${j}`" title="Its name (world.door(name))" @change="A.setGate(sel.i, j, { name: $event.target.value.trim().replace(/[^\w-]/g, '') || undefined })">
-        <label class="chk"><input type="checkbox" :checked="!!g.auto" @change="A.setGate(sel.i, j, { auto: $event.target.checked })">by itself</label>
-        <button class="mini" title="Opens the other way" @click="A.setGate(sel.i, j, { swing: g.swing === 'right' ? undefined : 'right' })"><Icon name="move-vertical" /> side</button>
-      </div>
+    <div v-for="(g, j) in fence.gates || []" :key="j" class="card">
+      <div class="r"><span class="l">Where</span><Fader :value="g.at" :min="0" :max="Number(fenceLength.toFixed(1))" :step="0.1" unit="m" label="Where along it" @change="(v) => A.setGate(sel.i, j, { at: v })" /><button class="x" title="Take it out" aria-label="Take it out" @click="A.removeGate(sel.i, j)"><Icon name="x" :size="13" /></button></div>
+      <div class="r"><span class="l">Wide</span><Fader look="slot" :value="g.width ?? 1" :min="0.3" :max="4" :step="0.1" unit="m" color="#FFD23F" label="Wide" @change="(v) => A.setGate(sel.i, j, { width: v })" /></div>
+      <div class="r"><Toggle :value="!!g.auto" label="By itself" @change="(v) => A.setGate(sel.i, j, { auto: v })" /><button class="mini" :class="{ on: g.swing === 'right' }" :aria-pressed="g.swing === 'right'" title="Opens the other way" @click="A.setGate(sel.i, j, { swing: g.swing === 'right' ? undefined : 'right' })"><Icon name="move-vertical" :size="12" /> Side</button><input type="text" :value="g.name || ''" :placeholder="`fence${sel.i}.${j}`" title="Its name (world.door(name))" @change="A.setGate(sel.i, j, { name: $event.target.value.trim().replace(/[^\w-]/g, '') || undefined })"></div>
     </div>
-    <div class="actions">
-      <button class="btn" :title="sel.k !== undefined ? 'At the point picked' : 'In the middle of it'" @click="A.addGate(sel.i, sel.k !== undefined ? fenceAlong(sel.k) : fenceLength / 2)"><Icon name="plus" /> A gate</button>
-      <button class="btn" @click="A.addFencePoint(sel.i)"><Icon name="plus" /> A point at the end</button>
-      <button v-if="sel.k !== undefined" class="btn danger" @click="A.removeFencePoint(sel.i, sel.k)"><Icon name="x" /> This point</button>
-      <button class="btn danger" title="Del" @click="A.removeFence(sel.i)"><Icon name="trash" /> Delete it</button>
+    <div class="keys pad">
+      <button class="btn small" :title="sel.k !== undefined ? 'At the point picked' : 'In the middle of it'" @click="A.addGate(sel.i, sel.k !== undefined ? fenceAlong(sel.k) : fenceLength / 2)"><Icon name="plus" /> Gate</button>
+      <button class="btn small" @click="A.addFencePoint(sel.i)"><Icon name="plus" /> Point at the end</button>
+      <button v-if="sel.k !== undefined" class="btn small danger" @click="A.removeFencePoint(sel.i, sel.k)"><Icon name="x" /> This point</button>
+      <span class="sp" /><button class="btn small danger" title="Delete it (Del)" aria-label="Delete it" @click="A.removeFence(sel.i)"><Icon name="trash" /></button>
     </div>
   </template>
+
+  <!-- ── a road ── -->
   <template v-else-if="road">
     <h2><Icon :name="roadKind(road).icon" /> Road {{ sel.i + 1 }} <small class="kind">{{ roadKind(road).label.toLowerCase() }} · {{ roadLength.toFixed(1) }} m · {{ road.points.length }} points</small></h2>
-    <div class="grid">
-      <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(road)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
-      <label>Kind</label>
-      <select :value="road.kind || 'walkway'" @change="A.setRoad(sel.i, { kind: $event.target.value }, 'a road: what it is')"><option v-for="(k, id) in ROAD_KINDS" :key="id" :value="id">{{ k.emoji }} {{ k.label }}</option></select>
-      <label title="How wide it is everywhere (its points' own widths go)">Wide</label>
-      <input type="number" step="0.1" min="0.3" :value="road.widths ? '' : roadWidthAt(road, 0)" :placeholder="road.widths ? 'its points say' : ''" @change="A.setRoadWidth(sel.i, null, num($event))">
+    <ArchScope :sel="sel" />
+    <div class="ctl">
+      <div v-if="floors.length > 1" class="r"><span class="l">Floor</span><Seg :value="floorOf(road)" :options="floorOpts" label="Floor" @change="(id) => A.moveToFloor(sel, id)" /></div>
+      <div class="r col"><span class="l">Kind</span><Seg :value="road.kind || 'walkway'" :options="ROAD_OPTS" label="Kind" @change="(v) => A.setRoad(sel.i, { kind: v }, 'a road: what it is')" /></div>
+      <div class="r"><span class="l" title="How wide it is everywhere (its points' own widths go)">Wide</span><Fader :value="roadWidthAt(road, 0)" :min="0.3" :max="12" :step="0.1" unit="m" label="Wide" @change="(v) => A.setRoadWidth(sel.i, null, v)" /></div>
       <template v-if="sel.k !== undefined">
-        <label :title="`How wide it is at point ${sel.k + 1}: it goes from one width to the next bit by bit`">At point {{ sel.k + 1 }}</label>
-        <input type="number" step="0.1" min="0.3" :value="roadWidthAt(road, sel.k)" @change="A.setRoadWidth(sel.i, sel.k, num($event))">
-        <label title="How high the road is at this point (m): it slopes from one point to the next. Empty: on the ground (an island's hills) or its floor">Height</label>
-        <input type="number" step="0.05" :value="road.points[sel.k][2] ?? ''" placeholder="on the ground" @change="A.moveRoadPoint(sel.i, sel.k, { x: road.points[sel.k][0], z: road.points[sel.k][1], y: $event.target.value === '' ? null : num($event) })">
+        <div class="r"><span class="l" :title="`How wide it is at point ${sel.k + 1}`">Here wide</span><Fader :value="roadWidthAt(road, sel.k)" :min="0.3" :max="12" :step="0.1" unit="m" color="#FFD23F" label="Wide here" @change="(v) => A.setRoadWidth(sel.i, sel.k, v)" /></div>
+        <div class="r"><span class="l" title="How high the road is at this point: it slopes from one point to the next">Here up</span><Fader :value="road.points[sel.k][2] ?? 0" :min="-5" :max="10" :step="0.05" unit="m" color="#B98CFF" label="Height here" @change="(v) => A.moveRoadPoint(sel.i, sel.k, { x: road.points[sel.k][0], z: road.points[sel.k][1], y: v })" /><button v-if="road.points[sel.k][2] != null" class="mini" title="On the ground again" @click="A.moveRoadPoint(sel.i, sel.k, { x: road.points[sel.k][0], z: road.points[sel.k][1], y: null })"><Icon name="rotate-ccw" :size="12" /></button></div>
       </template>
+      <div class="r"><span class="l" title="The whole scene: which side cars keep to">Cars keep</span><Seg :value="state.scene.driveOn || 'right'" :options="DRIVE" label="Cars keep" @change="(v) => A.setDriveOn(v)" /></div>
     </div>
     <h2>Lanes <small class="kind">{{ road.lanes ? "its own" : `the usual for a ${roadKind(road).label.toLowerCase()}` }}</small></h2>
-    <div v-for="(l, j) in lanesNow" :key="j" class="lane">
-      <input type="number" step="0.1" min="-1" max="1" :value="l.at ?? 0" title="Where across it: -1 its left edge, 0 the middle, 1 its right edge (going the way its points go)" @change="setLane(j, { at: Math.max(-1, Math.min(1, num($event) ?? 0)) })">
-      <label class="kerb" title="On the kerb: a sidewalk, just past its edge"><input type="checkbox" :checked="!!l.kerb" @change="setLane(j, { kerb: $event.target.checked })">kerb</label>
-      <button v-for="u in LANE_USES" :key="u" class="use" :class="{ on: (l.use || ['walk', 'run', 'cycle']).includes(u) }" :title="u" @click="toggleUse(j, u)">{{ USE_ICON[u] }}</button>
-      <select :value="l.way || ''" title="Which way: both, or one way (a car's lane)" @change="setLane(j, { way: $event.target.value || undefined })"><option value="">both</option><option value="on">on</option><option value="back">back</option></select>
-      <button class="x" title="Take it away" :disabled="lanesNow.length < 2" @click="dropLane(j)"><Icon name="x" /></button>
+    <div v-for="(l, j) in lanesNow" :key="j" class="card">
+      <div class="r"><span class="l" title="Where across it: its left edge … the middle … its right edge (going the way its points go)">Across</span><Fader :value="l.at ?? 0" :min="-1" :max="1" :step="0.05" label="Across" @change="(v) => setLane(j, { at: v })" /><button class="x" title="Take it away" aria-label="Take it away" :disabled="lanesNow.length < 2" @click="dropLane(j)"><Icon name="x" :size="13" /></button></div>
+      <div class="r">
+        <span class="keys"><button v-for="u in LANE_USES" :key="u" class="mini" :class="{ on: (l.use || ['walk', 'run', 'cycle']).includes(u) }" :aria-pressed="(l.use || ['walk', 'run', 'cycle']).includes(u)" :title="u" @click="toggleUse(j, u)"><Icon :name="USE_ICON[u]" :size="13" /></button></span>
+        <Seg compact :value="l.way || ''" :options="[{ id: '', icon: 'arrow-left-right', tip: 'Both ways' }, { id: 'on', icon: 'arrow-right', tip: 'One way: on' }, { id: 'back', icon: 'arrow-left', tip: 'One way: back' }]" label="Which way" @change="(v) => setLane(j, { way: v || undefined })" />
+        <Toggle :value="!!l.kerb" label="Kerb" tip="On the kerb: a sidewalk, just past its edge" @change="(v) => setLane(j, { kerb: v })" />
+      </div>
     </div>
-    <div class="actions"><button class="btn" @click="addLane"><Icon name="plus" /> A lane</button><button v-if="road.lanes" class="btn" @click="A.setRoadLanes(sel.i, null)"><Icon name="rotate-ccw" /> The usual lanes</button></div>
-    <h2>Crossings <small class="kind">{{ road.crossings ? "its own" : crossingsNow.length ? "one at each end" : "none: no sidewalks either side" }}</small></h2>
-    <div class="grid">
-      <template v-for="(d, j) in crossingsNow" :key="j">
-        <label><Icon name="footprints" /> at {{ d }} m</label>
-        <button class="x" title="No crossing here" @click="A.setRoadCrossings(sel.i, crossingsNow.filter((_, q) => q !== j))"><Icon name="x" /> Take it away</button>
-      </template>
-      <label><Icon name="plus" /> One at</label><input type="number" step="0.5" min="0" :placeholder="`m along it (0 … ${lengthOf(road).toFixed(1)})`" @change="addCrossing">
+    <div class="keys pad"><button class="btn small" @click="addLane"><Icon name="plus" /> Lane</button><button v-if="road.lanes" class="btn small" @click="A.setRoadLanes(sel.i, null)"><Icon name="rotate-ccw" /> The usual lanes</button></div>
+    <h2>Crossings <small class="kind">{{ road.crossings ? "its own" : crossingsNow.length ? "one at each end" : "none" }}</small></h2>
+    <div class="ctl">
+      <div v-for="(d, j) in crossingsNow" :key="j" class="r"><span class="l"><Icon name="footprints" /> {{ d }} m</span><button class="mini" title="No crossing here" @click="A.setRoadCrossings(sel.i, crossingsNow.filter((_, q) => q !== j))"><Icon name="x" :size="12" /> Take it away</button></div>
+      <div class="r"><span class="l"><Icon name="plus" /> One at</span><input type="number" step="0.5" min="0" :placeholder="`m along it (0 … ${lengthOf(road).toFixed(1)})`" @change="addCrossing"></div>
     </div>
-    <div v-if="road.crossings" class="actions"><button class="btn" @click="A.setRoadCrossings(sel.i, null)"><Icon name="rotate-ccw" /> One at each end</button></div>
-    <div class="grid">
-      <label title="The whole scene: which side cars keep to (a world says its own)">Cars keep</label>
-      <select :value="state.scene.driveOn || 'right'" @change="A.setDriveOn($event.target.value)"><option value="right">to the right</option><option value="left">to the left</option></select>
+    <div class="keys pad">
+      <button v-if="road.crossings" class="btn small" @click="A.setRoadCrossings(sel.i, null)"><Icon name="rotate-ccw" /> One at each end</button>
+      <button class="btn small" @click="A.addRoadPoint(sel.i)"><Icon name="plus" /> Point at the end</button>
+      <button v-if="sel.k !== undefined && sel.k < road.points.length - 1" class="btn small" @click="A.addRoadPoint(sel.i, sel.k)"><Icon name="plus" /> One after this</button>
+      <button v-if="sel.k !== undefined" class="btn small danger" @click="A.removeRoadPoint(sel.i, sel.k)"><Icon name="x" /> This point</button>
+      <span class="sp" /><button class="btn small danger" title="Delete the road (Del)" aria-label="Delete the road" @click="A.removeRoad(sel.i)"><Icon name="trash" /></button>
     </div>
-    <p class="hint pad">Drag the arrows to move it all; click a point's dot (green: where it starts) to move that one (up and down too:
-      a road climbs and goes down, sloping from point to point), or to make it wider there: a walkway can widen into a small road.
-      Its ends join the walking points near them.<span v-if="roadSlope"> Steepest: {{ roadSlope }} %.</span></p>
-    <div class="actions">
-      <button class="btn" @click="A.addRoadPoint(sel.i)"><Icon name="plus" /> A point at the end</button>
-      <button v-if="sel.k !== undefined && sel.k < road.points.length - 1" class="btn" @click="A.addRoadPoint(sel.i, sel.k)"><Icon name="plus" /> One after this</button>
-      <button v-if="sel.k !== undefined" class="btn danger" @click="A.removeRoadPoint(sel.i, sel.k)"><Icon name="x" /> This point</button>
-      <button class="btn danger" title="Del" @click="A.removeRoad(sel.i)"><Icon name="trash" /> Delete the road</button>
-    </div>
+    <p v-if="roadSlope" class="hint pad">Steepest: {{ roadSlope }} %.</p>
   </template>
+
+  <!-- ── a floor with no room ── -->
   <template v-else-if="slab">
     <h2><Icon name="square-dashed" /> Floor {{ sel.i + 1 }} <small class="kind">no room: a landing, a terrace</small></h2>
-    <div class="grid">
-      <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(slab)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
-      <label>Colour</label><input type="color" :value="slab.color || state.scene.wallStyle?.slab || '#D2C6B6'" @change="A.setSlab(sel.i, { color: $event.target.value.toUpperCase() })">
+    <ArchScope :sel="sel" />
+    <div class="ctl">
+      <div class="r"><span class="l" title="Off: it isn't drawn, but its shadows stay (the sun's and the lamps'), and clicks go through it">Seen</span><Toggle :value="slab.invisible !== true" :label="slab.invisible ? 'Hidden, its shadow stays' : 'Drawn'" tip="Off: not drawn, its shadow stays (the sun's and the lamps'); pick it again in the outliner" @change="(v) => A.setSlab(sel.i, { invisible: v ? undefined : true }, v ? 'a floor: seen again' : 'a floor: hidden, its shadow kept')" /></div>
+      <div v-if="floors.length > 1" class="r"><span class="l">Floor</span><Seg :value="floorOf(slab)" :options="floorOpts" label="Floor" @change="(id) => A.moveToFloor(sel, id)" /></div>
+      <div class="r"><span class="l">Wide</span><Fader :value="slab.rect[2]" :min="0.2" :max="20" :step="0.05" unit="m" label="Wide" @change="(v) => setSlabRect(2, { target: { value: v } })" /></div>
+      <div class="r"><span class="l">Deep</span><Fader :value="slab.rect[3]" :min="0.2" :max="20" :step="0.05" unit="m" label="Deep" @change="(v) => setSlabRect(3, { target: { value: v } })" /></div>
+      <div class="r"><span class="l">Colour</span><Swatches :value="slab.color || state.scene.wallStyle?.slab || '#D2C6B6'" :palette="P.stone" label="Floor colour" @change="(c) => A.setSlab(sel.i, { color: c })" /></div>
     </div>
-    <h2>Where · how big</h2>
+    <h2>Its corner <small class="kind">nearest the plan's 0, 0</small></h2>
     <div class="grid xyz">
       <label>x</label><input type="number" step="0.05" :value="slab.rect[0]" @change="setSlabRect(0, $event)">
       <label>z</label><input type="number" step="0.05" :value="slab.rect[1]" @change="setSlabRect(1, $event)">
-      <label>wide</label><input type="number" step="0.05" min="0.2" :value="slab.rect[2]" @change="setSlabRect(2, $event)">
-      <label>deep</label><input type="number" step="0.05" min="0.2" :value="slab.rect[3]" @change="setSlabRect(3, $event)">
     </div>
-    <p class="hint pad">x, z: its corner nearest the plan's 0, 0 (wide along x, deep along z). Drag the arrows to move it.</p>
-    <div class="actions"><button class="btn danger" title="Del" @click="A.removeSlab(sel.i)"><Icon name="trash" /> Delete this floor</button></div>
+    <div class="keys pad"><span class="sp" /><button class="btn small danger" title="Delete this floor (Del)" aria-label="Delete this floor" @click="A.removeSlab(sel.i)"><Icon name="trash" /></button></div>
   </template>
+
+  <!-- ── a room ── -->
   <template v-else-if="room">
     <h2><Icon name="box" /> {{ room.label || sel.id }} <small class="kind">a room</small></h2>
-    <div class="grid">
-      <template v-if="floors.length > 1"><label>Floor</label><select :value="floorOf(room)" @change="A.moveToFloor(sel, $event.target.value)"><option v-for="f in floors" :key="f.id" :value="f.id">{{ f.label }}</option></select></template>
-      <label>Id</label><input type="text" :value="sel.id" title="the app finds the room by it (to-dos, shopping lists…)" @change="A.renameRoom(sel.id, $event.target.value.trim())">
-      <label>Name</label><input type="text" :value="room.label" @change="A.setRoom(sel.id, { label: $event.target.value })">
-      <label>Floor</label><MaterialPick :value="room.material || ''" none="— a colour (planks)" :tint="room.floor || ''" @pick="setFloorMaterial" />
-      <label>{{ room.material ? "Tint" : "Colour" }}</label><input type="color" :value="room.floor || '#D8B48A'" @change="A.setRoom(sel.id, { floor: $event.target.value.toUpperCase() })">
-      <template v-if="!room.material"><label>Pattern</label><select :value="patternOf(room)" @change="A.setRoom(sel.id, { pattern: $event.target.value === 'planks' ? undefined : $event.target.value, tiles: undefined }, `${sel.id}: its floor's pattern`)"><option v-for="[id, label] in PATTERNS" :key="id" :value="id">{{ label }}</option></select></template>
+    <ArchScope :sel="sel" />
+    <div class="ctl">
+      <div v-if="floors.length > 1" class="r"><span class="l">Floor</span><Seg :value="floorOf(room)" :options="floorOpts" label="Floor" @change="(id) => A.moveToFloor(sel, id)" /></div>
+      <div class="r"><span class="l">Name</span><input type="text" :value="room.label" @change="A.setRoom(sel.id, { label: $event.target.value })"></div>
+      <div class="r"><span class="l" title="The app finds the room by it (to-dos, shopping lists…)">Id</span><input type="text" :value="sel.id" @change="A.renameRoom(sel.id, $event.target.value.trim())"></div>
     </div>
-    <h2>Its walls <small class="kind">the sides that look into it</small></h2>
-    <div class="grid">
-      <label>Made of</label><MaterialPick :value="room.wall?.material || ''" none="— paint" :tint="room.wall?.color || ''" @pick="setRoomWallMaterial" />
-      <label>{{ room.wall?.material ? "Tint" : "Colour" }}</label>
-      <span class="row2"><input type="color" :value="room.wall?.color || state.scene.wallStyle?.color || '#F3EEE6'" @change="setRoomWall({ color: $event.target.value.toUpperCase() })"><button v-if="room.wall" class="link" @click="A.setRoom(sel.id, { wall: undefined })"><Icon name="rotate-ccw" /> as the others</button></span>
-      <label title="A strip along the bottom of its walls (not across a door)">Skirting</label>
-      <span class="row2"><input type="checkbox" class="check" :checked="!!room.skirting" @change="A.setRoom(sel.id, { skirting: $event.target.checked })"><input v-if="room.skirting" type="color" :value="typeof room.skirting === 'string' ? room.skirting : '#F4F1EA'" @change="A.setRoom(sel.id, { skirting: $event.target.value.toUpperCase() })"></span>
-      <label title="Over it, at the top of its walls: seen with the walls up (the view's header)">Ceiling</label>
-      <span class="row2"><input type="checkbox" class="check" :checked="!!room.ceiling" @change="A.setRoom(sel.id, { ceiling: $event.target.checked })"><input v-if="room.ceiling" type="color" :value="typeof room.ceiling === 'string' ? room.ceiling : '#F7F5F0'" @change="A.setRoom(sel.id, { ceiling: $event.target.value.toUpperCase() })"></span>
+    <h2><Icon name="grid-3x3" /> Its floor</h2>
+    <div class="ctl">
+      <div class="r"><span class="l">Made of</span><MaterialPick :value="room.material || ''" none="— a colour (planks)" :tint="room.floor || ''" @pick="setFloorMaterial" /></div>
+      <div v-if="!room.material" class="r"><span class="l">Pattern</span><Seg compact :value="patternOf(room)" :options="PATTERN_OPTS" label="Pattern" @change="(v) => A.setRoom(sel.id, { pattern: v === 'planks' ? undefined : v, tiles: undefined }, `${sel.id}: its floor's pattern`)" /></div>
+      <div class="r"><span class="l">{{ room.material ? "Tint" : "Colour" }}</span><Swatches :value="room.floor || '#D8B48A'" :palette="P.wood" label="Floor colour" @change="(c) => A.setRoom(sel.id, { floor: c })" /></div>
     </div>
-    <template v-if="room.points">
-      <h2>Its outline <small class="kind">{{ room.points.length }} corners · {{ polygonArea(room.points).toFixed(1) }} m²</small></h2>
-      <p class="hint pad">Drag the arrows to move it; click a corner's dot to move that corner (it lines up with the other rooms').</p>
+    <h2><Icon name="paint-roller" /> Its walls <small class="kind">the sides that look into it</small></h2>
+    <div class="ctl">
+      <div class="r"><span class="l">Made of</span><MaterialPick :value="room.wall?.material || ''" none="— paint" :tint="room.wall?.color || ''" @pick="setRoomWallMaterial" /></div>
+      <div class="r"><span class="l">{{ room.wall?.material ? "Tint" : "Paint" }}</span><Swatches :value="room.wall?.color || state.scene.wallStyle?.color || '#F3EEE6'" :palette="P.paint" label="Wall colour" @change="(c) => setRoomWall({ color: c })" /><button v-if="room.wall" class="mini" title="As the other rooms" @click="A.setRoom(sel.id, { wall: undefined })"><Icon name="rotate-ccw" :size="12" /></button></div>
+      <div class="r"><span class="l" /><Toggle :value="!!room.skirting" label="Skirting" tip="A strip along the bottom of its walls (not across a door)" @change="(v) => A.setRoom(sel.id, { skirting: v })" /></div>
+      <div v-if="room.skirting" class="r"><span class="l" /><Swatches :value="typeof room.skirting === 'string' ? room.skirting : '#F4F1EA'" :palette="P.white" label="Skirting colour" @change="(c) => A.setRoom(sel.id, { skirting: c })" /></div>
+      <div class="r"><span class="l" /><Toggle :value="!!room.ceiling" label="Ceiling" tip="Over it, at the top of its walls: seen with the walls up" @change="(v) => A.setRoom(sel.id, { ceiling: v })" /></div>
+      <div v-if="room.ceiling" class="r"><span class="l" /><Swatches :value="typeof room.ceiling === 'string' ? room.ceiling : '#F7F5F0'" :palette="P.white" label="Ceiling colour" @change="(c) => A.setRoom(sel.id, { ceiling: c })" /></div>
+    </div>
+    <template v-if="!room.points">
+      <h2>Where · how big</h2>
+      <div class="ctl">
+        <div class="r"><span class="l">Wide</span><Fader :value="room.rect[2]" :min="0.5" :max="20" :step="0.05" unit="m" label="Wide" @change="(v) => setRect(2, { target: { value: v } })" /></div>
+        <div class="r"><span class="l">Deep</span><Fader :value="room.rect[3]" :min="0.5" :max="20" :step="0.05" unit="m" label="Deep" @change="(v) => setRect(3, { target: { value: v } })" /></div>
+      </div>
+      <div class="grid xyz">
+        <label>x</label><input type="number" step="0.05" :value="room.rect[0]" @change="setRect(0, $event)">
+        <label>z</label><input type="number" step="0.05" :value="room.rect[1]" @change="setRect(1, $event)">
+      </div>
     </template>
-    <template v-else>
-    <h2>Where · how big</h2>
-    <div class="grid xyz">
-      <label>x</label><input type="number" step="0.05" :value="room.rect[0]" @change="setRect(0, $event)">
-      <label>z</label><input type="number" step="0.05" :value="room.rect[1]" @change="setRect(1, $event)">
-      <label>wide</label><input type="number" step="0.05" min="0.2" :value="room.rect[2]" @change="setRect(2, $event)">
-      <label>deep</label><input type="number" step="0.05" min="0.2" :value="room.rect[3]" @change="setRect(3, $event)">
-    </div>
-    <p class="hint pad">x, z: its corner nearest the plan's 0, 0 (wide along x, deep along z). Drag the arrows to move it, a handle on an
-      edge to stretch it (it lines up with the other rooms').</p>
-    </template>
-    <div class="actions">
-      <button class="btn" title="Inside walls along its sides, where there are none" @click="A.wallsRoundRoom(sel.id)"><Icon name="brick-wall" /> Walls round it</button>
-      <button class="btn danger" title="Del" @click="A.removeRoom(sel.id)"><Icon name="trash" /> Delete the room</button>
+    <p v-else class="hint pad">{{ room.points.length }} corners: click a corner's dot in the view to move it.</p>
+    <div class="keys pad">
+      <button class="btn small" title="Inside walls along its sides, where there are none" @click="A.wallsRoundRoom(sel.id)"><Icon name="brick-wall" /> Walls round it</button>
+      <span class="sp" /><button class="btn small danger" title="Delete the room (Del)" aria-label="Delete the room" @click="A.removeRoom(sel.id)"><Icon name="trash" /></button>
     </div>
   </template>
 </template>
@@ -483,31 +445,31 @@ const bad = (o) => o.to <= o.from || o.from < 0 || o.to > len.value + 0.01;
 .grid label { font-weight: 600; font-size: 12px; color: var(--ink-2); }
 .a { color: var(--good) !important; }
 .b { color: var(--red) !important; }
-.check { justify-self: start; }
 .pad { padding: 0 12px; margin: 6px 0; }
-.link { border: 0; background: none; color: var(--accent); font-weight: 700; padding: 0; cursor: pointer; }
-.opening { margin: 4px 12px; padding: 6px; border-radius: 4px; border: 1px solid var(--line); cursor: pointer; display: grid; gap: 5px; }
-.opening .line { display: flex; gap: 6px; align-items: center; }
-.opening .line select { width: auto; }
-.opening .line small { color: var(--ink-2); margin-left: auto; }
-.opening .nums input { min-width: 0; flex: 1; }
-.opening.on { border-color: var(--accent); background: var(--accent-soft); }
-.opening.bad { border-color: var(--red); }
-.opening label { font-size: 11px; color: var(--ink-2); }
-.opening .x { border: 0; background: none; color: var(--ink-2); cursor: pointer; }
-.actions { display: flex; gap: 8px; padding: 14px 12px 0; flex-wrap: wrap; }
-.row2 { display: flex; align-items: center; gap: 6px; }
-.opening .more { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 2px; }
-.opening .more .mini { font-size: 11px; padding: 1px 6px; }
-.opening .more .chk { display: flex; align-items: center; gap: 3px; font-size: 12px; }
-.opening .more input[type=range] { flex: 1; min-width: 60px; }
-.opening .more input[type=text] { flex: 1; }
-/* :road: a road's lanes: where across, on the kerb, who uses it, which way */
-.lane { display: flex; align-items: center; gap: 2px; padding: 2px 4px 2px 8px; font-size: 12px; }
-.lane input[type=number] { flex: none; width: 46px; padding: 2px 3px; }
-.lane .kerb { display: flex; align-items: center; gap: 1px; font-size: 10px; flex: none; }
-.lane .use { flex: none; padding: 0 1px; border: 1px solid transparent; border-radius: 4px; background: none; opacity: 0.3; cursor: pointer; font-size: 13px; }
-.lane .use.on { opacity: 1; border-color: var(--line-2); background: var(--panel-2); }
-.lane select { flex: none; width: 52px; padding: 1px; font-size: 11px; }
-.lane .x { flex: none; padding: 0 4px; }
+/* the controls: a row each, a label on the left */
+.ctl { display: grid; gap: 8px; padding: 2px 12px 8px; }
+.r { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.r > :not(.l):not(.x):not(.mini):not(svg) { flex: 1; min-width: 0; }
+.r.col { align-items: flex-start; }
+.r.col .l { padding-top: 7px; }
+.l { flex: none; width: 62px; font-size: 11px; font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.keys { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.keys.pad { margin: 8px 0 4px; }
+.sp { flex: 1; }
+.mini { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 24px; padding: 0 8px; border: 0; border-radius: 7px; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); font-size: 10.5px; font-weight: 600; cursor: pointer; }
+.mini.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
+.knobs { display: flex; justify-content: space-around; align-items: flex-start; gap: 8px; padding: 2px 0; }
+.kn { display: grid; justify-items: center; gap: 4px; }
+.sub { font-size: 10.5px; font-weight: 600; color: var(--ink-2); }
+.door { align-items: flex-start; }
+.door .stack { display: grid; gap: 8px; }
+/* a door, a window, a gate, a lane: a card each */
+.card { display: grid; gap: 8px; margin: 4px 12px; padding: 8px; border-radius: 10px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); cursor: pointer; }
+.card.on { box-shadow: inset 0 0 0 1.5px var(--active); }
+.card.bad { box-shadow: inset 0 0 0 1.5px var(--red); }
+.card .nums label { flex: none; font-size: 11px; color: var(--ink-2); }
+.card .nums input { flex: 1; min-width: 0; }
+.x { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink-2); cursor: pointer; }
+.x:hover { color: var(--red); }
+.btn.small { padding: 3px 9px; font-size: 10.5px; }
 </style>

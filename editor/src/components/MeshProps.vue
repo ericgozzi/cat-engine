@@ -102,7 +102,7 @@ const share = () => { const label = prompt("A name for the shared mesh (every as
 .row .btn { padding: 3px 8px; font-size: 12px; }
 .seg { display: inline-flex; background: var(--panel-3); border-radius: 4px; padding: 2px; justify-self: start; }
 .seg button { border: 0; background: none; padding: 2px 8px; border-radius: 4px; font-weight: 600; cursor: pointer; color: var(--ink-2); white-space: nowrap; font-size: 12px; }
-.seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line-2); }
+.seg button.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
 .check { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .check small { color: var(--ink-2); }
 .grid { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 4px 8px; align-items: center; }

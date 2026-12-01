@@ -38,3 +38,7 @@ h2 { margin: 0 0 8px; font-size: 11px; font-weight: 700; letter-spacing: .06em; 
 .link { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; }
 code { font: 11.5px "JetBrains Mono", Consolas, monospace; background: var(--panel); padding: 1px 5px; border-radius: 3px; color: var(--ink-2); }
 @media (max-width: 640px) { .actions { grid-template-columns: 1fr; } }
+/* the window's bar (main.mjs: none of its own): a strip along the top moves the window; its buttons top right */
+body::before { content: ""; position: fixed; top: 0; left: 0; right: 142px; height: 40px; -webkit-app-region: drag; z-index: 10; }
+.logo { cursor: pointer; }
+.logo:hover { color: #FF7A45; }

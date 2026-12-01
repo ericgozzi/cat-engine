@@ -9,7 +9,7 @@ import { lightingOf, camerasOf } from "../scene/lighting.js";
 import { lookOf } from "../scene/look.js";
 import { buildAsset, paramsOf } from "../scene/kit.js";
 import { group } from "../core/kit.js";
-import { sunAt } from "../core/sun.js";
+import { sunAt, sunDirection, placeOf } from "../core/sun.js";
 import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST } from "../registry.js";
 import { createClock } from "./clock.js";
 import { makeCharacter } from "./character.js";
@@ -23,7 +23,8 @@ const GLOWS = /shade|bulb|glow|flame/i;   // a lamp's parts that light up with i
 const D2R = Math.PI / 180;
 
 /**
- * createWorld(scene, { latitude, sun, sky }) → the world (see engine/api/README.md).
+ * createWorld(scene, { latitude, sun, sky }) → the world (see engine/api/README.md). Its sun goes as at the scene's place
+ * (lighting.place: latitude, longitude, which way north is); latitude: the page's, for a scene that doesn't say.
  * sun, sky: the stage's DirectionalLight and HemisphereLight (none: its own, in world.scene).
  * loaded: the scene, already built by loadScene(json, { lights: "on" }) and on show (an app that draws it itself):
  * the world lives in it as it is, and the app goes on ticking and disposing it.
@@ -32,7 +33,7 @@ const D2R = Math.PI / 180;
  * shots (the scene's cameras, someone's close-up): the app draws through world.camera.view.
  * renderer: the app's renderer (engine/core/renderer.js createRenderer, or a WebGLRenderer), for world.snapshot (pictures of someone).
  */
-export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting, camera, controls, renderer } = {}) {
+export function createWorld(json, { latitude, sun, sky, loaded, lighting, camera, controls, renderer } = {}) {
   const scene = new THREE.Scene();
   const s = loaded || loadScene(json, { lights: "on" });   // (its lamps: ours to switch)
   const root = s.root, center = s.data.center || { x: 0, z: 0 };
@@ -472,10 +473,9 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
   const C = { sunLow: new THREE.Color("#FF9F5A"), sunHigh: new THREE.Color(L.sun.color), moon: new THREE.Color("#A9BCFF"),
     skyNight: new THREE.Color("#56618F"), skyDay: new THREE.Color(L.sky.color), gndNight: new THREE.Color("#25232E"), gndDay: new THREE.Color(L.sky.ground) };
   function setSky(date, over) {
-    const { el, az } = sunAt(date, latitude);
-    const dir = el > -0.03 ? new THREE.Vector3(-Math.sin(az) * Math.cos(el), Math.max(0.12, Math.sin(el)), Math.cos(az) * Math.cos(el))
-      : new THREE.Vector3(Math.sin(az) * 0.5, 0.85, -Math.cos(az) * 0.5);
-    dir.normalize().multiplyScalar(25);
+    const place = placeOf(json), lat = json.lighting?.place?.lat ?? latitude ?? place.lat;
+    const { el, az } = sunAt(date, lat, place.lon);
+    const dir = new THREE.Vector3(...sunDirection(el, az, place.north)).multiplyScalar(25);
     const sunI = L.sun.power * smooth(-0.02, 0.22, el), moonI = L.sun.power * 0.2 * (1 - smooth(-0.2, -0.03, el)), day = smooth(-0.15, 0.25, el);
     const to = {
       at: dir, power: Math.max(sunI, moonI), sky: L.sky.power * (0.57 + 0.43 * day), night: 1 - day,

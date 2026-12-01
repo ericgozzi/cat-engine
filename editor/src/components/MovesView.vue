@@ -562,7 +562,7 @@ onBeforeUnmount(() => {
 .what small { color: var(--ink-2); font-weight: 500; }
 .seg { display: inline-flex; background: var(--panel-3); border-radius: 4px; padding: 2px; }
 .seg button { border: 0; background: none; padding: 2px 9px; border-radius: 4px; font-weight: 600; cursor: pointer; color: var(--ink-2); }
-.seg button.on { background: var(--panel); color: var(--ink); box-shadow: 0 0 0 1px var(--line-2); }
+.seg button.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
 .timeline { display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--panel); border-top: 1px solid var(--line); }
 .time { font: 600 12px ui-monospace, Consolas, monospace; color: var(--ink-2); width: 264px; flex: none; }
 .time small { font-weight: 400; }
@@ -587,7 +587,7 @@ onBeforeUnmount(() => {
 .none { margin: 6px 14px; }
 .views { display: flex; gap: 2px; align-items: center; padding: 3px 14px; background: var(--panel-2); border-top: 1px solid var(--line); }
 .views button { border: 0; background: none; padding: 2px 10px; border-radius: 3px; font-size: 11.5px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
-.views button.on { background: var(--panel); color: var(--ink); box-shadow: inset 0 -2px 0 var(--hot); }
+.views button.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
 .views select { width: auto; margin-left: 8px; height: 22px; font-size: 11.5px; }
 .curvebox { flex: 1; min-height: 0; background: var(--panel); }
 .track { position: relative; flex: 1; height: 34px; cursor: pointer; touch-action: none; }

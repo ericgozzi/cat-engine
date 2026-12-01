@@ -13,13 +13,16 @@ export const WORKSPACES = {
     { id: "lights", label: "Lights", icon: "lightbulb", tip: "Only the lights: the sun, the sky, its own lights and the lamps; see it at night", set: { mode: "lights", look: false } },
     { id: "cameras", label: "Cameras", icon: "camera", tip: "Only the cameras: where each one stands, where it points, its type and zoom", set: { mode: "cameras", look: false } },
     { id: "animate", label: "Animate", icon: "film", tip: "The timeline under the view: keys, cameras' cuts, what moves when", set: { mode: "things", bottom: "timeline", look: false } },
-    { id: "look", label: "Look", icon: "monitor", tip: "The scene as its page shows it: its sky, the light all round, fog and night (the inspector's Look key); no grid, paths or helpers", set: { mode: "things", look: true } },
+    { id: "look", label: "Look", icon: "monitor", tip: "The scene as its page shows it: its sky, the light all round, fog and night (the inspector's Sun & sky key); no grid, paths or helpers", set: { mode: "things", look: true } },
   ],
   asset: [
     { id: "layout", label: "Layout", icon: "box", tip: "Its parts: shapes, groups, materials, with the library under the view", set: { mode: "things", bottom: "library" } },
     { id: "animate", label: "Animate", icon: "film", tip: "Its animations: the timeline under the view", set: { mode: "things", bottom: "timeline" } },
   ],
-  material: [{ id: "material", label: "Material", icon: "palette", tip: "Its colour, finish and pattern, on a ball, a cube, a pot, a board and a wall", set: {} }],
+  material: [
+    { id: "material", label: "Material", icon: "palette", tip: "Its colour, finish and pattern, on a ball, a cube, a pot, a board and a wall", set: { bottom: "library" } },
+    { id: "nodes", label: "Nodes", icon: "workflow", tip: "Its graph: boxes joined left to right into its Output (noise, gradients, time, maths…), under its preview", set: { bottom: "nodes" } },
+  ],
   character: [{ id: "character", label: "Character", icon: "cat", tip: "Their look: animal, clothes, colours; in a pose", set: {} }],
   move: [{ id: "move", label: "Animation", icon: "person", tip: "Its keys and curves", set: {} }],
   script: [{ id: "script", label: "Script", icon: "script", tip: "Its boxes and arrows, or its code", set: {} }],

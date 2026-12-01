@@ -113,11 +113,11 @@ const BRUSHES = [["raise", ":mountain: Raise"], ["lower", ":arrow-down-to-line: 
 .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line-2); border-radius: 4px; overflow: hidden; justify-self: start; }
 .seg button { border: 0; border-right: 1px solid var(--line); background: var(--field); padding: 3px 8px; cursor: pointer; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
 .seg button:last-child { border-right: 0; }
-.seg button.on { background: var(--hot); color: var(--hot-ink); }
+.seg button.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
 .range { display: flex; gap: 6px; align-items: center; }
 .range input { flex: 1; min-width: 0; }
 .range output { font-size: 12px; color: var(--ink-2); min-width: 38px; text-align: right; }
 .pad { padding: 0 12px; margin: 6px 0; }
 .actions { display: flex; gap: 8px; padding: 4px 12px 8px; flex-wrap: wrap; }
-.btn.on { background: var(--accent-soft); border-color: var(--accent); }
+.btn.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); border-color: transparent; }
 </style>

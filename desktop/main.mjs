@@ -4,7 +4,7 @@
 // and shows it. The engine is inside the app, so a project needs no node_modules to be edited; `npm run build` in the
 // project still makes the website from the npm package. Installed (electron-builder): it updates itself from the
 // project's GitHub Releases.
-import { app, BrowserWindow, Menu, dialog, ipcMain, shell } from "electron";
+import { app, BrowserWindow, Menu, dialog, ipcMain, shell, screen, nativeTheme } from "electron";
 import { spawn } from "node:child_process";
 import { createServer } from "node:net";
 import { existsSync, readFileSync, writeFileSync, readdirSync, mkdirSync } from "node:fs";
@@ -76,17 +76,36 @@ const minor = (v) => String(v || "").split(".").slice(0, 2).join(".");
 
 // ── windows ──
 const servers = new Map();   // window id → the editor's server process
+// the app's icon (icons/: icon.svg drawn, the PNGs and the .ico made from it)
+const ICON = join(HERE, "icons", "icon.png");
+// the window's bar is the page's own: no title bar, the window's buttons drawn over its top right corner in the page's
+// colours (the page says them: win:titleBar), the menu behind the cat at its top left (win:menu)
+const BAR = { color: "#1D1D1D", symbolColor: "#ECECEE", height: 40 };
 function windowFor(page) {
   const win = new BrowserWindow({
-    width: 1600, height: 960, minWidth: 980, minHeight: 600, backgroundColor: "#1D1D1D", show: false, title: "Cat engine",
+    width: 1600, height: 960, minWidth: 980, minHeight: 600, backgroundColor: "#1D1D1D", show: false, title: "Cat engine", icon: ICON,
+    titleBarStyle: "hidden", titleBarOverlay: BAR,
     webPreferences: { preload: join(HERE, "preload.cjs"), contextIsolation: true, sandbox: true },
   });
+  win.overlay = true;
   if (!process.env.CAT_ENGINE_HIDDEN) win.once("ready-to-show", () => win.show());   // (hidden: for the tests)
   // (links out of the editor: in the browser, not in here)
-  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:\/\/(?!127\.0\.0\.1)/.test(url)) shell.openExternal(url); return { action: url.startsWith("http://127.0.0.1") ? "allow" : "deny" }; });
+  win.webContents.setWindowOpenHandler(({ url, frameName, features }) => {
+    if (frameName.startsWith("cat-panel-")) return { action: "allow", overrideBrowserWindowOptions: panelWindow(features) };   // (a panel in a window of its own)
+    if (/^https?:\/\/(?!127\.0\.0\.1)/.test(url)) shell.openExternal(url);
+    return { action: url.startsWith("http://127.0.0.1") ? "allow" : "deny" };
+  });
   win.on("closed", () => { servers.get(win.id)?.kill(); servers.delete(win.id); });
   if (page) win.loadFile(join(HERE, page));
   return win;
+}
+/** A panel's own window (the editor's PanelWindow.vue): where it was, if that's still on a screen; no menu. */
+function panelWindow(features) {
+  const f = Object.fromEntries(String(features).split(",").map((kv) => kv.split("=").map((x) => x.trim())));
+  const b = { width: Number(f.width) || 420, height: Number(f.height) || 640 };
+  const x = Number(f.left), y = Number(f.top);
+  if (Number.isFinite(x) && Number.isFinite(y) && screen.getAllDisplays().some(({ workArea: a }) => x < a.x + a.width - 40 && x + b.width > a.x + 40 && y >= a.y - 10 && y < a.y + a.height - 40)) Object.assign(b, { x, y });
+  return { ...b, minWidth: 220, minHeight: 160, autoHideMenuBar: true, backgroundColor: "#1D1D1D", title: "Cat engine", icon: ICON };
 }
 const startWindow = () => windowFor("start.html");
 /** A project folder in a window (this one, or a new one): its own editor server, then the editor. */
@@ -189,6 +208,20 @@ ipcMain.handle("start:open", (e, folder) => openProject(folder, winOf(e)));
 ipcMain.handle("start:forget", (e, folder) => forget(folder));
 ipcMain.handle("start:reveal", (e, folder) => shell.openPath(folder));
 ipcMain.handle("start:docs", () => shell.openExternal(DOCS));
+// ── the window's bar (preload.cjs: any page of the window): its colours, the menu ──
+// (the page's theme: the window's buttons in its colours, the menus and the panels' own title bars dark or light too)
+ipcMain.handle("win:titleBar", (e, { color, symbolColor, height, dark } = {}) => {
+  if (typeof dark === "boolean") nativeTheme.themeSource = dark ? "dark" : "light";
+  const win = winOf(e);
+  if (!win?.overlay) return false;
+  const hex = (c) => (/^#[0-9a-f]{6}$/i.test(String(c)) ? c : undefined);
+  try { win.setTitleBarOverlay({ color: hex(color) ?? BAR.color, symbolColor: hex(symbolColor) ?? BAR.symbolColor, height: Math.max(28, Math.min(80, Math.round(height) || BAR.height)) }); } catch { return false; }
+  return true;
+});
+ipcMain.handle("win:menu", (e, { x, y } = {}) => {
+  const win = winOf(e);
+  Menu.getApplicationMenu()?.popup({ window: win, x: Math.round(x) || 0, y: Math.round(y) || 0 });
+});
 
 // ── one app: opening it again (or `cat-engine open <folder>`) uses the one that's running ──
 const folderArg = (argv) => argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith("-") && existsSync(a));

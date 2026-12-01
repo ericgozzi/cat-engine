@@ -9,7 +9,7 @@ import { computed, ref, onMounted, onBeforeUnmount } from "vue";
 import { state, select, tlOf } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
-import { timelineTime, TIMELINE_PROPS, LOOK_PROPS, animationLength, camerasOf } from "@engine/index.js";
+import { timelineTime, TIMELINE_PROPS, LOOK_PROPS, FILTER_PROPS, animationLength, camerasOf } from "@engine/index.js";
 
 const isAsset = computed(() => state.doc === "asset");
 const tl = computed(() => tlOf());
@@ -117,7 +117,7 @@ const PROPS = Object.entries(TIMELINE_PROPS);
             <option value="still">goes back to still</option>
           </select>
         </label>
-        <label v-if="hasCamera" title="Through the camera that's live (the main one, or the cuts'), as keyed: Numpad 0"><input :checked="!!state.tl.cam" type="checkbox" @change="state.tl.cam = $event.target.checked"> <Icon name="camera" /> Through the camera</label>
+        <label v-if="hasCamera" title="Through the camera that's live (the main one, or the cuts'), as keyed: 0 (Esc: back)"><input :checked="!!state.tl.cam" type="checkbox" @change="state.tl.cam = $event.target.checked"> <Icon name="camera" /> Through the camera</label>
         <select class="add" @change="addTrack">
           <option value="">Track…</option>
           <optgroup v-if="!isAsset" label="Someone: where they go, what they do">
@@ -130,7 +130,7 @@ const PROPS = Object.entries(TIMELINE_PROPS);
             <option v-for="(P, p) in LOOK_PROPS" :key="p" :value="`look|${p}`" :disabled="tl.tracks.some((tr) => tr.target === 'look' && tr.prop === p)">The look · {{ P.label }}</option>
           </optgroup>
           <optgroup v-if="!isAsset" label="Cameras: where they are, which one is seen through">
-            <option v-for="x in targets.filter((x) => x.camera || x.cuts)" :key="x.target" :value="x.target" :disabled="tl.tracks.some((tr) => tr.target === x.target)">{{ x.label }}{{ x.cuts ? ": which one, from when" : "" }}</option>
+            <option v-for="x in targets.filter((x) => x.camera || x.cuts)" :key="x.target" :value="x.target" :disabled="tl.tracks.some((tr) => tr.target === x.target && !tr.prop)">{{ x.label }}{{ x.cuts ? ": which one, from when" : "" }}</option>
           </optgroup>
         </select>
       </template>
@@ -152,7 +152,7 @@ const PROPS = Object.entries(TIMELINE_PROPS);
       </div>
       <div v-for="row in rows" :key="row.t" class="row">
         <button class="name" :class="{ on: isSel('track', row.t) }" :title="row.tr.target" @click="select({ kind: 'track', t: row.t })">
-          {{ label(row.tr) }}<small v-if="row.tr.prop"> · {{ (row.tr.target === "look" ? LOOK_PROPS : TIMELINE_PROPS)[row.tr.prop]?.label }}</small>
+          {{ label(row.tr) }}<small v-if="row.tr.prop"> · {{ (row.tr.target === "look" ? LOOK_PROPS : FILTER_PROPS[row.tr.prop] ? FILTER_PROPS : TIMELINE_PROPS)[row.tr.prop]?.label }}</small>
         </button>
         <div class="lane" :title="row.person ? 'Double-click: a clip there' : 'Double-click: a key there (what it is now)'" @pointerdown="laneDown" @dblclick="laneAdd($event, row)">
           <template v-if="row.person">

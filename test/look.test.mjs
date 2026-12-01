@@ -14,7 +14,7 @@ const scene = (look, extra = {}) => ({ format: 1, id: "t", ground: { shape: "dis
 const problems = (json) => validateScene(json).filter((p) => !p.warn);
 
 test("no look: nothing (files from before it are as they were)", () => {
-  assert.deepEqual(lookOf({ format: 1, id: "x" }), { sky: null, environment: null, fog: null, night: null, shadows: null, lamps: null, dark: null, quality: null, preset: null });
+  assert.deepEqual(lookOf({ format: 1, id: "x" }), { sky: null, environment: null, fog: null, night: null, shadows: null, lamps: null, dark: null, quality: null, preset: null, weather: null });
   for (const s of Object.values(ISLANDS)) assert.ok(!problems(s).some((p) => p.path.startsWith("look")), s.id);
 });
 
@@ -135,4 +135,12 @@ test("drawn: a plain sky, with what isn't the look's left alone", () => {
   assert.ok(s.fog.isFogExp2 && s.fog.density === 0.04);
   env.set(scene({ sky: { kind: "color", color: "#336699" } }));
   assert.equal(s.background.getHexString(), new THREE.Color("#336699").lerp(new THREE.Color("#1B2340"), 0.5).getHexString());
+});
+
+test("the weather: one of WEATHERS, checked; each says its clouds, its fog and its light", async () => {
+  const { WEATHERS } = await import("../scene/look.js");
+  assert.equal(lookOf(scene({ weather: "rain", sky: { kind: "physical" } })).weather, "rain");
+  assert.equal(lookOf(scene({ weather: "hail" })).weather, null);
+  assert.ok(problems({ ...scene({ weather: "hail" }) }).some((p) => p.path === "look.weather"));
+  for (const w of WEATHERS) { assert.ok(w.clouds >= 0 && w.clouds <= 1, w.id); assert.ok(w.sun.power >= 0 && w.sky.power >= 0, w.id); }
 });

@@ -40,7 +40,7 @@ const emit = defineEmits(["reset-panels"]);
       </div>
 
       <h2>Panels</h2>
-      <div class="line">Drag the lines between them to size them (double-click: back as it was). <button class="btn" @click="emit('reset-panels')">Back to their first sizes</button></div>
+      <div class="line">Drag the lines between them to size them (double-click: back as it was), a panel's tab to move it (outside the window: a window of its own); each workspace keeps its own. <button class="btn" @click="emit('reset-panels')">All back as they first were</button></div>
     </div>
   </section>
 </template>

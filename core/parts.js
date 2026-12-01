@@ -14,7 +14,8 @@
 // Guide: engine/content/assets/README.md
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { mat, ownMat, sharedGeometry, materialKey } from "./kit.js";
+import { mat, ownMat as plainMat, sharedGeometry, materialKey } from "./kit.js";
+import { hasNodes, nodeMaterial } from "./nodes.js";
 import { meshGeometry } from "./mesh.js";
 import { materialOf, finishOf, finishLook, materialLook, needsUVs, seeThrough, metreUVs, FINISH_KEYS } from "./materials.js";
 import { MESHES, SETTINGS } from "../registry.js";
@@ -76,10 +77,13 @@ export function partMesh(p, color, glow, mesh, material = null) {
   delete o.emissive; delete o.emissiveIntensity;   // (a glow's: set below)
   if (p.opacity === 0) o.depthWrite = false;   // (an invisible target, to make something easy to tap)
   if (p.shape === "mesh" && mesh?.double) Object.assign(o, { side: THREE.DoubleSide, shadowSide: THREE.BackSide });   // (an open vase: its inside shows; no stripes of its own shadow)
-  const textured = !!(o.map || o.normalMap || o.roughnessMap);
+  // (a material with a graph: a node material, where they can be drawn; core/nodes.js)
+  const graph = hasNodes(material);
+  const ownMat = (c, opts, t) => (graph && nodeMaterial(material, t, { color: c, roughness: 0.8, metalness: 0, ...opts })) || plainMat(c, opts, t);
+  const textured = !!(o.map || o.normalMap || o.roughnessMap) || graph;
   const shared = () => {
     if (!textured) return mat(color, o, type);
-    const key = materialKey([color, type, o]);
+    const key = materialKey([color, type, o, graph ? material.nodes : null]);
     if (!patterned.has(key)) patterned.set(key, ownMat(tint, { roughness: 0.82, ...o }, type));
     return patterned.get(key);
   };

@@ -181,7 +181,7 @@ const setType = (t, side) => { if (picked.value !== null) A.setChannelCurve(prop
 .types small { color: var(--ink-2); margin-right: 2px; }
 .all { color: var(--ink-2); margin-left: auto; }
 .bar button { border: 1px solid var(--line-2); background: var(--field); border-radius: 3px; padding: 1px 6px; cursor: pointer; font-size: 11px; color: var(--ink); }
-.bar button.on { background: var(--hot); color: var(--hot-ink); border-color: var(--hot); }
+.bar button.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); border-color: transparent; }
 .bar button:disabled { opacity: .45; cursor: default; }
 .plot { position: relative; flex: 1; min-height: 120px; margin: 4px 64px 8px 288px; border: 1px solid var(--line); border-radius: 3px; background: var(--field); touch-action: none; cursor: crosshair; }
 svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }

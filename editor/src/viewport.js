@@ -25,11 +25,11 @@
 // and which lights are off.
 import { groundOf } from "@engine/scene/outdoor.js";
 import { roofOutline } from "@engine/scene/roofs.js";
-import { roomPoints, polygonArea, polygonMiddle } from "@engine/scene/data.js";
+import { roomPoints, polygonArea, polygonMiddle, insidePolygon, stairsLayout, stairsRise, levelY, levelsOf, floorOutlines } from "@engine/scene/data.js";
 import * as THREE from "three";
 import { cameraShape } from "./cameramark.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { loadScene, buildGround, groundHeight, placer, defaultLook, TIMELINE_PROPS, restOf, animationLength, walkRoute, createLighting, lightingOf, CAMERA_FOV, camerasOf, cameraPose, cameraAt, lightType } from "@engine/index.js";
+import { loadScene, buildGround, groundHeight, placer, defaultLook, TIMELINE_PROPS, restOf, animationLength, walkRoute, createLighting, lightingOf, CAMERA_FOV, camerasOf, mainCamera, filtersAt, cameraPose, cameraAt, applyCamera, releaseCamera, lightType } from "@engine/index.js";
 import { RectAreaLightHelper } from "three/addons/helpers/RectAreaLightHelper.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { createMeshView } from "./meshview.js";
@@ -37,6 +37,8 @@ import { iconSvg } from "./icons.js";
 import { createRenderer } from "@engine/core/renderer.js";
 import { createEnvironment } from "@engine/scene/environment.js";
 import { lookValue } from "@engine/scene/look.js";
+import { createPost } from "@engine/core/post.js";
+import { FILTER_PROPS } from "@engine/scene/filters.js";
 
 const ARCH_KINDS = ["column", "beam", "terrace", "pool", "bed"];   // (:construction: engine/scene/outdoor.js)
 const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C", BLUE = "#3D7DCA";
@@ -87,6 +89,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const lighting = createLighting(scene);   // (the scene's sun and sky: set when it's shown)
   // the scene's look (engine/scene/look.js): its HDRI lights it always; its sky, fog and night's things only in Look (setShow)
   const env = createEnvironment(scene, { renderer });
+  const post = createPost(renderer, scene);   // (a camera's filters: in the Look view only, engine/core/post.js)
   env.show({ sky: false, fog: false, night: false });
   // (its colours: the theme's, --grid and --grid-2; again when the theme changes)
   const themed = (k, d) => getComputedStyle(document.documentElement).getPropertyValue(k).trim() || d;
@@ -111,6 +114,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   world.add(overlay);
   let current = null, sel = null, placing = false, playing = false, show = { paths: true, spots: true, places: false, grid: true };
   let mode = "things", tool = null, draft = null, isAsset = false;
+  let followCam = false;   // (looking through a camera: its name, or true for the live one: lookThrough)
+  let camAspect = null;    // (the screen it's seen on: its width / height; null: the view's: camshapes.js)
   const marks = new THREE.Group();      // walls mode: the picked wall's ends, an opening, what's being drawn
   marks.userData.overlay = true;
   world.add(marks);
@@ -181,8 +186,14 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
    */
   function showScene(json, { keepCamera = false, doc = "scene", pose = null, anim = null, ref = null } = {}) {
     mover.detach();
-    if (current) { unshowFloors(); ghost(false); current.dispose(); }   // (its own materials back first: dispose frees those)
-    current = null;
+    // (its own materials back first: dispose frees those; whatever fails there, the old one is let go, so the view
+    // never stays stuck on it: a material's preview kept showing after a scene was opened)
+    if (current) {
+      const old = current;
+      try { unshowFloors(); ghost(false); } catch (e) { console.warn("viewport: putting back the old one's materials", e); }
+      current = null;
+      try { old.dispose(); } catch (e) { console.warn("viewport: disposing the old one", e); old.root?.parent?.remove(old.root); }
+    }
     isAsset = doc !== "scene";
     if (doc === "asset") json = assetScene(json, anim, ref || {});
     if (doc === "character") json = characterScene(json, pose || {});
@@ -312,6 +323,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
 
   // ── the camera: in perspective :arrow-left-right: flat, the views along the axes (the numpad), turning by steps ──
   const HALF = THREE.MathUtils.degToRad(persp.fov / 2);
+  // (the lens as it is now: a camera looked through can be long, an iso one very long; helpers sized by it stay the same on the screen)
+  const lensHalf = () => THREE.MathUtils.degToRad(persp.fov / 2);
   const eyeDir = () => { const v = camera.position.clone().sub(controls.target); return v.lengthSq() > 1e-12 ? v.normalize() : new THREE.Vector3(0.62, 0.72, 0.62).normalize(); };
   /** How far the eye is (flat: as far as the perspective one would be to see as much). */
   const eyeDist = () => (camera === ortho ? ortho.top / ortho.zoom / Math.tan(HALF) : camera.position.distanceTo(controls.target));
@@ -776,7 +789,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (d.label) { c.fillStyle = "#FFF"; c.font = "bold 10px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(d.label, d.x, d.y + 0.5); }
     }
     c.fillStyle = "#6B5E4B"; c.font = "600 10px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
-    c.fillText(`${axisView ? `${VIEW_NAMES[axisView]} · ` : ""}${camera === ortho ? "Flat" : "Perspective"}`, cx, NAV_H - 7);
+    c.fillText(`${axisView ? `${VIEW_NAMES[axisView]} · ` : ""}${camera === ortho || persp.fov < 2 ? "Flat" : "Perspective"}`, cx, NAV_H - 7);   // (through an iso camera: flat too)
   }
   const navAt = (e) => {
     const r = nav.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -1001,7 +1014,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const SNAP_PX = 14;
   function snapReach() {
     const h = Math.max(1, renderer.domElement.clientHeight);
-    const half = camera === ortho ? ortho.top / ortho.zoom : camera.position.distanceTo(controls.target) * Math.tan(HALF);
+    const half = camera === ortho ? ortho.top / ortho.zoom : (camera.position.distanceTo(controls.target) * Math.tan(lensHalf())) / (camera.zoom || 1);
     return Math.min(1.2, Math.max(0.04, ((2 * half) / h) * SNAP_PX));
   }
   /** What can be snapped onto (skip: points not to use, a wall not to use, i: the one being moved). */
@@ -1494,7 +1507,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     renderer.clippingPlanes = [];   // (no section: what isn't on the floor is hidden, showFloors)
     showFloors();
   }
-  // :building: Only the floor worked on: what's above it hidden, what's below it faint. A wall, a room, a landing, stairs, a roof
+  // :building: Only the floor worked on: what's above it hidden, what's below it faint (unless the outliner says how a
+  // floor is shown: on, ghosted or off). A wall, a room, a landing, stairs, a roof
   // say their floor; anything else (furniture, its own parts) is on the highest floor at or under it.
   const faints = new Map();   // a material → its faint copy
   const floorIndexAt = (y) => { let k = 0; floor.levels.forEach((l, i) => { if (l.y - 0.1 <= y) k = i; }); return k; };
@@ -1511,6 +1525,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     ghost(false); ghost();   // (the walls or paths mode's see-through furniture, again)
     const L = floor.levels;
     if (L.length < 2) return;
+    if (followCam) return;   // (through a camera: the scene as the film has it, every floor; the floor view again after)
     const idx = (id) => L.findIndex((l) => l.id === (id ?? floor.ground));
     const here = idx(floor.level);
     const faint = (o) => o.traverse((m) => {
@@ -1523,10 +1538,24 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (!Array.isArray(m.userData.faint)) m.material = m.material[0];
     });
     const decide = (o) => {
-      if (o === current.catcher || o.isLight) return;
+      if (o === current.catcher || o.userData.blockers) return;   // (what stops lamps' light: never seen, always there)
+      // (a light: off with its floor hidden, else its light would come through the floors and walls hidden with it;
+      // faint or not, it shines)
+      if (o.isLight) {
+        const k = o.userData.level !== undefined ? idx(o.userData.level) : floorIndexAt(o.position.y);
+        if ((floor.show?.[L[k]?.id] ?? (k > here ? "off" : "on")) === "off" && o.visible) { o.visible = false; o.userData.floorHid = true; }
+        return;
+      }
+      // (stairs: each part as its floor says: the landing at the top is on the floor up there)
+      if (o.userData.stairs !== undefined && o.children.some((c) => c.userData.level !== undefined)) {
+        for (const c of o.children) { if (c.userData.level === undefined) c.userData.level = o.userData.level; decide(c); }
+        return;
+      }
       const k = o.userData.level !== undefined ? idx(o.userData.level) : floorIndexAt(o.position.y);
-      if (k > here) { if (o.visible) { o.visible = false; o.userData.floorHid = true; } }
-      else if (k < here) faint(o);
+      const own = floor.show?.[L[k]?.id];   // (the outliner's: "on", "ghost", "off", or as usual)
+      const how = own ?? (k > here ? "off" : k < here ? "ghost" : "on");
+      if (how === "off") { if (o.visible) { o.visible = false; o.userData.floorHid = true; } }
+      else if (how === "ghost") faint(o);
     };
     for (const c of current.root.children) if (c.name === "roofs") c.children.forEach(decide); else decide(c);
   }
@@ -1680,7 +1709,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   // (always as big on the screen, facing you)
   function drawCursor() {
     cursor3d.quaternion.copy(camera.quaternion);
-    const across = camera === ortho ? ortho.top / ortho.zoom : camera.position.distanceTo(cursor3d.position) * Math.tan(HALF);
+    const across = camera === ortho ? ortho.top / ortho.zoom : (camera.position.distanceTo(cursor3d.position) * Math.tan(lensHalf())) / (camera.zoom || 1);
     cursor3d.scale.setScalar(across * 0.022);
   }
 
@@ -1718,7 +1747,52 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
    * that one; lift: may it go up and down; o: the active one (on a surface it's set down on its bottom); moving: it and
    * what goes with it (not snapped to).
    */
-  function snapMove(d, A, { axis, lift, move = true, o, moving, m = mouse }) {
+  // :building: a spot, a place or a walking point stays on its floor: snapped onto what's under the mouse, it takes that
+  // height only if it's on the same floor (a table, a bed there), else it keeps its own (another floor's wall, the
+  // ground past the building: not where it goes)
+  const MARK_KINDS = new Set(["spot", "place", "node"]);
+  const notStoodOn = (o) => { for (let x = o; x; x = x.parent) if (["wall", "roof", "fence"].some((k) => x.userData[k] !== undefined)) return true; return false; };
+  function keepOnFloor(d, A) {
+    if (!sel || !MARK_KINDS.has(sel.kind) || floor.levels.length < 2) return d;
+    const k = floorIndexAt(A.y), lo = floor.levels[k].y, hi = floor.levels[k + 1]?.y ?? Infinity, y = A.y + d.y;
+    if (y < lo - 0.05 || y > hi - 0.2) d.y = 0;
+    else if (Math.abs(y - lo) < 0.05) d.y = lo - A.y;   // (a hair off the floor, its slab: on the floor)
+    return d;
+  }
+  function snapMove(d, A, opts) { return keepOnFloor(snapOnto(d, A, opts), A); }
+  // :footprints: stairs, moved: their top step's edge onto the edge of the floor they go up to (within 35 cm, the floor
+  // straight on past it), so the two meet; Alt held: not
+  const STAIRS_MAGNET = 0.35;
+  function stairsToFloor(d, A, o) {
+    if (sel?.kind !== "stairs" || !current || mouse.alt) return d;
+    const json = current.json, st = json.stairs?.[sel.i];
+    if (!st || !Array.isArray(st.at)) return d;
+    const P = current.root.worldToLocal(A.clone().add(d)), t = o ? o.rotation.y : st.turn || 0, c = Math.cos(t), sn = Math.sin(t);
+    const E = stairsLayout(json, { ...st, at: [P.x, P.z], turn: t, landing: false }).topEdge;
+    if (!E) return d;
+    const rot = ([x, z]) => [x * c + z * sn, -x * sn + z * c], e = rot(E.at), at = [P.x + e[0], P.z + e[1]], dir = rot(E.dir);
+    const top = levelY(json, st.level) + stairsRise(json, st), lvl = levelsOf(json).find((l) => Math.abs((l.y ?? 0) - top) < 0.05);
+    if (!lvl && top > 0.05) return d;
+    const outlines = floorOutlines(json, lvl?.id ?? null);
+    let best = null;
+    for (const pts of outlines) for (let k = 0; k < pts.length; k++) {
+      const p = pts[k], q = pts[(k + 1) % pts.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (len < 0.3) continue;
+      const u = [(q[0] - p[0]) / len, (q[1] - p[1]) / len], n = [-u[1], u[0]], dn = dir[0] * n[0] + dir[1] * n[1];
+      if (Math.abs(dn) < 0.985) continue;   // (the floor's edge across the way up: within 10°)
+      const shift = -((at[0] - p[0]) * n[0] + (at[1] - p[1]) * n[1]) / dn;
+      if (Math.abs(shift) > STAIRS_MAGNET || (best && Math.abs(shift) >= Math.abs(best))) continue;
+      const m = [at[0] + dir[0] * shift, at[1] + dir[1] * shift], along = (m[0] - p[0]) * u[0] + (m[1] - p[1]) * u[1];
+      if (along < -E.half * 0.5 || along > len + E.half * 0.5) continue;   // (beside the edge, not past its end)
+      if (!insidePolygon(pts, m[0] + dir[0] * 0.1, m[1] + dir[1] * 0.1)) continue;   // (the floor on past it)
+      best = shift;
+    }
+    if (best === null) return d;
+    const W = current.root.localToWorld(new THREE.Vector3(P.x + dir[0] * best, P.y, P.z + dir[1] * best));
+    d.x = W.x - A.x; d.z = W.z - A.z;
+    return d;
+  }
+  function snapOnto(d, A, { axis, lift, move = true, o, moving, m = mouse }) {
     const to = snapCfg.to;
     if (to === "grid") {
       const t = A.clone().add(d);
@@ -1737,15 +1811,24 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (axis) { const v = t[axis]; d.set(0, 0, 0); d[axis] = v; return d; }
     d.copy(t);
     if (!lift) d.y = 0;
+    // (a spot, a place, a walking point: only onto what's stood on, facing up, and not a wall's, a fence's or a roof's top
+    // (seen cut or not): there, its height as it was)
+    if (sel && MARK_KINDS.has(sel.kind) && ((to === "surface" && !hit.up) || notStoodOn(hit.object))) d.y = 0;
     if (!move) { d.x = 0; d.z = 0; }
     return d;
   }
   // the gizmo's arrows: onto the grid, a surface, a corner (by steps: the gizmo does that itself)
   function snapDrag(o) {
+    if (dragStart && sel?.kind === "stairs" && mover.mode === "translate" && (snapCfg.to === "increment" || !snapping(mouse.shift, mouse.ctrl))) {
+      const d = stairsToFloor(o.getWorldPosition(new THREE.Vector3()).sub(dragStart), dragStart, o);
+      o.position.copy(o.parent.worldToLocal(dragStart.clone().add(d)));
+      o.updateMatrixWorld(true);
+      return;
+    }
     if (!dragStart || snapCfg.to === "increment" || mover.mode !== "translate" || !snapping(mouse.shift, mouse.ctrl)) return;
     const ax = mover.axis, axis = ax && ax.length === 1 ? ax.toLowerCase() : null, can = mover.allow;
     const moving = new Set([o, ...group.map((g) => g.o)]);
-    const d = snapMove(o.getWorldPosition(new THREE.Vector3()).sub(dragStart), dragStart, { axis, lift: can.lift && (!ax || ax.includes("Y")), move: can.move, o, moving });
+    const d = stairsToFloor(snapMove(o.getWorldPosition(new THREE.Vector3()).sub(dragStart), dragStart, { axis, lift: can.lift && (!ax || ax.includes("Y")), move: can.move, o, moving }), dragStart, o);
     o.position.copy(o.parent.worldToLocal(dragStart.clone().add(d)));
     o.updateMatrixWorld(true);
   }
@@ -1755,7 +1838,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
   const OPS = { g: "Move", r: "Turn", s: "Size" };
   let modal = null, swallowUp = false, modalEnded = 0;
-  const mouse = { x: 0, y: 0, shift: false, ctrl: false };
+  const mouse = { x: 0, y: 0, shift: false, ctrl: false, alt: false };
   const toScreen = (v) => { const p = v.clone().project(camera), r = rect(); return new THREE.Vector2(r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height); };
   const angleAt = (m, P) => { const p = toScreen(P); return Math.atan2(-(m.y - p.y), m.x - p.x); };
   /** The axes it may go along: move x z (lift: y), turn y (tilt: x z), size all. */
@@ -1804,6 +1887,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (!M.can.move) { d.x = 0; d.z = 0; }
       if (snapOn && !typed && snapCfg.to === "increment") d.set(snapTo(d.x, GRID), snapTo(d.y, GRID), snapTo(d.z, GRID));
       else if (snapOn && !typed) snapMove(d, M.A, { axis: M.axis, lift: M.can.lift, move: M.can.move, o: M.active, moving: M.moving });
+      if (!typed && !M.axis) stairsToFloor(d, M.A, M.active);
       D = new THREE.Matrix4().makeTranslation(d.x, d.y, d.z);
       text = M.axis ? `${M.axis.toUpperCase()} ${d.getComponent("xyz".indexOf(M.axis)).toFixed(2)} m` : ["x", "y", "z"].filter((k) => Math.abs(d[k]) > 1e-4).map((k) => `${k} ${d[k].toFixed(2)}`).join(" · ") || "0 m";
     } else if (M.op === "r") {
@@ -1871,7 +1955,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (modal && (e.key === "Control" || e.key === "Meta")) { modal.flip = false; updateModal(); }
   };
   function trackMouse(e) {
-    mouse.x = e.clientX; mouse.y = e.clientY; mouse.shift = e.shiftKey; mouse.ctrl = e.ctrlKey || e.metaKey;
+    mouse.x = e.clientX; mouse.y = e.clientY; mouse.shift = e.shiftKey; mouse.ctrl = e.ctrlKey || e.metaKey; mouse.alt = e.altKey;
     if (modal) { modal.free = mouse.shift; modal.flip = mouse.ctrl; updateModal(); }
   }
   // (while it goes on, clicks are its: left done, right back; not a pick, not the camera)
@@ -1891,7 +1975,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   addEventListener("contextmenu", noMenu, { capture: true });
 
   // the timeline's camera, at time t (the world's numbers are the scene's: its root is at 0)
-  let followCam = false;
+  // (followCam: declared up top, with mode)
   function lookThrough(at) {
     const j = current?.json;
     if (!j || isAsset) return;
@@ -1900,12 +1984,21 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!cam) return;
     setOrtho(false);
     axisView = null;
-    camera.position.set(...cam.at);
-    controls.target.set(...cam.look);
-    camera.lookAt(controls.target);
-    const fov = cam.fov ?? CAMERA_FOV;
-    if (persp.fov !== fov) { persp.fov = fov; persp.updateProjectionMatrix(); }
+    // (on another screen than the view: the screen is as big as fits in the middle of it. A wider one than the view is
+    // less tall than it, so the lens opens up by as much; the shift is a part of the screen, not of the view)
+    const a = camAspect ?? persp.aspect, tall = Math.min(1, persp.aspect / a), wide = Math.min(1, a / persp.aspect);
+    applyCamera(persp, { ...cam, zoom: (cam.zoom ?? 1) * tall, shiftX: (cam.shiftX ?? 0) * wide, shiftY: (cam.shiftY ?? 0) * tall }, { t: at, renderer, target: controls.target });   // (its zoom, roll, shift, exposure, shake…: engine/scene/lighting.js)
   }
+
+  // the filters seen in the Look view: the camera looked through (or the one live), else the main one, as at the view's time
+  function filtersNow() {
+    const j = current?.json;
+    if (!j) return [];
+    const name = typeof followCam === "string" ? followCam : (followCam && cameraAt(j, t)?.name) || mainCamera(j)?.name;
+    const cam = camerasOf(j).find((c) => c.name === name);
+    return cam?.filters ? filtersAt(j, cam, t) : [];
+  }
+  const thingAt = (name) => current?.find(name)?.getWorldPosition(new THREE.Vector3()) ?? null;   // (for a filter that follows a thing)
 
   // ── every frame ──
   const timer = new THREE.Timer();
@@ -1927,13 +2020,14 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     updateStage();
     updateHelpers();
     env.update(camera, { t, dt, night: isAsset ? 0 : lit.night, sun: lighting.sun });
-    renderer.render(scene, camera);
+    post.render(camera, show.look && !isAsset ? filtersNow() : [], { where: thingAt });
     placeLabels();
     drawNav();
   });
   const resize = () => {
     fitAspect();
     renderer.setSize(el.clientWidth || 1, el.clientHeight || 1, false);
+    if (followCam) lookThrough(t);
   };
   const ro = new ResizeObserver(resize);
   ro.observe(el);
@@ -1944,6 +2038,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   return {
     /** :cloud-sun: the scene's look, drawn (engine/scene/environment.js) */
     env, scene,
+    /** The view's renderer (WebGPU or WebGL: what it can draw) and its filters (engine/core/post.js). */
+    renderer, post,
     show: showScene,
     /** Pick sel (the active one) and others with it (things). */
     select,
@@ -2017,10 +2113,14 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     },
     /** Through the camera that's live (true: the main one, or the cuts'), one by its name, or the free one (false). */
     setFollowCamera(on) {
+      const was = !!followCam;
       followCam = on; controls.enabled = !on;
+      if (was !== !!on) showFloors();   // (every floor through a camera; the floor view without)
       if (on) return lookThrough(t);
-      if (persp.fov !== CAMERA_FOV) { persp.fov = CAMERA_FOV; persp.updateProjectionMatrix(); }   // (the view's own again)
+      releaseCamera(persp, { renderer });   // (the view's own again: straight, no zoom or shift, its exposure)
     },
+    /** The screen the cameras are seen on: its width / height (null: the view's own). */
+    setCamAspect(a) { camAspect = a; if (followCam) lookThrough(t); },
     /** Camera i (an index or a name; none: the live one) now, at the playhead as keyed: { name, at, look, fov }, or null. */
     cameraNow,
     /** Is the named thing a light (its keys: where it is and its power)? */
@@ -2035,6 +2135,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     /** A named thing's setting now (a timeline key's value): x, y, z, turnX…, scale, show. */
     readProp(target, prop) {
       if (target === "look") return lookValue(env.look, prop) ?? 0;   // (:cloud-sun: the look as it is now, keys and all)
+      if (FILTER_PROPS[prop]) {   // (a camera's filter's number, keys and all)
+        const cam = current?.json && camerasOf(current.json).find((c) => c.name === target), P = FILTER_PROPS[prop];
+        return (cam && filtersAt(current.json, cam, t).find((f) => f.kind === P.kind)?.[P.key]) ?? P.value;
+      }
       const o = current?.find(target), P = TIMELINE_PROPS[prop];
       if (!o || !P) return 0;
       if (prop === "scale") return r3(o.scale.x / (restOf(o).scale.x || 1));   // (times its own size)
@@ -2067,8 +2171,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     /** :brick-wall: The walls: "up" (all full height), "cutaway" (each as it says) or "down" (all cut). */
     setWalls(m) { wallsShown = m; current?.showWalls?.(m); },
     /** :building: The floor being worked on: { y: its height, cut: where what's above it is cut away (null: nothing is) }. */
-    setFloor({ y = 0, cut = null, level = null, ground = null, levels = [] } = {}) {
-      Object.assign(floor, { y, cut, level, ground, levels });
+    setFloor({ y = 0, cut = null, level = null, ground = null, levels = [], show = {} } = {}) {
+      Object.assign(floor, { y, cut, level, ground, levels, show: { ...show } });
       applyFloor();
       drawLabels();
       drawOverlay();   // (the walking network, the spots: this floor's)
@@ -2094,6 +2198,6 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       removeEventListener("keydown", modalKey, { capture: true }); removeEventListener("keyup", modalKeyUp, { capture: true });
       removeEventListener("pointermove", trackMouse, { capture: true }); removeEventListener("pointerdown", modalDown, { capture: true });
       removeEventListener("pointerup", modalUp, { capture: true }); removeEventListener("contextmenu", noMenu, { capture: true });
-      renderer.setAnimationLoop(null); ro.disconnect(); themeWatch.disconnect(); mover.dispose(); controls.dispose(); current?.dispose(); env.dispose(); renderer.dispose(); renderer.domElement.remove(); },
+      renderer.setAnimationLoop(null); ro.disconnect(); themeWatch.disconnect(); mover.dispose(); controls.dispose(); current?.dispose(); env.dispose(); post.dispose(); renderer.dispose(); renderer.domElement.remove(); },
   };
 }

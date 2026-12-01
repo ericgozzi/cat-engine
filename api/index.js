@@ -33,7 +33,7 @@ export { runScript, scriptToJs, seededRandom, SCRIPT_NODES } from "../scene/scri
  * from the front: 40). lighting: a sun and sky of your own (see createWorld). The view is the scene's (the editor's
  * view: fit, target), else all of it.
  */
-export async function open(el, scene, { latitude = 47.4, time, around = Infinity, lighting } = {}) {
+export async function open(el, scene, { latitude, time, around = Infinity, lighting } = {}) {
   const box = typeof el === "string" ? document.querySelector(el) : el;
   if (!box) throw new Error(`open: there's no element "${el}" on the page`);
   const json = typeof scene !== "string" ? scene : /[./]/.test(scene) ? await load(scene) : starter(scene);
@@ -55,6 +55,7 @@ export async function open(el, scene, { latitude = 47.4, time, around = Infinity
 
   const look = new THREE.Vector3();
   stage.setView(() => world.camera.view);   // (the flat view, or a shot's camera)
+  stage.setFilters(() => world.camera.filters, (name) => thingAt(world, name));   // (a scene camera's filters, in a shot from it)
   stage.onFrame((t, dt) => {
     world.tick(dt);
     stage.setNight(world.night);
@@ -97,4 +98,11 @@ async function load(url) {
   const res = await fetch(new URL(url, document.baseURI));
   if (!res.ok) throw new Error(`open: couldn't load ${url} (${res.status})`);
   return res.json();
+}
+
+// where a thing or someone is (the world's numbers), for a filter that follows one; null: there's none of that name
+function thingAt(world, name) {
+  const who = world.characters?.find((p) => p.name === name)?.three?.root;
+  if (who) return who.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0, 0.4, 0));
+  try { return world.thing(name).three.getWorldPosition(new THREE.Vector3()); } catch { return null; }
 }

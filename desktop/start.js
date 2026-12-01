@@ -39,3 +39,7 @@ document.getElementById("docs").onclick = () => window.catEngine.docs();
 addEventListener("dragover", (e) => e.preventDefault());
 addEventListener("drop", (e) => { e.preventDefault(); const f = e.dataTransfer.files[0], path = f && window.catEngine.pathOf(f); if (path) window.catEngine.open(path); });
 show();
+// the window's bar (main.mjs: none of its own): the menu behind the cat
+const logo = document.querySelector(".logo");
+logo.title = "The menu: projects, windows, the docs";
+logo.onclick = () => { const r = logo.getBoundingClientRect(); window.catEngine.menu?.(r.left, r.bottom + 4); };

@@ -1,31 +1,127 @@
 # The Cat engine app
 
-The editor as an app on your computer: open a folder of scenes the way a 3D tool opens a project. Windows first
-(macOS and Linux later).
+**Your scenes, in a window of their own.** The Cat engine's editor as an app on your computer: open a folder of
+scenes the way a 3D tool opens a project, and make rooms, islands, characters and their days, with the engine,
+three.js and the editor all inside. No terminal, no `node_modules`, no setup.
 
-- **Start screen**: recent projects, **New project…** (an empty folder gets what `cat-engine new` makes),
-  **Open folder…** (a folder that isn't a project yet is offered to become one). A folder dropped on the window or on
-  the app's icon opens too, and so does `cat-engine open <folder>` from a terminal.
-- **A window per project.** Each runs the editor's own server for its folder (`editor/start.mjs`, in a process of its
-  own, on a private port of this computer), so windows don't see each other's files. File → New Window, Open Recent,
-  Reveal in Explorer.
-- **The engine is inside the app**, with three.js and the editor: a project needs no `node_modules` to be edited (the
-  editor finds `cat-engine` itself). `npm run build` in a project still makes its website from the npm package.
-- **Versions**: a project made here gets `engineVersion` in its `engine.config.json`; the app says so when it opens one
-  made with another version.
-- **Updates**: installed, it checks the GitHub releases and offers the new one.
+Windows first; macOS and Linux later.
 
-## Working on it
+---
+
+## Get it
+
+Download **Cat-engine-Setup-&lt;version&gt;.exe** from the
+[GitHub releases](https://github.com/ericgozzi/cat-engine/releases) and run it. That's all: once it's installed, the
+app looks for new releases by itself and offers to update.
+
+> The first time, Windows may say it doesn't know the publisher (the app isn't code-signed yet). Choose
+> **More info → Run anyway**.
+
+## What it does
+
+- **A start screen.** Your recent projects, **New project…** and **Open folder…**. A new project starts from an empty
+  folder, with everything `cat-engine new` would make. A folder that isn't a project yet is offered to become one.
+- **Open it any way you like.** Drop a folder on the window or on the app's icon, or from a terminal:
+  `cat-engine open <folder>`.
+- **A window per project.** Each window runs the editor's own server for its folder, in a process of its own, on a
+  private port of this computer, so two projects never see each other's files.
+- **The engine is inside.** A project needs no `node_modules` to be edited: the app brings the engine, three.js and the
+  editor. (`npm run build` in a project still makes its website from the npm package.)
+- **Versions it can tell apart.** A project made here records `engineVersion` in its `engine.config.json`; open one made
+  with another version and the app says so (it still opens, and older scene files are brought up to date when saved).
+- **It keeps itself current.** Installed, it checks the GitHub releases and offers the new one.
+
+### The menus
+
+| Menu | What's there |
+|---|---|
+| **File** | New Project… (Ctrl Shift N) · Open Project… (Ctrl Shift O) · Open Recent · New Window (Ctrl Shift W) · Start Screen · Reveal in Explorer |
+| **View** | Reload · Developer tools · Zoom · Full screen |
+| **Help** | Docs · Report a problem · which engine version it is |
+
+## Inside: the editor
+
+The same editor as `npm run editor`, in a graphite skin with hardware controls: keys that stay pressed in while
+they're on, faders and knobs, and small black screens that show what you're changing.
+
+- **Sun & sky:** one screen for the sky, seen from the side: the sun's path through the day at your scene's place on
+  the Earth, the moon, clouds, haze, fog, stars and fireflies. Pick latitude and longitude (or a city) and which way
+  north is.
+- **Move, turn, size:** nudge keys with a step dial; a screen that shows the move and the turn; a box with handles for
+  size and three dials for the turn.
+- **Cameras and lights:** each with a screen of all its options: the view cone and lens ring, a light's glow, cone,
+  panel or room, dragged right on the screen.
+- **Paths:** a map of the walking network, which opens big: link and unlink points, set which way people go and who
+  goes there (walking, running, cycling, driving), add points click by click.
+
+The rest of the engine (scenes, the starter pack, the API for your own pages) is in the
+[main README](../README.md).
+
+---
+
+## Working on the app
+
+### Run it from the source
 
 ```sh
+npm install          # in the engine's folder (the one above): three.js, Vite, Vue…
 cd desktop
-npm install          # Electron and electron-builder (the engine's own packages: npm install in the folder above)
-npm start            # the app, on this engine (not from a VS Code terminal: it sets ELECTRON_RUN_AS_NODE)
-npm run dist         # dist/Cat-engine-Setup-<version>.exe, the Windows installer
+npm install          # Electron and electron-builder
+npm start            # the app, on the engine as it is on your disk
 ```
 
-A release: set `version` in this `package.json`, then `git tag v<version> && git push --tags`. The GitHub Action
-(`.github/workflows/desktop.yml`) builds the installer and puts it on the release; installed apps update from it.
+`npm start` runs whatever is on disk right now, so it's the quickest way to try a change: no build.
 
-Not yet: an icon of its own (it has Electron's), code signing (Windows warns about an unknown publisher the first
-time), thumbnails of the scenes on the start screen.
+> Start it from a normal terminal (PowerShell, cmd, Windows Terminal), **not from VS Code's**: VS Code sets
+> `ELECTRON_RUN_AS_NODE`, and Electron then starts as plain Node with no window. From Git Bash in VS Code:
+> `env -u ELECTRON_RUN_AS_NODE npm start`.
+
+### Build an installer
+
+1. Raise `version` in [package.json](package.json) (`0.1.0` → `0.2.0`). The installer is named after it, and installed
+   apps only update to a higher number.
+2. Build:
+
+   ```sh
+   cd desktop
+   npm run dist
+   ```
+
+3. It's in `dist/`:
+   - `Cat-engine-Setup-<version>.exe`: the installer;
+   - `win-unpacked/`: the app itself, unpacked, to run without installing.
+
+The installer copies the engine's files from your disk into the app (the `extraResources` in
+[package.json](package.json)). **What's on disk goes in, committed or not**, so build from a clean, committed state when
+it's meant for others.
+
+### Release it
+
+```sh
+# version set in desktop/package.json first
+git tag v0.2.0
+git push --tags
+```
+
+The tag starts the GitHub Action [`.github/workflows/desktop.yml`](../.github/workflows/desktop.yml): it builds the
+installer on Windows and puts it on that tag's release, and installed apps update from there.
+
+`npm run release` does the same build and publish from your own computer; it needs a `GH_TOKEN` with access to the
+repository. Use `npm run dist` unless you mean to ship.
+
+### How it's put together
+
+| File | What it is |
+|---|---|
+| `main.mjs` | the app: windows, menus, recent projects, a project's server, updates |
+| `preload.cjs` | what the start screen may ask the app (open, new, recents) |
+| `start.html`, `start.css`, `start.js` | the start screen |
+| `loading.html` | shown while a project's server starts |
+| `after-pack.cjs` | after packing: copies the engine's own packages (three.js, Vite, Vue…) into the app, or the editor's server can't start |
+
+## Not yet
+
+- an icon of its own (it has Electron's);
+- code signing (so Windows' unknown-publisher warning goes away);
+- thumbnails of the scenes on the start screen;
+- macOS and Linux builds.

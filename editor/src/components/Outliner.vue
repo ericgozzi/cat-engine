@@ -17,7 +17,7 @@ import { computed, ref } from "vue";
 import { state, select, pickFrom, picked, isHidden, isLocked, isPicked, isLitOff, toggleLit, open as openFile } from "../store.js";
 import { view } from "../viewapi.js";
 import { LIBRARY_BY_ID, resolveScene } from "@engine/index.js";
-import { wallLength, addGroup, addRoute, addCamera, addLight, addLightAt, CAST_ROUTES, CHAR_POSES, isMark, parentPicked, unparentPicked } from "../actions.js";
+import { floorsOf, addFloor, wallLength, addGroup, addRoute, addCamera, addLight, addLightAt, CAST_ROUTES, CHAR_POSES, isMark, parentPicked, unparentPicked } from "../actions.js";
 import { camerasOf, mainCamera, CHANNELS, lightType, LIGHT_DEFAULTS } from "@engine/index.js";
 import { M } from "../moves.js";
 import Eye from "./Eye.vue";
@@ -103,8 +103,20 @@ const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel));
 const open = ref((() => { try { return JSON.parse(localStorage.getItem("editor-outliner")) || {}; } catch { return {}; } })());
 const ORDER = { cameras: ["cameras", "things", "parts", "people", "plan", "paths"], lights: ["lights", "things", "parts", "people", "plan", "paths"], things: ["things", "stage", "parts", "people", "plan", "paths"], walls: ["plan", "things", "parts", "people", "paths", "stage"], paths: ["paths", "people", "things", "parts", "plan", "stage"] };
 const isStage = (kind, i) => state.sel?.kind === kind && (i === undefined || state.sel.i === i);
+// :building: the floors (a building's): top to bottom; a click works on it (what's drawn goes on it); its three keys: shown,
+// ghosted, hidden in the view (as usual: what's above the one worked on hidden, what's below it ghosted)
+const floors = computed(() => (state.version, state.doc === "scene" && state.scene ? floorsOf(state.scene) : []));
+const showFloors = computed(() => floors.value.length > 1 || state.mode === "walls");
+const workId = computed(() => state.level ?? floors.value.find((f) => f.ground)?.id);
+const floorIdx = (id) => floors.value.findIndex((f) => f.id === id);
+const floorHow = (f) => state.floorShow[f.id] ?? (floorIdx(f.id) > floorIdx(workId.value) ? "off" : floorIdx(f.id) < floorIdx(workId.value) ? "ghost" : "on");
+const workOn = (f) => { state.level = f.ground ? null : f.id; if (state.floorShow[f.id] === "off") { const { [f.id]: _, ...rest } = state.floorShow; state.floorShow = rest; } };
+const showFloor = (f, how) => { state.floorShow = { ...state.floorShow, [f.id]: how }; };
+const allFloors = () => { state.floorShow = Object.fromEntries(floors.value.map((f) => [f.id, "on"])); };
+const floorsUsual = () => { state.floorShow = {}; };
+const FLOOR_HOW = [["on", "eye", "Shown"], ["ghost", "ghost", "Ghosted: faint, seen through"], ["off", "eye-off", "Hidden"]];
 const order = computed(() => (state.doc === "asset" ? ["parts"] : ORDER[state.mode] || ORDER.things));
-const SUB_OPEN = { locals: true, routes: true, nodes: true, spots: true, places: true, rooms: true, walls: true, extras: true, stage: true };
+const SUB_OPEN = { floors: true, locals: true, routes: true, nodes: true, spots: true, places: true, rooms: true, walls: true, extras: true, stage: true };
 const isOpen = (k) => !!filter.value || (open.value[k] ?? (!!SUB_OPEN[k] || k === order.value[0]));
 // (a room's folder starts closed; the room of the thing that's picked opens)
 const pickedRoom = computed(() => (state.sel?.kind === "item" ? s.value.layout?.[state.sel.i]?.room || "" : null));
@@ -226,6 +238,27 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
     </template>
 
     <template v-if="state.doc === 'scene' || state.doc === 'asset'">
+      <!-- :building: the floors: which one to work on, which ones are shown -->
+      <template v-if="state.doc === 'scene' && showFloors">
+        <h2 class="sec" @click="toggle('floors')"><span class="chev"><Icon :name="chev('floors')" :size="12" /></span> <Icon name="building" /> Floors <small>{{ floors.length }}</small></h2>
+        <template v-if="isOpen('floors')">
+          <button v-for="f in [...floors].reverse()" :key="f.id" class="row floor" :class="{ on: f.id === workId, dim: floorHow(f) !== 'on' }" :aria-pressed="f.id === workId"
+            :title="f.id === workId ? 'The floor you work on: what you draw goes on it' : `Work on ${f.label}`" @click="workOn(f)">
+            <span class="ic"><Icon :name="f.id === workId ? 'pencil' : 'layers'" :size="13" /></span> {{ f.label }}
+            <small>{{ f.y }} m{{ f.count ? ` · ${f.count}` : "" }}</small>
+            <span class="fhow" role="group" :aria-label="`How ${f.label} is shown`">
+              <span v-for="[how, ic, tip] in FLOOR_HOW" :key="how" class="fk" :class="{ on: floorHow(f) === how }" role="button" tabindex="0" :aria-pressed="floorHow(f) === how"
+                :title="`${f.label}: ${tip}`" @click.stop="showFloor(f, how)" @keydown.enter.stop.prevent="showFloor(f, how)"><Icon :name="ic" :size="12" /></span>
+            </span>
+          </button>
+          <div class="floorkeys">
+            <button class="btn small" title="Every floor shown, all of it" @click="allFloors"><Icon name="eye" /> All</button>
+            <button class="btn small" title="A new floor on top (you work on it)" @click="addFloor('above')"><Icon name="plus" /> Above</button>
+            <button class="btn small" title="A new floor under the others (you work on it)" @click="addFloor('below')"><Icon name="plus" /> Below</button>
+            <button v-if="Object.keys(state.floorShow).length" class="btn small" title="As usual: above the one you work on hidden, below it faint" @click="floorsUsual"><Icon name="rotate-ccw" /> As usual</button>
+          </div>
+        </template>
+      </template>
       <template v-for="sec in order" :key="sec">
         <!-- :house: the rooms, each with what's placed in it -->
         <template v-if="sec === 'things' && state.doc === 'scene'">
@@ -301,7 +334,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
               <span class="ic"><Icon name="camera" /></span> {{ c.name }}<span v-if="c === mainCamera(s)" class="main" title="the main camera"><Icon name="star" /></span>
               <small>{{ c.fov ?? 35 }}°{{ s.timeline?.tracks?.some((tr) => tr.target === c.name) ? " · keyed" : "" }}</small>
             </button>
-            <button class="row ghost" title="A camera where the view is now (Shift A · Ctrl Alt Numpad 0)" @click="addCamera(view.vp?.cameraPose())">
+            <button class="row ghost" title="A camera where the view is now (Shift A · Ctrl Alt 0)" @click="addCamera(view.vp?.cameraPose())">
               <span class="ic"><Icon name="camera" /></span> {{ camerasOf(s).length ? "Another camera" : "A camera" }} <small><Icon name="plus" /> from the view</small>
             </button>
             <button class="row" :class="{ on: isStage('sun') }" @click="select({ kind: 'sun' })">
@@ -518,6 +551,15 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
 .row.dim .ic { opacity: .4; }
 .row.ghost { color: var(--ink-2); font-style: italic; }
 .main { color: var(--yellow); margin-left: 3px; }
+.row.floor .ic { flex: none; width: 16px; display: grid; place-items: center; }
+.row.floor.dim { color: var(--ink-3); }
+.fhow { flex: none; display: flex; gap: 1px; margin-left: 6px; padding: 2px; border-radius: 6px; background: var(--groove); box-shadow: var(--groove-shadow); }
+.fk { display: grid; place-items: center; width: 20px; height: 17px; border-radius: 4px; color: var(--ink-3); }
+.fk:hover { color: var(--ink); }
+.fk.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
+.fk:focus-visible { outline: 1.5px solid var(--active); }
+.row.floor.on .fk:not(.on) { color: var(--ink-3); }
+.floorkeys { display: flex; gap: 5px; flex-wrap: wrap; padding: 4px 10px 6px; }
 .bulb { flex: none; width: 18px; text-align: center; font-size: 11px; margin-left: 4px; cursor: pointer; }
 .bulb.off { opacity: .7; }
 .row.dim .swatch { opacity: .35; }

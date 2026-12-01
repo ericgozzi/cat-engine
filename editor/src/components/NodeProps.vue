@@ -5,6 +5,7 @@ import { computed } from "vue";
 import { state, select } from "../store.js";
 import * as A from "../actions.js";
 import { resolveScene } from "@engine/index.js";
+import PathScope from "./PathScope.vue";
 
 const name = computed(() => state.sel.name);
 const data = computed(() => resolveScene(state.scene));
@@ -21,14 +22,6 @@ const others = computed(() => [...new Set([...Object.keys(data.value.nodes), ...
 const isPlace = (n) => !!data.value.places[n] && !state.scene.paths?.nodes?.[n];
 // the spots people reach from here
 const spots = computed(() => Object.entries(data.value.spots).filter(([, s]) => s.node === name.value).map(([k]) => k));
-const num = (e) => { const v = Number(e.target.value); return Number.isFinite(v) ? Math.round(v * 1000) / 1000 : undefined; };
-const setAt = (k, e) => {
-  const v = num(e);
-  if (v === undefined) return;
-  const p = [at.value[0], at.value[1], at.value[2] ?? 0];
-  p[k] = v;
-  A.moveNode(name.value, { x: p[0], y: p[2], z: p[1] });
-};
 // :building: onto the floor being worked on (its height)
 const floorY = computed(() => (state.version, A.floorView().y));
 const ontoFloor = () => A.moveNode(name.value, { x: at.value[0], y: floorY.value, z: at.value[1] });
@@ -49,17 +42,13 @@ const spotFromHere = () => { const from = name.value; select(null); state.placin
       <option v-for="(it, j) in state.scene.layout || []" :key="j" :value="j">{{ it.name || it.asset }}</option>
     </select>
   </div>
-  <div class="grid xz">
-    <label>x</label><input type="number" step="0.05" :value="at[0]" @change="setAt(0, $event)">
-    <label>z</label><input type="number" step="0.05" :value="at[1]" @change="setAt(1, $event)">
-    <label title="How high it is: its floor, or up a stair">y</label><input type="number" step="0.05" :value="at[2] ?? 0" :disabled="owner !== null" @change="setAt(2, $event)">
-  </div>
+  <PathScope :sel="state.sel" />
   <p v-if="owner === null && Math.abs((at[2] ?? 0) - floorY) > 0.005" class="hint pad"><button class="link" @click="ontoFloor"><Icon name="download" /> Onto this floor ({{ floorY }} m)</button></p>
-  <p class="hint pad">{{ owner === null ? "Drag the red dot to move it, up and down too." : "On a thing: it moves with it (drag it here, its numbers stay the thing's own)." }}</p>
+  <p v-if="owner !== null" class="hint pad">On a thing: it moves with it (its numbers stay the thing's own).</p>
   <h2>Linked to · {{ links.length }}</h2>
   <div v-for="n in links" :key="n" class="link-row">
     <button class="name" @click="select({ kind: isPlace(n) ? 'place' : 'node', name: n })"><Icon :name="isPlace(n) ? 'map-pin' : 'dot'" /> {{ n }}</button>
-    <button class="way" :class="wayOf(n)" :title="WAY_TIP[wayOf(n)]" @click="A.setLinkWay(name, n, NEXT_WAY[wayOf(n)])">{{ WAY_ICON[wayOf(n)] }}</button>
+    <button class="way" :class="wayOf(n)" :title="WAY_TIP[wayOf(n)]" @click="A.setLinkWay(name, n, NEXT_WAY[wayOf(n)])"><Icon :name="WAY_ICON[wayOf(n)]" :size="13" /></button>
     <button class="x" title="Unlink" @click="A.unlinkNodes(name, n)"><Icon name="x" /></button>
   </div>
   <p v-if="!links.length" class="hint pad"><Icon name="warning" /> Nothing yet: nobody can walk here.</p>

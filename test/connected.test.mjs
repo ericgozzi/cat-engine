@@ -246,6 +246,20 @@ test("world.camera.goTo: a view you can turn, a fixed one, and back", () => {
   near(world.camera.view.position.z, 9 + world.root.position.z);
 });
 
+test("a fixed camera shows all it sees: nothing near it is taken out of its way", () => {
+  const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100), controls = { target: new THREE.Vector3(0, 1, 0), enabled: true, update() {} };
+  camera.position.set(10, 10, 10);
+  const world = createWorld(house(), { camera, controls });
+  const wall = new THREE.Mesh(new THREE.BoxGeometry(6, 6, 0.2), new THREE.MeshBasicMaterial());
+  wall.position.set(0, 1, 3);
+  world.root.add(wall);
+  const at = [0, 1, 5], look = [0, 1, 0];
+  world.camera.moveTo({ at, look, fov: 40 }, { over: 0 });
+  assert.equal(wall.visible, true);
+  world.camera.moveTo({ at, look, fov: 40, zoom: 2 }, { over: 0 });
+  near(Math.tan((world.camera.view.fov * Math.PI) / 360), Math.tan((20 * Math.PI) / 180) / 2);
+});
+
 test("a loaded scene's own cameras go with it", () => {
   const camera = new THREE.OrthographicCamera(-5, 5, 5, -5, 0.1, 100), controls = { target: new THREE.Vector3(0, 1, 0), enabled: true, update() {} };
   camera.position.set(10, 10, 10);

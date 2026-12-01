@@ -8,16 +8,17 @@ const PX = 4;   // (px per step)
 const decimals = (x) => { const s = String(x); return s.includes("e-") ? Number(s.split("e-")[1]) : (s.split(".")[1] || "").length; };
 
 function draggable(el) {
-  return el instanceof HTMLInputElement && el.type === "number" && !el.disabled && !el.readOnly && document.activeElement !== el;
+  return el?.tagName === "INPUT" && el.type === "number" && !el.disabled && !el.readOnly && el.ownerDocument.activeElement !== el;
 }
 
-export function installScrub() {
+/** In this window, or another one a panel is in (PanelWindow.vue). */
+export function installScrub(win = window) {
   // (pressed without a drag: no focus yet, so a drag doesn't select text; a click focuses it after)
-  addEventListener("mousedown", (e) => { if (e.button === 0 && draggable(e.target)) e.preventDefault(); }, { capture: true });
-  addEventListener("pointerdown", (e) => {
+  win.addEventListener("mousedown", (e) => { if (e.button === 0 && draggable(e.target)) e.preventDefault(); }, { capture: true });
+  win.addEventListener("pointerdown", (e) => {
     const el = e.target;
     if (e.button !== 0 || !draggable(el)) return;
-    const x0 = e.clientX, start = el.value === "" ? Number(el.placeholder) || 0 : Number(el.value) || 0;
+    const html = el.ownerDocument.documentElement, x0 = e.clientX, start = el.value === "" ? Number(el.placeholder) || 0 : Number(el.value) || 0;
     const step = Number(el.step) > 0 ? Number(el.step) : 1, min = el.min === "" ? -Infinity : Number(el.min), max = el.max === "" ? Infinity : Number(el.max);
     let moved = false, last = el.value, sent = 0, timer = 0;
     el.setPointerCapture(e.pointerId);
@@ -25,7 +26,7 @@ export function installScrub() {
     const move = (ev) => {
       const dx = ev.clientX - x0;
       if (!moved && Math.abs(dx) < 3) return;
-      if (!moved) { moved = true; scrub.on = true; scrub.stepped = false; document.documentElement.classList.add("scrubbing"); }
+      if (!moved) { moved = true; scrub.on = true; scrub.stepped = false; html.classList.add("scrubbing"); }
       const by = ev.shiftKey ? step / 10 : step;
       let v = start + Math.round(dx / PX) * by;
       if (ev.ctrlKey) v = Math.round(v / (step * 10)) * step * 10;
@@ -41,7 +42,7 @@ export function installScrub() {
       if (!moved) { el.focus(); el.select(); return; }
       if (timer || el.value !== String(start)) send();
       scrub.on = false; scrub.stepped = false;
-      document.documentElement.classList.remove("scrubbing");
+      html.classList.remove("scrubbing");
     };
     el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
   }, { capture: true });

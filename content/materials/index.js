@@ -36,6 +36,7 @@ import soapBubble from "./soapBubble.json" with { type: "json" };
 import brushedSteel from "./brushedSteel.json" with { type: "json" };
 import cartoonPaint from "./cartoonPaint.json" with { type: "json" };
 import stoneTiles from "./stoneTiles.json" with { type: "json" };
+import testMateiral from "./testMateiral.json" with { type: "json" };
 
 export const MATERIAL_LIST = [
   oak,
@@ -70,5 +71,6 @@ export const MATERIAL_LIST = [
   brushedSteel,
   cartoonPaint,
   stoneTiles,
+  testMateiral,
 ];
 export const MATERIALS = Object.fromEntries(MATERIAL_LIST.map((m) => [m.id, m]));

@@ -10,6 +10,7 @@
 // Guide: engine/content/materials/README.md
 import * as THREE from "three";
 import { MATERIALS, SETTINGS } from "../registry.js";
+import { nodeMaterial, hasNodes } from "./nodes.js";
 
 export const PATTERNS = {
   none: "— plain", grain: ":rectangle-horizontal: Wood grain", planks: ":rows-3: Planks", tiles: ":grid-2x2: Tiles", bricks: ":brick-wall: Bricks", stripes: ":equal: Stripes",
@@ -311,7 +312,8 @@ export function materialLook(m, color, p = m) {
 export function standardMaterial(m, { tint, ...extra } = {}) {
   const color = tint || m.color || "#C8B8A0";
   const L = materialLook(m, color);
-  return makeMaterial(L.type, { color: L.tint, ...L.o, ...extra });
+  // (a graph of its own: a node material, where they can be drawn; else as it is without it)
+  return (hasNodes(m) && nodeMaterial(m, L.type, { color: L.tint, ...L.o, ...extra })) || makeMaterial(L.type, { color: L.tint, ...L.o, ...extra });
 }
 
 /** A little picture of a material (a data: URL, for a palette): its colour and pattern, shaded like a ball. */

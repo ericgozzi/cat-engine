@@ -162,7 +162,7 @@ header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; whi
 .x { border: 0; background: none; cursor: pointer; color: var(--ink-2); display: grid; place-items: center; }
 .seg { display: flex; gap: 4px; }
 .seg button { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line-2); background: var(--field); color: var(--ink-2); border-radius: 4px; padding: 3px 10px; font: inherit; font-size: 12px; cursor: pointer; }
-.seg button.on { background: var(--cap); color: var(--cap-ink); border-color: transparent; }
+.seg button.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); border-color: transparent; }
 .seg .none { margin-left: auto; }
 .search { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--line-2); border-radius: 4px; background: var(--field); color: var(--ink); font-size: 13px; }
 .tabs { display: flex; gap: 2px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 6px; margin: 0; }

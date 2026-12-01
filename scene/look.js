@@ -50,6 +50,17 @@ export const SKY_DEFAULTS = {
 export const ENVIRONMENT_DEFAULTS = { power: 1, background: false, blur: 0 };
 export const FOG_DEFAULTS = { near: 20, far: 80, density: 0.02 };
 export const NIGHT_DEFAULTS = { stars: 0.6, moon: true, fireflies: 0 };
+/**
+ * The weather (the editor's weather dial: look.weather says which, the rest it wrote into the scene): its clouds, a fog
+ * (null: none), the sun's and the sky's power and colours. (Rain and snow falling: with particles, roadmap phase 13.)
+ */
+export const WEATHERS = [
+  { id: "clear", label: "Clear", icon: "sun", clouds: 0, fog: null, sun: { power: 2.4 }, sky: { power: 1.6, color: "#FFFFFF" } },
+  { id: "cloudy", label: "Cloudy", icon: "cloud-sun", clouds: 0.45, fog: { near: 60, far: 260, color: "#DCE3EA" }, sun: { power: 1.7 }, sky: { power: 1.6, color: "#EEF2F6" } },
+  { id: "overcast", label: "Overcast", icon: "cloud", clouds: 0.9, fog: { near: 30, far: 160, color: "#C9CED3" }, sun: { power: 0.6 }, sky: { power: 1.9, color: "#C8D2DC" } },
+  { id: "rain", label: "Rain", icon: "cloud-rain", clouds: 1, fog: { near: 12, far: 90, color: "#9AA3AB" }, sun: { power: 0.3 }, sky: { power: 1.3, color: "#9FA8B2" } },
+  { id: "storm", label: "Storm", icon: "cloud-lightning", clouds: 1, fog: { near: 6, far: 55, color: "#5E6670" }, sun: { power: 0.12 }, sky: { power: 0.7, color: "#6B7480" } },
+];
 export const SHADOW_DEFAULTS = { soft: 0.25, contact: 0, wide: "auto" };
 export const LAMPS_DEFAULTS = { power: 1 };
 export const QUALITIES = ["auto", "low", "medium", "high"];
@@ -82,7 +93,7 @@ const num = (v, d) => (typeof v === "number" && Number.isFinite(v) ? v : d);
  */
 export function lookOf(json) {
   const L = json?.look;
-  if (!L || typeof L !== "object") return { sky: null, environment: null, fog: null, night: null, shadows: null, lamps: null, dark: null, quality: null, preset: null };
+  if (!L || typeof L !== "object") return { sky: null, environment: null, fog: null, night: null, shadows: null, lamps: null, dark: null, quality: null, preset: null, weather: null };
   const kind = SKY_KINDS.some((k) => k.id === L.sky?.kind) ? L.sky.kind : null;
   const sky = kind ? { kind, ...SKY_DEFAULTS[kind], ...L.sky } : null;
   const env = L.environment?.hdri ? { ...ENVIRONMENT_DEFAULTS, ...L.environment } : null;
@@ -100,6 +111,7 @@ export function lookOf(json) {
     dark: typeof L.dark === "number" ? Math.min(1, Math.max(0, L.dark)) : null,
     quality: QUALITIES.includes(L.quality) ? L.quality : null,
     preset: typeof L.preset === "string" && L.preset ? L.preset : null,
+    weather: WEATHERS.some((w) => w.id === L.weather) ? L.weather : null,
   };
 }
 
@@ -144,6 +156,7 @@ export function lookProblems(L, err) {
     for (const k of ["color", "top", "horizon", "ground"]) if (L.sky?.[k] !== undefined && !isHex(L.sky[k])) err(`look.sky.${k}`, "a colour: \"#RRGGBB\"");
     for (const k of ["clouds", "haze"]) if (L.sky?.[k] !== undefined && !(L.sky[k] >= 0 && L.sky[k] <= 1)) err(`look.sky.${k}`, "a number from 0 to 1");
   }
+  if (L.weather !== undefined && !WEATHERS.some((w) => w.id === L.weather)) err("look.weather", `one of ${WEATHERS.map((w) => w.id).join(", ")}`);
   if (L.environment !== undefined) {
     if (typeof L.environment?.hdri !== "string" || !L.environment.hdri) err("look.environment.hdri", `one of ${HDRIS.map((h) => h.id).join(", ")}, or a file's path (.hdr, .exr)`);
     if (L.environment?.power !== undefined && !(L.environment.power >= 0)) err("look.environment.power", "a number, 0 or more");
