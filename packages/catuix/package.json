@@ -1,0 +1,34 @@
+{
+  "name": "catuix",
+  "version": "0.1.0",
+  "private": true,
+  "description": "catUIX: the Cat engine's controls as a design system of their own (Vue 3): hardware keys, faders, knobs, encoders, switches, an OKLCH colour picker, help bubbles; two themes on one set of tokens.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.js",
+    "./styles.css": "./src/styles/index.css",
+    "./tokens.css": "./src/styles/tokens.css",
+    "./icons": "./src/icons.js",
+    "./color": "./src/color.js",
+    "./components/*": "./src/components/*"
+  },
+  "files": ["src", "README.md"],
+  "sideEffects": ["*.css", "*.vue"],
+  "scripts": {
+    "story:dev": "histoire dev",
+    "story:build": "histoire build",
+    "story:preview": "histoire preview"
+  },
+  "peerDependencies": {
+    "@lucide/vue": "^1.0.0",
+    "vue": "^3.5.0"
+  },
+  "devDependencies": {
+    "@histoire/plugin-vue": "1.0.0-beta.2",
+    "@lucide/vue": "1.62.0",
+    "@vitejs/plugin-vue": "6.0.10",
+    "histoire": "1.0.0-beta.2",
+    "vite": "8.3.4",
+    "vue": "3.5.44"
+  }
+}

@@ -3,7 +3,7 @@
 // on a screen beside it. Drag up or round: a step every few pixels (Shift: ten at a time); the arrow keys and the
 // mouse wheel step it too. "change": the count, now and then while turned and when let go; one turn, one undo step.
 import { ref, watch } from "vue";
-import { sender, drag, arrow } from "../controls.js";
+import { sender, drag, arrow } from "../drag.js";
 
 const props = defineProps({
   value: { type: Number, default: 0 }, min: { type: Number, default: 0 }, max: { type: Number, default: 100 },

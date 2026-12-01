@@ -10,8 +10,8 @@ import { ref, computed } from "vue";
 import { state, select } from "../store.js";
 import * as A from "../actions.js";
 import { resolveScene } from "@engine/index.js";
-import { sender, drag } from "../controls.js";
-import Nudge from "./Nudge.vue";
+import { sender, drag } from "catuix";
+import { Nudge } from "catuix";
 
 const props = defineProps({ sel: { type: Object, required: true } });
 const data = computed(() => (state.version, resolveScene(state.scene)));

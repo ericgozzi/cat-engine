@@ -1,8 +1,8 @@
 // Number fields you drag (like a 3D tool's): press on any <input type="number"> and drag left or right to change it
 // by its step (every 4 px), Shift: by a tenth of it, Ctrl: by ten steps, rounded. A click without a drag types into
-// it as before. It's every number field in the editor at once: the field gets "input" as it goes and "change" now and
-// then (so @change fields show it live) and when let go; the store makes the whole drag one undo step (scrub).
-import { scrub } from "./store.js";
+// it as before. It's every number field in the page at once: the field gets "input" as it goes and "change" now and
+// then (so @change fields show it live) and when let go; hooks.dragStart / dragEnd round it (an app with undo: one step).
+import { hooks } from "./hooks.js";
 
 const PX = 4;   // (px per step)
 const decimals = (x) => { const s = String(x); return s.includes("e-") ? Number(s.split("e-")[1]) : (s.split(".")[1] || "").length; };
@@ -12,7 +12,10 @@ function draggable(el) {
 }
 
 /** In this window, or another one a panel is in (PanelWindow.vue). */
+const done = new WeakSet();   // (the windows it's in: once each)
 export function installScrub(win = window) {
+  if (done.has(win)) return;
+  done.add(win);
   // (pressed without a drag: no focus yet, so a drag doesn't select text; a click focuses it after)
   win.addEventListener("mousedown", (e) => { if (e.button === 0 && draggable(e.target)) e.preventDefault(); }, { capture: true });
   win.addEventListener("pointerdown", (e) => {
@@ -26,7 +29,7 @@ export function installScrub(win = window) {
     const move = (ev) => {
       const dx = ev.clientX - x0;
       if (!moved && Math.abs(dx) < 3) return;
-      if (!moved) { moved = true; scrub.on = true; scrub.stepped = false; html.classList.add("scrubbing"); }
+      if (!moved) { moved = true; hooks.dragStart(); html.classList.add("scrubbing"); }
       const by = ev.shiftKey ? step / 10 : step;
       let v = start + Math.round(dx / PX) * by;
       if (ev.ctrlKey) v = Math.round(v / (step * 10)) * step * 10;
@@ -41,7 +44,7 @@ export function installScrub(win = window) {
       el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
       if (!moved) { el.focus(); el.select(); return; }
       if (timer || el.value !== String(start)) send();
-      scrub.on = false; scrub.stepped = false;
+      hooks.dragEnd();
       html.classList.remove("scrubbing");
     };
     el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);

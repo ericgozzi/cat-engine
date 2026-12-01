@@ -3,7 +3,7 @@
 // colour maths: color.js). Esc or a click outside closes it.
 import { computed, onMounted, onBeforeUnmount } from "vue";
 import { help, PAGES, closeHelpPage } from "../helppages.js";
-import { oklchToHex, maxChroma } from "../color.js";
+import { oklchToHex, maxChroma } from "catuix";
 
 const page = computed(() => PAGES[help.page]);
 // pictures: the usual rainbow (HSV) and OKLCH's at one lightness; the mountain's outline at a few lightnesses; albedo

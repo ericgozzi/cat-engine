@@ -4,7 +4,7 @@
 import { computed } from "vue";
 import { badgeOf } from "@engine/core/badge.js";
 import { KIND_ICON } from "../icons.js";
-import Icon from "./Icon.vue";
+import { Icon } from "catuix";
 
 const props = defineProps({ of: { type: Object, default: null }, kind: { type: String, default: "" }, size: { type: Number, default: 14 } });
 const b = computed(() => badgeOf(props.of));

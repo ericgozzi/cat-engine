@@ -1,9 +1,10 @@
 <script setup>
 // A hardware knob for a turn (Graphite): drag it up or down (or round) to turn, by a degree (Ctrl: by its step,
 // usually 15°); the − and + keys turn it by a step; the angle is on a little screen (type in it, or drag it). It says
-// what it's at as it turns ("change", in degrees, now and then and when let go): one drag, one undo step (scrub).
+// what it's at as it turns ("change", in degrees, now and then and when let go): one drag, one step (hooks.dragStart / dragEnd).
 import { ref, watch } from "vue";
-import { scrub } from "../store.js";
+import { hooks } from "../hooks.js";
+import Icon from "./Icon.vue";
 
 const props = defineProps({ value: { type: Number, default: 0 }, step: { type: Number, default: 15 }, label: { type: String, default: "turn" } });
 const emit = defineEmits(["change"]);
@@ -18,7 +19,7 @@ function down(e) {
   if (e.button !== 0) return;
   const el = e.currentTarget;
   el.setPointerCapture(e.pointerId);
-  dragging = true; scrub.on = true; scrub.stepped = false;
+  dragging = true; hooks.dragStart();
   const y0 = e.clientY, x0 = e.clientX, start = now.value;
   const move = (ev) => {
     let d = start + (y0 - ev.clientY) + (ev.clientX - x0);   // (up or right: more)
@@ -29,7 +30,7 @@ function down(e) {
   const up = () => {
     el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
     send();
-    dragging = false; scrub.on = false; scrub.stepped = false;
+    dragging = false; hooks.dragEnd();
   };
   el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
 }

@@ -2,16 +2,21 @@
 // Explanations, in the app (the app-wide way): a small "?" next to what it explains.
 //   tip: a short one, in a comic speech bubble when the mouse is on the "?" (or it has the focus);
 //   the slot: a longer one, in a small popover when the "?" is clicked (Esc or a click away closes it);
-//   page: the name of a help page (helppages.js: a topic, a few sections) opened from the popover, or straight away.
+//   page: the name of one of the app's help pages (hooks.openPage opens it), from the popover or straight away; no
+//   hook: no page.
 // The bubble and the popover float over everything (teleported to the page), beside the "?", kept on the screen.
 import { ref, computed, useSlots, onBeforeUnmount, nextTick } from "vue";
-import { openHelpPage } from "../helppages.js";
+import { hooks } from "../hooks.js";
+import Icon from "./Icon.vue";
+
+const openHelpPage = (id) => hooks.openPage?.(id);
 
 const props = defineProps({ tip: { type: String, default: "" }, title: { type: String, default: "" }, page: { type: String, default: "" }, size: { type: Number, default: 14 } });
 const slots = useSlots();
 const btn = ref(null), pop = ref(null);
 const bubble = ref(false), open = ref(false), at = ref({ x: 0, y: 0, below: true });
-const hasMore = computed(() => !!slots.default || !!props.page);
+const page = computed(() => (hooks.openPage ? props.page : ""));
+const hasMore = computed(() => !!slots.default || !!page.value);
 function place(w = 260, h = 120) {
   const r = btn.value.getBoundingClientRect(), vw = innerWidth, vh = innerHeight;
   const below = r.bottom + h + 14 < vh;
@@ -21,7 +26,7 @@ function show() { if (!props.tip || open.value) return; place(240, 70); bubble.v
 const hide = () => { bubble.value = false; };
 function click(e) {
   e.stopPropagation();
-  if (!slots.default && props.page) return openHelpPage(props.page);
+  if (!slots.default && page.value) return openHelpPage(page.value);
   if (!hasMore.value) { bubble.value ? hide() : show(); return; }
   bubble.value = false;
   open.value = !open.value;

@@ -6,7 +6,9 @@
 // (5°, 15°, 45°). Hold a key and it goes on (one undo step all of it). The numbers under the screen: type in them.
 // "change": { x, y, z, turn } (turn in degrees, round the up axis); what's picked says how to keep them.
 import { ref, computed } from "vue";
-import { scrub } from "../store.js";
+import { hooks } from "../hooks.js";
+import Icon from "./Icon.vue";
+import Rotary from "./Rotary.vue";
 
 const props = defineProps({
   x: { type: Number, default: 0 }, y: { type: Number, default: 0 }, z: { type: Number, default: 0 },
@@ -40,12 +42,12 @@ let timer = 0;
 function hold(e, kind, a, b) {
   if (e.button !== 0) return;
   e.preventDefault();
-  scrub.on = true; scrub.stepped = false;
+  hooks.dragStart();
   go(kind, a, b);
   let wait = 380;
   const again = () => { go(kind, a, b); wait = Math.max(60, wait * 0.8); timer = setTimeout(again, wait); };
   timer = setTimeout(again, wait);
-  const up = () => { clearTimeout(timer); scrub.on = false; scrub.stepped = false; window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+  const up = () => { clearTimeout(timer); hooks.dragEnd(); window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
   window.addEventListener("pointerup", up); window.addEventListener("pointercancel", up);
 }
 const key = (e, kind, a, b) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(kind, a, b); } };

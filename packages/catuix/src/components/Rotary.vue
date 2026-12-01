@@ -4,6 +4,7 @@
 // the wheel or the arrow keys (once it has the focus) step it. options: [{ id, label, icon?, tip? }]; arc: how far
 // round they go (degrees, centred at the top); "change": the id it's turned to.
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+import Icon from "./Icon.vue";
 
 const props = defineProps({
   value: { type: [String, Number, null], default: null }, options: { type: Array, required: true },

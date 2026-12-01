@@ -7,7 +7,7 @@
 // bar's ⧉ key (live[id].blocked) opens it.
 import { ref, onMounted, onBeforeUnmount, watch } from "vue";
 import { live, dockBack, titleOf } from "../panels.js";
-import { installScrub } from "../scrub.js";
+import { installScrub } from "catuix";
 import DockStack from "./DockStack.vue";
 
 const props = defineProps({ win: { type: Object, required: true } });

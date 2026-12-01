@@ -19,7 +19,7 @@ import MovesView from "./components/MovesView.vue";
 import DockStack from "./components/DockStack.vue";
 import PanelWindow from "./components/PanelWindow.vue";
 import { stacksOf, layout, windows, drag, setSize, unsize, resetAll, panelItems, titleOf } from "./panels.js";
-import Palette from "./components/Palette.vue";
+import { Palette } from "catuix";
 import Settings from "./components/Settings.vue";
 import Browser from "./components/Browser.vue";
 import PlayPage from "./components/PlayPage.vue";
@@ -27,7 +27,7 @@ import WorldPage from "./components/WorldPage.vue";
 import ScriptView from "./components/ScriptView.vue";
 import BadgePicker from "./components/BadgePicker.vue";
 import NetworkMap from "./components/NetworkMap.vue";
-import ColorPicker from "./components/ColorPicker.vue";
+import { ColorPicker } from "catuix";
 import HelpPage from "./components/HelpPage.vue";
 
 // the theme (Pro gray, Storybook, as the computer), kept in the browser with the other settings
@@ -186,7 +186,9 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
       <span id="hints" class="hints" />
       <span class="right snapnow" :class="{ off: !state.snap.on }"><Icon name="magnet" :size="12" /> {{ state.snap.on ? SNAP_LABEL[state.snap.to] : "off" }}</span>
     </footer>
-    <Palette v-if="palette" v-bind="palette" @close="palette = null" />
+    <Palette v-if="palette" v-bind="palette" @close="palette = null">
+      <template #icon="{ item }"><Badge v-if="item.badge" :of="item" :size="14" /><Icon v-else :name="item.icon" :size="14" /></template>
+    </Palette>
     <BadgePicker v-if="state.badgePick" />
   </div>
 </template>

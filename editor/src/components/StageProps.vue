@@ -12,7 +12,7 @@ import { lightingOf, LIGHTING, CAMERA_FOV, camerasOf, mainCamera, lightType } fr
 import { keyPicked } from "../commands.js";
 import CameraScope from "./CameraScope.vue";
 import LightScope from "./LightScope.vue";
-import Nudge from "./Nudge.vue";
+import { Nudge } from "catuix";
 import FilterRack from "./FilterRack.vue";
 
 const sel = computed(() => state.sel);

@@ -6,7 +6,7 @@
 // size: [x, y, z] (metres, or × for a group's scale: unit "×"), or null (a light, a character: no size); rot: degrees.
 // "change": { size, rot }.
 import { ref, computed, watch } from "vue";
-import { sender, drag } from "../controls.js";
+import { sender, drag } from "catuix";
 
 const props = defineProps({
   size: { type: Array, default: null }, rot: { type: Array, default: () => [0, 0, 0] },

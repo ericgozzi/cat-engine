@@ -6,9 +6,9 @@
 // a moon, fireflies on an encoder; how dark its page opens). Each number with a diamond: a key of it at the playhead
 // (a timeline track "look"). Shadows, lamps and quality: the Render key (RenderPanel.vue).
 import { computed, ref, onMounted } from "vue";
-import RingKnob from "./RingKnob.vue";
-import Range from "./Range.vue";
-import Encoder from "./Encoder.vue";
+import { RingKnob } from "catuix";
+import { Range } from "catuix";
+import { Encoder } from "catuix";
 import { state, batch } from "../store.js";
 import * as A from "../actions.js";
 import * as api from "../api.js";

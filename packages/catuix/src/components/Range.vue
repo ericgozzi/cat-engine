@@ -4,7 +4,7 @@
 // in focus by a step (Shift: ten). They never cross: the end stays at least a step past the start. The two values on
 // a screen over it. "change": [from, to], now and then while dragged and when let go; one drag, one undo step.
 import { ref, computed, watch } from "vue";
-import { sender, drag, decimalsOf, arrow } from "../controls.js";
+import { sender, drag, decimalsOf, arrow } from "../drag.js";
 
 const props = defineProps({
   from: { type: Number, default: 0 }, to: { type: Number, default: 1 }, min: { type: Number, default: 0 }, max: { type: Number, default: 1 },

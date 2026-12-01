@@ -1,140 +1,29 @@
-/* The editor's look: two themes over the same layout (Settings picks one; <html data-theme="light|dark">).
-   Graphite (dark, the default): the panels are modules of a graphite device (rounded, lit from above), the controls
-   hardware keys (pressed in when on, its label lit: --on; a light cap for what's picked), the fields and readouts black OLED screens, the
-   sliders faders with a light cap; orange for the active one, and glass only on the view's floating toolbar.
-   Storybook (light): the app's own palette, crisp (white panels, cream ground, navy for what's picked); the same
-   tokens, flat. */
+/* The editor's own look, over catUIX's (packages/catuix: the tokens, both themes, keys, fields, sliders, menus): what's
+   only the editor's frame: the 3D view's ground and grid, the top bar, the status line, panels and their sections, a
+   panel's own window, the desktop app's title bar. (catuix/styles.css comes first: main.js) */
+
 :root {
-  --bg: #F3EDE1;          /* the ground between the modules */
-  --panel: #FFFFFF;       /* modules */
-  --panel-2: #FBF8F2;     /* section bars, hover */
-  --panel-3: #F4ECDD;     /* wells, grooves */
-  --field: #FFFFFF;       /* fields */
-  --field-ink: #1F2433;
-  --zebra: #FCFAF6;       /* every other row */
-  --ink: #1F2433; --ink-2: #5B6070; --ink-3: #8A8F9C;
-  --line: #E6DCC8;        /* hairlines */
-  --line-2: #DCCFB6;      /* field borders */
-  --accent: #24459A; --accent-ink: #FFFFFF; --accent-soft: #E7ECF8;
-  --pick: #E7ECF8; --pick-ink: #24459A; --pick-2: #F1F4FB;   /* a picked row; picked with it */
-  --hot: #24459A; --hot-ink: #FFFFFF;                          /* the tool or tab in use */
   --chrome: #FFFFFF; --chrome-ink: #1F2433; --chrome-ink-2: #5B6070; --chrome-line: #E6DCC8; --chrome-tab: #24459A;   /* the top bar */
   --status: transparent; --status-ink: #5B6070; --status-strong: #1F2433; --status-kbd: #FFFFFF;                        /* the status line */
   --stage: #FAF5EC; --stage-2: #FFFDF8;                        /* the 3D view's ground */
   --grid: #C9BBA3; --grid-2: #E3D9C6;                          /* its grid: the lines every metre, the others */
-  --active: #24459A;                                           /* the active one of what's picked */
-  --float: rgba(255,255,255,.94);                              /* what floats over the view */
-  --shadow: 0 6px 18px rgba(31,36,51,.14);
-  --red: #D33A2C; --yellow: #F0BE1E; --good: #2E7D4F; --blue: #3D6FC4;
-  --x: #D33A2C; --y: #2E7D4F; --z: #3D6FC4;
-  /* the hardware: modules, keys, caps, screens, glass (Storybook: flat) */
-  --module: #FFFFFF; --module-shadow: 0 1px 0 #E6DCC8; --radius: 12px;
-  --key: #FFFFFF; --key-ink: #1F2433; --key-shadow: inset 0 0 0 1px #DCCFB6;
-  --key-down: #E7ECF8; --key-down-shadow: inset 0 0 0 1px #24459A;
-  --cap: #24459A; --cap-ink: #FFFFFF; --cap-shadow: none;
-  --on: #EBE2D0; --on-ink: #24459A; --on-shadow: inset 0 2px 3px rgba(31,36,51,.18), inset 0 0 0 1px #CDBE9F;   /* a key that's on: pressed in */
-  --screen: #FFFFFF; --screen-ink: #1F2433; --screen-ink-2: #5B6070; --screen-shadow: inset 0 0 0 1px #DCCFB6;
-  --groove: #F4ECDD; --groove-shadow: inset 0 1px 2px rgba(31,36,51,.12);
-  --glass: rgba(255,255,255,.72); --glass-line: rgba(31,36,51,.12);
-  --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
-  --emoji: "Noto Color Emoji", sans-serif;   /* the engine's own (engine/fonts/): the same on every computer */
-  color-scheme: light;
 }
-:root[data-theme="dark"] {   /* Graphite */
-  --bg: #141415;
-  --panel: #252527; --panel-2: #2E2E31; --panel-3: #1B1B1D;
-  --field: #000000; --field-ink: #FFFFFF; --zebra: rgba(255,255,255,.02);
-  --ink: #ECECEE; --ink-2: #A1A1A6; --ink-3: #7C7C82;
-  --line: #333336; --line-2: #3D3D40;
-  --accent: #D8D8DC; --accent-ink: #141415; --accent-soft: rgba(255,255,255,.08);
-  --pick: #E6E6E9; --pick-ink: #141415; --pick-2: rgba(255,255,255,.07);
-  --hot: #E6E6E9; --hot-ink: #141415;
-  --active: #FF5B1F;
+:root[data-theme="dark"] {
   --chrome: transparent; --chrome-ink: #ECECEE; --chrome-ink-2: #A1A1A6; --chrome-line: #333336; --chrome-tab: #FF5B1F;
   --status: transparent; --status-ink: #A1A1A6; --status-strong: #ECECEE; --status-kbd: #2E2E31;
   --stage: #2A2A2C; --stage-2: #303033;
   --grid: #3E3E42; --grid-2: #333336;
-  --float: rgba(37,37,39,.97);
-  --shadow: 0 10px 26px rgba(0,0,0,.55);
-  --red: #FF6B4D; --yellow: #FFD23F; --good: #5BC98A; --blue: #6FA3E8;
-  --x: #F06352; --y: #7FB34A; --z: #5B8FD6;
-  --module: linear-gradient(180deg, #29292B, #212123);
-  --module-shadow: inset 0 1px 0 rgba(255,255,255,.07), inset 0 -1px 0 rgba(0,0,0,.5), 0 10px 24px rgba(0,0,0,.45);
-  --radius: 14px;
-  --key: linear-gradient(180deg, #3A3A3D, #2E2E31); --key-ink: #ECECEE;
-  --key-shadow: inset 0 1px 0 rgba(255,255,255,.12), 0 2px 0 #0B0B0C, 0 3px 6px rgba(0,0,0,.35);
-  --key-down: linear-gradient(180deg, #232325, #2C2C2F); --key-down-shadow: inset 0 2px 4px rgba(0,0,0,.7), 0 1px 0 rgba(255,255,255,.05);
-  --cap: linear-gradient(180deg, #F2F2F3, #C4C4C9); --cap-ink: #141415; --cap-shadow: inset 0 1px 0 #FFFFFF, 0 2px 0 #0B0B0C, 0 3px 6px rgba(0,0,0,.35);
-  --on: linear-gradient(180deg, #1E1E20, #29292C); --on-ink: #FF7A45; --on-shadow: inset 0 2px 5px rgba(0,0,0,.8), inset 0 -1px 0 rgba(255,255,255,.05), 0 1px 0 rgba(255,255,255,.06);
-  --screen: #000000; --screen-ink: #FFFFFF; --screen-ink-2: #BDBDC2; --screen-shadow: inset 0 2px 5px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.06);
-  --groove: #18181A; --groove-shadow: inset 0 2px 4px rgba(0,0,0,.75), 0 1px 0 rgba(255,255,255,.05);
-  --glass: rgba(60,60,64,.34); --glass-line: rgba(255,255,255,.16);
-  color-scheme: dark;
 }
-* { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 11.5px/1.35 Inter, "Segoe UI", Roboto, Arial, "Noto Color Emoji", sans-serif; }
-button, input, select, textarea { font: inherit; color: inherit; }
 .panel { background: var(--panel); overflow: auto; }
-/* a module of the device: the app's areas (App.vue) */
-.module { background: var(--module); box-shadow: var(--module-shadow); border-radius: var(--radius); }
 /* a section's bar: a quiet label, a hairline over it */
 h2 { display: flex; align-items: center; gap: 6px; min-height: 24px; font-size: 11px; font-weight: 600; color: var(--ink-2);
   margin: 8px 0 4px; padding: 4px 12px 2px; background: none; border-top: 1px solid var(--line); }
 h2:first-child { margin-top: 2px; border-top: 0; }
-/* keys */
-.btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 0; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow);
-  border-radius: 8px; padding: 4px 10px; font-weight: 600; cursor: pointer; line-height: 14px; }
-.btn:hover:not(:disabled) { filter: brightness(1.08); }
-.btn:active:not(:disabled) { background: var(--key-down); box-shadow: var(--key-down-shadow); }
-.btn:disabled { opacity: .45; cursor: default; }
-.btn.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
-.btn.danger { color: var(--red); }
-/* fields: OLED screens */
-input[type=text], input[type=number], input[type=search], select, textarea { width: 100%; height: 24px; border: 0; border-radius: 7px; padding: 2px 8px; background: var(--screen); color: var(--screen-ink); box-shadow: var(--screen-shadow); min-width: 0; }
-select { padding-right: 4px; }
-textarea { height: auto; }
-input[type=number] { font-family: var(--mono); font-size: 11.5px; }
-input::placeholder, textarea::placeholder { color: var(--ink-3); }
-input:focus, select:focus, textarea:focus { outline: 1.5px solid var(--active); outline-offset: 1px; }
-input[type=color] { width: 100%; height: 24px; border: 0; border-radius: 7px; padding: 2px; background: var(--screen); box-shadow: var(--screen-shadow); }
-input[type=checkbox] { accent-color: var(--active); }
-/* sliders: a groove and a light cap (TP-7) */
-input[type=range] { -webkit-appearance: none; appearance: none; height: 22px; background: none; cursor: pointer; }
-input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--groove); box-shadow: var(--groove-shadow); }
-input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 14px; margin-top: -4px; border-radius: 4px; background: var(--cap); box-shadow: var(--cap-shadow); }
-input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--groove); box-shadow: var(--groove-shadow); }
-input[type=range]::-moz-range-thumb { width: 24px; height: 14px; border: 0; border-radius: 4px; background: var(--cap); box-shadow: var(--cap-shadow); }
-.hint { color: var(--ink-2); font-size: 11.5px; }
-kbd { font: 10.5px var(--mono); border: 0; border-radius: 4px; padding: 0 5px; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); }
-code { font: 11.5px var(--mono); background: var(--screen); color: var(--screen-ink-2); padding: 1px 6px; border-radius: 4px; }
-/* a panel's tab strip (Outliner, Library | Timeline…): keys in a groove */
-.ptabs { display: flex; align-items: center; gap: 2px; flex: none; min-height: 34px; padding: 4px 6px; background: none; }
-.ptabs > button, .ptabs > .ptab { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--ink-2);
-  font-weight: 600; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
-.ptabs > button:hover { color: var(--ink); }
-.ptabs > button.on, .ptabs > .ptab.on { background: var(--key-down); box-shadow: var(--key-down-shadow); color: var(--ink); }
-/* a small menu that drops down */
-.dropmenu { position: absolute; z-index: 20; display: grid; min-width: 220px; padding: 6px; background: var(--float); border: 0; border-radius: 12px; box-shadow: var(--module-shadow), var(--shadow); }
-.dropmenu button, .dropmenu label { display: flex; align-items: center; gap: 8px; text-align: left; border: 0; background: none; padding: 6px 9px; border-radius: 8px; color: var(--ink); cursor: pointer; font-weight: 500; }
-.dropmenu button:hover, .dropmenu label:hover { background: var(--panel-2); }
-.dropmenu .on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
-.dropmenu small { color: var(--ink-2); font-weight: 400; }
-.dropmenu .on small { color: inherit; opacity: .7; }
-.dropmenu .mh { font-size: 10.5px; font-weight: 600; color: var(--ink-3); padding: 6px 9px 2px; }
-.dropmenu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
-.dropmenu kbd { margin-left: auto; }
-/* number fields: drag left / right to change them (scrub.js), click to type; no spinner arrows */
-input[type=number]:not(:focus):not(:disabled) { cursor: ew-resize; }
-input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-input[type=number] { -moz-appearance: textfield; }
-html.scrubbing, html.scrubbing * { cursor: ew-resize !important; user-select: none; }
 /* a panel's sections that fold (folds.js): a click on the bar opens or closes it */
 h2.fold { cursor: pointer; user-select: none; }
 h2.fold::before { content: ""; flex: none; width: 0; height: 0; margin-right: 1px; border-left: 4px solid currentColor; border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent; transform: rotate(90deg); transition: transform .12s; opacity: .7; }
 h2.fold.shut::before { transform: none; }
 [data-folded] { display: none !important; }
-/* scrollbars: thin, out of the way */
-* { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }
 /* a panel in a window of its own (PanelWindow.vue): its stack fills it */
 .pwin-body { overflow: hidden; }
 .pwin { height: 100%; display: flex; padding: 6px; }

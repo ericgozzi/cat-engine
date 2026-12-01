@@ -19,7 +19,7 @@ import * as A from "../actions.js";
 import { wallHeight, wallThickness, stairsRise, stairsSteps, stairsLayout, floorHeight, roomPoints, polygonArea, roadKind, roadLanes, ROAD_KINDS } from "@engine/scene/data.js";
 import { roofOutline } from "@engine/scene/roofs.js";
 import { FENCE_KINDS } from "@engine/scene/fences.js";
-import { sender, drag } from "../controls.js";
+import { sender, drag } from "catuix";
 
 const props = defineProps({ sel: { type: Object, required: true } });
 const S = computed(() => (state.version, state.scene));

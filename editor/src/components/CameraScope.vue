@@ -13,13 +13,13 @@
 // knobs), exposure and the shift (faders), near and far.
 // "change": (patch, what) for A.setCamera: { at }, { look }, { fov }, { projection }, { zoom }... One drag, one undo step.
 import { ref, computed, watch } from "vue";
-import { sender, drag } from "../controls.js";
+import { sender, drag } from "catuix";
 import { CAMERA_FOV, CAMERA_SETTINGS } from "@engine/index.js";
 import { state } from "../store.js";
 import { CAM_SHAPES, shapeOf } from "../camshapes.js";
-import RingKnob from "./RingKnob.vue";
-import Seg from "./Seg.vue";
-import Help from "./Help.vue";
+import { RingKnob } from "catuix";
+import { Seg } from "catuix";
+import { Help } from "catuix";
 
 const props = defineProps({ cam: { type: Object, required: true }, main: Boolean, live: Boolean, keyed: Boolean });
 const emit = defineEmits(["change"]);

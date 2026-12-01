@@ -158,8 +158,8 @@ meshes edited in place, an export's video rendered frame by frame (smooth whatev
 The editor's own buttons, menus and panels use [Lucide](https://lucide.dev)'s icons, never emoji: emoji are what
 people put in their scenes (a badge, words in a speech bubble). In code:
 
-- `<Icon name="trash" />`: one icon, by Lucide's name (any of them; `src/icons.js` also has a few short names of
-  its own, like `stairs` or `warning`).
+- `<Icon name="trash" />`: one icon, by Lucide's name (any of them; catUIX's `icons.js` also has a few short names
+  of its own, like `stairs` or `warning`).
 - A label with an icon is written `":trash: Delete"`; `<Label :text="…" />` draws it, and `plainLabel()` leaves
   the icon out where only text can go (a `<select>`'s options, a tooltip). A status message can say
   `"then :hammer: Bake"` the same way.
@@ -182,3 +182,4 @@ icon, from `../workshops/icons.js` (made by `node workshops/make-icons.mjs` when
 | `src/components/TimelinePanel.vue`, `src/viewapi.js` | 🎬 a scene's timeline: its tracks, clips and keys, the playhead (the panel: `TimelineProps.vue`; the engine: `../scene/timeline.js`) |
 | `src/meshview.js` | ✏️ a mesh's shape in the view: its points and faces, picking them, the gizmo moving them (the tools themselves: `../workshops/meshedit.js`, the outline: `../workshops/outline.js`) |
 | `src/components/` | the panels: `TopBar`, `Outliner` (the list), `Viewport`, `Properties` (with `PlanProps`: a wall, a room; `RouteProps`: a route; `NodeProps`: a walking point), `AssetBrowser` |
+| `../packages/catuix/` | **catUIX**, the controls as a design system of their own: keys, faders, knobs, encoders, the rotary selector, switches, swatches, Nudge, the colour picker, Help, the command menu (`Palette`), icons and labels, the tokens and both themes (Graphite, Storybook). `main.js` installs it (`app.use(CatUIX, …)`) with the editor's hooks: a drag is one undo step (`scrub`), a "?" opens a help page, the colour picker suggests the scene's colours. Its stories: `npm run story:dev` in that folder (Histoire); its own README |

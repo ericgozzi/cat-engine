@@ -4,6 +4,8 @@
 // else at the top in the middle.
 import { computed, ref, watch, onMounted, nextTick } from "vue";
 import { plainLabel } from "../icons.js";
+import Icon from "./Icon.vue";
+import Label from "./Label.vue";
 
 const props = defineProps({ items: { type: Array, required: true }, title: { type: String, default: "" }, at: { type: Object, default: null }, placeholder: { type: String, default: "Find…" } });
 const emit = defineEmits(["close"]);
@@ -61,7 +63,7 @@ onMounted(async () => {
         <template v-for="g in groups" :key="g.name">
           <div class="group"><Label :text="g.name" :size="12" /></div>
           <button v-for="{ it, k } in g.items" :key="k" class="item" :class="{ on: k === on }" @pointerenter="on = k" @click="run(it)">
-            <span class="em"><Badge v-if="it.badge" :of="it" :size="14" /><Icon v-else :name="it.icon" :size="14" /></span><span class="label">{{ it.label }}</span><small v-if="it.hint || it.keys">{{ it.keys || it.hint }}</small>
+            <span class="em"><slot name="icon" :item="it"><Icon :name="it.icon" :size="14" /></slot></span><span class="label">{{ it.label }}</span><small v-if="it.hint || it.keys">{{ it.keys || it.hint }}</small>
           </button>
         </template>
         <p v-if="!shown.length" class="none">Nothing like that</p>

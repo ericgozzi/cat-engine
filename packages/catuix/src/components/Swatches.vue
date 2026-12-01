@@ -1,6 +1,7 @@
 <script setup>
 // Colours to pick at a click: a few that suit the thing (a roof's tiles, a floor's woods, a pool's waters), the one it
 // has ringed, and the last chip any colour of your own. "change": "#RRGGBB" (upper case).
+import Icon from "./Icon.vue";
 import { computed } from "vue";
 const props = defineProps({ value: { type: String, default: "" }, palette: { type: Array, default: () => [] }, label: { type: String, default: "colour" } });
 const emit = defineEmits(["change"]);

@@ -15,7 +15,7 @@ import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, paramsDef, paramsOf, validateScene, 
 import PlanProps from "./PlanProps.vue";
 import AssetBrowser from "./AssetBrowser.vue";
 import SkyPanel from "./SkyPanel.vue";
-import Nudge from "./Nudge.vue";
+import { Nudge } from "catuix";
 import ShapeScope from "./ShapeScope.vue";
 import PathScope from "./PathScope.vue";
 import RenderPanel from "./RenderPanel.vue";

@@ -11,7 +11,7 @@ import * as A from "../actions.js";
 import { lightingOf } from "@engine/scene/lighting.js";
 import { lookOf } from "@engine/scene/look.js";
 import { lightAt, hourOf, elevation, clock, FIRST_HOUR, LAST_HOUR } from "../sunlight.js";
-import { drag } from "../controls.js";
+import { drag } from "catuix";
 
 const props = defineProps({ focus: { type: String, default: "sun" } });
 const emit = defineEmits(["focus"]);

@@ -2,6 +2,7 @@
 // A row of keys, one pressed in: a small choice (a wall's kind, a roof's style, the stairs' shape), seen at once instead
 // of hidden in a dropdown. options: [{ id, icon?, label?, tip? }]; icons only when compact (the label is the tip then).
 // "change": the id pressed (the one already in: nothing).
+import Icon from "./Icon.vue";
 const props = defineProps({
   value: { type: [String, Number, Boolean, null], default: null }, options: { type: Array, required: true },
   label: { type: String, default: "" }, compact: Boolean,

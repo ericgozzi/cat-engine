@@ -3,7 +3,7 @@
 // to turn it up (Shift: finer); the arrow keys by a step (Shift: ten); the value on the knob, the ring lit as far as
 // it's turned (in its colour). Double-click: type the number. One drag, one undo step.
 import { ref, computed, watch } from "vue";
-import { sender, drag, decimalsOf, arrow } from "../controls.js";
+import { sender, drag, decimalsOf, arrow } from "../drag.js";
 
 const props = defineProps({
   value: { type: Number, default: 0 }, min: { type: Number, default: 0 }, max: { type: Number, default: 1 },

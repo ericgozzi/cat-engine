@@ -12,9 +12,14 @@
 //   Bottom: L C H on ring knobs, the hex to type, the eyedropper (any colour on the screen), the recent ones.
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { picker, setPicked, closePicker, dragOn, dragOff } from "../colorpick.js";
-import { state } from "../store.js";
-import { lightingOf } from "@engine/scene/lighting.js";
-import { hexToOklch, oklchToHex, oklchToLinear, inGamut, maxChroma, clampToGamut, albedo as albedoOf, litHex, HARMONIES, scheme, sceneColors, hexToLinear, linearToOklab, difference } from "../color.js";
+import { hooks } from "../hooks.js";
+import Fader from "./Fader.vue";
+import Help from "./Help.vue";
+import Icon from "./Icon.vue";
+import RingKnob from "./RingKnob.vue";
+import Seg from "./Seg.vue";
+import Toggle from "./Toggle.vue";
+import { hexToOklch, oklchToHex, oklchToLinear, inGamut, maxChroma, clampToGamut, albedo as albedoOf, litHex, HARMONIES, scheme, hexToLinear, linearToOklab, difference } from "../color.js";
 
 const W = 380;
 const TABS = [{ id: "mountain", icon: "mountain", label: "Mountain" }, { id: "planet", icon: "earth", label: "Planet" }, { id: "light", icon: "sun", label: "Light" }, { id: "palette", icon: "sparkles", label: "Palette" }, { id: "harmony", icon: "aperture", label: "Harmony" }];
@@ -139,7 +144,8 @@ function drawPlanet() {
   g.lineWidth = 1;
 }
 // the palette: the scene's colours in OKLab (a, b round; L up), turned by yaw
-const sceneCols = computed(() => (picker.open ? (state.version, sceneColors(state.scene)) : []));
+// (what's being edited: the app says, hooks.colors.palette())
+const sceneCols = computed(() => (picker.open ? hooks.colors.palette() || [] : []));
 const stars = computed(() => [...sceneCols.value.map((c) => ({ ...c, me: false })), { hex: hex.value, n: 0, me: true }]);
 const twins = computed(() => {
   let best = null;
@@ -225,11 +231,13 @@ function onSlice(e) {
 
 // ── light ──
 const tone = ref("aces"), sceneLight = ref(false);
+const hasLight = computed(() => picker.open && !!hooks.colors.light());
 const balls = computed(() => {
-  const L = lightingOf(state.scene), c3 = (h) => hexToLinear(h);
-  const sun = sceneLight.value ? c3(L.sun.color) : [1, 0.95, 0.86], sky = sceneLight.value ? c3(L.sky.color) : [0.62, 0.72, 0.95];
-  const sp = sceneLight.value ? Number(L.sun.power) : 2.2, kp = sceneLight.value ? Number(L.sky.power) * 0.6 : 0.9;
-  const lamp = c3(state.scene?.look?.lamps?.color || "#FFB070");
+  // (the scene's own light, as the app says: hooks.colors.light(); none: the usual one)
+  const L = sceneLight.value ? hooks.colors.light() : null, c3 = (h) => hexToLinear(h);
+  const sun = L ? c3(L.sun.color) : [1, 0.95, 0.86], sky = L ? c3(L.sky.color) : [0.62, 0.72, 0.95];
+  const sp = L ? Number(L.sun.power) : 2.2, kp = L ? Number(L.sky.power) * 0.6 : 0.9;
+  const lamp = c3(L?.lamp || "#FFB070");
   return [["Sun", sun, sp, "#FFD23F"], ["Shade", sky, kp, "#5ED4E8"], ["Night", [0.35, 0.42, 0.75], 0.25, "#9DB4FF"], ["Lamp", lamp, 1.4, "#FF7A45"]].map(([n, l, k, ink]) => ({ n, ink, hi: litHex(hex.value, l, k * 1.6, tone.value), mid: litHex(hex.value, l, k, tone.value), lo: litHex(hex.value, l, k * 0.22, tone.value) }));
 });
 const albedo = computed(() => albedoOf(hex.value));
@@ -296,7 +304,7 @@ watch(harmony, () => requestAnimationFrame(draw));
         <div class="row">
           <Seg :value="tone" :options="[{ id: 'aces', label: 'ACES' }, { id: 'agx', label: 'AgX' }]" label="Tone mapping" @change="(v) => (tone = v)" />
           <Help tip="How the view turns bright light into what a screen can show. ACES: punchy; AgX: softer, keeps the hue in bright light." :size="13" />
-          <Toggle :value="sceneLight" label="Scene's light" tip="The scene's own sun and sky (else the usual ones)" @change="(v) => (sceneLight = v)" />
+          <Toggle v-if="hasLight" :value="sceneLight" label="Scene's light" tip="The scene's own sun and sky (else the usual ones)" @change="(v) => (sceneLight = v)" />
         </div>
       </template>
       <template v-else-if="tab === 'palette'">

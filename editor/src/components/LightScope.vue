@@ -9,10 +9,10 @@
 // knob in its colour), its colour, shadows (a key), and its kind's own (a spot's cone and edge, a reach, a room).
 // "change": (patch, what) for A.setLight. One drag, one undo step.
 import { ref, computed, watch } from "vue";
-import { sender, drag } from "../controls.js";
+import { sender, drag } from "catuix";
 import { LIGHT_TYPES, LIGHT_DEFAULTS, lightType } from "@engine/index.js";
-import RingKnob from "./RingKnob.vue";
-import { MOODS, kelvinHex } from "../color.js";
+import { RingKnob } from "catuix";
+import { MOODS, kelvinHex } from "catuix";
 
 const props = defineProps({ light: { type: Object, required: true } });
 const emit = defineEmits(["change", "bake"]);

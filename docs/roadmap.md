@@ -25,6 +25,9 @@ Written 2026-11-19. Tick the boxes as phases land; when a decision changes, chan
 | Old files | **Always open, upgraded on save** (`format` + `upgradeScene()`, as [scene-format.md](scene-format.md) has it) | Nobody's scenes break |
 | Order | **UI first** (phases 1–4), then rendering (5–14); **phase 9 before 8** (2026-11-20: materials and the node editor first, camera filters after) | The Look workspace is ready when the rendering features arrive |
 | Timeline | **Theatre.js's ideas, not its code** (2026-12-01): easing per key, a graph view, aggregate rows, key selections, markers, a sound (phase 16, done right after phase 10) | Its studio is AGPL-3.0; our scene file stays the format |
+| Priorities | **2026-12-01: catUIX, then phase 16, then the engine as a core with plugins**; phases 11–14 and phase 15's second view **later** | The timeline is what's wanted next; water, plugin kinds, particles and physics can wait |
+| Design system | **catUIX** (`packages/catuix`): the editor's controls as a Vue package of their own, its stories in **Histoire** | Reused in other projects and developed on its own; the editor is its first user |
+| Architecture | **A small core, everything else plugins**, each plugin **its own npm package**; the core's API is the only contract | Nothing reaches into anything else: a feature can't depend on another's insides |
 
 ---
 
@@ -46,6 +49,17 @@ Written 2026-11-19. Tick the boxes as phases land; when a decision changes, chan
 7. **Docs and tests with the code.** Each phase updates [scene-format.md](scene-format.md), the
    [API guide](api-guide.md) or a guide of its own, and adds `test/*.test.mjs` cases.
 8. **A screenshot to check.** UI phases end with screenshots in both themes and at a narrow and a wide window.
+
+---
+
+## The order now (decided 2026-12-01)
+
+1. **Phase 17: catUIX**, the design system (started 2026-12-01).
+2. **Phase 16: the timeline**, after Theatre.js, built with catUIX's controls.
+3. **Phase 18: a core and plugins**, the contract first with one plugin to prove it, then the others one at a time.
+
+**Later**, in no order yet: phase 11 (water), the rest of phase 12 (plugin kinds, which phase 18 replaces, and the
+escape hatches), phase 13 (particles), phase 14 (physics), phase 15's second view. Each of them will be a plugin.
 
 ---
 
@@ -469,14 +483,14 @@ this works on top of channels, so moves and poses keep working.
 - Not yet: a waist that turns with the look; the springs on a panel; scene-file constraints; a script box's `at`
   field (Appear, Time of day) still shares its name with the box's place on the graph (older than this phase).
 
-### Phase 11: Water
+### Phase 11: Water — later (2026-12-01)
 - [ ] **Stylized water** (TSL): depth colour, foam where it meets edges and things, waves, ripples where someone walks
       or something falls in.
 - [ ] `style: "real"`: three's `Water` (reflections) for a lake or the sea.
 - [ ] Shapes: pools (today's, upgraded), ponds (an outline), rivers (along a curve, flowing), a sea round an island,
       waterfalls.
 
-### Phase 12: Node materials, plugin kinds, code
+### Phase 12: Node materials, plugin kinds, code — the rest later (2026-12-01)
 - [x] **Node material editor** (the material's *Nodes* workspace) on Vue Flow, like the script graph: noise, gradient,
       time, position, normal, fresnel, mix, maths, the material's own colour/finish as inputs; compiles to TSL.
       A material with `nodes` uses the graph; one without stays simple. Save as a library material (`@lava`).
@@ -505,12 +519,12 @@ this works on top of channels, so moves and poses keep working.
   on WebGPU, and the fallback on WebGL.
 - Not yet: graphs for water, sky and particles (the open question below); a box's preview; groups of boxes.
 
-### Phase 13: Particles
+### Phase 13: Particles — later (2026-12-01)
 - [ ] Particles as data: confetti, leaves, rain, snow, steam, sparkles, smoke; an emitter (a point, a shape, a thing)
       with a rate, a life, a speed, gravity, colours over life. Presets; keyable; quality-aware.
 - [ ] The existing weather uses them.
 
-### Phase 14: Physics (optional)
+### Phase 14: Physics (optional) — later (2026-12-01)
 - [ ] Rapier (WASM), loaded only by scenes that use it: things that fall and roll, a ball you can kick, doors that
       swing, ropes; later ragdoll characters (on the springs and IK of phase 10).
 - [ ] Per thing: `physics: { kind: "dynamic" | "fixed", mass, bounce }`.
@@ -578,6 +592,47 @@ people, things, cameras, the look and the filters. What to take:
 - [ ] **Keyed numbers look keyed** everywhere: a fader whose number has a track shows it (a lit diamond, its fill in
       the key colour); right-click: key it here, remove its keys, show its track.
 
+## Part D: the engine's shape
+
+### Phase 17: catUIX, the design system
+Decided 2026-12-01: the controls the editor has grown (Graphite's keys, faders, knobs, the colour picker…) become a
+package of their own, **catUIX** (`packages/catuix`), to reuse in other projects and develop separately, its stories in
+**[Histoire](https://histoire.dev)**. Nothing in it knows about the engine: what it asks of an app is a few hooks.
+- [x] **The package**: `packages/catuix`, its own `package.json` and `node_modules` (Histoire, Vite, Vue: none of it in
+      the engine or the desktop app). The editor takes it through an alias, as it takes the engine (`catuix` →
+      `packages/catuix/src`), so a project still needs no `node_modules` of its own.
+- [x] **The components**: Fader, Range, RingKnob, Knob, Encoder, Rotary, Seg, Toggle, Swatches, Nudge, Help, Palette,
+      ColorPicker, Icon, Label; the drag helpers, number fields that drag (scrub), the colour maths (OKLCH), the icons.
+- [x] **The tokens and both themes** (`tokens.css`) and plain elements (`base.css`: keys, fields, sliders, menus, tab
+      strips); the editor keeps only its frame's (the view's ground and grid, the top bar, the status line, panels).
+- [x] **Hooks, not imports**: `app.use(CatUIX, { dragStart, dragEnd, openPage, colors })`: the editor's undo (a drag is
+      one step), its help pages, the scene's colours and light for the picker. Palette draws an item's picture through a
+      slot (the editor puts its badges there).
+- [x] **Stories**: tokens, keys and fields, icons, every control with its variants and docs; Histoire's moon / sun
+      switch is the theme.
+- [ ] More of the editor's pieces when they're general: the panel docks and windows (`DockStack`, `PanelWindow`), the
+      curve editor (phase 16 makes it general), the file tabs, the outliner's rows.
+- [ ] Its own tests (the colour maths, the controls' keys and drags) and a check that a story looks the same in both
+      themes.
+- [ ] Publishing: the npm name `catuix` is someone else's: a scope or another name first.
+
+**Started 2026-12-01.** Checked: every story builds and shows (both themes, the colour picker open in its story), the
+editor on the house scene with the controls from the package (the Look workspace), the engine's 236 tests.
+
+### Phase 18: A core and plugins
+Decided 2026-12-01: the engine becomes **a small core**, and **every feature a plugin, each its own npm package**, so
+features are completely apart: **the core's API is the only contract** between them.
+- **The core keeps**: the renderer and the stage, scene files (load, `upgradeScene`, validation, saving), the registry
+  of plugins, the levels (floors), the walking network, the timeline and the clock, the `world` API, and the services
+  plugins add to (light blockers, keyable numbers, picking).
+- **Plugins**: architecture (walls, rooms, roofs, stairs, slabs), roads, fences, outdoor, characters, the look (sky,
+  HDRI, fog, night), lights, camera filters, node materials; later water, particles, physics.
+- **What a plugin says** (the contract): its part of the file (its fields, defaults, upgrade steps, checks), how it's
+  built in 3D and what of it changes in place after an edit (the editor's `edit()`), its keyable numbers (the timeline),
+  its panels, tools and outliner rows in the editor, and its part of the `world` API.
+- **Steps**: the contract with one small plugin to prove it (fences or roads); then the others one at a time, the tests
+  green after each; scene files unchanged (rule 4).
+
 ## Open questions (decide when the phase starts)
 - **Phase 2:** can a file be open in two tabs at once (two views of one scene)? Proposed: no, the tab is focused instead.
 - **Phase 3:** where the app keeps its own settings and recent projects (Electron's `userData`), and whether the
@@ -589,3 +644,7 @@ people, things, cameras, the look and the filters. What to take:
   is today's smoothstep).
 - **Phase 12:** whether node graphs can also drive water, sky and particles (proposed: yes, later, with the same
   editor).
+- **Phase 17:** catUIX's npm name (`catuix` is taken: a scope?), and whether it moves to a repository of its own once
+  it's published (proposed: it stays here till then).
+- **Phase 18:** where the plugins live (proposed: `packages/*` in this repository, each published on its own); how a
+  project says which it uses (proposed: `engine.config.json`, and a scene loads the plugins its file needs).

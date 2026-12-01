@@ -1,11 +1,11 @@
 // The colour picker's state, and how it opens: a click on any colour field in the editor (an <input type="color">: in
 // every panel, a Swatches' own chip) opens ColorPicker.vue beside it instead of the system's picker. What's picked goes
 // into that field as if it had been picked there ("input" now, "change" now and then while dragging and when let go),
-// so every panel's own @change keeps working. One drag in the picker is one undo step (scrub). Esc puts the colour back.
+// so every panel's own @change keeps working. A drag in the picker is one drag (hooks.dragStart / dragEnd). Esc puts the colour back.
 import { reactive } from "vue";
-import { scrub } from "./store.js";
+import { hooks } from "./hooks.js";
 
-const RECENT_KEY = "editor-recent-colors";
+const RECENT_KEY = "editor-recent-colors";   // (the editor's name, kept: its recent colours stay)
 const load = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY)) || []; } catch { return []; } };
 export const picker = reactive({ open: false, hex: "#FFFFFF", before: "#FFFFFF", at: { x: 0, y: 0, w: 0, h: 0 }, recent: load(), label: "" });
 let field = null, timer = 0, sent = 0, lastSent = "";
@@ -27,8 +27,8 @@ export function setPicked(hex, live = false) {
   if (performance.now() - sent > 90) send(); else if (!timer) timer = setTimeout(send, 90);
 }
 /** A drag in the picker: one undo step all of it. */
-export const dragOn = () => { scrub.on = true; scrub.stepped = false; };
-export const dragOff = () => { send(); scrub.on = false; scrub.stepped = false; };
+export const dragOn = () => hooks.dragStart();
+export const dragOff = () => { send(); hooks.dragEnd(); };
 
 export function openPicker(input) {
   field = input;
@@ -49,7 +49,10 @@ export function closePicker(keep = true) {
   picker.open = false; field = null;
 }
 /** Every colour field in the page opens the picker (data-native-color on a field, or round it: the system's, as before). */
+let installed = false;
 export function installColorPicker() {
+  if (installed || typeof window === "undefined") return;
+  installed = true;
   addEventListener("click", (e) => {
     const el = e.target;
     if (!(el instanceof HTMLInputElement) || el.type !== "color" || el.disabled || el.closest("[data-native-color]")) return;

@@ -54,10 +54,17 @@ export default defineConfig({
       // node_modules of its own to be edited (the desktop app's projects have none)
       { find: /^cat-engine$/, replacement: join(ENGINE, "api", "index.js") },
       { find: /^cat-engine\/(.*)$/, replacement: join(ENGINE, "$1") },
+      // catUIX, the controls' design system (packages/catuix): from this engine too, as its package.json exports it
+      { find: /^catuix$/, replacement: join(ENGINE, "packages", "catuix", "src", "index.js") },
+      { find: /^catuix\/styles\.css$/, replacement: join(ENGINE, "packages", "catuix", "src", "styles", "index.css") },
+      { find: /^catuix\/(icons|color)$/, replacement: join(ENGINE, "packages", "catuix", "src", "$1.js") },
+      { find: /^catuix\/components\/(.*)$/, replacement: join(ENGINE, "packages", "catuix", "src", "components", "$1") },
       { find: /^@setup$/, replacement: config.setup ? join(PROJECT, config.setup) : join(ENGINE, "content", "index.js") },
       // the project's own content (content/index.js: the server writes it); the engine on its own: none
       { find: /^@project$/, replacement: SOLO ? join(ENGINE, "content", "index.js") : join(PROJECT, "content", "index.js") },
     ],
+    // (one Vue, one Lucide: catUIX's own node_modules, for its stories, would be a second copy)
+    dedupe: ["vue", "@lucide/vue"],
   },
   // (EDITOR_NO_OPEN=1: don't open the browser; EDITOR_PORT: on that port and no other, as the desktop app asks)
   server: { port: Number(process.env.EDITOR_PORT) || 5174, strictPort: !!process.env.EDITOR_PORT, host: process.env.EDITOR_PORT ? "127.0.0.1" : undefined, open: !process.env.EDITOR_NO_OPEN, fs: { allow: [PROJECT, ENGINE] } },

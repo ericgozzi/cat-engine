@@ -11,7 +11,7 @@ import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import { state, select } from "../store.js";
 import * as A from "../actions.js";
 import { resolveScene } from "@engine/index.js";
-import { sender, drag } from "../controls.js";
+import { sender, drag } from "catuix";
 
 const data = computed(() => (state.version, resolveScene(state.scene)));
 const r3 = (v) => Math.round(v * 1000) / 1000;

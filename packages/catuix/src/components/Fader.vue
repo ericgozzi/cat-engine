@@ -1,14 +1,14 @@
 <script setup>
 // A hardware fader (Graphite): a groove, its fill lit up to the value, a cap you drag (or click anywhere on the groove).
 // The arrow keys move it by a step (Shift: ten). It says what it's at as it moves ("change", now and then and when let
-// go): the store makes one drag one undo step (scrub), as a dragged number field does. Its looks (the HUD mockups):
+// go): one drag is one drag for the app (hooks.dragStart / dragEnd), as a dragged number field. Its looks (the HUD mockups):
 //   look "rail" (S1, the default): a light cap, the value on a little screen next to it (type in it, or drag it);
 //   look "slot" (S2): a ribbed thumb in a deep groove, a screen over it counting the steps: for one small fine number;
 //   look "screen" (S3): the cap is a screen with the value on it: for the one number that matters (a preview);
 //   vertical (F1): a thin fader standing up, the value under it (a pair side by side: a mixer); meter (F2): with a
 //   lit meter beside it.
 import { ref, computed, watch } from "vue";
-import { sender, drag, decimalsOf, arrow } from "../controls.js";
+import { sender, drag, decimalsOf, arrow } from "../drag.js";
 
 const props = defineProps({
   value: { type: Number, default: 0 }, min: { type: Number, default: 0 }, max: { type: Number, default: 1 },
