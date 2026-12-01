@@ -29,7 +29,7 @@ import { roomPoints, polygonArea, polygonMiddle, insidePolygon, stairsLayout, st
 import * as THREE from "three";
 import { cameraShape } from "./cameramark.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { loadScene, buildGround, groundHeight, placer, defaultLook, TIMELINE_PROPS, restOf, animationLength, walkRoute, createLighting, lightingOf, CAMERA_FOV, camerasOf, mainCamera, filtersAt, cameraPose, cameraAt, applyCamera, releaseCamera, lightType } from "@engine/index.js";
+import { loadScene, buildGround, groundHeight, placer, defaultLook, TIMELINE_PROPS, restOf, animationLength, walkRoute, createLighting, reusePool, setLight, shadowedLights, lampsOf as lookLamps, lightingOf, CAMERA_FOV, camerasOf, mainCamera, filtersAt, cameraPose, cameraAt, applyCamera, releaseCamera, lightType } from "@engine/index.js";
 import { RectAreaLightHelper } from "three/addons/helpers/RectAreaLightHelper.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { createMeshView } from "./meshview.js";
@@ -188,11 +188,17 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     mover.detach();
     // (its own materials back first: dispose frees those; whatever fails there, the old one is let go, so the view
     // never stays stuck on it: a material's preview kept showing after a scene was opened)
+    // (the new one takes the old one's lights, and the old one is let go once the new one has been drawn: the GPU's
+    // shaders are made for the lights and kept while something uses them, so the same scene again is drawn at once)
+    let reuse = null;
     if (current) {
       const old = current;
       try { unshowFloors(); ghost(false); } catch (e) { console.warn("viewport: putting back the old one's materials", e); }
       current = null;
-      try { old.dispose(); } catch (e) { console.warn("viewport: disposing the old one", e); old.root?.parent?.remove(old.root); }
+      old.root?.parent?.remove(old.root);
+      if (doc === "scene" && !isAsset) reuse = reusePool(old.root);
+      const let_go = () => { try { old.dispose(); } catch (e) { console.warn("viewport: disposing the old one", e); } };
+      requestAnimationFrame(() => requestAnimationFrame(let_go));
     }
     isAsset = doc !== "scene";
     if (doc === "asset") json = assetScene(json, anim, ref || {});
@@ -200,7 +206,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (doc === "material") json = materialScene(json);
     try {
       const interior = !!(json.rooms || json.walls);
-      current = loadScene(json, { lights: interior ? "on" : "night" });
+      current = loadScene(json, { lights: interior ? "on" : "night", reuse });
       current.showWalls?.(wallsShown);
       current.json = json;
       current.interior = interior;
@@ -222,6 +228,71 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (!keepCamera) frame(undefined, true);
       select(sel);
     }
+  }
+  // ── an edit, in place when it can be: the sun, the sky, the look, the cameras, a light, a thing moved or turned ──
+  // (nothing built again, nothing new for the GPU: the same objects set as the file says now, in a frame; anything
+  // else: showScene, the scene built again)
+  const SAME = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const NOT_3D = new Set(["label", "about", "badge", "emoji"]);   // (what the view doesn't show)
+  // the lights as they were and are: the same ones (kind, shadow, name), only their numbers and colours changed
+  function lightsInPlace(was = [], now = [], keyed) {
+    if (was.length !== now.length || !current.stageLights || current.stageLights.length !== now.length) return false;
+    if (!SAME([...shadowedLights(was)], [...shadowedLights(now)])) return false;   // (who casts shadows: other shaders)
+    return now.every((l, i) => {
+      const w = was[i];
+      if ((l.type || "point") !== (w.type || "point") || l.name !== w.name || !!l.shadow !== !!w.shadow || !Array.isArray(l.at)) return false;
+      return SAME(l, w) || !keyed.has(l.name);   // (one the timeline moves: its keys start from it, built again)
+    });
+  }
+  // the things placed as they were and are: the same ones, only moved along the floor or turned
+  const MOVES = ["x", "z", "turn"];
+  function layoutInPlace(was = [], now = [], keyed) {
+    if (was.length !== now.length) return null;
+    const moved = [];
+    for (let i = 0; i < now.length; i++) {
+      const a = was[i], b = now[i];
+      if (SAME(a, b)) continue;
+      const rest = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !MOVES.includes(k)));
+      if (!SAME(rest(a), rest(b)) || keyed.has(b.name)) return null;
+      const g = current.root.children.find((c) => c.userData.item === i);
+      if (!g) return null;
+      // (an island's lamps are the scene's, where the thing was: built again)
+      if (current.root.children.some((c) => c.isLight && c.userData.lampOf === i)) return null;
+      moved.push({ g, item: b });
+    }
+    return moved;
+  }
+  /** json (the scene's file after an edit) shown by changing what's there: true; false: it can't be (show it). */
+  function editScene(json, { doc = "scene" } = {}) {
+    if (!current || isAsset || doc !== "scene" || !current.json) return false;
+    const was = current.json;
+    const changed = [...new Set([...Object.keys(was), ...Object.keys(json)])].filter((k) => !SAME(was[k], json[k]));
+    if (!changed.length) return true;
+    const keyed = new Set((json.timeline?.tracks || []).map((tr) => tr.target));
+    let moved = [];
+    for (const k of changed) {
+      if (NOT_3D.has(k) || k === "lighting" || k === "cameras") continue;
+      if (k === "look" && SAME(lookLamps(was), lookLamps(json))) continue;   // (the lamps' power: each lamp's, built)
+      if (k === "lights" && lightsInPlace(was.lights, json.lights, keyed)) continue;
+      if (k === "layout" && (moved = layoutInPlace(was.layout, json.layout, keyed))) continue;
+      return false;
+    }
+    if (changed.includes("lights")) {
+      const lamps = lookLamps(json);
+      json.lights.forEach((l, i) => { if (!SAME(l, was.lights[i])) setLight(current.stageLights[i], l, lamps); });
+    }
+    for (const { g, item } of moved) { g.position.x = item.x || 0; g.position.z = item.z || 0; g.rotation.y = item.turn || 0; g.updateMatrix(); }
+    current.json = json;
+    if (moved.length) { current.restate?.(json); env.setArea(current.root); }
+    if (changed.some((k) => k === "look" || k === "lighting")) env.set(json);
+    applyLit();
+    drawStage();
+    drawHelpers();
+    if (followCam) lookThrough(t);
+    drawLabels();
+    drawOverlay();
+    select(sel);
+    return true;
   }
   // an asset as a scene: its parts (their colour settings at their defaults), and the cat to its left (inside: in
   // its middle, facing its front: on the seat, in the bed), in a pose ({ act, pose, walk }); one of its animations
@@ -2041,6 +2112,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     /** The view's renderer (WebGPU or WebGL: what it can draw) and its filters (engine/core/post.js). */
     renderer, post,
     show: showScene,
+    /** An edit (the scene's file as it is now) done in place when it can be → true; false: show() it. */
+    edit: editScene,
     /** Pick sel (the active one) and others with it (things). */
     select,
     frame: () => frame(meshView.focus() || (pickedObjects().length ? pickedObjects() : current?.root)),

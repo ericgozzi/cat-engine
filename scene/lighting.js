@@ -229,42 +229,75 @@ export function shadowedLights(list = []) {
   return out;
 }
 
+// (a light from the pool, or a new one, set as asked)
+function pointLight(reuse, castShadow, color, power, reach, decay) {
+  const l = reuse ? reuse.take(`PointLight|${!!castShadow}`, () => new THREE.PointLight()) : new THREE.PointLight();
+  l.color.set(color); l.intensity = power; l.distance = reach; l.decay = decay;
+  return l;
+}
+export { pointLight as poolPointLight };
+
+/**
+ * A light (buildLights') as its line in the file says: where it is and looks, its colour, power, reach, cone, size (a
+ * probe's: its room). The editor sets one again so after an edit, in place. What it can't change so (its kind, whether
+ * it casts shadows): build it again.
+ */
+export function setLight(o, l, lamps = null) {
+  const type = l.type || "point", D = LIGHT_DEFAULTS[type] || LIGHT_DEFAULTS.point;
+  const power = (l.power ?? D.power) * (type === "probe" ? 1 : lamps?.power ?? 1);
+  o.position.set(...l.at);
+  o.name = l.name || "";
+  if (type === "probe") { o.intensity = power; o.userData.probe = { ...o.userData.probe, size: [...(l.size || D.size)] }; return o; }   // (keyed like a light's power)
+  const color = new THREE.Color(l.color || D.color || "#FFFFFF");
+  if (lamps?.color) color.lerp(new THREE.Color(lamps.color), 0.5);
+  o.color.copy(color);
+  o.intensity = power;
+  if (o.isPointLight || o.isSpotLight) o.distance = l.reach ?? D.reach;
+  if (o.isSpotLight) { o.angle = THREE.MathUtils.degToRad(l.angle ?? D.angle); o.penumbra = l.soft ?? D.soft; }
+  if (o.isRectAreaLight) {
+    o.width = l.width ?? D.width; o.height = l.height ?? D.height;
+    const s = o.userData.shadowSpot;   // (its shadow's spot: part of its light, areaShadow)
+    if (s) { s.color.copy(color); o.color.multiplyScalar(1 - AREA_SHADOW_SHARE); }
+  }
+  if (o.target) o.target.position.set(...(l.look || [l.at[0], 0, l.at[2]]));
+  return o;
+}
+
 /**
  * The scene's own lights in root: [{ name, type: "point" | "spot" | "area" | "probe", at: [x, y, z], look (a spot's, an
  * area's: where it shines), color, power, reach (m), angle (a spot's cone, °), soft (its edge, 0 … 1), shadow, width,
  * height (an area's, m), size ([w, h, d] m: a probe's room) }] → the three.js lights. lamps: { power, color } (the look's:
  * every power times it, every colour halfway to it). A probe here is only its place (an Object3D, userData.probe): the
- * view's look bakes it (scene/environment.js), with its renderer.
+ * view's look bakes it (scene/environment.js), with its renderer. reuse: scene/reuse.js's pool (the lights of the scene before).
  */
-export function buildLights(root, list = [], lamps = null) {
-  const P = lamps?.power ?? 1, tint = lamps?.color ? new THREE.Color(lamps.color) : null;
+export function buildLights(root, list = [], lamps = null, reuse = null) {
+  const P = lamps?.power ?? 1;
   const shadowed = shadowedLights(list);
   return list.map((l, i) => {
-    const type = l.type || "point", D = LIGHT_DEFAULTS[type] || LIGHT_DEFAULTS.point;
-    const color = new THREE.Color(l.color || D.color || "#FFFFFF"), power = (l.power ?? D.power) * (type === "probe" ? 1 : P), reach = l.reach ?? D.reach;
-    if (tint && type !== "probe") color.lerp(tint, 0.5);
+    const type = l.type || "point";
     let o;
-    if (type === "spot") o = new THREE.SpotLight(color, power, reach, THREE.MathUtils.degToRad(l.angle ?? D.angle), l.soft ?? D.soft, 2);
-    else if (type === "area") {
-      o = aimed(new THREE.RectAreaLight(color, power, l.width ?? D.width, l.height ?? D.height), new THREE.Object3D());
+    if (type === "spot") {
+      o = reuse ? reuse.take(`SpotLight|${shadowed.has(i)}`, () => new THREE.SpotLight()) : new THREE.SpotLight();
+      o.decay = 2;
+    } else if (type === "area") {
+      o = aimed(new THREE.RectAreaLight(), new THREE.Object3D());
       // (not lit till its tables are in: the renderers would draw it without them)
       o.layers.disableAll();
       areaLightsReady().then(() => o.layers.set(0)).catch((e) => console.warn(`lights: the area light ${l.name} can't be drawn: ${e.message}`));
     } else if (type === "probe") {
       o = new THREE.Object3D();
-      o.intensity = power;   // (keyed like a light's power)
-      o.userData.probe = { size: [...(l.size || D.size)] };
-    } else o = new THREE.PointLight(color, power, reach, 2);
-    o.position.set(...l.at);
-    o.name = l.name || "";
+      o.userData.probe = {};
+    } else o = pointLight(reuse, shadowed.has(i), "#FFFFFF", 0, 0, 2);
+    o.name = l.name || "";   // (before its shadow's spot, named after it)
     o.userData.light = i;   // (which: the editor picks it by it)
     if (type !== "probe") o.userData.lampPower = P;   // (the timeline's keys of its power: times it too)
-    if (o.target) { o.target.position.set(...(l.look || [l.at[0], 0, l.at[2]])); root.add(o.target); }
+    if (o.target) root.add(o.target);
     if (shadowed.has(i) && o.isPointLight) {   // (a cube of six: smaller, from close by, nudged off the walls it lights)
       o.castShadow = true; o.shadow.mapSize.set(512, 512); o.shadow.camera.near = 0.05; o.shadow.bias = -0.001; o.shadow.normalBias = 0.02; seesLids(o);
     }
     if (shadowed.has(i) && o.isSpotLight) { o.castShadow = true; o.shadow.mapSize.set(1024, 1024); o.shadow.camera.near = 0.05; o.shadow.bias = -0.0005; o.shadow.normalBias = 0.01; seesLids(o); }
     if (l.shadow && o.isRectAreaLight) areaShadow(o);
+    setLight(o, l, lamps);
     root.add(o);
     return o;
   });

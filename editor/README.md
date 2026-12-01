@@ -177,7 +177,7 @@ icon, from `../workshops/icons.js` (made by `node workshops/make-icons.mjs` when
 | `vite.config.js` | the dev server: aliases (`@engine`, `@setup`, three.js) and the workshops' API |
 | `src/store.js` | the scene being edited, the selection, undo / redo, saving (only the settings that changed) |
 | `src/actions.js` | what you can do to a scene (place, move, copy, delete, settings, groups, routes, places' points, the walking network, walls, rooms) |
-| `src/viewport.js` | the 3D view (the engine's `loadScene`, the camera, picking, the gizmo, overlays) |
+| `src/viewport.js` | the 3D view (the engine's `loadScene`, the camera, picking, the gizmo, overlays). After an edit, `edit()` changes what's there when it can (the sun, the sky, the look, a camera, a light's numbers, a thing moved along the floor or turned: no new objects, a frame); anything else is built again with `show()`, taking the old scene's lights and walls' cuts (`reusePool`, the engine's `scene/reuse.js`): the GPU keys its shaders by those objects, so new ones cost a second or more for a house |
 | `src/components/MovesView.vue`, `src/moves.js` | 🕺 an animation: someone playing it, the timeline, the joints' rings (the panel: `MoveProps.vue`) |
 | `src/components/TimelinePanel.vue`, `src/viewapi.js` | 🎬 a scene's timeline: its tracks, clips and keys, the playhead (the panel: `TimelineProps.vue`; the engine: `../scene/timeline.js`) |
 | `src/meshview.js` | ✏️ a mesh's shape in the view: its points and faces, picking them, the gizmo moving them (the tools themselves: `../workshops/meshedit.js`, the outline: `../workshops/outline.js`) |

@@ -119,7 +119,7 @@ export const WALL_SHOWS = ["auto", "full", "cutaway", "cut"];
 export const WALL_STYLE = { color: "#F3EEE6", cap: "#4A4440", extH: 2.6, intH: 1.15, rimH: 0.28, doorH: 2.1, slab: "#D2C6B6" };
 
 /** Build the interior in root (scene metres). rooms: resolveScene's. → { floors: { id: { mat, glow } }, catcher, glass, faceCamera(dir, dt) } */
-export function buildRooms(root, json, rooms, center) {
+export function buildRooms(root, json, rooms, center, reuse = null) {
   const S = { ...WALL_STYLE, ...json.wallStyle };
   const materialOf = (v) => (typeof v === "string" && v ? findMaterial(v.replace(/^@/, ""), json.materials) : null);
   // the walls' material (in their colour, unless they have none of their own); the caps stay plain
@@ -228,7 +228,7 @@ export function buildRooms(root, json, rooms, center) {
     const show = WALL_SHOWS.includes(w.show) ? w.show : WALL_SHOWS.includes(S.show) ? S.show : "auto";
     const mode = show === "auto" ? (ext ? "cutaway" : "cut") : show;
     const cutH = Math.min(H, w.cutH ?? S.cutH ?? (show === "auto" && ext ? S.rimH : L.intH));
-    const g = tag(new ClippingGroup(), w.level);   // (WebGPU cuts it by the group's plane, WebGL by its materials')
+    const g = tag(reuse?.take("ClippingGroup", () => new ClippingGroup()) ?? new ClippingGroup(), w.level);   // (WebGPU cuts it by the group's plane, WebGL by its materials')
     g.position.set(a.x, L.y, a.y);
     g.rotation.y = -Math.atan2(dir.y, dir.x);
     g.userData.wall = index;   // (which wall: the editor picks walls by it)

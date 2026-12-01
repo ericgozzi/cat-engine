@@ -204,6 +204,13 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); vp?.dispose(); });
 
 watch(() => state.version, () => {
   if (!vp || !state.scene || state.doc === "script") return;   // (a script: nothing to show in 3D)
+  // (the same file edited: what changed set in place when it can be, the sun, a camera, a light, a thing moved; else built again)
+  if (shownFile === state.file && state.doc === "scene") {
+    const json = seeking() ? forView(clone(state.scene)) : clone(state.scene);
+    let done = false;
+    try { done = vp.edit(json, showing(true)); } catch (e) { console.warn("viewport: an edit in place", e); }
+    if (done) { failed.value = null; return vp.select(state.sel, state.multi); }
+  }
   if (shownFile === state.file && seeking()) return seekNow();   // (paused in the timeline: that moment, as it is now)
   try {
     vp.show(clone(state.scene), showing(shownFile === state.file));   // (a plain copy: the engine keeps parts of it)

@@ -32,6 +32,9 @@ export function sharedGeometry(key, make) {
 export function disposeTree(root) {
   const done = new Set();
   root.traverse((o) => {
+    // (what the renderer keeps for drawing it goes too: a shared material and geometry never say "dispose", so its
+    // render objects, and their shaders, stayed for good: a scene built again 100 times kept 100 of each)
+    o.dispatchEvent({ type: "dispose" });
     if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
     for (const m of [].concat(o.material || [])) {
       if (m.userData.shared || done.has(m)) continue;
