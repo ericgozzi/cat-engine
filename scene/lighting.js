@@ -212,8 +212,9 @@ function areaShadow(o) {
  */
 export const LIGHT_SHADOWS = { point: 4, spot: 4 };
 /**
- * What only lamps' shadows see (a layer no camera has): the rooms' lids (scene/rooms.js), invisible ceilings that keep a
- * lamp's light in its room; the sun's shadows don't see them (a room looked into from above stays lit by the sun).
+ * What only lamps' shadows see (a layer no camera has): invisible copies of the walls (whole, even when the view cuts
+ * them), the slabs and the roofs (even hidden), scene/rooms.js; the sun's shadows don't see them (a room looked into
+ * from above stays lit by the sun).
  */
 export const LID_LAYER = 7;
 /** A light's shadow sees the lids too. */

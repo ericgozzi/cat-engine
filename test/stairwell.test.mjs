@@ -1,6 +1,7 @@
 // Stairs meeting the floor they go up to: a landing on to it, and a stairwell left open in it.   npm test
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import * as THREE from "three";
 import { E } from "./project.mjs";
 import { stairsLayout, stairwellsAt, stairsToScene } from "../scene/data.js";
 
@@ -56,7 +57,7 @@ test("a stairwell through the floor up there: the steps under it, not the top on
   s.dispose();
 });
 
-test("what stops lamps' light: invisible copies of the walls, slabs, roofs and a lid per room, only lamps' shadows see", async () => {
+test("what stops lamps' light: invisible copies of the walls, slabs and roofs (no made-up ceilings), only lamps' shadows see", async () => {
   const { LID_LAYER } = await import("../scene/lighting.js");
   const json = {
     format: 1, id: "lidTest",
@@ -69,7 +70,16 @@ test("what stops lamps' light: invisible copies of the walls, slabs, roofs and a
   const blockers = s.root.getObjectByName("lightBlockers");
   assert.ok(blockers.children.length >= 5);
   assert.ok(blockers.children.every((m) => m.layers.mask === 1 << LID_LAYER && m.castShadow));
-  assert.ok(blockers.getObjectByName("lid:a") && !blockers.getObjectByName("lid:b"));   // (lid: false: none)
+  assert.ok(!blockers.children.some((m) => m.name.startsWith("lid:")));   // (no ceilings of its own: only the roof over it)
+  // no roof: nothing over the rooms (a lamp above lights them); only the walls and the floors
+  const open = E.loadScene({ ...json, id: "noRoof", roofs: [] });
+  const ob = open.root.getObjectByName("lightBlockers");
+  ob.updateMatrixWorld(true);
+  const top = Math.max(...ob.children.map((m) => new THREE.Box3().setFromObject(m).max.y));
+  const roofed = Math.max(...blockers.children.map((m) => { blockers.updateMatrixWorld(true); return new THREE.Box3().setFromObject(m).max.y; }));
+  assert.ok(ob.children.length < blockers.children.length);
+  assert.ok(roofed > top, "the roof is the highest thing that stops the light");
+  open.dispose();
   let lamp;
   s.root.traverse((o) => { if (o.isPointLight && o.name === "lamp") lamp = o; });
   assert.ok(lamp.castShadow && lamp.shadow.camera.layers.isEnabled(LID_LAYER) && lamp.shadow.camera.layers.isEnabled(0));

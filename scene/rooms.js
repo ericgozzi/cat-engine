@@ -475,7 +475,9 @@ export function buildRooms(root, json, rooms, center, reuse = null) {
   // :lamp: what stops lamps' light, whatever's shown: an invisible copy (only lamps' shadows see it: LID_LAYER) of each
   // wall whole (not its doors, its glass: their light goes through an open door, a window), each slab and each roof, at
   // full height even when the view cuts the walls, hides a floor or the roofs; the sun's shadows don't see them (a
-  // house looked into from above stays lit by the sun)
+  // house looked into from above stays lit by the sun). Only what's there: a room with no roof (or floor) over it is
+  // open above, a lamp up there lights it (there were invisible ceilings, a lid per room, till 2026-12-01: a lamp
+  // above the walls' top lit its room only from the sides)
   const blockers = new THREE.Group();
   blockers.name = "lightBlockers";
   blockers.userData.blockers = true;
@@ -491,19 +493,6 @@ export function buildRooms(root, json, rooms, center, reuse = null) {
     blockers.add(c);
   };
   root.traverse((o) => { if (o.isMesh && (o.userData.blocks || o.userData.blocks === undefined && o.castShadow && isRoofPart(o))) copyOf(o); });
-  // :lamp: each room's lid: an invisible ceiling at its walls' top (out to their outer faces, the stairwells open) that
-  // only lamps' shadows see (LID_LAYER): their light stays in the room, as with a ceiling; lid: false: none (a room open
-  // to the one above, a courtyard)
-  for (const { id, r, pts, level } of roomList) {
-    if (r.lid === false) continue;
-    const L = lv(level), y = L.y + L.extH, outline = fits[id]?.fitted ? fits[id].slab : pts;
-    const lid = new THREE.Mesh(slabOf(outline, y - 0.03, 0.06, wellsOf(y)), lidMat);   // (just under the walls' top: below the floor up there, not shading it)
-    lid.layers.set(LID_LAYER);
-    lid.castShadow = true;
-    lid.name = `lid:${id}`;
-    lid.userData.lid = id;
-    blockers.add(lid);
-  }
   root.add(blockers);
 
   // what's looked at, when no one says: the middle of the rooms
