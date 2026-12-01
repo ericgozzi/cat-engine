@@ -8,12 +8,21 @@ import { KIT, buildGround, buildScene, buildAsset, paramsOf, tickLocals } from "
 import { timelinePlayer } from "./timeline.js";
 import { buildRooms } from "./rooms.js";
 import { buildRoads } from "./roads.js";
-import { buildFences } from "./fences.js";
 import { doorControl } from "./rooms.js";
 import { buildOutdoor, groundOf } from "./outdoor.js";
 import { buildLights, poolPointLight } from "./lighting.js";
 import { lampsOf } from "./look.js";
-import { resolveScene, walkGraph, roomAt, upgradeScene } from "./data.js";
+import { resolveScene, walkGraph, roomAt, upgradeScene, levelY } from "./data.js";
+import { pluginList, usesPlugin } from "../core/plugins.js";
+import { box, mat, railingAlong } from "../core/kit.js";
+import { groundHeight } from "./ground.js";
+import "../plugins.js";   // (the plugins the engine comes with: registered)
+
+/** What a plugin's build gets of the engine (core/plugins.js: the only thing it may use). */
+function buildApi(json) {
+  const ground = json.ground ? groundOf(json) : null;
+  return Object.freeze({ THREE, kit: Object.freeze({ box, mat, railingAlong }), floorY: (level) => levelY(json, level), groundAt: (x, z) => (ground ? groundHeight(ground, x, z) : null) });
+}
 
 /**
  * loadScene(json, { lights, assets }) → { root, data, find, rooms, spots, places, roomAt, route, lights, glows,
@@ -51,9 +60,11 @@ export function loadScene(input, { lights: mode = "night", assets = {}, reuse = 
   if (json.ground) buildGround(root, groundOf(json), json.materials);   // (🌄 flattened under what's built on it)
   const interior = json.rooms || json.walls || json.roofs || json.stairs ? buildRooms(root, json, data.rooms, data.center, reuse) : null;
   buildRoads(root, json);   // (🛣 its roads, on the ground or their floor)
-  const fences = buildFences(root, json);
-  buildOutdoor(root, json);   // (🏗 columns, beams, terraces, pools, garden beds)   // (🚧 its railings, fences, hedges, garden walls; their gates)
-  const allDoors = [...(interior?.doors || []), ...fences.doors];
+  // the plugins' parts (🚧 fences…: core/plugins.js), each only if the file has one of its fields
+  const api = buildApi(json);
+  const parts = pluginList().filter((p) => p.build && usesPlugin(json, p)).map((p) => p.build(root, json, api) || {});
+  buildOutdoor(root, json);   // (🏗 columns, beams, terraces, pools, garden beds)
+  const allDoors = [...(interior?.doors || []), ...parts.flatMap((x) => x.doors || [])];
   const stageLights = buildLights(root, json.lights, LP, reuse);   // (its own lights: on, by their names)
   json.build?.({ g: root, ctx }, KIT);
   buildScene(root, ctx, json);
@@ -132,7 +143,7 @@ export function loadScene(input, { lights: mode = "night", assets = {}, reuse = 
     /** 🚪 its doors (and windows' shutters) that open: [{ name, kind, at, auto, … }]; door(name) → open(), close()…; tickDoors(dt) */
     doors: allDoors,
     door: (name) => { const d = allDoors.find((x) => x.name === name); return d ? doorControl(d) : null; },
-    tickDoors: (dt) => { interior?.tickDoors(dt); fences.tickDoors(dt); },
+    tickDoors: (dt) => { interior?.tickDoors(dt); for (const x of parts) x.tickDoors?.(dt); },
     floors: interior?.floors || {}, catcher: interior?.catcher || null, glass: interior?.glass || null,
     /**
      * The file again, after an edit done to the 3D in place (the editor's: a thing moved): its spots, places and walking

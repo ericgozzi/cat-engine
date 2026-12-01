@@ -40,8 +40,9 @@ test("a project with the engine outside it: the export has the engine inside it,
     assert.equal(answer.ok, true, JSON.stringify(answer));
     const out = join(project, "exports", "pond");
     // the engine where the page looks for it, without the editor, the tests or the desktop app
-    for (const f of ["api/index.js", "index.js", "scene/player.js", "scene/environment.js", "content/hdri/park.hdr"]) assert.ok(existsSync(join(out, "node_modules", "cat-engine", f)), f);
-    for (const d of ["editor", "test", "desktop", "node_modules"]) assert.ok(!existsSync(join(out, "node_modules", "cat-engine", d)), `${d} left out`);
+    // (and its plugins: the engine builds scenes with them, plugins.js → packages/<id>)
+    for (const f of ["api/index.js", "index.js", "scene/player.js", "scene/environment.js", "content/hdri/park.hdr", "plugins.js", "packages/fences/index.js"]) assert.ok(existsSync(join(out, "node_modules", "cat-engine", f)), f);
+    for (const d of ["editor", "test", "desktop", "node_modules", "packages/catuix"]) assert.ok(!existsSync(join(out, "node_modules", "cat-engine", d)), `${d} left out`);
     const page = readFileSync(join(out, "index.html"), "utf8"), play = readFileSync(join(out, "play.js"), "utf8");
     assert.match(page, /"cat-engine":".\/node_modules\/cat-engine\/api\/index.js"/);
     assert.match(play, /from ".\/node_modules\/cat-engine\/index.js"/);

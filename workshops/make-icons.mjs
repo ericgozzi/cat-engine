@@ -16,7 +16,7 @@ const ALIAS = { stairs: "chart-no-axes-column-increasing", help: "circle-help", 
 const pascal = (n) => n.replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase());
 const NAMES = new Set(["circle", "heart", "smile", "user", "box", "shapes", "drama", "tree-palm", "puzzle", "chevron-left", "chevron-right", "warning"]);
 const files = [...readdirSync(HERE).filter((f) => /\.(js|html)$/.test(f) && f !== "icons.js").map((f) => new URL(f, HERE)),
-  ...["core/parts.js", "scene/data.js", "scene/fences.js", "core/materials.js"].map((f) => new URL(f, ROOT))];
+  ...["core/parts.js", "scene/data.js", "packages/fences/index.js", "core/materials.js"].map((f) => new URL(f, ROOT))];
 for (const f of files) {
   const s = readFileSync(f, "utf8");
   for (const m of s.matchAll(/:([a-z][a-z0-9]*(?:-[a-z0-9]+)*):/g)) NAMES.add(m[1]);

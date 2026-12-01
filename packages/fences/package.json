@@ -1,0 +1,10 @@
+{
+  "name": "@cat-engine/fences",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Fences for the Cat engine: railings, picket fences, hedges and garden walls along a line, with gates that open like doors. A plugin: it imports nothing of the engine, the core hands it what it uses.",
+  "type": "module",
+  "exports": { ".": "./index.js" },
+  "files": ["index.js", "README.md"],
+  "sideEffects": false
+}

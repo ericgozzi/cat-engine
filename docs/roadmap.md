@@ -683,6 +683,21 @@ features are completely apart: **the core's API is the only contract** between t
   its panels, tools and outliner rows in the editor, and its part of the `world` API.
 - **Steps**: the contract with one small plugin to prove it (fences or roads); then the others one at a time, the tests
   green after each; scene files unchanged (rule 4).
+- [x] **The contract, the engine's side, proved with fences** (2026-12-01): [docs/plugins.md](plugins.md). The registry
+      is `core/plugins.js` (`definePlugin`, `registerPlugin`, `pluginList`, `fieldOwner`); a plugin has `fields` (its
+      part of the file, each with `check`) and `build(root, json, api)` (→ its doors). **A plugin imports nothing of the
+      engine**: the core hands it an `api` (`THREE`, `kit.box / mat / railingAlong`, `floorY`, `groundAt`), so the api
+      is the contract and no package needs resolving in pages or tests. Fences are `packages/fences`
+      (`@cat-engine/fences`, private); `railingAlong` moved to the core's kit (the stairs and terraces use it too: a
+      building block, not one feature's). The engine's own plugins are named in one file, `plugins.js`, which
+      `loadScene` and `validateScene` import; the export, `cli build` and the desktop app carry `packages/*` (not
+      catUIX). `test/plugins.test.mjs` holds the rules (a plugin imports nothing; the core imports no plugin; a field
+      is one plugin's). Fences chosen over roads: roads reach into the walking network, world files and the world's
+      paving; fences only into the build and the checks. Fences' scene files unchanged; their tests pass as they were.
+- [ ] **The contract, the editor's side**: a plugin's panels, tools and outliner rows (fences' are still the editor's
+      own: `scene/fences.js` says the plugin's names to it till then, the one place the core still names a plugin).
+- [ ] Then the others, one at a time: roads, outdoor, the look, lights, filters, node materials, architecture,
+      characters (the order to decide as each starts).
 
 ## Open questions (decide when the phase starts)
 - **Phase 2:** can a file be open in two tabs at once (two views of one scene)? Proposed: no, the tab is focused instead.
@@ -696,5 +711,6 @@ features are completely apart: **the core's API is the only contract** between t
   editor).
 - **Phase 17:** catUIX's npm name (`catuix` is taken: a scope?), and whether it moves to a repository of its own once
   it's published (proposed: it stays here till then).
-- **Phase 18:** where the plugins live (proposed: `packages/*` in this repository, each published on its own); how a
+- **Phase 18:** where the plugins live: as proposed, `packages/*` in this repository (2026-12-01; publishing each on its
+  own: later, a scope first). Still open: how a
   project says which it uses (proposed: `engine.config.json`, and a scene loads the plugins its file needs).

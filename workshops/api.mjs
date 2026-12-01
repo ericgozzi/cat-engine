@@ -524,8 +524,9 @@ async function toJson(req, res) {
 // POST /__export { file: "scenes/islands/pottery.json" }: a web page that plays the scene, in exports/<its id>/: the
 // engine (not its editor, workshops or docs), the project's setup and content, the pictures the scene shows, the scene
 // (scene.json), a page (index.html, play.js: engine/scene/player.js). Open it with any static server, or put it online.
-// (nor the desktop app: it's the editor too, and its installer is 130 MB; nor packages/: catUIX, the editor's controls)
-const SKIP = new Set(["editor", "workshops", "docs", "node_modules", "server.mjs", "exports", ".git", ".github", "test", "desktop", "packages"]);
+// (nor the desktop app: it's the editor too, and its installer is 130 MB; nor packages/catuix: the editor's controls.
+// packages/' plugins go: the engine builds scenes with them, plugins.js)
+const SKIP = new Set(["editor", "workshops", "docs", "node_modules", "server.mjs", "exports", ".git", ".github", "test", "desktop", "catuix"]);
 // Where the engine goes in an export: where it is in the project (node_modules/cat-engine, or a folder of it), else
 // (an engine outside the project: the desktop app's own, one linked from elsewhere) node_modules/cat-engine. Never out
 // of the export: its path from the project would climb out of it (../../…).

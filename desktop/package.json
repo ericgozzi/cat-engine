@@ -31,10 +31,10 @@
         "from": "..",
         "to": "engine",
         "filter": [
-          "package.json", "cli.mjs", "server.mjs", "index.js", "engine.js", "looks.js", "registry.js", "README.md",
+          "package.json", "cli.mjs", "server.mjs", "index.js", "engine.js", "looks.js", "registry.js", "plugins.js", "README.md",
           "api/**", "core/**", "characters/**", "scene/**", "content/**", "fonts/**", "docs/**", "workshops/**",
           "editor/**", "!editor/dist/**", "!editor/node_modules/**",
-          "packages/catuix/package.json", "packages/catuix/src/**"
+          "packages/catuix/package.json", "packages/catuix/src/**", "packages/fences/**"
         ]
       }
     ],

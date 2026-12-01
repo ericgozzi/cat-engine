@@ -5,6 +5,8 @@
 import { lookProblems, LOOK_PROPS } from "./look.js";
 import { filterProblems, FILTER_PROPS } from "./filters.js";
 import { isEase, EASES, markerProblems } from "./keys.js";
+import { pluginList, fieldOwner } from "../core/plugins.js";
+import "../plugins.js";   // (the plugins the engine comes with: their fields are scene settings)
 import { nodesProblems } from "../core/nodes.js";
 
 export const FORMAT = 1;
@@ -750,7 +752,7 @@ export function upgradeScene(json) {
 }
 
 // ── Checking a file ─────────────────────────────────────────────────────────
-const KNOWN = new Set(["format", "id", "emoji", "badge", "label", "about", "view", "ground", "levels", "roads", "fences", "columns", "beams", "terraces", "pools", "beds", "driveOn", "dims", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "look", "layout",
+const KNOWN = new Set(["format", "id", "emoji", "badge", "label", "about", "view", "ground", "levels", "roads", "columns", "beams", "terraces", "pools", "beds", "driveOn", "dims", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "look", "layout",
   "groups", "parts", "meshes", "assets", "materials", "locals", "steps", "steps2", "solo", "props", "paths", "spots", "places", "motions", "timeline",
   "build", "routine"]);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
@@ -767,7 +769,7 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   if (!json || typeof json !== "object" || Array.isArray(json)) return [{ path: "", message: "a scene is a { … } object" }];
   if (json.format !== FORMAT) err("format", `should be ${FORMAT}`);
   if (typeof json.id !== "string" || !json.id) err("id", "missing");
-  for (const k of Object.keys(json)) if (!KNOWN.has(k)) warn(k, "not a scene setting (left over?)");
+  for (const k of Object.keys(json)) if (!KNOWN.has(k) && !fieldOwner(k)) warn(k, "not a scene setting (left over?)");
   // the floors: each with its own id and a height; what's on one names it
   const levelIds = new Set();
   if (json.levels !== undefined) {
@@ -807,22 +809,9 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
     if (r?.crossings !== undefined && (!Array.isArray(r.crossings) || !r.crossings.every((d) => isNum(d) && d >= 0))) err(`roads[${i}].crossings`, "where people cross it: metres along it");
   });
   if (json.driveOn !== undefined && !["right", "left"].includes(json.driveOn)) err("driveOn", "right or left: which side cars keep to");
-  // 🚧 fences: two points or more, a kind there is; their gates somewhere along them
-  if (json.fences !== undefined && !Array.isArray(json.fences)) err("fences", "a list of fences");
-  else (json.fences || []).forEach((f, i) => {
-    const p = `fences[${i}]`;
-    if (!Array.isArray(f?.points) || f.points.length < 2 || !f.points.every((q) => isPt(q, [2, 3]))) err(`${p}.points`, "two points or more: [x, z] or [x, z, y]");
-    if (f?.kind !== undefined && !["railing", "fence", "hedge", "wall"].includes(f.kind)) err(`${p}.kind`, "railing, fence, hedge or wall");
-    if (f?.height !== undefined && !(isNum(f.height) && f.height > 0)) err(`${p}.height`, "how high it is (m)");
-    onLevel(p, f);
-    (f?.gates || []).forEach((g, j) => {
-      if (!isNum(g?.at) || g.at < 0) err(`${p}.gates[${j}].at`, "where it is: m along the fence");
-      if (g?.width !== undefined && !(isNum(g.width) && g.width > 0.2)) err(`${p}.gates[${j}].width`, "how wide (m)");
-      if (g?.open !== undefined && !(isNum(g.open) && g.open >= 0 && g.open <= 1)) err(`${p}.gates[${j}].open`, "0 (shut) … 1 (open)");
-      if (g?.auto !== undefined && typeof g.auto !== "boolean") err(`${p}.gates[${j}].auto`, "true: it opens when someone comes by");
-      if (g?.name !== undefined && (typeof g.name !== "string" || !/^[\w-]+$/.test(g.name))) err(`${p}.gates[${j}].name`, "letters, numbers, _ and -");
-    });
-  });
+  // the plugins' fields (🚧 fences…): each plugin checks its own
+  const helpers = { err, warn, isNum, isPt, onLevel };
+  for (const p of pluginList()) for (const [k, f] of Object.entries(p.fields)) if (json[k] !== undefined) f.check(json[k], json, helpers);
   // 🏗 columns (where), beams (from a to b), terraces, pools, beds (an outline each)
   (json.columns || []).forEach((c, i) => { if (!isPt(c?.at)) err(`columns[${i}].at`, "where it is: [x, z]"); if (c?.shape !== undefined && !["round", "square"].includes(c.shape)) err(`columns[${i}].shape`, "round or square"); onLevel(`columns[${i}]`, c); });
   (json.beams || []).forEach((b, i) => { if (!isPt(b?.a) || !isPt(b?.b)) err(`beams[${i}]`, "a and b: [x, z]"); onLevel(`beams[${i}]`, b); });

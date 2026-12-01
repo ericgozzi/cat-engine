@@ -11,7 +11,7 @@ import { ClippingGroup } from "../core/renderer.js";
 import { findMaterial, standardMaterial, needsUVs, metreUVs } from "../core/materials.js";
 import { LID_LAYER } from "./lighting.js";
 import { levelOf, levelsOf, floorHeight, wallHeight, stairsRise, stairsSteps, wallJoins, wallThickness, roomPoints, insidePolygon, stairsLayout, fitRoomToWalls, stairwellsAt } from "./data.js";
-import { railingAlong } from "./fences.js";
+import { railingAlong } from "../core/kit.js";
 import { buildRoof, roofGeometry, roofLevel } from "./roofs.js";
 
 /** A wall's piece, its faces sorted by which way they look (in the wall's own numbers): group 0 its top, bottom, ends;

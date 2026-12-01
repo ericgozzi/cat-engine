@@ -157,3 +157,33 @@ export function floorTexture(color, tiles) {
   tex.anisotropy = 4;
   return tex;
 }
+
+// (stairs, terraces and the fences plugin draw their railings with it: a building block, not one feature's)
+/** A railing along a line of points (Vector3s, at its feet): posts, a handrail on top, thin bars between. The bars and the
+ *  posts are drawn as one each (instanced: a long railing is still cheap to draw). */
+export function railingAlong(group, pts, { height = 1, color = "#5C5F66" } = {}) {
+  const m = mat(color), bars = [], posts = [];
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1], b = pts[k], len = a.distanceTo(b);
+    if (len < 0.01) continue;
+    const dir = b.clone().sub(a).normalize(), mid = a.clone().add(b).multiplyScalar(0.5);
+    // the handrail: a bar from post to post, as steep as the line
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, len, 8), m);
+    rail.position.copy(mid).add(new THREE.Vector3(0, height, 0));
+    rail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    rail.castShadow = true;
+    group.add(rail);
+    // bars: one every 12 cm, upright; a post at each end
+    const n = Math.max(1, Math.round(len / 0.12));
+    for (let q = 0; q <= n; q++) (q === 0 || q === n ? posts : bars).push(a.clone().lerp(b, q / n));
+  }
+  const many = (list, r) => {
+    if (!list.length) return;
+    const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(r, r, height, 6), m, list.length), o = new THREE.Object3D();
+    list.forEach((p, k) => { o.position.set(p.x, p.y + height / 2, p.z); o.updateMatrix(); im.setMatrixAt(k, o.matrix); });
+    im.castShadow = r > 0.02;
+    group.add(im);
+  };
+  many(bars, 0.01);
+  many(posts, 0.03);
+}
