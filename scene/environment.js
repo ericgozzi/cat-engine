@@ -452,11 +452,11 @@ export function createEnvironment(scene, { renderer, quality } = {}) {
   const fwd = new THREE.Vector3(), up = new THREE.Vector3(), right = new THREE.Vector3(), v = new THREE.Vector3();
   const o = new THREE.Object3D(), m4 = new THREE.Matrix4(), col = new THREE.Color();
   let lastKeys = "";
-  function update(camera, { t = 0, dt = 0, night: nightNow = night, sun = null } = {}) {
+  function update(camera, { t = 0, dt = 0, night: nightNow = night, sun = null, keyT = null } = {}) {   // (keyT: the timeline's time, when a playhead has its own)
     if (!camera) return;
     let again = false;
     if (keyed) {
-      const now = lookAt(json, t), sig = JSON.stringify(now);
+      const now = lookAt(json, keyT ?? t), sig = JSON.stringify(now);
       if (sig !== lastKeys) { lastKeys = sig; look = now; again = true; }
     }
     if (Math.abs(nightNow - night) > 0.002) { night = nightNow; again = true; }

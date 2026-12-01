@@ -2102,6 +2102,36 @@ export function pasteTlKeys(at) {
   pickMany(made);
   if (missing) status(`${missing} of the copied keys have no track here (${[...new Set(keyClip.map((c) => c.target))].join(", ")}): left out`, false);
 }
+// ── markers: named moments (timeline.markers: [{ at, name }]): on the ruler, snapped to; pages play from, to and wait
+// for them by name (world.timeline) ──
+/** A name no other marker has: "marker", "marker 2"… */
+function markerName(s, base = "marker") {
+  const have = new Set((tlOf(s)?.markers || []).map((m) => m.name));
+  if (!have.has(base)) return base;
+  for (let n = 2; ; n++) if (!have.has(`${base} ${n}`)) return `${base} ${n}`;
+}
+/** A marker at a moment (picked, to name it). */
+export function addMarker(at) {
+  let i;
+  const name = markerName(state.scene);
+  change(`a marker "${name}" at ${rt(at)} s`, (s) => { i = (tlOf(s).markers ??= []).push({ at: rt(at), name }) - 1; });
+  select({ kind: "marker", i });
+}
+/** A marker's moment or name ({ at, name }); a name another marker has: not taken (said). */
+export function setMarker(i, patch, what = "a marker") {
+  const ms = tlOf(state.scene)?.markers || [];
+  if (patch.name !== undefined) {
+    const name = String(patch.name).trim();
+    if (!name) return status("A marker needs a name: a page finds it by its name", false);
+    if (ms.some((m, j) => j !== i && m.name === name)) return status(`There's a marker "${name}" already: a page finds a marker by its name`, false);
+    patch = { ...patch, name };
+  }
+  change(what, (s) => { const m = tlOf(s).markers[i]; if (patch.at !== undefined) m.at = rt(Math.max(0, patch.at)); if (patch.name !== undefined) m.name = patch.name; });
+}
+export function removeMarker(i) {
+  select(null);
+  change("took out a marker", (s) => { const tl = tlOf(s); tl.markers.splice(i, 1); if (!tl.markers.length) delete tl.markers; });
+}
 /** Takes out keys (an aggregate row's moment): [{ t, i }]. */
 export function removeTlKeys(members) {
   select(null);

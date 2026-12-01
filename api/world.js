@@ -12,6 +12,7 @@ import { group } from "../core/kit.js";
 import { sunAt, sunDirection, placeOf } from "../core/sun.js";
 import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST } from "../registry.js";
 import { createClock } from "./clock.js";
+import { createPlayhead } from "./playhead.js";
 import { makeCharacter } from "./character.js";
 import { makeLamp } from "./lamp.js";
 import { makeThing } from "./thing.js";
@@ -40,6 +41,9 @@ export function createWorld(json, { latitude, sun, sky, loaded, lighting, camera
   const root = s.root, center = s.data.center || { x: 0, z: 0 };
   if (!loaded) { root.position.set(-center.x, 0, -center.z); scene.add(root); }
   const clock = createClock();
+  // the scene's timeline, played (api/playhead.js): its things follow it (an app that ticks the scene itself: its own)
+  const timeline = createPlayhead(json.timeline);
+  if (!loaded) s.timeline?.drive(() => timeline.sceneTime, () => json.timeline?.end === "still" && timeline.ended && timeline.time >= timeline.length);
   const ground = groundProbe(root);   // (the floor under someone's feet, under what's dropped: phase 10)
 
   // the sun and the sky: the scene's, until world.time(…) says what time it is
@@ -97,6 +101,8 @@ export function createWorld(json, { latitude, sun, sky, loaded, lighting, camera
 
   const world = {
     clock,
+    /** The scene's timeline: play({ from, to, loop, bounce }), pause(), resume(), seek(at), reached(marker), time, markers (api/playhead.js) */
+    timeline,
     get root() { return root; },
     /** 0 by day … 1 at night (world.time sets it) */
     get night() { return night; },
@@ -401,6 +407,7 @@ export function createWorld(json, { latitude, sun, sky, loaded, lighting, camera
     /** One frame: everything moves on by dt seconds. */
     tick(dt) {
       ground.tick(dt);
+      timeline.tick(dt);   // (first: what waits for a marker goes on in this frame)
       clock.tick(dt);
       sun.intensity = light.sun * (1 - clouds * 0.6);
       sky.intensity = light.sky * (1 - clouds * 0.12);

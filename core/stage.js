@@ -75,6 +75,7 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
   let env = null, night = 0;
   let post = null, filtersOf = null, where = null;   // (setFilters)
   let viewOf = () => camera;   // the camera it's seen through (setView: another one, now and then)
+  let keyTime = null;           // () → the timeline's seconds for the look's keys (setKeyTime: a page's playhead), else its own clock
   const timer = new THREE.Timer();
   let visible = true, paused = false;
   const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0 });
@@ -85,7 +86,7 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
     if (paused || !visible || document.hidden) return;
     controls.update();
     for (const fn of frames) fn(t, dt);
-    env?.update(viewOf(), { t, dt, night, sun });
+    env?.update(viewOf(), { t, dt, night, sun, keyT: keyTime?.() ?? null });
     if (filtersOf) (post ??= createPost(renderer, scene)).render(viewOf(), filtersOf(), { where });   // (a camera's filters: core/post.js)
     else renderer.render(scene, viewOf());
   });
@@ -96,6 +97,8 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
     /** fn() → the camera to draw through, every frame (default: the stage's own) */
     setView(fn) { viewOf = fn || (() => camera); },
     setPaused(p) { paused = p; },
+    /** fn() → the timeline's seconds the look's keys are at (world.timeline's), every frame (null: the stage's clock) */
+    setKeyTime(fn) { keyTime = fn || null; },
     /** fn() → the filters to draw through, every frame (scene/filters.js's, whole; null: none); at(name) → where a thing is (a Vector3). */
     setFilters(fn, at = null) { filtersOf = fn; where = at; },
     /** A scene file's look (its sky, HDRI, fog, night's things; null: none) → a promise, when it's in. area: where fireflies fly. */

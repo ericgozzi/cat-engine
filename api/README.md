@@ -70,6 +70,7 @@ Wherever an action takes a place to go to (`walkTo`, `moveTo`, `face`, `focus`, 
 | `world.clouds(amount, { over })` | 0 clear … 1 overcast: the sun dims (and the sky a little) |
 | `world.wait(seconds)` | `await world.wait(2)` |
 | `world.every((dt, t) => …)` | something every frame; returns `stop()` |
+| `world.timeline` | the scene's timeline, played: it starts at 0 and plays as the file says. `play({ from, to, loop, bounce })` (seconds or a marker's name; once by default when `from` or `to` is given; `from` after `to`: backwards; `bounce`: there and back) → a promise, done when it gets to the end; `pause()`, `resume()`, `seek(at)`; `reached("door opens")` → a promise, when it gets there playing; `time`, `playing`, `markers`, `at(name)`. The timeline's things, the look's keys and the camera's filters follow it; people's clips walk on the world's clock from the start |
 | `world.on("tap", ({ thing, character, room, point, handled }) => …)` | a tap anywhere; returns `off()`. A thing's or someone's own `on("tap")` hears it first; then `handled` is true |
 | `world.names()` | `{ things, lamps, spots, places, rooms, characters, moves, assets, cameras }` |
 | `world.pause(on)` / `world.dispose()` | stop and go on / take it all away |

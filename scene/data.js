@@ -4,7 +4,7 @@
 // before the 3D has loaded, and the dev server checks the files with it.
 import { lookProblems, LOOK_PROPS } from "./look.js";
 import { filterProblems, FILTER_PROPS } from "./filters.js";
-import { isEase, EASES } from "./keys.js";
+import { isEase, EASES, markerProblems } from "./keys.js";
 import { nodesProblems } from "../core/nodes.js";
 
 export const FORMAT = 1;
@@ -952,6 +952,7 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   lookProblems(json.look, err);
   for (const [id, m] of Object.entries(json.materials || {})) if (m?.nodes !== undefined) nodesProblems(m.nodes, err, `materials.${id}.nodes`);   // (its own materials' graphs)
   timelineProblems(json.timeline, err, new Set([...(json.cameras || []).map((c) => c.name), ...(json.camera ? ["camera"] : [])]));
+  markerProblems(json.timeline, err);
   const names = (json.layout || []).map((it) => it.name).filter(Boolean);
   names.forEach((n, i) => { if (names.indexOf(n) !== i) warn(`layout`, `two things called ${n}`); });
   if (data) {

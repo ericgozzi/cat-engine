@@ -336,7 +336,7 @@ export function makeCamera(world, camera, controls, { high = 0.6, json = {} } = 
     get filters() {
       if (ownFilters) return filtersOf({ filters: ownFilters });
       const c = view === shot && shotOf ? camerasOf(json).find((x) => x.name === shotOf) : null;
-      return c?.filters ? filtersAt(json, c, world.clock.now) : [];
+      return c?.filters ? filtersAt(json, c, world.timeline?.sceneTime ?? world.clock.now) : [];
     },
     set filters(list) { ownFilters = Array.isArray(list) ? list.map((f) => ({ ...f })) : null; },
     /** Be seen through one of the scene's cameras at once (a cut) */

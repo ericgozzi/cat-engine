@@ -526,7 +526,7 @@ onBeforeUnmount(() => unfold?.());
     </template>
 
     <!-- the timeline's track, clip or key -->
-    <TimelineProps v-else-if="['track', 'clip', 'tkey'].includes(sel?.kind)" />
+    <TimelineProps v-else-if="['track', 'clip', 'tkey', 'marker'].includes(sel?.kind)" />
 
     <!-- an animation -->
     <MoveProps v-else-if="state.doc === 'move' && state.scene" />

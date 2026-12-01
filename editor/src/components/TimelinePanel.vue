@@ -117,7 +117,26 @@ const timeAt = (e) => { const r = ruler.value.getBoundingClientRect(); return Ma
 let drag = null;
 const dragAt = ref(null);   // what's being dragged: a clip { kind, t, i, at }; keys { kind: "keys", members, map (their old moment → new) }
 const box = ref(null);      // a box being drawn on the lanes (to pick the keys in it): its CSS box in the lanes' own px
-function seekAt(e) { state.playing = false; state.tl.t = timeAt(e); }
+function seekAt(e) { state.playing = false; state.tl.t = snapT(timeAt(e)); }
+// ── markers (timeline.markers): flags on the ruler. Double-click the ruler: one there; drag it; click it: its name and
+// moment on the right. What's dragged in time (keys, clips, the focus range, the playhead) snaps to them (within 6 px). ──
+const markers = computed(() => (tl.value?.markers || []).map((m, i) => ({ ...m, i })).filter((m) => Number.isFinite(m.at)));
+const SNAP_PX = 6;
+function snapT(at, except = -1) {
+  const w = ruler.value?.getBoundingClientRect().width || 1, near = (SNAP_PX / w) * L.value;
+  let best = at, d = near;
+  for (const m of markers.value) if (m.i !== except && Math.abs(m.at - at) <= d) { d = Math.abs(m.at - at); best = m.at; }
+  return best;
+}
+function markerDown(e, m) {
+  e.stopPropagation();
+  e.currentTarget.setPointerCapture?.(e.pointerId);
+  select({ kind: "marker", i: m.i });
+  drag = { marker: m.i, x: e.clientX, at0: m.at, moved: false };
+}
+function rulerAdd(e) { if (!e.target.closest("[data-marker], .focusband")) A.addMarker(snapT(timeAt(e))); }
+const markerAt = (m) => (dragAt.value?.kind === "marker" && dragAt.value.i === m.i ? dragAt.value.at : m.at);
+const markerOn = (m) => state.sel?.kind === "marker" && state.sel.i === m.i;
 function rulerDown(e) {
   e.currentTarget.setPointerCapture?.(e.pointerId);
   if (e.shiftKey) { const a = timeAt(e); drag = { focusNew: a }; state.tl.focus = cleanFocus({ from: a, to: a }, L.value); return; }   // (Shift: a new focus range)
@@ -213,14 +232,15 @@ function itemDown(e, kind, t, i, at) {
 }
 function move(e) {
   if (!drag) return;
-  if (drag.focus) { state.tl.focus = dragFocus(drag.f0, drag.focus, timeAt(e) - drag.a, L.value); return; }
+  if (drag.focus) { const f = dragFocus(drag.f0, drag.focus, timeAt(e) - drag.a, L.value), edge = drag.focus === "to" ? "to" : "from", s = snapT(f[edge]); state.tl.focus = drag.focus === "move" ? dragFocus(drag.f0, "move", s - drag.f0.from, L.value) : cleanFocus({ ...f, [edge]: s }, L.value); return; }
+  if (drag.marker !== undefined) { if (Math.abs(e.clientX - drag.x) > 3) drag.moved = true; if (drag.moved) dragAt.value = { kind: "marker", i: drag.marker, at: snapT(timeAt(e), drag.marker) }; return; }
   if (drag.focusNew !== undefined) { state.tl.focus = cleanFocus({ from: drag.focusNew, to: timeAt(e) }, L.value); return; }
   if (drag.box) return boxMove(e);
   if (drag.seek) return seekAt(e);
   if (Math.abs(e.clientX - drag.x) > 3) drag.moved = true;
   if (!drag.moved) return;
-  if (drag.kind === "keys") dragAt.value = { kind: "keys", members: drag.members, map: mapper(drag, timeAt(e)) };
-  else dragAt.value = { t: drag.t, i: drag.i, kind: drag.kind, at: timeAt(e) };
+  if (drag.kind === "keys") dragAt.value = { kind: "keys", members: drag.members, map: mapper(drag, snapT(timeAt(e))) };
+  else dragAt.value = { t: drag.t, i: drag.i, kind: drag.kind, at: snapT(timeAt(e)) };
 }
 function up() {
   const d = drag, da = dragAt.value;
@@ -228,6 +248,7 @@ function up() {
   dragAt.value = null;
   if (!d) return;
   if (d.box) return boxUp(d);
+  if (d.marker !== undefined) { if (d.moved && da) A.setMarker(d.marker, { at: da.at }, `marker moved to ${da.at} s`); return; }
   if (d.kind === "keys" && !d.moved) { if (d.members.length > d.own.length) pickMany(d.own.map(asSel)); return; }   // (a click on one of several: just it)
   if (d.seek || !d.moved || !da) return;
   if (d.kind === "keys") {
@@ -317,15 +338,16 @@ const PROPS = Object.entries(TIMELINE_PROPS);
         <Toggle v-else class="fit" :value="fit" label="Each fitted" tip="Each track on its own scale (a light's power and a turn in degrees seen together); off: one scale, its numbers on the left" @change="fit = $event" />
       </div>
       <div :ref="watchGraph" class="gbox">
-        <CurveGraph :tracks="graphTracks" :length="L" :now="now" :focus="focus ? [focus.from, focus.to] : null" :selected="graphSel" :normalize="fit" :height="graphH" label="The timeline's curves"
+        <CurveGraph :tracks="graphTracks" :length="L" :now="now" :focus="focus ? [focus.from, focus.to] : null" :marks="markers" :selected="graphSel" :normalize="fit" :height="graphH" label="The timeline's curves"
           @select="G.select" @move="G.move" @ease="G.ease" @add="G.add" @remove="G.remove" @seek="G.seek" />
       </div>
     </div>
     <div v-else ref="lanes" class="lanes" @pointermove="move" @pointerup="up">
-      <div class="ruler" @pointerdown="rulerDown">
+      <div class="ruler" title="Click: the playhead · Shift-drag: a focus range · double-click: a marker" @pointerdown="rulerDown" @dblclick="rulerAdd">
         <span class="name" />
         <div ref="ruler" class="lane">
           <span v-for="x in ticks" :key="x" class="tick" :style="{ left: pct(x) }">{{ x }}</span>
+          <b v-for="m in markers" :key="'m' + m.i" data-marker class="marker" :class="{ on: markerOn(m) }" :style="{ left: pct(markerAt(m)) }" :title="`${m.name}: ${m.at} s (drag it; click: its name)`" @pointerdown="markerDown($event, m)">{{ m.name }}</b>
           <div v-if="focus" class="focusband" :style="{ left: pct(focus.from), width: `${((focus.to - focus.from) / L) * 100}%` }" title="The focus range: Play loops it. Drag it, or its ends" @pointerdown="focusDown($event, 'move')">
             <i class="fe from" @pointerdown="focusDown($event, 'from')" /><i class="fe to" @pointerdown="focusDown($event, 'to')" />
           </div>
@@ -389,6 +411,7 @@ const PROPS = Object.entries(TIMELINE_PROPS);
 .name.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .lane { position: relative; flex: 1; height: 24px; border-bottom: 1px solid var(--line); cursor: pointer; touch-action: none; }
 .ruler .lane { height: 18px; }
+.ruler { margin-bottom: 2px; }
 .tick { position: absolute; top: 2px; transform: translateX(-50%); font-size: 10px; color: var(--ink-2); pointer-events: none; }
 .head-line { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--red); pointer-events: none; z-index: 3; }
 .clip { position: absolute; top: 3px; bottom: 3px; min-width: 6px; border-radius: 3px; background: #F6E3A6; border: 1px solid #D9B65A; color: #1F2433; font-size: 10px; padding: 1px 4px;
@@ -413,6 +436,9 @@ const PROPS = Object.entries(TIMELINE_PROPS);
 .pad { padding: 4px 0; margin: 0; }
 .views { flex: none; }
 .tk.solo { border-radius: 10px; }
+/* a marker: a flag on the ruler, its name beside it */
+.marker { position: absolute; top: 0; z-index: 4; transform: translateX(-1px); padding: 0 4px 0 5px; height: 15px; border-left: 2px solid var(--yellow); border-radius: 0 3px 3px 0; background: color-mix(in srgb, var(--yellow) 25%, var(--panel)); color: var(--ink); font: 600 9.5px/15px system-ui, sans-serif; white-space: nowrap; cursor: grab; }
+.marker.on { border-left-color: var(--red); background: color-mix(in srgb, var(--red) 25%, var(--panel)); }
 /* the focus range on the ruler: a lit band, its ends to drag */
 .focusband { position: absolute; top: 1px; bottom: 1px; z-index: 2; border-radius: 4px; background: color-mix(in srgb, var(--active) 22%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--active) 60%, transparent); cursor: grab; }
 .fe { position: absolute; top: -1px; bottom: -1px; width: 6px; background: var(--active); cursor: ew-resize; }

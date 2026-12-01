@@ -617,8 +617,16 @@ people, things, cameras, the look and the filters. What to take:
       or off; on the ruler it's a lit band: drag it or its ends; **Shift-drag** the ruler draws a new one; the graph
       shades it too. Play starts at the playhead if it's inside, else at its start, and goes back to its start at
       its end (the viewport rebuilds that moment, as a seek does). Pages and exports play the whole timeline.
-- [ ] **Markers**: named moments in the file (`timeline.markers: [{ at, name }]`), on the ruler, snapped to; for pages,
+- [x] **Markers**: named moments in the file (`timeline.markers: [{ at, name }]`), on the ruler, snapped to; for pages,
       `await world.timeline.reached("door opens")` and `world.timeline.play({ from, to, loop, bounce })`.
+      Done 2026-12-01, with these differences: `world.timeline` is a playhead of its own (`api/playhead.js`, no
+      three.js) that the world ticks; also `pause`, `resume`, `seek`, `time`, `markers`, `at(name)`; `play()` →
+      a promise, done at its end (a newer one takes over: Interrupted); `from` after `to` plays backwards. What follows
+      it: the timeline's things (`timelinePlayer().drive`), the look's keys (`stage.setKeyTime`) and the camera's
+      filters. **Not people's clips**: they're walking routines that can't jump, so they still play from the start on
+      the world's clock. In the editor: a flag on the ruler (double-click the ruler: one; drag it; click: its name and
+      the page code to use it); keys, clips, the focus range and the playhead snap to it (6 px); the graph draws it.
+      Exported pages (`scene/player.js`) don't have `world.timeline`: they play the whole timeline.
 - [ ] **A sound to time to**: an audio file on the timeline with its waveform (`timeline.sound`), played with it and
       in exported videos.
 - [ ] **Keyed numbers look keyed** everywhere: a fader whose number has a track shows it (a lit diamond, its fill in

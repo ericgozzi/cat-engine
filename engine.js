@@ -23,7 +23,7 @@ export { LIGHTING, CAMERA_FOV, CAMERA_SETTINGS, applyCamera, releaseCamera, LIGH
 export { reusePool } from "./scene/reuse.js";
 export { WEATHERS, SKY_KINDS, HDRIS, SKY_DEFAULTS, ENVIRONMENT_DEFAULTS, FOG_DEFAULTS, NIGHT_DEFAULTS, SHADOW_DEFAULTS, LAMPS_DEFAULTS, QUALITIES, LOOK_PRESETS, LOOK_PROPS, lookOf, lookAt, lookTracks, lookValue, lampsOf, presetPatch, presetFrom, paintSky, paintedSkyColor, physicalSkyColors } from "./scene/look.js";
 export { createEnvironment, loadHDRI, hdriURL } from "./scene/environment.js";
-export { TIMELINE_PROPS, restOf, thingTracks, timelineTime, timelineCamera, timelineRoutine, timelinePlayer, personSteps, clipTarget, valueAt, trackFor, localTrack, castStart, EASES, EASE_KINDS, easeOf, eased, isEase, cubicBezier } from "./scene/timeline.js";
+export { TIMELINE_PROPS, restOf, thingTracks, timelineTime, timelineCamera, timelineRoutine, timelinePlayer, personSteps, clipTarget, valueAt, trackFor, localTrack, castStart, EASES, EASE_KINDS, easeOf, eased, isEase, cubicBezier, markersOf, momentOf } from "./scene/timeline.js";
 export { SCRIPT_NODES, SCRIPT_GROUPS, boxesFor, nodeSettings, fill, refsOf, inputsOf, inputValues, outsOf, insOf, endingsOf, missingFields, validateScript, runScript, scriptToJs, seededRandom, clothesOf } from "./scene/script.js";
 export { FORMAT as SCENE_FORMAT, resolveScene, validateScene, upgradeScene, walkGraph, roomAt, placer, reframe, splitStays, walkRoute, stayGaps } from "./scene/data.js";
 export { outlineOf, heightsOf, groundHeight, buildTerrain, PRESET_SIZE as GROUND_SIZES } from "./scene/ground.js";

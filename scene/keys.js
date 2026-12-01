@@ -64,3 +64,30 @@ export function valueAt(keys, t) {
   }
   return ks.at(-1)[1];
 }
+
+// ── markers: named moments of a timeline (timeline.markers: [{ at, name }]), on the editor's ruler, for pages to play
+// from, to and wait for (world.timeline: api/playhead.js) ──
+/** A timeline's markers, in time order (ones without a name or a moment: left out). */
+export function markersOf(tl) {
+  return (tl?.markers || []).filter((m) => m && typeof m.name === "string" && m.name && Number.isFinite(m.at)).sort((a, b) => a.at - b.at);
+}
+/** A moment: seconds as they are, or a marker's name → its seconds; undefined: none; an unknown name: null. */
+export function momentOf(tl, x) {
+  if (x === undefined || x === null) return undefined;
+  if (typeof x === "number") return Number.isFinite(x) ? x : null;
+  return markersOf(tl).find((m) => m.name === x)?.at ?? null;
+}
+/** Problems with a timeline's markers (validateScene's): err(path, message). */
+export function markerProblems(tl, err) {
+  if (tl?.markers === undefined) return;
+  if (!Array.isArray(tl.markers)) return err("timeline.markers", "should be [{ at, name }, …]");
+  const seen = new Set();
+  tl.markers.forEach((m, j) => {
+    const p = `timeline.markers[${j}]`;
+    if (!m || typeof m.name !== "string" || !m.name.trim()) err(`${p}.name`, "a marker needs a name");
+    else if (seen.has(m.name)) err(`${p}.name`, `"${m.name}" is there twice: a page finds a marker by its name`);
+    else seen.add(m.name);
+    if (!Number.isFinite(m?.at) || m.at < 0) err(`${p}.at`, "should be seconds (0 or more)");
+    else if (tl.length > 0 && m.at > tl.length) err(`${p}.at`, `past the timeline's end (${tl.length} s)`);
+  });
+}

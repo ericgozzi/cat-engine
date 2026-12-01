@@ -23,7 +23,7 @@ export const TIMELINE_PROPS = {
 };
 const DEG = Math.PI / 180;
 
-export { timelineTime, valueAt, EASES, EASE_KINDS, easeOf, eased, isEase, cubicBezier } from "./keys.js";
+export { timelineTime, valueAt, EASES, EASE_KINDS, easeOf, eased, isEase, cubicBezier, markersOf, momentOf, markerProblems } from "./keys.js";
 export const trackFor = (tl, target) => (tl?.tracks || []).find((tr) => tr.target === target) || null;
 /** A local's track: by their name, else by their number (local:2). */
 export const localTrack = (tl, l, i) => (l?.name && trackFor(tl, `local:${l.name}`)) || trackFor(tl, `local:${i}`);
@@ -129,10 +129,15 @@ export function thingTracks(tl, find) {
  */
 export function timelinePlayer(tl, find) {
   const things = thingTracks(tl, find), L = tl?.length || 10;
-  let t = 0;
+  let t = 0, driven = null;
   function apply() {
+    if (driven) return driven.still() ? things.reset() : things.apply(driven.at());   // (a page's playhead: world.timeline)
     if (tl?.loop === false && tl.end === "still" && t > L) return things.reset();
     things.apply(timelineTime(tl, t));
   }
-  return { tick(dt) { t += dt; apply(); }, get time() { return t; }, count: things.count };
+  return {
+    tick(dt) { t += dt; apply(); }, get time() { return t; }, count: things.count,
+    /** Played by someone else's playhead: at() → the timeline's seconds, still() → back as they were built (null: its own clock again). */
+    drive(at, still = () => false) { driven = at ? { at, still } : null; },
+  };
 }

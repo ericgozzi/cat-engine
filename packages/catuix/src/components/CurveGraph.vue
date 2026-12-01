@@ -19,6 +19,7 @@ const props = defineProps({
   selected: { type: Object, default: null }, normalize: Boolean, height: { type: Number, default: 220 },
   label: { type: String, default: "Curves" },
   focus: { type: Array, default: null },   // [from, to]: a part of the time lit (a timeline's focus range)
+  marks: { type: Array, default: () => [] },   // [{ at, name }]: named moments, a line each (a timeline's markers)
 });
 const emit = defineEmits(["select", "move", "ease", "add", "remove", "seek"]);
 const COLORS = CURVE_COLORS;
@@ -189,6 +190,7 @@ const fmt = (v) => (Math.abs(v) >= 100 ? v.toFixed(0) : Number(v.toPrecision(3))
         <g v-for="v in valueTicks" :key="'v' + v.v"><line :x1="M.l" :x2="W - M.r" :y1="v.y" :y2="v.y" :class="{ zero: v.v === 0 }" /><text :x="M.l - 6" :y="v.y + 3.5" text-anchor="end">{{ fmt(v.v) }}</text></g>
         <text v-if="normalize" class="fitted" :x="M.l - 6" :y="M.t + 10" text-anchor="end">fit</text>
       </g>
+      <g v-for="(m, j) in marks" :key="'m' + j" class="mark" aria-hidden="true"><line :x1="X(m.at)" :x2="X(m.at)" :y1="M.t" :y2="height - M.b" /><text :x="X(m.at) + 3" :y="M.t + 9">{{ m.name }}</text></g>
       <path v-for="p in paths" :key="'p' + p.id" class="curve" :d="p.d" :stroke="p.color" />
       <line v-if="now !== null" class="playhead" :x1="X(now)" :x2="X(now)" :y1="M.t" :y2="height - M.b" />
       <g v-for="h in handles" :key="h.which" class="handle" :style="{ '--c': h.color }">
@@ -208,6 +210,8 @@ const fmt = (v) => (Math.abs(v) >= 100 ? v.toFixed(0) : Number(v.toPrecision(3))
 .curvegraph { position: relative; min-width: 0; border-radius: 8px; background: var(--screen); box-shadow: var(--screen-shadow); overflow: hidden; user-select: none; }
 svg { display: block; touch-action: none; }
 .ground { fill: transparent; cursor: crosshair; }
+.mark line { stroke: var(--yellow, #F2C94C); stroke-width: 1; stroke-dasharray: 4 3; }
+.mark text { fill: var(--yellow, #F2C94C); font: 600 9.5px system-ui, sans-serif; }
 .focus { fill: color-mix(in srgb, var(--active) 10%, transparent); pointer-events: none; }
 .grid line { stroke: var(--line); stroke-width: 1; }
 .grid line.zero { stroke: var(--ink-3); }

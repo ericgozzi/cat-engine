@@ -14,6 +14,7 @@ const tl = computed(() => tlOf());
 const track = computed(() => tl.value?.tracks?.[sel.value.t]);
 const clip = computed(() => (sel.value.kind === "clip" ? track.value?.clips?.[sel.value.i] : null));
 const key = computed(() => (sel.value.kind === "tkey" ? track.value?.keys?.[sel.value.i] : null));
+const marker = computed(() => (sel.value.kind === "marker" ? tl.value?.markers?.[sel.value.i] : null));
 const person = computed(() => /^(cast|local):/.test(track.value?.target || ""));
 // (the look's track: its numbers, LOOK_PROPS; a camera filter's: FILTER_PROPS; a thing's: TIMELINE_PROPS)
 const TIMELINE_PROPS = computed(() => (track.value?.target === "look" ? LOOK_PROPS : FILTER_PROPS[track.value?.prop] ? FILTER_PROPS : THING_PROPS));   // (a camera's filter: FILTER_PROPS)
@@ -60,7 +61,19 @@ const props = (e) => { const l = e.target.value.split(",").map((x) => x.trim()).
 </script>
 
 <template>
-  <template v-if="track">
+  <!-- a marker -->
+  <template v-if="marker">
+    <h2><Icon name="flag" /> {{ marker.name }} <small class="kind">a marker</small></h2>
+    <div class="grid">
+      <label>Name</label><input type="text" :value="marker.name" @change="A.setMarker(sel.i, { name: $event.target.value }, 'its name')">
+      <label>At</label><span class="inline"><input type="number" min="0" step="0.1" :value="marker.at" @change="A.setMarker(sel.i, { at: num($event) ?? 0 }, 'its moment')"> s</span>
+    </div>
+    <div class="actions"><button class="btn danger" title="Del" @click="A.removeMarker(sel.i)"><Icon name="trash" /> Take it out</button></div>
+    <p class="hint pad">A named moment: keys, clips and the playhead snap to it. A page plays from it, to it, and waits for it by its name:</p>
+    <pre class="pad code">await world.timeline.reached("{{ marker.name }}");
+world.timeline.play({ from: "{{ marker.name }}" });</pre>
+  </template>
+  <template v-else-if="track">
     <!-- a clip -->
     <template v-if="clip">
       <h2><Icon :name="clip.go !== undefined ? 'footprints' : 'clapperboard'" /> {{ label }} <small class="kind">a clip</small></h2>
@@ -184,5 +197,6 @@ const props = (e) => { const l = e.target.value.split(",").map((x) => x.trim()).
 .easecurve { width: 100%; height: 54px; border-radius: 6px; background: var(--screen, var(--field)); box-shadow: var(--screen-shadow, none); }
 .easecurve polyline { fill: none; stroke: var(--active); stroke-width: 2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .easecurve .diag { stroke: var(--ink-3); stroke-dasharray: 3 3; stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .5; }
+pre.code { font: 11px/1.5 var(--mono); white-space: pre-wrap; color: var(--ink-2); background: var(--field); border-radius: 6px; padding: 6px 8px; margin: 6px 12px; }
 code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

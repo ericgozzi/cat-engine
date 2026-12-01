@@ -221,6 +221,9 @@ editor (a scene's **🎬 Timeline**, under the view); played by the engine (`eng
 - **A thing's track** (any named thing: a layout item, a group, a part): `prop` = `x`, `y`, `z` (metres, in its
   group's numbers), `turnX`, `turnY`, `turnZ` (degrees), `scale` (×), `show` (1 / 0), and `keys` `[[seconds, value]…]`,
   eased between them (before the first and after the last: they hold). A key wins over what moves on its own.
+- **Markers** (`markers: [{ at, name }]`, beside `tracks`): named moments, each name once, `at` within the length.
+  The editor shows them on its ruler and snaps to them; a page plays from, to and waits for them by name
+  (`world.timeline`: `play({ from: "door opens" })`, `await reached("inside")`). `markersOf`, `momentOf` (scene/keys.js).
 - **Eases** (every key track: things, cameras, the look, filters): a key can say how it leaves for the next one,
   `[seconds, value, ease]`: `"smooth"` (slows to a stop at both keys: the default, and what a key without one does),
   `"linear"`, `"in"` (starts slow), `"out"` (ends slow), `"hold"` (stays, then jumps at the next key), or a bezier

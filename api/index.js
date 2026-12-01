@@ -54,6 +54,7 @@ export async function open(el, scene, { latitude, time, around = Infinity, light
   const looks = stage.setLook(json, world.root);   // (its sky, HDRI, fog: scene/look.js; dark as world.time makes it)
 
   const look = new THREE.Vector3();
+  stage.setKeyTime(() => world.timeline.sceneTime);   // (the look's keys: where world.timeline is)
   stage.setView(() => world.camera.view);   // (the flat view, or a shot's camera)
   stage.setFilters(() => world.camera.filters, (name) => thingAt(world, name));   // (a scene camera's filters, in a shot from it)
   stage.onFrame((t, dt) => {
