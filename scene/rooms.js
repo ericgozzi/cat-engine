@@ -400,7 +400,9 @@ export function buildRooms(root, json, rooms, center, reuse = null) {
         caps = segs.map(([p, q]) => { const c = new THREE.Mesh(prism(quad(p, q).map(([u, v]) => [u, v * ((t + 0.002) / t)]), 0, 0.012), capMat); c.receiveShadow = true; if (w.invisible === true) unseen(c); g.add(c); return c; });
         capKey = key;
       }
-      for (const c of caps) c.position.y = h;
+      // (just under the cut, its top a millimetre below it: the group's plane keeps what's under h, and with WebGPU it
+      // cuts its caps too, so a cap on the cut lost its top and only its underside was left, unseen from above)
+      for (const c of caps) c.position.y = h - 0.013;
     };
     if (w.invisible === true) unseen(g);
     walls.push({ g, mode, autoExt: show === "auto" && ext, H, cutH, h: mode === "cut" ? cutH : H, plane, glassMine, normal: new THREE.Vector2(dir.y, -dir.x), mid: a.clone().add(b).multiplyScalar(0.5), capAt, shownH: -1 });

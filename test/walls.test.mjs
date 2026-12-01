@@ -63,7 +63,12 @@ test("one wall, not two: the cap rides on the cut, with the door's gap", () => {
   const g = s.root.children.find((o) => o.userData.wall === 0);
   const caps = g.children.filter((c) => c.isMesh && ![].concat(c.material)[0].clippingPlanes && c.visible);
   assert.equal(caps.length, 2);   // (either side of the door)
-  for (const c of caps) assert.ok(Math.abs(c.position.y - 0.28) < 1e-6);   // (its bottom on the cut)
+  // (its top a millimetre under the cut, 0.28: the wall's plane keeps only what's under it, and WebGPU cuts the caps
+  // too: a cap on the cut lost its top face)
+  for (const c of caps) {
+    const box = new THREE.Box3().setFromObject(c);
+    assert.ok(box.max.y < 0.28 && box.max.y > 0.278, `cap top ${box.max.y}`);
+  }
   // the wall itself is full height (2.6): what's above the cut isn't drawn, nothing is squashed
   const top = Math.max(...g.children.filter((c) => c.isMesh && [].concat(c.material)[0].clippingPlanes).map((c) => new THREE.Box3().setFromObject(c).max.y));
   assert.ok(Math.abs(top - 2.6) < 0.01);
