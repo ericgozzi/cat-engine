@@ -221,6 +221,11 @@ editor (a scene's **🎬 Timeline**, under the view); played by the engine (`eng
 - **A thing's track** (any named thing: a layout item, a group, a part): `prop` = `x`, `y`, `z` (metres, in its
   group's numbers), `turnX`, `turnY`, `turnZ` (degrees), `scale` (×), `show` (1 / 0), and `keys` `[[seconds, value]…]`,
   eased between them (before the first and after the last: they hold). A key wins over what moves on its own.
+- **Eases** (every key track: things, cameras, the look, filters): a key can say how it leaves for the next one,
+  `[seconds, value, ease]`: `"smooth"` (slows to a stop at both keys: the default, and what a key without one does),
+  `"linear"`, `"in"` (starts slow), `"out"` (ends slow), `"hold"` (stays, then jumps at the next key), or a bezier
+  `[x1, y1, x2, y2]` as CSS's `cubic-bezier()` (y past 0 … 1 overshoots). `engine/scene/keys.js` (`valueAt`, `eased`,
+  `EASES`); no format bump: older files have no eases and play as before. E.g. `[[0, 0, "out"], [1.2, 80]]`.
 - **The camera** (`camera`): keys of `{ at, look }`, for whoever shows the scene: `timelineCamera(timeline, t)`.
 
 `loadScene` plays the things' tracks (its `timeline`, from when it was built); people's tracks become their routines

@@ -14,6 +14,7 @@ import { FILTERS, FILTER_PROPS, newFilter } from "@engine/scene/filters.js";
 import { WEATHERS, presetPatch, presetFrom } from "@engine/scene/look.js";
 import { starterNodes } from "@engine/core/nodes.js";
 import { lightType } from "@engine/scene/lighting.js";
+import { EASE_KINDS } from "@engine/scene/keys.js";
 
 const layout = (s) => (s.layout ??= []);
 /** A name nothing in the layout has yet: "chair2", "chair3"… */
@@ -2048,7 +2049,16 @@ export function keyThing(target, values, at) {
   });
 }
 export function setTlKey(t, i, at, value, what = "a key") {
-  change(what, (s) => { tlOf(s).tracks[t].keys[i] = [rt(at), value]; });
+  change(what, (s) => { const k = tlOf(s).tracks[t].keys; k[i] = k[i]?.length > 2 ? [rt(at), value, k[i][2]] : [rt(at), value]; });   // (its ease kept)
+}
+/** How a key leaves for the next one (engine/scene/keys.js): "smooth" (the default: not written), "linear", "in",
+ *  "out", "hold", or a bezier [x1, y1, x2, y2]. */
+export function setTlKeyEase(t, i, ease) {
+  const label = Array.isArray(ease) ? "a bezier" : EASE_KINDS.find((e) => e[0] === ease)?.[1].toLowerCase() || ease;
+  change(`the key leaves: ${label}`, (s) => {
+    const k = tlOf(s).tracks[t].keys[i];
+    if (!ease || ease === "smooth") k.length = 2; else k[2] = Array.isArray(ease) ? ease.map((x) => Math.round(x * 1000) / 1000) : ease;
+  });
 }
 export function removeTlKey(t, i) {
   select({ kind: "track", t });

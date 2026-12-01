@@ -4,6 +4,7 @@
 // before the 3D has loaded, and the dev server checks the files with it.
 import { lookProblems, LOOK_PROPS } from "./look.js";
 import { filterProblems, FILTER_PROPS } from "./filters.js";
+import { isEase, EASES } from "./keys.js";
 import { nodesProblems } from "../core/nodes.js";
 
 export const FORMAT = 1;
@@ -991,6 +992,9 @@ function timelineProblems(tl, err, cameras = new Set()) {
     else if (tr.target === "cuts") (tr.keys || []).forEach((k, j) => { if (!cameras.has(k?.[1])) err(`${p}.keys[${j}]`, `a cut is [seconds, a camera's name] (${[...cameras].join(", ") || "no cameras"})`); });
     else if (cameras.has(tr.target) && tr.prop !== undefined) { if (!FILTER_PROPS[tr.prop]) err(`${p}.prop`, `a camera's track keys where it is (no prop), or one of its filters' numbers: ${Object.keys(FILTER_PROPS).slice(0, 3).join(", ")}…`); }
     else if (tr.target !== "camera" && !cameras.has(tr.target) && !TL_PROPS.includes(tr.prop)) err(`${p}.prop`, `one of ${TL_PROPS.join(", ")}`);
-    if (!person) (tr.keys || []).forEach((k, j) => { if (!Array.isArray(k) || typeof k[0] !== "number") err(`${p}.keys[${j}]`, "a key is [seconds, value]"); });
+    if (!person) (tr.keys || []).forEach((k, j) => {
+      if (!Array.isArray(k) || typeof k[0] !== "number") err(`${p}.keys[${j}]`, "a key is [seconds, value] or [seconds, value, ease]");
+      else if (!isEase(k[2])) err(`${p}.keys[${j}][2]`, `an ease is one of ${Object.keys(EASES).join(", ")}, or a bezier [x1, y1, x2, y2]`);
+    });
   });
 }

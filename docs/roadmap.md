@@ -576,8 +576,14 @@ the web (a sequence editor with keyframe rows, a graph editor with bezier tweens
 be "sequenced"). **Its ideas, not the library**: its studio (the editor part) is AGPL-3.0 (only `@theatre/core` is
 Apache-2.0), it keeps its own state format where ours is the scene file (rule 1), and our timeline already plays
 people, things, cameras, the look and the filters. What to take:
-- [ ] **Easing per key** on a scene's number tracks: `[t, v, ease]`, `ease` one of `linear`, `smooth` (today's, the
+- [x] **Easing per key** on a scene's number tracks: `[t, v, ease]`, `ease` one of `linear`, `smooth` (today's, the
       default), `in`, `out`, `hold`, or a bezier `[x1, y1, x2, y2]`: the same kinds as the Moves curve editor has.
+      Done 2026-12-01, with these differences: the ease is the key that *leaves* (as in Moves: one per stretch, not a
+      side each); the bezier is CSS's normalised one, not Moves' handles in seconds; the maths moved to a three-free
+      `scene/keys.js` (the look's own copy is gone); it applies to every key track, cameras and cuts' neighbours
+      included (cuts themselves have none). The editor: a key's *Leaves* keys, the bezier's numbers, its curve drawn;
+      on the lane a hold is a square, another ease a hollow diamond. Not yet: dragging the bezier's handles (the
+      graph view, below).
 - [ ] **A graph view** for number tracks (things, lights, the look, filters): the Moves' `CurveEditor.vue` made
       general, values on a scale, handles to drag, several tracks at once in their own colours.
 - [ ] **Aggregate rows**: a thing's (or a camera's) row shows all its tracks' keys together, folded; unfold it for one
@@ -642,8 +648,7 @@ features are completely apart: **the core's API is the only contract** between t
 - **Phase 8:** whether the editor viewport shows filters all the time or only in *Look* view. Done as proposed: only
   in Look (2026-12-01).
 - **Phase 16:** where it goes in the order: decided 2026-12-01, **right after phase 10** (rigging adds the most
-  tracks). Still open: whether easing per key changes how files that don't say are eased (proposed: no, their `ease`
-  is today's smoothstep).
+  tracks). Easing per key: decided as proposed (2026-12-01): files that don't say are eased as before (smoothstep).
 - **Phase 12:** whether node graphs can also drive water, sky and particles (proposed: yes, later, with the same
   editor).
 - **Phase 17:** catUIX's npm name (`catuix` is taken: a scope?), and whether it moves to a repository of its own once

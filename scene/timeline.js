@@ -12,6 +12,7 @@
 // The camera's keys are for whoever shows the scene (timelineCamera). No three.js here.
 import { go, stay, SPEED } from "./kit.js";
 import { resolveScene } from "./data.js";
+import { timelineTime, valueAt } from "./keys.js";
 
 /** What a thing's key can change, and how. */
 export const TIMELINE_PROPS = {
@@ -22,33 +23,11 @@ export const TIMELINE_PROPS = {
 };
 const DEG = Math.PI / 180;
 
-/** The timeline's own time at the scene's time t (looping, or held at its end). */
-export function timelineTime(tl, t) {
-  const L = tl?.length || 10;
-  return tl?.loop === false ? Math.min(Math.max(t, 0), L) : ((t % L) + L) % L;
-}
+export { timelineTime, valueAt, EASES, EASE_KINDS, easeOf, eased, isEase, cubicBezier } from "./keys.js";
 export const trackFor = (tl, target) => (tl?.tracks || []).find((tr) => tr.target === target) || null;
 /** A local's track: by their name, else by their number (local:2). */
 export const localTrack = (tl, l, i) => (l?.name && trackFor(tl, `local:${l.name}`)) || trackFor(tl, `local:${i}`);
 
-// ── values between keys (numbers, or lists / objects of numbers: the camera's) ──
-const smooth = (f) => f * f * (3 - 2 * f);
-function mix(a, b, f) {
-  if (typeof a === "number") return a + (b - a) * f;
-  if (Array.isArray(a)) return a.map((x, i) => mix(x, b?.[i] ?? x, f));
-  if (a && typeof a === "object") return Object.fromEntries(Object.entries(a).map(([k, x]) => [k, mix(x, b?.[k] ?? x, f)]));
-  return f < 0.5 ? a : b;
-}
-/** A key track's value at time t: [[t, v], …] (before the first: the first; after the last: the last). */
-export function valueAt(keys, t) {
-  const ks = [...(keys || [])].sort((a, b) => a[0] - b[0]);
-  if (!ks.length) return undefined;
-  if (t <= ks[0][0]) return ks[0][1];
-  for (let i = 1; i < ks.length; i++) {
-    if (t <= ks[i][0]) { const [t0, v0] = ks[i - 1], [t1, v1] = ks[i]; return mix(v0, v1, t1 > t0 ? smooth((t - t0) / (t1 - t0)) : 1); }
-  }
-  return ks.at(-1)[1];
-}
 /** The timeline's camera at the scene's time t: { at: [x, y, z], look: [x, y, z], fov? }, or null (it has none). */
 export function timelineCamera(tl, t) {
   const tr = trackFor(tl, "camera");

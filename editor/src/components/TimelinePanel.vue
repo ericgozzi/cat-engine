@@ -9,7 +9,7 @@ import { computed, ref, onMounted, onBeforeUnmount } from "vue";
 import { state, select, tlOf } from "../store.js";
 import * as A from "../actions.js";
 import { view } from "../viewapi.js";
-import { timelineTime, TIMELINE_PROPS, LOOK_PROPS, FILTER_PROPS, animationLength, camerasOf } from "@engine/index.js";
+import { timelineTime, TIMELINE_PROPS, LOOK_PROPS, FILTER_PROPS, animationLength, camerasOf, easeOf, EASE_KINDS } from "@engine/index.js";
 
 const isAsset = computed(() => state.doc === "asset");
 const tl = computed(() => tlOf());
@@ -27,6 +27,8 @@ const ticks = computed(() => {
   for (let x = 0; x <= L.value + 1e-6; x += step) out.push(x);
   return out;
 });
+// (how a key leaves: a hold is a square, another ease than the default a diamond with a hole, as Blender draws them)
+const easeName = (k) => { const e = easeOf(k); return Array.isArray(e) ? "bézier" : (EASE_KINDS.find((x) => x[0] === e)?.[1] || e).toLowerCase(); };
 const pct = (x) => `${(Math.min(Math.max(x, 0), L.value) / L.value) * 100}%`;
 // (a camera to look through: the scene's, or an older timeline's camera track)
 const hasCamera = computed(() => camerasOf(state.scene).length > 0 || (tl.value?.tracks || []).some((tr) => tr.target === "camera"));
@@ -161,8 +163,8 @@ const PROPS = Object.entries(TIMELINE_PROPS);
               :title="`${k.at} s: ${clipText(k)}`" @pointerdown="itemDown($event, 'clip', row.t, i, k.at)">{{ clipText(k) }}</div>
           </template>
           <template v-else>
-            <b v-for="(k, i) in row.tr.keys || []" :key="i" data-key class="key" :class="{ on: isSel('tkey', row.t, i), cut: row.tr.target === 'cuts' }" :style="{ left: pct(atOf('tkey', row.t, i, k[0])) }"
-              :title="row.tr.target === 'cuts' ? `${k[0]} s: cut to ${k[1]}` : `${k[0]} s`" @pointerdown="itemDown($event, 'tkey', row.t, i, k[0])"><span v-if="row.tr.target === 'cuts'">{{ k[1] }}</span></b>
+            <b v-for="(k, i) in row.tr.keys || []" :key="i" data-key class="key" :class="{ on: isSel('tkey', row.t, i), cut: row.tr.target === 'cuts', hold: easeOf(k) === 'hold', eased: easeOf(k) !== 'smooth' && easeOf(k) !== 'hold' }" :style="{ left: pct(atOf('tkey', row.t, i, k[0])) }"
+              :title="row.tr.target === 'cuts' ? `${k[0]} s: cut to ${k[1]}` : `${k[0]} s · leaves: ${easeName(k)}`" @pointerdown="itemDown($event, 'tkey', row.t, i, k[0])"><span v-if="row.tr.target === 'cuts'">{{ k[1] }}</span></b>
           </template>
           <div class="head-line" :style="{ left: pct(now) }" />
         </div>
@@ -200,6 +202,9 @@ const PROPS = Object.entries(TIMELINE_PROPS);
 .clip.on { outline: 2px solid var(--accent); }
 .key { position: absolute; top: 6px; width: 11px; height: 11px; margin-left: -5px; background: var(--accent); transform: rotate(45deg); cursor: grab; z-index: 2; }
 .key.on { background: var(--red); }
+.key.hold { transform: none; border-radius: 1px; }
+.key.eased { box-shadow: inset 0 0 0 3px var(--accent); background: var(--panel-3); }
+.key.eased.on { box-shadow: inset 0 0 0 3px var(--red); }
 .key.cut { transform: none; width: auto; height: 16px; top: 4px; margin-left: 0; padding: 0 5px; border-radius: 3px; background: var(--yellow); color: #1F2433; font: 600 10px/16px system-ui, sans-serif; white-space: nowrap; }
 .key.cut.on { background: var(--red); color: #FFF; }   /* (a cut: the camera it cuts to, from there) */
 .pad { padding: 4px 0; margin: 0; }

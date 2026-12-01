@@ -17,17 +17,8 @@
 //     "preset": "golden-hour"   (the look it was made from: LOOK_PRESETS, or the project's content/looks/)
 //   }
 // No look (or a part of it left out): as before (no sky drawn: the page's own background; no fog…).
+import { timelineTime, valueAt } from "./keys.js";
 
-// (as scene/timeline.js has them, for numbers: that file loads three.js, and this one is read where there's none)
-const timelineTime = (tl, t) => { const L = tl?.length || 10; return tl?.loop === false ? Math.min(Math.max(t, 0), L) : ((t % L) + L) % L; };
-function valueAt(keys, t) {
-  const ks = [...keys].sort((a, b) => a[0] - b[0]);
-  if (t <= ks[0][0]) return ks[0][1];
-  for (let i = 1; i < ks.length; i++) {
-    if (t <= ks[i][0]) { const [t0, v0] = ks[i - 1], [t1, v1] = ks[i], f = t1 > t0 ? (t - t0) / (t1 - t0) : 1; return v0 + (v1 - v0) * f * f * (3 - 2 * f); }
-  }
-  return ks.at(-1)[1];
-}
 
 export const SKY_KINDS = [
   { id: "color", label: "One colour", icon: "square" },
