@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, dirname, sep } from "node:path";
 import * as THREE from "three";
 import { definePlugin, registerPlugin, pluginById, fieldOwner, usesPlugin, pluginList } from "../core/plugins.js";
 import { BUILTIN } from "../plugins.js";
@@ -39,15 +39,16 @@ test("a plugin's engine part imports nothing of the engine; its frontend only vu
   assert.ok(!dirs.includes("catuix") && !dirs.includes("editor-api"), "(the design system and the editor's api: packages, not plugins)");
   for (const pkg of dirs) for (const f of files(join(ENGINE, "packages", pkg))) {
     const front = /[\\/]editor[\\/]/.test(f);
-    const bad = imports(f).filter((s) => (front ? !(/^(vue|catuix|@cat-engine\/editor-api)$/.test(s) || s.startsWith("./")) : true));
+    const own = (s) => /^\.\.?\//.test(s) && resolve(dirname(f), s).startsWith(join(ENGINE, "packages", pkg) + sep);   // (its own package's files: its engine part too)
+    const bad = imports(f).filter((s) => (front ? !(/^(vue|catuix|@cat-engine\/editor-api)$/.test(s) || own(s)) : true));
     assert.deepEqual(bad, [], `${pkg}: ${f} imports`);
   }
 });
 
-test("the core never imports a plugin (only plugins.js names them, and scene/fences.js till the editor's step)", () => {
+test("the core and the editor never import a plugin (only plugins.js names them; the editor finds their frontends)", () => {
   assert.ok(imports(join(ENGINE, "scene", "build.js")).includes("../plugins.js"), "(the scan sees imports)");
-  const allowed = new Set([join(ENGINE, "plugins.js"), join(ENGINE, "scene", "fences.js")]);
-  for (const dir of ["core", "scene", "api", "characters"]) {
+  const allowed = new Set([join(ENGINE, "plugins.js")]);
+  for (const dir of ["core", "scene", "api", "characters", join("editor", "src")]) {
     for (const f of files(join(ENGINE, dir))) {
       if (allowed.has(f)) continue;
       const bad = imports(f).filter((s) => /packages\//.test(s) || /(^|\/)fences\.js$/.test(s));
@@ -83,7 +84,7 @@ test("a plugin of one's own: its field is a scene setting, its checks run, its b
   assert.deepEqual(validateScene({ ...scene, flags: 3 }).filter((p) => p.path === "flags").map((p) => p.message), ["a list of [x, z]"]);
   const s = loadScene(scene);
   assert.equal(s.root.children.filter((c) => c.name === "flag").length, 2);
-  assert.deepEqual(Object.keys(got).sort(), ["THREE", "floorY", "groundAt", "kit"]);
+  assert.deepEqual(Object.keys(got).sort(), ["THREE", "floorY", "groundAt", "kit", "own"]);
   assert.deepEqual(Object.keys(got.kit).sort(), ["box", "mat", "railingAlong"]);
   assert.ok(Object.isFrozen(got), "the api can't be changed by a plugin");
   assert.ok(s.doors.some((d) => d.name === "flagdoor"), "its doors are the scene's");

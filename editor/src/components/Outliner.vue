@@ -10,7 +10,7 @@
 // :lightbulb: Lights (lights mode first): the sun, the sky, its own lights, the lamps of placed things and its own light parts,
 // each with a :lightbulb: to switch it off in the view (Ctrl-click: only it on; not saved).
 const ARCH_LIST = [["columns", "column", "landmark", "column"], ["beams", "beam", "minus", "beam"], ["terraces", "terrace", "rectangle", "terrace"], ["pools", "pool", "pool", "pool"], ["beds", "bed", "flower", "garden bed"]];
-import { FENCE_KINDS } from "@engine/scene/fences.js";
+import { slotEntries } from "../plugins.js";
 import { removeDim } from "../actions.js";
 import { stairsRise, stairsSteps, roadKind, roomPoints, polygonArea } from "@engine/scene/data.js";
 import { computed, ref } from "vue";
@@ -98,6 +98,8 @@ const rowMenu = (e, sel) => { if (!isPicked(sel)) select(sel); view.menu?.({ x: 
 const isSel = (kind, key) => picked().some((p) => p.kind === kind && (p.i === key || p.name === key));   // (the active one and the others picked with it)
 // a wall or a room: picked in walls mode
 const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel)); };
+// (the plugins' outliner sections under the plan: each with the rows its scene has, none: not there)
+const planSections = computed(() => (state.version, slotEntries("outliner", (e) => (e.under || "plan") === "plan").map((x) => ({ ...x, rows: (state.scene && x.entry.rows(state.scene)) || [] })).filter((x) => x.rows.length)));
 
 // open or closed: sections, sub-lists and rooms ("room:kitchen"); what wasn't touched follows the mode (its own section open)
 const open = ref((() => { try { return JSON.parse(localStorage.getItem("editor-outliner")) || {}; } catch { return {}; } })());
@@ -439,11 +441,12 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
                 </template>
               </template>
             </template>
-            <template v-if="(s.fences || []).length">
-              <div class="sub" @click="toggle('fences')"><span class="chev"><Icon :name="chev('fences')" :size="12" /></span> Railings & fences <small>{{ s.fences.length }}</small></div>
-              <template v-if="isOpen('fences')">
-                <button v-for="(f, i) in s.fences" :key="`fc${i}`" class="row in" :class="{ on: state.sel?.kind === 'fence' && state.sel.i === i }" @click="pickPlan({ kind: 'fence', i })">
-                  <span class="ic"><Icon :name="FENCE_KINDS[f.kind || 'railing'].icon" /></span> {{ FENCE_KINDS[f.kind || 'railing'].label.toLowerCase() }} {{ i + 1 }} <small>{{ f.points.length }} points{{ f.gates?.length ? ` · ${f.gates.length} gate${f.gates.length > 1 ? "s" : ""}` : "" }}</small>
+            <!-- the plugins' sections in the plan (docs/plugins.md: outliner, under "plan"): fences… -->
+            <template v-for="x in planSections" :key="x.entry.id">
+              <div class="sub" @click="toggle(x.entry.id)"><span class="chev"><Icon :name="chev(x.entry.id)" :size="12" /></span> {{ x.entry.section }} <small>{{ x.rows.length }}</small></div>
+              <template v-if="isOpen(x.entry.id)">
+                <button v-for="(r, j) in x.rows" :key="`${x.entry.id}${j}`" class="row in" :class="{ on: state.sel?.kind === r.sel.kind && state.sel.i === r.sel.i }" @click="pickPlan({ ...r.sel })">
+                  <span class="ic"><Icon :name="r.icon || x.entry.icon" /></span> {{ r.label }} <small v-if="r.note">{{ r.note }}</small>
                 </button>
               </template>
             </template>

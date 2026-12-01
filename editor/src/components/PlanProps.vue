@@ -10,7 +10,6 @@ import { MATERIALS } from "@engine/index.js";
 import { wallHeight, stairsRise, stairsSteps, levelY, ROAD_KINDS, roadKind, roadLanes, roadCrossings, roadLength as lengthOf, LANE_USES, polygonArea, wallThickness } from "@engine/scene/data.js";
 import MaterialPick from "./MaterialPick.vue";
 import ArchScope from "./ArchScope.vue";
-import { FENCE_KINDS } from "@engine/scene/fences.js";
 import { roofOutline } from "@engine/scene/roofs.js";
 
 const sel = computed(() => state.sel);
@@ -64,10 +63,6 @@ const addCrossing = (e) => { const v = num(e); e.target.value = ""; if (v === un
 // :house: what's on a roof, and where its middle is (a new one goes there)
 const ON_ROOF = [["windows", "app-window", "Roof window"], ["dormers", "house-plus", "Dormer"], ["chimneys", "brick-wall", "Chimney"]];
 const roofMiddle = computed(() => { const pts = (roof.value && roofOutline(state.scene, roof.value)) || [[0, 0]], xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2]; });
-// :construction: a fence: its kind, height, colour, points; its gates
-const fence = computed(() => (sel.value?.kind === "fence" ? state.scene?.fences?.[sel.value.i] : null));
-const fenceLength = computed(() => { const P = fence.value?.points || []; let n = 0; for (let k = 1; k < P.length; k++) n += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); return n; });
-const fenceAlong = (k) => { const P = fence.value.points; let n = 0; for (let q = 1; q <= k; q++) n += Math.hypot(P[q][0] - P[q - 1][0], P[q][1] - P[q - 1][1]); return n; };
 // :square-dashed: a floor with no room (a landing, a terrace): where, how big, its colour
 const slab = computed(() => (sel.value?.kind === "slab" ? state.scene?.slabs?.[sel.value.i] : null));
 const setSlabRect = (k, e) => {
@@ -141,7 +136,6 @@ const RIDGES = [{ id: "", label: "Long side", tip: "Along the longer side" }, { 
 const STAIR_SHAPES = [{ id: "straight", icon: "move-up", label: "Straight" }, { id: "L", icon: "corner-up-right", label: "L", tip: "L: a landing and a turn" }, { id: "U", icon: "undo-2", label: "U", tip: "U: a landing and back beside it" }, { id: "spiral", icon: "rotate-cw", label: "Spiral", tip: "Spiral: round a pole (x, z: its middle)" }];
 const SIDES = [{ id: "left", icon: "corner-up-left", label: "Left" }, { id: "right", icon: "corner-up-right", label: "Right" }];
 const RAILINGS = [{ id: "both", label: "Both" }, { id: "outside", label: "Outside" }, { id: "none", label: "None" }];
-const FENCE_OPTS = Object.entries(FENCE_KINDS).map(([id, k]) => ({ id, icon: k.icon, label: k.label }));
 const ROAD_OPTS = Object.entries(ROAD_KINDS).map(([id, k]) => ({ id, icon: k.icon, label: k.label }));
 const PATTERN_OPTS = [{ id: "planks", icon: "rows-3", tip: "Planks" }, { id: "herringbone", icon: "chevrons-right", tip: "Herringbone" }, { id: "tiles", icon: "grid-3x3", tip: "Small tiles" }, { id: "bigTiles", icon: "grid-2x2", tip: "Big tiles" }, { id: "carpet", icon: "square", tip: "Carpet" }];
 const DRIVE = [{ id: "right", icon: "arrow-right", label: "Right" }, { id: "left", icon: "arrow-left", label: "Left" }];
@@ -153,7 +147,6 @@ const P = {
   door: ["#B98A5E", "#8C5E3C", "#F2EFE8", "#3E4148", "#5B7A99", "#A9483B"],
   frame: ["#FFFFFF", "#F2EFE8", "#3E4148", "#8C5E3C", "#5B7A99"],
   shutter: ["#4F7A5A", "#5B7A99", "#A9483B", "#F2EFE8", "#3E4148"],
-  fence: ["#5C5F66", "#2E3136", "#F2EFE8", "#4E7D3E", "#C9B79C", "#8A6A4A"],
   white: ["#F7F5F0", "#FFFFFF", "#F4F1EA", "#E9E4DA", "#D9D2C5"],
 };
 // an opening's sides along the wall, as a range (from → to, metres from a)
@@ -309,30 +302,6 @@ const setOpeningRange = (j, [from, to]) => A.setOpening(sel.value.i, j, { from, 
       <label>z</label><input type="number" step="0.05" :value="stairs.at[1]" @change="A.setStairs(sel.i, { at: [stairs.at[0], num($event) ?? stairs.at[1]] })">
     </div>
     <div class="keys pad"><span class="sp" /><button class="btn small danger" title="Delete the stairs (Del)" aria-label="Delete the stairs" @click="A.removeStairs(sel.i)"><Icon name="trash" /></button></div>
-  </template>
-
-  <!-- ── a fence ── -->
-  <template v-else-if="fence">
-    <h2><Icon :name="FENCE_KINDS[fence.kind || 'railing'].icon" /> {{ FENCE_KINDS[fence.kind || 'railing'].label }} {{ sel.i + 1 }} <small class="kind">{{ fenceLength.toFixed(1) }} m · {{ fence.points.length }} points</small></h2>
-    <ArchScope :sel="sel" />
-    <div class="ctl">
-      <div v-if="floors.length > 1" class="r"><span class="l">Floor</span><Seg :value="floorOf(fence)" :options="floorOpts" label="Floor" @change="(id) => A.moveToFloor(sel, id)" /></div>
-      <div class="r col"><span class="l">Kind</span><Seg :value="fence.kind || 'railing'" :options="FENCE_OPTS" label="Kind" @change="(v) => A.setFence(sel.i, { kind: v })" /></div>
-      <div class="r"><span class="l">High</span><Fader :value="fence.height ?? FENCE_KINDS[fence.kind || 'railing'].height" :min="0.2" :max="3" :step="0.05" unit="m" label="High" @change="(v) => A.setFence(sel.i, { height: v })" /></div>
-      <div class="r"><span class="l">Colour</span><Swatches :value="fence.color || FENCE_KINDS[fence.kind || 'railing'].color" :palette="P.fence" label="Fence colour" @change="(c) => A.setFence(sel.i, { color: c })" /></div>
-    </div>
-    <h2>Gates <small class="kind">they open like doors: world.door(name)</small></h2>
-    <div v-for="(g, j) in fence.gates || []" :key="j" class="card">
-      <div class="r"><span class="l">Where</span><Fader :value="g.at" :min="0" :max="Number(fenceLength.toFixed(1))" :step="0.1" unit="m" label="Where along it" @change="(v) => A.setGate(sel.i, j, { at: v })" /><button class="x" title="Take it out" aria-label="Take it out" @click="A.removeGate(sel.i, j)"><Icon name="x" :size="13" /></button></div>
-      <div class="r"><span class="l">Wide</span><Fader look="slot" :value="g.width ?? 1" :min="0.3" :max="4" :step="0.1" unit="m" color="#FFD23F" label="Wide" @change="(v) => A.setGate(sel.i, j, { width: v })" /></div>
-      <div class="r"><Toggle :value="!!g.auto" label="By itself" @change="(v) => A.setGate(sel.i, j, { auto: v })" /><button class="mini" :class="{ on: g.swing === 'right' }" :aria-pressed="g.swing === 'right'" title="Opens the other way" @click="A.setGate(sel.i, j, { swing: g.swing === 'right' ? undefined : 'right' })"><Icon name="move-vertical" :size="12" /> Side</button><input type="text" :value="g.name || ''" :placeholder="`fence${sel.i}.${j}`" title="Its name (world.door(name))" @change="A.setGate(sel.i, j, { name: $event.target.value.trim().replace(/[^\w-]/g, '') || undefined })"></div>
-    </div>
-    <div class="keys pad">
-      <button class="btn small" :title="sel.k !== undefined ? 'At the point picked' : 'In the middle of it'" @click="A.addGate(sel.i, sel.k !== undefined ? fenceAlong(sel.k) : fenceLength / 2)"><Icon name="plus" /> Gate</button>
-      <button class="btn small" @click="A.addFencePoint(sel.i)"><Icon name="plus" /> Point at the end</button>
-      <button v-if="sel.k !== undefined" class="btn small danger" @click="A.removeFencePoint(sel.i, sel.k)"><Icon name="x" /> This point</button>
-      <span class="sp" /><button class="btn small danger" title="Delete it (Del)" aria-label="Delete it" @click="A.removeFence(sel.i)"><Icon name="trash" /></button>
-    </div>
   </template>
 
   <!-- ── a road ── -->

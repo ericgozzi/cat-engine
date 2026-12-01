@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { badgeOf, badgeText, badgeFrom, upgradeBadge, SHAPES, WEAR, LOOK_COLORS, HOLDS, PATTERNS, MATERIAL_GROUPS, SCRIPT_NODES, scriptToJs } from "../index.js";
 import { ROAD_KINDS } from "../scene/data.js";
-import { FENCE_KINDS } from "../scene/fences.js";
+import { FENCE_KINDS } from "../packages/fences/index.js";
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 const ICON = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;

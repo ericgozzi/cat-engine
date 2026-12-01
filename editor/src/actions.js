@@ -15,6 +15,8 @@ import { WEATHERS, presetPatch, presetFrom } from "@engine/scene/look.js";
 import { starterNodes } from "@engine/core/nodes.js";
 import { lightType } from "@engine/scene/lighting.js";
 import { EASE_KINDS } from "@engine/scene/keys.js";
+import { ownedKind, ownedKinds } from "@engine/core/plugins.js";
+import { toolEntry, editorApi } from "./plugins.js";
 
 const layout = (s) => (s.layout ??= []);
 /** A name nothing in the layout has yet: "chair2", "chair3"… */
@@ -1092,7 +1094,7 @@ export function copyFloor(id, where = "above") {
     s.levels ??= [{ ...GROUND_LEVEL }];
     s.levels.push({ id: to, label: name, y, ...(from.h ? { h: from.h } : {}) });
     s.levels.sort((a, b) => (a.y ?? 0) - (b.y ?? 0));
-    for (const k of ["walls", "slabs", "fences"]) if (s[k]) s[k].push(...s[k].filter(mine).map(copy));
+    for (const k of ["walls", "slabs", ...ownedWith("level").map((K) => K.field)]) if (s[k]) s[k].push(...s[k].filter(mine).map(copy));
     const ids = new Set(Object.keys(s.rooms || {}));
     for (const [rid, r] of Object.entries(s.rooms || {})) {
       if (!mine(r)) continue;
@@ -1130,7 +1132,7 @@ export function removeFloor(id) {
 export function moveToFloor(sel, id) {
   const ground = levelOf(state.scene, null).id, to = id === ground ? null : id;
   change(`moved to another floor`, (s) => {
-    const x = sel.kind === "room" ? s.rooms[sel.id] : s[{ wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", road: "roads", fence: "fences", ...ARCH }[sel.kind]]?.[sel.i];
+    const x = sel.kind === "room" ? s.rooms[sel.id] : s[{ wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", road: "roads", ...ARCH, ...Object.fromEntries(ownedWith("level").map((K) => [K.kind, K.field])) }[sel.kind]]?.[sel.i];
     if (!x) return;
     if (to == null) delete x.level; else x.level = to;
   });
@@ -1337,44 +1339,37 @@ export function removeRoad(i) {
   change(`deleted a road`, (s) => { s.roads.splice(i, 1); if (!s.roads.length) delete s.roads; });
 }
 
-// ── :construction: Fences: railings, fences, hedges, garden walls along a line; gates in them ──
-export function addFence(points, kind = state.fenceKind || "railing") {
+// ── things plugins put in scenes (core/plugins.js: a field's items, as fences): what their kind says is enough to add
+// one on the floor in view, move it, drag its points, take it out; the plugin's own frontend does the rest (its inspector)
+const ownedOf = (s, sel) => { const K = ownedKind(sel?.kind); return K ? { K, list: s[K.field], x: s[K.field]?.[sel.i] } : null; };
+/** A new one (a plugin's tool: ed.add): on the floor in view; its points at that floor's height when there's no ground. → its index. */
+export function addOwned(kind, item, what = `a ${kind}`) {
+  const K = ownedKind(kind);
+  if (!K) return -1;
   const y = floorView().y;
   let i;
-  change(`a ${kind}`, (s) => { i = (s.fences ??= []).push(onFloor({ kind, points: points.map((p) => (Math.abs(y) > 0.005 && !s.ground ? [r2(p[0]), r2(p[1]), r2(y)] : [r2(p[0]), r2(p[1])])) })) - 1; });
-  select({ kind: "fence", i });
+  change(what, (s) => {
+    const x = JSON.parse(JSON.stringify(item));
+    if (K.points && Array.isArray(x.points)) x.points = x.points.map((p) => (Math.abs(y) > 0.005 && !s.ground && p[2] === undefined ? [r2(p[0]), r2(p[1]), r2(y)] : [r2(p[0]), r2(p[1]), ...p.slice(2)]));
+    i = (s[K.field] ??= []).push(K.level ? onFloor(x) : x) - 1;
+  });
+  select({ kind, i });
+  return i;
 }
-export function setFence(i, patch, what = "changed a fence") {
-  change(what, (s) => { const f = s.fences[i]; for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete f[k]; else f[k] = v; } });
+/** All of it moved by dx, dz (its points). */
+export function moveOwned(sel, dx, dz) {
+  change(`moved a ${sel.kind}`, (s) => { const o = ownedOf(s, sel); if (o?.x?.points) o.x.points = o.x.points.map(([x, z, ...y]) => [r2(x + dx), r2(z + dz), ...y]); });
 }
-export function moveFence(i, dx, dz) {
-  change(`moved a fence`, (s) => { s.fences[i].points = s.fences[i].points.map(([x, z, ...y]) => [r2(x + dx), r2(z + dz), ...y]); });
+/** One of its points, to x, z (its height kept). */
+export function moveOwnedPoint(sel, { x, z }) {
+  change(`moved a ${sel.kind}'s point`, (s) => { const o = ownedOf(s, sel), p = o?.x?.points?.[sel.k]; if (p) o.x.points[sel.k] = [r2(x), r2(z), ...p.slice(2)]; });
 }
-export function moveFencePoint(i, k, { x, z }) {
-  change(`moved a fence's point`, (s) => { const p = s.fences[i].points[k]; s.fences[i].points[k] = [r2(x), r2(z), ...p.slice(2)]; });
-}
-export function addFencePoint(i) {
-  change(`a point on a fence`, (s) => { const P = s.fences[i].points, a = P.at(-2), b = P.at(-1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; P.push([r2(b[0] + ((b[0] - a[0]) / l) * 2), r2(b[1] + ((b[1] - a[1]) / l) * 2), ...b.slice(2)]); });
-}
-export function removeFencePoint(i, k) {
-  if (state.scene.fences[i].points.length <= 2) return status("A fence has two points at least", false);
-  select({ kind: "fence", i });
-  change(`took a point off a fence`, (s) => { s.fences[i].points.splice(k, 1); });
-}
-export function removeFence(i) {
+export function removeOwned(sel) {
   select(null);
-  change(`deleted a fence`, (s) => { s.fences.splice(i, 1); if (!s.fences.length) delete s.fences; });
+  change(`deleted a ${sel.kind}`, (s) => { const o = ownedOf(s, sel); if (!o?.list) return; o.list.splice(sel.i, 1); if (!o.list.length) delete s[o.K.field]; });
 }
-/** A gate in a fence: at (m along it), as wide as a gate is. */
-export function addGate(i, at) {
-  change(`a gate`, (s) => { (s.fences[i].gates ??= []).push({ at: r2(at), width: 1 }); });
-}
-export function setGate(i, j, patch) {
-  change(`changed a gate`, (s) => { const g = s.fences[i].gates[j]; for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "" || v === false) delete g[k]; else g[k] = v; } });
-}
-export function removeGate(i, j) {
-  change(`took a gate out`, (s) => { s.fences[i].gates.splice(j, 1); if (!s.fences[i].gates.length) delete s.fences[i].gates; });
-}
+/** The kinds plugins own that are on floors, in the Plan… (core/plugins.js). */
+const ownedWith = (flag) => ownedKinds().filter((k) => k[flag]);
 
 // ── :construction: Structure and outdoors: columns, beams, terraces, pools, garden beds (engine/scene/outdoor.js) ──
 export const ARCH = { column: "columns", beam: "beams", terrace: "terraces", pool: "pools", bed: "beds" };
@@ -1580,7 +1575,7 @@ export function mirrorScene(axis) {
     }
     for (const st of s.stairs || []) { st.at = pt(st.at); st.turn = turn(st.turn); }
     for (const rd of s.roads || []) { rd.points = rd.points.map(pt); for (const l of rd.lanes || []) l.at = -(l.at ?? 0); }
-    for (const f of s.fences || []) f.points = f.points.map(pt);
+    for (const K of ownedWith("points")) for (const f of s[K.field] || []) if (Array.isArray(f.points)) f.points = f.points.map(pt);   // (a plugin's: fences…)
     for (const c of s.columns || []) c.at = pt(c.at);
     for (const b of s.beams || []) { b.a = pt(b.a); b.b = pt(b.b); }
     for (const k of ["terraces", "pools", "beds"]) for (const t of s[k] || []) t.points = t.points.map(pt).reverse();
@@ -2809,10 +2804,11 @@ export function finishShape() {
     state.draft = null;
     return true;
   }
-  if (state.tool === "fence") {   // (:construction: a fence: two points are enough)
-    if (!Array.isArray(pts?.[0]) || pts.length < 2) return false;
-    addFence(pts);
+  const T = toolEntry(state.tool);
+  if (T) {   // (a plugin's tool, point by point: its done(ed, points) makes what it makes: docs/plugins.md)
+    if (!Array.isArray(pts?.[0]) || pts.length < (T.min ?? 2)) return false;
     state.draft = null;
+    T.done(editorApi, pts.map((p) => [r2(p[0]), r2(p[1])]));
     return true;
   }
   if (state.tool === "road") {   // (:road: a road: two points are enough)

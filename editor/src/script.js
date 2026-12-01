@@ -2,6 +2,7 @@
 // the store's change(), undoable, saved at once) or a world's story (:earth: World's :clapperboard: Story: its own change). The format
 // and what each box does: engine/scene/script.js. makeEditor({ get, change }) → the edits, on the graph get() gives.
 import { state, change } from "./store.js";
+import { ownedKinds } from "@engine/core/plugins.js";
 import * as api from "./api.js";
 import { SCRIPT_NODES, outsOf, insOf, resolveScene, camerasOf, MOVE_LIST, ANIMALS } from "@engine/index.js";
 
@@ -119,7 +120,7 @@ export function scriptNames(scene) {
     // :door-open: the doors that open (a styled door, a window's shutters, a fence's gate), by their names
     door: [
       ...(scene?.walls || []).flatMap((w, i) => (w.openings || []).map((o, j) => ((o.type === "door" && o.style) || o.shutters ? o.name || `wall${i}.${j}` : null))),
-      ...(scene?.fences || []).flatMap((f, i) => (f.gates || []).map((g, j) => g.name || `fence${i}.${j}`)),
+      ...ownedKinds().filter((K) => K.doors).flatMap((K) => (scene?.[K.field] || []).flatMap((x, i) => K.doors(x, i))),   // (a plugin's: a fence's gates)
     ].filter(Boolean),
   };
 }

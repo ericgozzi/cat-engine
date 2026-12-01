@@ -1,5 +1,5 @@
 <script setup>
-// The architecture's screen (the picked wall, room, roof, stairs, floor, column, beam, terrace, pool, garden bed, fence
+// The architecture's screen (the picked wall, room, roof, stairs, floor, column, beam, terrace, pool, garden bed
 // or road): lines on black, as the other screens. Each element is drawn the way it's best understood, from above (the
 // plan, with the walls round it faint) and/or from the side (an elevation, a section), with its numbers, and handles
 // (orange) on what you'd want to change by hand:
@@ -10,7 +10,7 @@
 //   stairs: their plan and their section, step by step (how high, how deep, are they comfortable); drag the top (how
 //   high: their own), the end (how long);
 //   a column: plan and side (drag its top: how high; its side: how thick); a beam: plan and section (its depth);
-//   a terrace, a garden bed: plan and side (drag the top: how high); a pool: the plan; a fence: plan and side (how high);
+//   a terrace, a garden bed: plan and side (drag the top: how high); a pool: the plan;
 //   a road: its line and how wide, and across it, its lanes.
 // One drag, one undo step (the sends in between join it).
 import { ref, computed } from "vue";
@@ -18,13 +18,12 @@ import { state, select } from "../store.js";
 import * as A from "../actions.js";
 import { wallHeight, wallThickness, stairsRise, stairsSteps, stairsLayout, floorHeight, roomPoints, polygonArea, roadKind, roadLanes, ROAD_KINDS } from "@engine/scene/data.js";
 import { roofOutline } from "@engine/scene/roofs.js";
-import { FENCE_KINDS } from "@engine/scene/fences.js";
 import { sender, drag } from "catuix";
 
 const props = defineProps({ sel: { type: Object, required: true } });
 const S = computed(() => (state.version, state.scene));
 const r2 = (v) => Math.round(v * 100) / 100;
-const KEY = { wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", column: "columns", beam: "beams", terrace: "terraces", pool: "pools", bed: "beds", fence: "fences", road: "roads" };
+const KEY = { wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", column: "columns", beam: "beams", terrace: "terraces", pool: "pools", bed: "beds", road: "roads" };
 const el = computed(() => (props.sel.kind === "room" ? S.value?.rooms?.[props.sel.id] : S.value?.[KEY[props.sel.kind]]?.[props.sel.i]) || null);
 const kind = computed(() => props.sel.kind);
 const level = computed(() => el.value?.level ?? null);
@@ -41,7 +40,6 @@ const plan = computed(() => {
   if (k === "slab") { const [x, z, w, d] = e.rect; return { poly: [[x, z], [x + w, z], [x + w, z + d], [x, z + d]], closed: true, fill: e.color || "#D2C6B6" }; }
   if (k === "roof") { const pts = roofOutline(S.value, e); return pts ? { poly: pts, closed: true, fill: e.color || "#A9483B" } : null; }
   if (["terrace", "pool", "bed"].includes(k)) return { poly: e.points, closed: true, fill: k === "pool" ? e.color || "#3FA7D6" : e.color || "#B98A5E" };
-  if (k === "fence") return { poly: e.points, closed: false, gates: e.gates || [] };
   if (k === "road") return { poly: e.points.map((p) => [p[0], p[1]]), closed: false, width: e.width ?? roadKind(e).width };
   if (k === "column") { const s = e.size ?? 0.3; return { dot: { at: e.at, r: s / 2, square: e.shape === "square" } }; }
   if (k === "beam") return { poly: [e.a, e.b], closed: false, width: (e.size || [0.2, 0.25])[0] };
@@ -107,7 +105,6 @@ const side = computed(() => {
   if (k === "column") { const h = e.h ?? levelH.value; return { w: 1.6, h: h + 0.3, col: { h, s: e.size ?? 0.3 } }; }
   if (k === "beam") { const [bw, bd] = e.size || [0.2, 0.25], top = e.y ?? levelH.value; return { w: 1.6, h: top + 0.3, beam: { bw, bd, top } }; }
   if (k === "terrace" || k === "bed") { const h = e.height ?? (k === "bed" ? 0.4 : 0.6); return { w: 2.4, h: Math.max(1.2, h + 0.6), block: { h, color: e.color || (k === "bed" ? "#8A6A4A" : "#B98A5E"), plants: k === "bed" && e.plants !== false, railing: k === "terrace" && e.railing !== false } }; }
-  if (k === "fence") { const fk = FENCE_KINDS[e.kind || "railing"], h = e.height ?? fk.height; return { w: 2.4, h: Math.max(1.4, h + 0.5), fence: { h, color: e.color || fk.color } }; }
   if (k === "road") { const lanes = roadLanes(e, S.value.driveOn), wid = e.width ?? roadKind(e).width; return { w: wid + 2.4, h: 1.2, road: { wid, lanes } }; }
   return null;
 });
@@ -133,7 +130,6 @@ const readout = computed(() => {
   if (k === "column") return `COLUMN · ${e.shape === "square" ? "SQUARE" : "ROUND"} · ${r2((e.size ?? 0.3) * 100)} CM · ${r2(sd.col.h)} M`;
   if (k === "beam") return `BEAM · ${r2(Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]))} M · ${Math.round(sd.beam.bw * 100)} × ${Math.round(sd.beam.bd * 100)} CM`;
   if (k === "terrace" || k === "bed" || k === "pool") return `${k.toUpperCase()} · ${r2(polygonArea(e.points))} M²${sd?.block ? ` · ${r2(sd.block.h)} M HIGH` : ""}`;
-  if (k === "fence") { let n = 0; for (let q = 1; q < e.points.length; q++) n += Math.hypot(e.points[q][0] - e.points[q - 1][0], e.points[q][1] - e.points[q - 1][1]); return `${(FENCE_KINDS[e.kind || "railing"].label || "FENCE").toUpperCase()} · ${r2(n)} M · ${r2(sd.fence.h)} M HIGH`; }
   if (k === "road") return `${(roadKind(e).label || "ROAD").toUpperCase()} · ${r2(sd.road.wid)} M WIDE · ${sd.road.lanes.length} LANES`;
   return k.toUpperCase();
 });
@@ -201,7 +197,6 @@ const sideHandles = computed(() => {
     out.push({ id: "bw", x: sx(mid + bw / 2), y: sy(top - bd / 2), cur: "ew-resize", tip: "How wide", set: (ev) => { const [x] = sideM(ev); return () => A.setArch("beam", i(), { size: [Math.max(0.05, r2((x - mid) * 2)), bd] }); } });
   }
   if (k === "terrace" || k === "bed") out.push({ id: "bh", x: sx(sd.w / 2), y: sy(sd.block.h), cur: "ns-resize", tip: "How high", set: (ev) => { const [, y] = sideM(ev); return () => A.setArch(k, i(), { height: Math.max(0.05, r2(y)) }); } });
-  if (k === "fence") out.push({ id: "fh", x: sx(sd.w / 2), y: sy(sd.fence.h), cur: "ns-resize", tip: "How high", set: (ev) => { const [, y] = sideM(ev); return () => A.setFence(i(), { height: Math.max(0.2, r2(y)) }); } });
   return out;
 });
 const planHandles = computed(() => {
@@ -255,9 +250,6 @@ const openingShape = (o) => {
             <line :x1="px(plan.foot)[0]" :y1="px(plan.foot)[1]" :x2="px(plan.up)[0]" :y2="px(plan.up)[1]" stroke="#2BE38B" stroke-width="1.6" />
             <circle :cx="px(plan.foot)[0]" :cy="px(plan.foot)[1]" r="3" fill="#2BE38B" />
           </template>
-          <template v-if="kind === 'fence'">
-            <circle v-for="(g, k) in plan.gates" :key="`g${k}`" r="3.5" fill="#FFD23F" :cx="0" :cy="0" :transform="`translate(${(() => { const P = plan.poly; let n = 0; for (let q = 1; q < P.length; q++) { const l = Math.hypot(P[q][0] - P[q - 1][0], P[q][1] - P[q - 1][1]); if (n + l >= g.at) { const f = (g.at - n) / l; return px([P[q - 1][0] + (P[q][0] - P[q - 1][0]) * f, P[q - 1][1] + (P[q][1] - P[q - 1][1]) * f]).join(' '); } n += l; } return px(P.at(-1)).join(' '); })()})`" />
-          </template>
           <text v-if="panels.plan" :x="panels.plan[0] + panels.plan[2] - 8" :y="panels.plan[3] - 8" class="t end dim">PLAN</text>
         </template>
 
@@ -305,17 +297,12 @@ const openingShape = (o) => {
             <rect :x="sx(side.w / 2 - side.beam.bw / 2)" :y="sy(side.beam.top)" :width="side.beam.bw * ST.s" :height="side.beam.bd * ST.s" fill="rgba(138,106,74,.4)" stroke="#FF7A45" stroke-width="1.6" />
             <text :x="sx(side.w / 2)" :y="sy(side.beam.top - side.beam.bd) + 12" class="t mid" fill="#ECECEE">{{ Math.round(side.beam.bw * 100) }} × {{ Math.round(side.beam.bd * 100) }}</text>
           </template>
-          <!-- a terrace, a bed, a fence -->
+          <!-- a terrace, a bed -->
           <template v-if="side.block">
             <rect :x="sx(0.4)" :y="sy(side.block.h)" :width="(side.w - 0.8) * ST.s" :height="side.block.h * ST.s" :fill="side.block.color" fill-opacity=".25" stroke="#FF7A45" stroke-width="1.6" />
             <path v-if="side.block.railing" :d="`M${sx(0.4)} ${sy(side.block.h + 0.9)} L${sx(side.w - 0.4)} ${sy(side.block.h + 0.9)}`" stroke="#8A8A90" stroke-width="1" />
             <g v-if="side.block.plants" fill="#2BE38B"><circle v-for="k in 5" :key="k" :cx="sx(0.4 + (k * (side.w - 0.8)) / 6)" :cy="sy(side.block.h + 0.12)" r="4" /></g>
             <text :x="sx(side.w - 0.4) + 4" :y="sy(side.block.h / 2)" class="t" fill="#ECECEE">{{ r2(side.block.h) }} m</text>
-          </template>
-          <template v-if="side.fence">
-            <g :stroke="side.fence.color" stroke-width="1.4"><line v-for="k in 9" :key="k" :x1="sx(0.2 + (k * (side.w - 0.4)) / 10)" :y1="sy(0)" :x2="sx(0.2 + (k * (side.w - 0.4)) / 10)" :y2="sy(side.fence.h)" /></g>
-            <line :x1="sx(0.2)" :y1="sy(side.fence.h)" :x2="sx(side.w - 0.2)" :y2="sy(side.fence.h)" stroke="#FF7A45" stroke-width="1.8" />
-            <text :x="sx(side.w - 0.2) + 4" :y="sy(side.fence.h / 2)" class="t" fill="#ECECEE">{{ r2(side.fence.h) }} m</text>
           </template>
           <!-- a road, across: its lanes -->
           <template v-if="side.road">

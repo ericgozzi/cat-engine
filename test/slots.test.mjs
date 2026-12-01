@@ -25,7 +25,7 @@ test("a big one: a kind of file, a workspace, a panel, inspector parts, a tool, 
       workspace: [{ doc: "scene", id: "rig", label: "Rig", icon: "bone", after: "animate" }],
       panel: [{ id: "pose", title: "Pose", icon: "person-standing", component: lazy, home: "right" }],
       inspector: [{ kinds: ["bone", "ik"], component: lazy }, { rail: { id: "rig", icon: "bone", title: "The rig" }, component: lazy }],
-      tool: [{ id: "bone", label: "Add a bone", icon: "bone" }],
+      tool: [{ id: "bone", label: "Add a bone", icon: "bone", mode: "things", done() {} }],
       status: { component: lazy },
     },
   };

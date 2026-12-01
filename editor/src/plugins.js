@@ -8,6 +8,8 @@ import { view } from "./viewapi.js";
 import { PANELS } from "./panels.js";
 import { WORKSPACES } from "./workspaces.js";
 import { contributionProblems, entriesOf, placeAmong, isFor } from "./slots.js";
+import * as A from "./actions.js";   // (only called, never at load: the plugins' api reaches the editor's edits through here)
+import { levelsOf } from "@engine/scene/data.js";
 
 /** What a plugin's frontend gets (@cat-engine/editor-api's useEditor(), a button's run(ed)): the only way in. */
 export const editorApi = Object.freeze({
@@ -22,14 +24,26 @@ export const editorApi = Object.freeze({
   status: (text, ok = true) => status(text, ok),
   get view() { return view.vp || null; },
   open: (file) => open(file),
+  /** a new thing of a kind the plugin owns (core/plugins.js: a field's items), on the floor in view → its index */
+  add: (kind, item, what) => A.addOwned(kind, item, what),
+  /** the file's floors: [{ id, label, ground }] (one: the ground floor) */
+  get floors() { return levelsOf(state.scene || {}).map((l) => ({ id: l.id, label: l.label, ground: !!l.ground })); },
+  /** something onto another floor (where it is on the plan stays) */
+  moveToFloor: (sel, id) => A.moveToFloor(sel, id),
+  /** a tool of the view in use (a plugin's: its id), or none */
+  useTool: (id) => { state.draft = null; state.tool = id || null; },
+  /** what the tool in use has drawn so far: [[x, z]…] (point by point), or null */
+  get draft() { return Array.isArray(state.draft) ? state.draft : null; },
 });
 
 export const reg = reactive({ plugins: [], entries: [], problems: [] });
 const comps = new Map();
-/** A contributed component, loaded when first shown. */
-export const componentOf = (e) => {
-  if (!comps.has(e)) comps.set(e, markRaw(defineAsyncComponent(e.component)));
-  return comps.get(e);
+/** A contributed component (its component, or another of its loaders: a tool's hint), loaded when first shown. */
+export const componentOf = (e, key = "component") => {
+  const k = `${key}`, m = comps.get(e) || new Map();
+  comps.set(e, m);
+  if (!m.has(k)) m.set(k, markRaw(defineAsyncComponent(e[key])));
+  return m.get(k);
 };
 
 /** Registers a plugin's frontend: its entries go in their slots (its problems: said, and it's left out). */
@@ -56,6 +70,8 @@ export const menuEntries = (menu) => slotEntries("menu", (e) => menu === "search
 export async function runEntry(x) {
   try { await x.entry.run(editorApi); } catch (err) { status(`${x.plugin}: ${err.message}`, false); console.error(err); }
 }
+/** A plugin's tool by its id (state.tool), or null. */
+export const toolEntry = (id) => (id ? reg.entries.find((x) => x.slot === "tool" && x.entry.id === id)?.entry || null : null);
 /** The inspector's part for what's picked (a plugin's kinds), or null. */
 export const inspectorFor = (kind) => (kind ? slotEntries("inspector", (e) => e.kinds?.includes(kind))[0] || null : null);
 

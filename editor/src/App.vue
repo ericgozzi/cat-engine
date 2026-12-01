@@ -10,7 +10,7 @@
 import { computed, ref, reactive, watch, onMounted, onBeforeUnmount } from "vue";
 import { state, start, undo, redo, cycleTab, select, pickMany, picked, hidePicked, hideOthers, showAll } from "./store.js";
 import { view } from "./viewapi.js";
-import { slotEntries, componentOf } from "./plugins.js";
+import { slotEntries, componentOf, toolEntry } from "./plugins.js";
 import { mirrorPart, editMesh, setEmode, meshOp, parentPicked, unparentPicked, finishShape, copyTlKeys, pasteTlKeys, hasKeyClip } from "./actions.js";
 import { COPY, REMOVE, copyPicked, copyAndMove, removePicked, addItems, allCommands, keyPicked, contextItems } from "./commands.js";
 import TopBar from "./components/TopBar.vue";
@@ -143,7 +143,7 @@ function keys(e) {
   else if (!mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "i" && state.sel && (state.doc === "scene" || state.doc === "asset")) { e.preventDefault(); keyPicked(); }
   else if ((e.key === "Delete" || e.key === "Backspace") && REMOVE[state.sel?.kind]) { e.preventDefault(); removePicked(); }
   else if (!mod && e.key.toLowerCase() === "m" && state.doc === "asset" && state.sel?.kind === "part") mirrorPart(state.sel.i);
-  else if (e.key === "Enter" && (state.tool === "outline" || state.tool === "paint" || state.tool === "road" || state.tool === "fence" || state.tool === "roomPoly" || state.tool === "roofPoly" || ["terrace", "pool", "bed"].includes(state.tool))) { e.preventDefault(); finishShape(); }
+  else if (e.key === "Enter" && (state.tool === "outline" || state.tool === "paint" || state.tool === "road" || toolEntry(state.tool) || state.tool === "roomPoly" || state.tool === "roofPoly" || ["terrace", "pool", "bed"].includes(state.tool))) { e.preventDefault(); finishShape(); }
   else if (e.key === "Escape") {
     if (state.linking) state.linking = null;
     else if (state.tool && state.draft) state.draft = null;   // a wall being drawn: ends there

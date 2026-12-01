@@ -39,6 +39,8 @@ import { createEnvironment } from "@engine/scene/environment.js";
 import { lookValue } from "@engine/scene/look.js";
 import { createPost } from "@engine/core/post.js";
 import { FILTER_PROPS } from "@engine/scene/filters.js";
+import { ownedKind } from "@engine/core/plugins.js";
+import { toolEntry } from "./plugins.js";
 
 const ARCH_KINDS = ["column", "beam", "terrace", "pool", "bed"];   // (:construction: engine/scene/outdoor.js)
 const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C", BLUE = "#3D7DCA";
@@ -156,9 +158,9 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       return onMoved(s, { dx: r3(o.position.x - w.a[0]), dz: r3(o.position.z - w.a[1]) });
     }
     if (s.kind === "road" && s.k !== undefined) return onMoved(s, { x: r3(o.position.x), y: r3(o.position.y - 0.08), z: r3(o.position.z) });   // (its dot: 8 cm over it)
-    if (s.kind === "fence" && s.k !== undefined) return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
+    if (ownedKind(s.kind)?.points && s.k !== undefined) return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });   // (a plugin's thing's point)
     if (ARCH_KINDS.includes(s.kind)) return onMoved(s, s.k !== undefined ? { k: s.k, x: r3(o.position.x), z: r3(o.position.z) } : { dx: r3(o.position.x), dz: r3(o.position.z) });
-    if (s.kind === "fence") return onMoved(s, { dx: r3(o.position.x), dz: r3(o.position.z) });
+    if (ownedKind(s.kind)?.points) return onMoved(s, { dx: r3(o.position.x), dz: r3(o.position.z) });   // (all of it)
     if (s.kind === "room" || s.kind === "slab") return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
     if (s.kind === "road") return onMoved(s, { dx: r3(o.position.x), dz: r3(o.position.z) });   // (its group: at 0, 0 till it's moved)
     if (s.kind === "group") return onMoved(s, { at: o.position.toArray().map(r3), rot: degrees(o), scale: o.scale.toArray().map(r3) });
@@ -350,7 +352,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   // the ground stay as they are, to see where one walks
   const ghosts = new Map();   // a material → its see-through copy
   // (paths mode: all but the floors faded; walls mode: the furniture, not the plan: walls, floors, roofs, stairs)
-  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "stairs", "slab", "road", "fence", "arch"].some((k) => x.userData[k] !== undefined)) return true; return false; };
+  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "stairs", "slab", "road", "arch"].some((k) => x.userData[k] !== undefined) || ownedKind(x.userData.owned?.kind)?.plan) return true; return false; };
   function ghost(on = mode === "paths" || mode === "walls") {
     if (!current) return;
     const b = new THREE.Box3();
@@ -691,7 +693,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   function layerOf(o) {
     const u = o.userData;
     if (u.wall !== undefined) return "walls";
-    if (u.arch || u.fence !== undefined || u.road !== undefined) return "outdoor";
+    if (u.arch || u.road !== undefined) return "outdoor";
+    if (u.owned) return ownedKind(u.owned.kind)?.layer || null;   // (a plugin's thing: its layer)
     if (u.item !== undefined || u.layoutItem !== undefined || u.part !== undefined || u.local !== undefined) return "furniture";
     return null;
   }
@@ -778,15 +781,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       marks.add(m);
     });
   }
-  // a picked fence: a handle on each of its points
-  function drawFencePoints() {
-    const f = current.json.fences?.[sel.i];
-    if (!f) return;
+  // a picked thing of a plugin's with points (a fence): a handle on each of its points
+  function drawOwnedPoints(K) {
+    const f = current.json[K.field]?.[sel.i];
+    if (!Array.isArray(f?.points)) return;
     f.points.forEach((p, k) => {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 10), flat(sel.k === k ? YELLOW : k === 0 ? GREEN : NAVY));
       m.position.set(p[0], (p[2] ?? groundY(p[0], p[1])) + 0.08, p[1]);
       m.renderOrder = 8;
-      m.userData.pick = { kind: "fencePoint", i: sel.i, k };
+      m.userData.pick = { kind: "ownedPoint", of: K.kind, i: sel.i, k };
       marks.add(m);
     });
   }
@@ -1043,7 +1046,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   function drawMarks() {
     if (current && sel?.kind === "room") return drawRoomEdges();
     if (current && sel?.kind === "road") return drawRoadPoints();
-    if (current && sel?.kind === "fence") return drawFencePoints();
+    if (current && ownedKind(sel?.kind)?.points) return drawOwnedPoints(ownedKind(sel.kind));
     if (current && ["terrace", "pool", "bed"].includes(sel?.kind)) return drawOutlinePoints();
     if (!current || sel?.kind !== "wall") return;
     const w = current.json.walls?.[sel.i];
@@ -1180,8 +1183,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     cursor.position.set(p[0], y, p[1]);
     brushRing.position.set(p[0], groundY(p[0], p[1]) + 0.03, p[1]);
     // (the ground's outline or a painted area: its points so far, on to where the mouse is, and back to the first)
-    const poly = (tool === "outline" || tool === "paint" || tool === "road" || tool === "fence" || tool === "roomPoly" || tool === "roofPoly" || tool === "terrace" || tool === "pool" || tool === "bed") && Array.isArray(draft?.[0]);
-    const pts = !draft ? [] : poly ? [...draft, p, ...(draft.length >= 2 && tool !== "road" && tool !== "fence" ? [draft[0]] : [])] : tool === "room" || tool === "roof" || tool === "slab"
+    const poly = (tool === "outline" || tool === "paint" || tool === "road" || !!toolEntry(tool) || tool === "roomPoly" || tool === "roofPoly" || tool === "terrace" || tool === "pool" || tool === "bed") && Array.isArray(draft?.[0]);
+    const pts = !draft ? [] : poly ? [...draft, p, ...(draft.length >= 2 && tool !== "road" && !toolEntry(tool) ? [draft[0]] : [])] : tool === "room" || tool === "roof" || tool === "slab"
       ? [[draft[0], draft[1]], [p[0], draft[1]], [p[0], p[1]], [draft[0], p[1]], [draft[0], draft[1]]]
       : [[draft[0], draft[1]], [p[0], p[1]]];
     draftLine.geometry.dispose();
@@ -1305,7 +1308,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (s.kind === "stairs") return current.root.children.find((c) => c.userData.stairs === s.i) || null;
     if (s.kind === "slab") return current.root.children.find((c) => c.userData.slab === s.i) || null;
     if (s.kind === "road") return current.root.children.find((c) => c.userData.road === s.i) || null;
-    if (s.kind === "fence") return current.root.children.find((c) => c.userData.fence === s.i) || null;
+    if (ownedKind(s.kind)) return current.root.children.find((c) => c.userData.owned?.kind === s.kind && c.userData.owned.i === s.i) || null;
     if (ARCH_KINDS.includes(s.kind)) return current.root.children.find((c) => c.userData.arch?.kind === s.kind && c.userData.arch.i === s.i) || null;
     if (s.kind === "camera") return (s.look ? marks3.cams[s.i ?? 0]?.look : marks3.cams[s.i ?? 0]?.g) || null;
     if (s.kind === "sun") return marks3.sun || null;
@@ -1329,8 +1332,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (roof) return { kind: "roof", i: roof.userData.roof };
       const road = chain.find((o) => o.userData.road !== undefined);
       if (road) return { kind: "road", i: road.userData.road };
-      const fence = chain.find((o) => o.userData.fence !== undefined);
-      if (fence) return { kind: "fence", i: fence.userData.fence };
+      const owned = chain.find((o) => ownedKind(o.userData.owned?.kind)?.plan);   // (a plugin's thing, picked in the plan)
+      if (owned) return { kind: owned.userData.owned.kind, i: owned.userData.owned.i };
       const arch = chain.find((o) => o.userData.arch);
       if (arch) return { ...arch.userData.arch };
       const stairs = chain.find((o) => o.userData.stairs !== undefined);
@@ -1510,7 +1513,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       box.setFromObject(o); box.visible = true;
       return;
     }
-    if (sel.kind === "fence") {   // (a point's handle, or the whole fence)
+    if (ownedKind(sel.kind)?.points) {   // (a plugin's thing: a point's handle, or all of it)
       const h = sel.k !== undefined && marks.children.find((m) => m.userData.pick?.k === sel.k);
       mover.attach(h || o, { move: true, lift: false, turn: false });
       box.setFromObject(o); box.visible = true;
@@ -1662,7 +1665,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       const end = ray.intersectObject(marks, true).find((h) => h.object.userData.pick);
       if (end?.object.userData.pick.kind === "roomPoint") { const { id, k } = end.object.userData.pick; return onPick({ kind: "room", id, k }); }
       if (end?.object.userData.pick.kind === "archPoint") { const { of, i, k } = end.object.userData.pick; return onPick({ kind: of, i, k }); }
-      if (end?.object.userData.pick.kind === "fencePoint") { const { i, k } = end.object.userData.pick; return onPick({ kind: "fence", i, k }); }
+      if (end?.object.userData.pick.kind === "ownedPoint") { const { of, i, k } = end.object.userData.pick; return onPick({ kind: of, i, k }); }
       if (end?.object.userData.pick.kind === "roadPoint") { const { i, k } = end.object.userData.pick; return onPick({ kind: "road", i, k }); }
       if (end?.object.userData.pick.kind === "roomEdge") { const { id, edge } = end.object.userData.pick; return onPick({ kind: "room", id, edge }); }
       if (end) { const { i, end: e, opening } = end.object.userData.pick; return onPick(e ? { kind: "wall", i, end: e } : { kind: "wall", i, opening }); }
@@ -1822,7 +1825,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   // height only if it's on the same floor (a table, a bed there), else it keeps its own (another floor's wall, the
   // ground past the building: not where it goes)
   const MARK_KINDS = new Set(["spot", "place", "node"]);
-  const notStoodOn = (o) => { for (let x = o; x; x = x.parent) if (["wall", "roof", "fence"].some((k) => x.userData[k] !== undefined)) return true; return false; };
+  const notStoodOn = (o) => { for (let x = o; x; x = x.parent) if (["wall", "roof"].some((k) => x.userData[k] !== undefined) || (x.userData.owned && ownedKind(x.userData.owned.kind)?.standOn === false)) return true; return false; };
   function keepOnFloor(d, A) {
     if (!sel || !MARK_KINDS.has(sel.kind) || floor.levels.length < 2) return d;
     const k = floorIndexAt(A.y), lo = floor.levels[k].y, hi = floor.levels[k + 1]?.y ?? Infinity, y = A.y + d.y;

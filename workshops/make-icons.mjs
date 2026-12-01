@@ -2,7 +2,7 @@
 // plain pages need no bundler. Run it after a workshop (or one of the engine's lists they show) names a new icon:
 //   node workshops/make-icons.mjs
 // It takes every :name: written in the workshops' files, every icon: "name" in them and in the engine's lists
-// (core/parts.js, scene/data.js, scene/fences.js), and a few the pages use by name.
+// (core/parts.js, scene/data.js, packages/fences/index.js), and a few the pages use by name.
 import { readFileSync, writeFileSync, readdirSync } from "node:fs";
 import { createSSRApp, h } from "vue";
 import { renderToString } from "vue/server-renderer";

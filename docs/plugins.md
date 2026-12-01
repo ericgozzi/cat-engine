@@ -52,7 +52,7 @@ export default {
 | | |
 |---|---|
 | `id` | its name: lowercase letters, numbers and `-` |
-| `fields` | its part of a scene file: each key, and `check(value, json, helpers)` reporting problems with `helpers.err(path, message)` (it doesn't work) or `helpers.warn` (it works, but). `helpers`: `isNum`, `isPt(v, [2, 3])`, `onLevel(path, x)` (a `level` that's one of the file's floors). A file key a plugin has is a scene setting (no "left over?" warning) |
+| `fields` | its part of a scene file: each key, and `check(value, json, helpers)` reporting problems with `helpers.err(path, message)` (it doesn't work) or `helpers.warn` (it works, but). `helpers`: `isNum`, `isPt(v, [2, 3])`, `onLevel(path, x)` (a `level` that's one of the file's floors). A file key a plugin has is a scene setting (no "left over?" warning). `items` (optional): the field is a list of **things in the scene** (below) |
 | `build(root, json, api)` | its part of the 3D, called only when the file has one of its fields. Returns `{ doors, tickDoors(dt) }` (optional): its doors are the scene's (`world.door(name)`, the auto ones open when someone comes) |
 
 ### The api a build gets
@@ -64,8 +64,30 @@ export default {
 | `kit.railingAlong(group, points, { height, color })` | a railing along a line of points |
 | `floorY(level)` | a floor's height (no level: 0) |
 | `groundAt(x, z)` | the ground's height there (an island's hills), or `null` (no ground) |
+| `own(group, kind, i)` | says a group is item `i` of that kind: the editor picks it by that |
 
 The api is frozen: a plugin can't change what the next one gets.
+
+### Things in the scene: a field's items
+
+A field whose value is a list of things (fences) says so with `items`, and the editor then handles them **by itself**:
+picks them, moves them, drags their points, deletes them (Del), mirrors them and copies them to a new floor, keeps
+the picked one picked across undo, and lists a gate's name among the script's doors. The plugin's build marks each
+one's group with `api.own(group, kind, i)`.
+
+```js
+fields: { fences: { check, items: { kind: "fence", points: true, level: true, plan: true, layer: "outdoor", standOn: false, doors: (f, i) => gateNames } } }
+```
+
+| | |
+|---|---|
+| `kind` | what a picked one is (`{ kind: "fence", i, k? }`: `k`, one of its points) |
+| `points` | each has `points: [[x, z, y?]…]`: moved by moving them, a handle on each, mirrored |
+| `level` | each can be on a floor (`level`): added on the floor in view, copied with it |
+| `plan` | picked in the Plan (the view's walls mode) |
+| `layer` | the view's layer it's shown with (`outdoor`) |
+| `standOn: false` | spots and places aren't put on top of it |
+| `doors(item, i)` | the names of its doors (the script's door list) |
 
 ### Registering
 
@@ -114,9 +136,9 @@ export default { id: "screenshot", contributes: { menu: [{ in: "top-bar", label:
 | `workspace` | a mode of a kind of file: Layout, Plan, Lights, Animate, Look | `doc`, `id`, `label`, `icon`; `tip`, `set`, `after` / `before` | yes |
 | `panel` | a panel in any dock (left, right, under the view), that can go in a window of its own: Timeline, Nodes | `id`, `title`, `icon`, `component`; `home`, `docs` | yes |
 | `inspector` | a key on the inspector's rail (as Sun & sky's), and/or its part for a kind that's picked | `component`, and `rail: { id, icon, title }` or `kinds` | yes |
-| `outliner` | a section of the outliner, its rows | `section`, `rows(scene)` | to come (fences) |
-| `tool` | a key in the view's tools, in some workspaces | `id`, `label`, `icon`; `key` | to come (fences) |
-| `menu` | a button in a menu: `top-bar` (by Rehearse, Export), `add` (Shift A), `context` (right-click), `search` (F3), `file`, `view-header` | `in`, `label`, `icon`, `run(ed)`; `tip`, `keys` | `top-bar`; every button in F3 too |
+| `outliner` | a section of the outliner, its rows | `id`, `section`, `icon`, `rows(scene)` → `[{ icon, label, note, sel }]`; `under: "plan"` | in the Plan's group |
+| `tool` | a key in the view's tools, point by point (Enter, or the last point again, finishes) | `id`, `label`, `icon`, `mode` (the view's: `walls`…), `done(ed, points)`; `hint` (a component in the hint line), `min` (points, 2) | in the Plan's tools |
+| `menu` | a button in a menu: `top-bar` (by Rehearse, Export), `add` (Shift A), `context` (right-click), `search` (F3), `file`, `view-header` | `in`, `label`, `icon`, `run(ed)`; `tip`, `keys`, `group`, `mode` (`add`: the view's mode it's for) | `top-bar`, `add` (Shift A); every button in F3 too |
 | `status` | something in the status line | `component` | yes |
 | `viewport` | what it draws and lets you pick in the 3D view (handles, marks) | `draw(view)` or `component` | to come |
 | `settings`, `help` | a section of Settings; help pages | `title`, `component` (`help`: `id`) | to come |
@@ -142,6 +164,11 @@ The one thing of the editor a plugin's component imports. `useEditor()` in a com
 | `ed.status(text, ok)` | a word in the status line |
 | `ed.view` | the 3D view, or `null` |
 | `ed.open(file)` | open a file in a tab |
+| `ed.add(kind, item, what)` | a new thing of a kind the plugin owns (its field's items), on the floor in view → its index |
+| `ed.floors`, `ed.moveToFloor(sel, id)` | the file's floors (`[{ id, label, ground }]`); something onto another floor |
+| `ed.useTool(id)`, `ed.draft` | a tool of the view in use (a plugin's: its id); what it has drawn so far |
+
+A frontend may also import its own package's files, its engine part too (fences' take their kinds from it).
 
 Components use catUIX for their controls (`<Fader>`, `<Seg>`… are there without importing), so a plugin looks like
 the rest of the editor in both themes.
@@ -156,15 +183,15 @@ panels and workspaces join the editor's own tables, the rest is read where each 
 
 | Plugin | Package | Engine part | Frontend |
 |---|---|---|---|
-| Fences | [packages/fences](../packages/fences) | `fences` | not yet: its tool, inspector part and outliner rows are still the editor's |
+| Fences | [packages/fences](../packages/fences) | `fences` (its items: `fence`) | [editor/](../packages/fences/editor): the fence tool (its hint: the kind), Shift A, its rows in the outliner (the Plan's), its part of the inspector |
 
 ## To come
 
 As features move out, the contract gets what they need, one at a time (the roadmap's phase 18):
 
 1. ~~The slots and `@cat-engine/editor-api`~~ (done: workspace, panel, inspector, menu `top-bar` and F3, status).
-2. **Fences' frontend** into `packages/fences/editor/`: its tool, its inspector part, its outliner rows (the `tool` and
-   `outliner` slots shown then), and `scene/fences.js` goes.
+2. ~~Fences' frontend~~ (done: `packages/fences/editor/`; the `tool`, `outliner` and `add` slots shown; things in the
+   scene handled by their items; `scene/fences.js` gone: the editor names no plugin).
 3. **Which plugins a project uses**: `"plugins": […]` in its `engine.config.json`, a Settings → Plugins page with a
    switch each, a one-button plugin to show it; a scene that needs one that's off says so and keeps its data.
 4. Then the editor's own features, one at a time (the Timeline, Look, Architecture, Lights, Character): the slots

@@ -7,20 +7,23 @@ import { nextTick } from "vue";
 import { state, undo, redo, select, picked, pickMany, batch, open, hidePicked, hideOthers, showAll, status, tlOf } from "./store.js";
 import { view } from "./viewapi.js";
 import { menuEntries, runEntry } from "./plugins.js";
+import { ownedKinds } from "@engine/core/plugins.js";
 import { LIBRARY } from "@engine/index.js";
 import { badgeOf } from "@engine/core/badge.js";
 import { KIND_ICON } from "./icons.js";
 import { CAM_SHAPES } from "./camshapes.js";
 import { MATERIALS } from "@engine/registry.js";
 import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep, removeNode, removePlacePoint, removeSpot, removePlace,
-  removeClip, removeTlKey, removeTrack, removeMarker, removeRoof, removeStairs, removeSlab, removeRoad, removeFence, removeLight, copyLight, addCamera, copyCamera, removeCamera, cameraFromView, addLight, keyCamera, mirrorPart, editMesh, addAt, NEW_SHAPES, NEW_MESHES, sharedMeshes, targetName, keyThing,
+  removeClip, removeTlKey, removeTrack, removeMarker, removeRoof, removeStairs, removeSlab, removeRoad, removeOwned, removeLight, copyLight, addCamera, copyCamera, removeCamera, cameraFromView, addLight, keyCamera, mirrorPart, editMesh, addAt, NEW_SHAPES, NEW_MESHES, sharedMeshes, targetName, keyThing,
   parentPicked, unparentPicked, isMark } from "./actions.js";
 
 export const COPY = { item: copyItem, part: copyPart, local: copyLocal, group: copyGroup, light: copyLight, camera: (_, s) => copyCamera(s.i ?? 0) };
 export const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom, group: removeGroup, route: (_, s) => removeStep(s.key, s.j), node: removeNode,
   place: (_, s) => (s.k !== undefined ? removePlacePoint(s.name, s.owner, s.k) : removePlace(s.name)), spot: removeSpot,
-  clip: (_, s) => removeClip(s.t, s.i), tkey: (_, s) => removeTlKey(s.t, s.i), marker: (_, s) => removeMarker(s.i), track: (_, s) => removeTrack(s.t), roof: removeRoof, stairs: removeStairs, slab: removeSlab, road: removeRoad, fence: removeFence, link: (_, s) => A.unlinkNodes(s.a, s.b),
+  clip: (_, s) => removeClip(s.t, s.i), tkey: (_, s) => removeTlKey(s.t, s.i), marker: (_, s) => removeMarker(s.i), track: (_, s) => removeTrack(s.t), roof: removeRoof, stairs: removeStairs, slab: removeSlab, road: removeRoad, link: (_, s) => A.unlinkNodes(s.a, s.b),
   column: (_, s) => A.removeArch("column", s.i), beam: (_, s) => A.removeArch("beam", s.i), terrace: (_, s) => A.removeArch("terrace", s.i), pool: (_, s) => A.removeArch("pool", s.i), bed: (_, s) => A.removeArch("bed", s.i), light: removeLight, camera: (_, s) => removeCamera(s.i ?? 0) };
+// (what plugins put in scenes: deleted by what their kind says: core/plugins.js)
+for (const K of ownedKinds()) REMOVE[K.kind] ??= (_, s) => removeOwned(s);
 const key = (sel) => sel.i ?? sel.id ?? sel.name;
 
 /** All that's picked, copied (several: one step); the copies are picked. */
@@ -72,8 +75,15 @@ export function keyPicked() {
 // ── Shift A: what can be added here, at the 3D cursor ──
 const GROUPS = { nature: ":tree: Nature", furniture: ":armchair: Furniture", home: ":house: Home", lights: ":lightbulb: Lights", people: ":smile: People", made: ":puzzle: Made" };
 const tool = (t) => () => { select(null); state.placing = null; state.draft = null; state.tool = t; };
-/** [{ group, icon | badge, label, hint, run }]: what this file and mode can have added. */
+/** [{ group, icon | badge, label, hint, run }]: what this file and mode can have added (the plugins' too: menu "add", in
+ *  the mode they say). */
 export function addItems() {
+  const own = ownAddItems();
+  if (!state.scene) return own;
+  const plug = menuEntries("add").filter((x) => !x.entry.mode || x.entry.mode === state.mode).map((x) => ({ group: x.entry.group || `:puzzle: ${x.plugin}`, icon: x.entry.icon, label: x.entry.label, hint: x.entry.tip || "", run: () => runEntry(x) }));
+  return [...own, ...plug];
+}
+function ownAddItems() {
   const s = state.scene, doc = state.doc;
   if (!s || (doc !== "scene" && doc !== "asset")) return [];
   // (a new part goes in the group that's picked)
@@ -92,7 +102,6 @@ export function addItems() {
     { group: ":landmark: Architecture", icon: "house", label: "A roof over the top floor", hint: "it follows the outside walls", run: () => A.addAutoRoof() },
     { group: ":landmark: Architecture", icon: "stairs", label: "Stairs", hint: "click their foot", run: tool("stairs") },
     { group: ":landmark: Architecture", icon: "square-dashed", label: "A floor (no room)", hint: "a landing, a terrace: two corners", run: tool("slab") },
-    { group: ":landmark: Architecture", icon: "construction", label: "A railing, a fence, a hedge, a garden wall", hint: "point by point", run: tool("fence") },
     { group: ":landmark: Architecture", icon: "landmark", label: "A column", hint: "click where it stands", run: tool("column") },
     { group: ":landmark: Architecture", icon: "minus", label: "A beam", hint: "two clicks", run: tool("beam") },
     { group: ":landmark: Architecture", icon: "rectangle", label: "A terrace", hint: "corner by corner", run: tool("terrace") },
@@ -205,8 +214,8 @@ export function allCommands() {
     ...state.materials.map((m) => ({ badge: badgeOf(MATERIALS[m.id]) || { icon: KIND_ICON.material }, label: m.id, file: m.file, keys: "material" })),
     ...state.characters.map((c) => ({ badge: { icon: KIND_ICON.character }, label: c.id, file: c.file, keys: "character" })),
   ].filter((o) => o.file !== state.file).map((o) => ({ group: ":folder-open: Open", badge: o.badge, label: `Open: ${o.label}`, keys: o.keys, run: () => open(o.file) }));
-  // (every plugin's buttons, whatever menu they're in: docs/plugins.md)
-  const plugged = menuEntries("search").map((x) => ({ group: `:puzzle: ${x.plugin}`, icon: x.entry.icon, label: x.entry.label, keys: x.entry.keys || "", run: () => runEntry(x) }));
+  // (every plugin's buttons, whatever menu they're in: docs/plugins.md; the add menu's come with the adds)
+  const plugged = menuEntries("search").filter((x) => x.entry.in !== "add").map((x) => ({ group: `:puzzle: ${x.plugin}`, icon: x.entry.icon, label: x.entry.label, keys: x.entry.keys || "", run: () => runEntry(x) }));
   return [...list, ...plugged, ...adds, ...opens];
 }
 

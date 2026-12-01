@@ -707,8 +707,16 @@ features are completely apart: **the core's API is the only contract** between t
         a picked kind), `top-bar` buttons, every button in F3, the status line. Checked live with a plugin made in the
         page (all five, in both themes; one with a bad entry left out and said). A package is a plugin when its
         `package.json` says `catEngine` (fences' does).
-  - [ ] 2. Fences' frontend into `packages/fences/editor/` (its tool, inspector part, outliner rows: the `tool` and
-        `outliner` slots shown then); `scene/fences.js` goes.
+  - [x] **2. Fences' frontend** (2026-12-01): `packages/fences/editor/` (the fence tool and its hint, Shift A, its
+        outliner rows, its inspector part with a plan of its own). With these differences: fences also lived in the
+        3D view (picking, point handles, moving), floor copies, mirroring, Del and the script's door names, so a
+        plugin's field now says its **items** (`kind`, `points`, `level`, `plan`, `layer`, `standOn`, `doors`) and the
+        build marks them (`api.own`): the editor does all that **by itself** for any plugin's things, no fence code
+        left in it (`test/plugins.test.mjs` now checks `editor/src` names no plugin either; `scene/fences.js` gone). A
+        frontend may import its own package's files (fences' take their kinds from their engine part). The `tool`,
+        `outliner` (the Plan's) and `add` (Shift A) slots shown. Not kept: ArchScope's drag of a fence's height on its
+        side view (the plugin's plan has no side; the height is its fader). Checked live: draw a hedge with the
+        plugin's tool, its inspector and rows, a point out, a gate, Del, Undo; both themes.
   - [ ] 3. Which plugins a project uses: `"plugins"` in `engine.config.json`, Settings → Plugins (a switch each), a
         one-button plugin; a scene needing one that's off says so and keeps its data.
 - [ ] Then the others, one at a time: roads, outdoor, the look, lights, filters, node materials, architecture,

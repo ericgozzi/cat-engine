@@ -4,6 +4,7 @@
 // rebuilds from the new copy. An asset or a character being edited is also the engine's at once (register): scenes
 // opened next show it as it is now (a cast member's look too).
 import { reactive, markRaw, nextTick } from "vue";
+import { ownedKind } from "@engine/core/plugins.js";
 import * as api from "./api.js";
 import { register, LIBRARY_BY_ID, MATERIALS, MOVE_LIST, MOVES } from "@engine/registry.js";
 import { defaultAnimation, STILL } from "@engine/scene/animations.js";
@@ -53,7 +54,6 @@ export const state = reactive({
   walkCheck: { from: null, to: null, by: "walk" },   // :compass: the walk being checked (paths mode's :compass:)
   linkOneWay: false,   // :link: links drawn (• and :link: tools): one way (from the point before to the next)
   linkUse: null,       //    who goes along them: [walk, run, cycle, drive] (null: people)
-  fenceKind: "railing", // :construction: what the fence tool draws: railing | fence | hedge | wall
   roadKind: "walkway", // :road: what the road tool draws: walkway | path | road | street
   walls: "cutaway",    // :brick-wall: the walls in the view: "up" (all full height), "cutaway" (each as it says) or "down" (all cut); only here, not in the file
   floorShow: {},       // :building: how a floor is shown in the view, by its id: "on" (all of it), "ghost" (faint), "off" (hidden) (not saved); not there: as usual (above the one worked on hidden, below it ghosted)
@@ -462,7 +462,8 @@ function stillThere(sel, s) {
   if (sel.kind === "slab") return !!s.slabs?.[sel.i];
   if (["column", "beam", "terrace", "pool", "bed"].includes(sel.kind)) return !!s[{ column: "columns", beam: "beams", terrace: "terraces", pool: "pools", bed: "beds" }[sel.kind]]?.[sel.i];
   if (sel.kind === "link") return (s.paths?.edges || []).some(([p, q]) => (p === sel.a && q === sel.b) || (p === sel.b && q === sel.a));
-  if (sel.kind === "fence") return !!s.fences?.[sel.i] && (sel.k === undefined || !!s.fences[sel.i].points[sel.k]);
+  const K = ownedKind(sel.kind);   // (a plugin's thing: core/plugins.js)
+  if (K) { const x = s[K.field]?.[sel.i]; return !!x && (sel.k === undefined || !!x.points?.[sel.k]); }
   if (sel.kind === "road") return !!s.roads?.[sel.i] && (sel.k === undefined || !!s.roads[sel.i].points[sel.k]);
   if (sel.kind === "camera") return !!camerasOf(s)[sel.i ?? 0];
   if (sel.kind === "light") return !!s.lights?.[sel.i];

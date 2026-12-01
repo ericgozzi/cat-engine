@@ -21,7 +21,8 @@ import "../plugins.js";   // (the plugins the engine comes with: registered)
 /** What a plugin's build gets of the engine (core/plugins.js: the only thing it may use). */
 function buildApi(json) {
   const ground = json.ground ? groundOf(json) : null;
-  return Object.freeze({ THREE, kit: Object.freeze({ box, mat, railingAlong }), floorY: (level) => levelY(json, level), groundAt: (x, z) => (ground ? groundHeight(ground, x, z) : null) });
+  return Object.freeze({ THREE, kit: Object.freeze({ box, mat, railingAlong }), floorY: (level) => levelY(json, level), groundAt: (x, z) => (ground ? groundHeight(ground, x, z) : null),
+    own: (g, kind, i) => { g.userData.owned = { kind, i }; return g; } });
 }
 
 /**

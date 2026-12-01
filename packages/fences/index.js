@@ -87,6 +87,7 @@ function build(root, json, api) {
     const g = new THREE.Group();
     g.name = `fence${index}`;
     g.userData.fence = index;
+    api.own(g, "fence", index);   // (the editor picks it, moves it, drags its points: its field's items say how)
     if (f.level != null) g.userData.level = f.level;
     root.add(g);
     // where along it each point is (m), and a point d along it
@@ -139,4 +140,6 @@ function build(root, json, api) {
 }
 
 /** The plugin (a plain object: the core's definePlugin checks it when it's registered). */
-export default { id: "fences", fields: { fences: { check } }, build };
+// (its items: things the editor can pick in the Plan; their points dragged, moved, mirrored, copied to another floor)
+const items = { kind: "fence", points: true, level: true, plan: true, layer: "outdoor", standOn: false, doors: (f, i) => (f.gates || []).map((g, j) => g.name || `fence${i}.${j}`) };
+export default { id: "fences", fields: { fences: { check, items } }, build };
