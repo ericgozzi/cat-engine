@@ -220,3 +220,33 @@ test("a world's story gives a script its inputs (with), and chance can be the sa
   await play(w, 10);
   assert.deepEqual(w.characters.map((c) => c.name), ["owl"]);
 });
+
+test("phase 10's boxes: look at a cup, pick it up, carry it to the bench, let go; boxes and as code alike", async () => {
+  const THREE = await import("three");
+  const script = chain({ type: "start" }, { type: "look", who: "fox", to: "cup", at: [0, 140] }, { type: "hold", who: "fox", thing: "cup" },
+    { type: "walk", who: "fox", to: "bench" }, { type: "letgo", who: "fox" }, { type: "look", who: "fox" },
+    { type: "attach", thing: "cup", to: "fox", bone: "head" }, { type: "near", thing: "pet", to: "fox", distance: 1 });
+  assert.deepEqual(validateScript(script), []);
+  assert.match(scriptToJs(script), /await who\("fox"\)\.hold\("cup"\);/);
+  assert.match(scriptToJs(script), /world\.thing\("cup"\)\.attachTo\("fox", \{ bone: "head" \}\);/);
+  for (const run of [(w) => runScript(w, script).done, async (w) => (await asCode(script))(w)]) {
+    const w = world(), box = (name, at, y) => {
+      const o = new THREE.Group();
+      o.add(new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.08)));
+      const t = w.attach(o, { at, name, show: false });
+      o.visible = true;
+      o.position.y = y;
+      return t;
+    };
+    const cup = box("cup", [0.2, 0.3], 0.8), pet = box("pet", [-3, -3], 0);
+    w.character("fox", { at: [0, 0] });
+    let done = false;
+    run(w).then(() => { done = true; });
+    await play(w, 10);
+    assert.ok(done, "it ended");
+    assert.equal(cup.three.parent, w.character("fox").bone("head"), "on their head at the end");
+    const p = w.character("fox").position;
+    assert.ok(Math.hypot(p.x - 2, p.z - 1) < 0.01, "at the bench");
+    assert.ok(Math.hypot(pet.three.position.x - 2, pet.three.position.z - 1) < 1.3, "the pet came near");
+  }
+});

@@ -113,6 +113,7 @@ export function scriptNames(scene) {
     who: [...new Set([...cast, ...locals, ...ANIMALS.map((a) => a.id)])], animal: ANIMALS.map((a) => a.id), thing: things, move: MOVE_LIST.map((m) => m.id),
     lamp: [...new Set([...things, ...(scene?.lights || []).map((l) => l.name).filter(Boolean)])],
     camera: scene ? camerasOf(scene).map((c) => c.name).filter(Boolean) : [],
+    model: (state.models || []).map((m) => m.file),   // (the glTF characters: an Appear box's model)
     where: [...new Set([...Object.keys(data.spots || {}), ...Object.keys(data.places || {}), ...Object.keys(data.rooms || {}), ...things])],
     tappable: [...new Set([...things, ...cast, ...locals])],
     // :door-open: the doors that open (a styled door, a window's shutters, a fence's gate), by their names

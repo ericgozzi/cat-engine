@@ -10,6 +10,7 @@ import { KIT, headTools, topTools, hatTools, PI, INK, THIGH, SHIN, capsule, ball
 import { normalizeLook, lookKey, animalOf, TOPS, PANTS, HATS, ACCS } from "../looks.js";
 import { MOVES, CAST, SKELETONS, CHANNELS } from "../registry.js";
 import { restPose, toward, wrapAngle } from "./skeleton.js";
+import { markSpring, springsOf, stepSprings } from "./rig.js";
 
 export const HIP = THIGH + SHIN; // standing hip height
 const TRIMS = { "#3D6FC4": "#2F5AA6", "#D2453A": "#B23A30" }; // the drawings' cuffs
@@ -149,7 +150,14 @@ export function buildCharacter(parent, kind, lookIn) {
   const acc = find(ACCS, L.acc);
   c.flap = acc.build?.({ c, L, eye: face.eyes }, KIT) || null;
   tagParts(root, `acc:${L.acc}`, seen);
+  // ── springs (phase 10): the tail and the ears swing, as the skeleton's springs say (the animal's springs: its own);
+  // and whatever a wardrobe item marked with kit.spring (a tie, a scarf, a balloon) ──
+  const soft = { ...SKELETONS.body?.springs }, own = animal.springs || {};
+  for (const k of Object.keys(own)) soft[k] = own[k] === false ? false : { ...soft[k], ...own[k] };
+  if (tail && soft.tail) markSpring(tail, soft.tail);
+  if (soft.ears) for (const e of ears) if (!e.userData.spring) markSpring(e, soft.ears);
   root.traverse((o) => { o.userData.character = kind; });
+  c.springs = springsOf(root);
   return c;
 }
 /** A hat in another colour (look.hatColor): every part of it in that colour, lighter and darker as it was made. */
@@ -472,4 +480,5 @@ export function applyPose(c, cur, s, t, dt, { asleep = false, walking = false } 
   }
   if (c.spin) c.spin.rotation.y += dt * (walking ? 16 : 7);     // the propeller hat
   if (c.flap) c.flap.forEach((w) => { w.rotation.y = w.userData.s * (0.45 + Math.sin(t * 2.4 + s.seed * 3) * 0.18); });
+  if (!c.root.userData.rig && c.root.visible) stepSprings(c.springs, dt);   // (with a rig: it swings them, after its own)
 }

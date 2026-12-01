@@ -132,12 +132,29 @@ A loaded scene shows and moves as it does on its own. Its `steps` play when some
 | `do(move, { for, times })` | any move: `"dance"`, `"wave"`, `"read"`, `"sleep"`, `"toast"` (with a glass)… Without `for`/`times` they keep at it and the promise is done at once; with them, they go back to idle afterwards and the promise waits |
 | `say(text, { for })` | a speech bubble; the promise waits until it's gone |
 | `label = "Anna"` | a name tag over their head (`null`: none) |
-| `face(place)`, `turnTo(degrees)` | look that way |
+| `face(place)`, `turnTo(degrees)` | turn (the whole body) that way |
+| `lookAt(target, { weight })` | keep looking at someone, a thing, `"camera"`, a spot or place, `[x, z, y]`: the head and the eyes follow it, as far as a head turns (not round to what's behind); `null`: ahead again. `weight` 0 … 1 |
+| `reach(target, { hand, over })` | a hand goes to it and stays there (`hand: "left" \| "right"`; none: the nearer); they don't walk: `walkTo` first. Done when it's there |
+| `hold(thing, { hand, over })` | reach for a thing, take it in the hand, and the arm goes back to what it was doing, carrying it. Done when it's in the hand |
+| `letGo({ over })` | the hands go back to their move; what they held falls to the floor under it, upright |
+| `holding`, `looking` | what they hold (its object), are they looking at something |
+| `bone(which)` | one of their bones, to attach things to: `"hand"` (their right), `"left hand"`, `"head"`, `"back"`, `"hips"`, `"left foot"`, or a skeleton bone (`"elbow.left"`) |
+| `ready` | a promise: at once for ours, a model once its file has loaded |
 | `teleport(place, { do })` | be there at once |
 | `wear({ hat: "cowboy" })` | new clothes, or a new animal; what you leave out stays |
 | `stop()`, `show({ over })`, `hide({ over })`, `remove()` | `over: 0`: at once; `visible = true / false` too |
 | `on("tap", fn)` | |
 | `position`, `doing`, `look`, `visible` | where they are, what they're doing (`"walk"`, `"dance"`…), what they wear |
+
+Without being told, their feet stand on what's under them (one on a step, the other on the floor: the hips go down for
+the lower one), and their tails, ears, ties, scarves and balloons swing as they move (springs: the skeleton's, the
+animal's and the wardrobe item's, `engine/content/skeletons/README.md`).
+
+**A glTF character** (a model from Blender, Mixamo…): `world.character("robot", { model: "content/models/robot.glb",
+height: 1.6 })`, or `register({ cast: { robot: { model, height } } })`. It walks, does moves, says things, looks at
+things like anyone: a move plays its own animation of that name (`"walk"` → *Walk*, *Walking*…; `"dance"` → *Dance_Happy*),
+and one of its animations by its own name too (`robot.do("Backflip")`). It wears what it came in (`wear` does nothing),
+and doesn't reach or hold yet (no arm IK on models). The project's models are in `content/models/` (Export takes them).
 
 ## Lamps
 
@@ -162,6 +179,12 @@ with it, in its colour.
 | `play(animation)` | one of its animations (a door opening…), or `"still"` |
 | `on("tap", fn)`, `remove()` | |
 | `position`, `turn`, `visible` | |
+| `attachTo(target, { bone, at })` | it goes where they go: someone's bone (`bone: "left hand"`, `"head"`…, see `bone()` above) or another thing; where it is now, or `at: [x, y, z]` from the bone. `detach()`: off again, where it is |
+| `aimAt(target, { tilt, speed })` | keep turning to face someone, a thing, `"camera"`, a spot (`tilt: true`: up and down too); `null`: stop |
+| `keepNear(target, { min, max, speed, face })` | follow someone or something over the floor: no farther than `max` (1.5 m), no nearer than `min` (0.8 m), at `speed` m/s, facing the way it goes; `null`: stop |
+
+`world.targetOf(target)` is what these follow (someone's face, a thing's middle, the camera, a metre over a spot), and
+`world.ground.at(x, y, z)` the floor's height under a point.
 
 ## The camera
 

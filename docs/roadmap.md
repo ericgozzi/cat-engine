@@ -417,13 +417,57 @@ WebGPU turned off.
 ### Phase 10: Rigging and kinematics
 Characters are rigid parts on bones moved by channels ([characters/skeleton.js](../characters/skeleton.js)); all of
 this works on top of channels, so moves and poses keep working.
-- [ ] **Look-at**: head and eyes follow a thing, a character or the camera (`lookAt` in scripts, a weight to blend).
-- [ ] **Spring bones**: tails, ears, scarves, neckties, balloons swing and settle (a stiffness and a drag per bone,
+- [x] **Look-at**: head and eyes follow a thing, a character or the camera (`lookAt` in scripts, a weight to blend).
+- [x] **Spring bones**: tails, ears, scarves, neckties, balloons swing and settle (a stiffness and a drag per bone,
       set in the skeleton file and the wardrobe).
-- [ ] **Two-bone IK** (solved directly) for arms and legs: feet planted on stairs and uneven ground; hands **reach**
+- [x] **Two-bone IK** (solved directly) for arms and legs: feet planted on stairs and uneven ground; hands **reach**
       and **hold** a thing (`reach(thing)`, `hold(thing)`, `letGo()` in the API and as script boxes).
-- [ ] **Constraints**: attach to a bone, aim at, keep a distance.
-- [ ] **GLTF characters** with their skin and animations can join a scene (a cast member that isn't one of ours).
+- [x] **Constraints**: attach to a bone, aim at, keep a distance.
+- [x] **GLTF characters** with their skin and animations can join a scene (a cast member that isn't one of ours).
+
+**Done 2026-12-01, with these differences from the plan:**
+- One module, `characters/rig.js`, run after `applyPose` each frame (moves and poses unchanged under it): springs,
+  look-at, `twoBone()` (the mid joint a hinge round its x, as the elbow and knee channels are; its bend kept in the
+  channel's range; the middle joint towards a pole), `groundProbe()` (the floor under a point: upward faces of what's
+  shown, not people, the meshes gathered once a second), `targetPoint()`. `makeRig(c, { feet })`.
+- Springs: a part's children move into a `swing` group that the spring turns, so whatever animates the part itself
+  (the tail's wag, the ears' twitch) still does. Friendly numbers 0 … 1: `stiffness`, `drag`, and `weight` −1 … 1
+  (− floats: the balloon). `springs: { tail, ears }` in `body.json`, an animal's own `springs` (the bunny's ears
+  floppier, the elephant's heavy), and `kit.spring(group, …)` for wardrobe items (the tie, the scarf's end, the
+  balloon on its string). Everyone has them, scene people and locals too (stepped by `applyPose`); parts under 5 cm
+  (a cotton puff) don't swing.
+- Look-at: the head turns as far as 85 % of its channels go, the eyes glance the rest; nothing right behind (fades from
+  120° to 150°). `person.lookAt(target, { weight })`; targets come from `world.targetOf()` (someone's face, a thing's
+  middle, `"camera"`, a metre over a spot, `[x, z, y]`). No waist twist yet.
+- Feet: on for `world.character` people standing or walking (not lying, swimming, lounging): each ankle goes to the floor
+  under it (±35 cm), the hips go down for the lower one, the foot keeps its turn. Scene people (the cast, locals) don't
+  plant their feet yet (they have no world probe).
+- Reach and hold: `reach(target, { hand })` (none: the nearer hand) eases in on the clock (a newer reach of that hand
+  takes over: Interrupted). `hold(thing)`: reach, then the thing goes into the paw and the arm eases back to its move
+  from where it was (not chasing what it now carries). `letGo()`: the hands back, the thing back in the scene, falling
+  upright to the floor under it (none: the scene's ground). It stays in the paw through `wear()`. They don't walk over
+  to reach.
+- Constraints are the things' (`api/thing.js`): `attachTo(someone | thing, { bone, at })` / `detach()`,
+  `aimAt(target, { tilt })`, `keepNear(target, { min, max, speed })`; `person.bone("left hand")` in everyday words.
+  They're API and script boxes, not scene-file fields yet.
+- Script boxes: *Keep looking at* (`look`), *Reach for*, *Pick up* (`hold`), *Let go*, *Attach a thing*, *Keep facing*
+  (`aim`), *Keep near*; the old `face` box is now called *Turn to face*. Their target field is `to` (a box's `at` is
+  where the editor draws it).
+- glTF characters: `characters/model.js`. `world.character(name, { model, height })` or a cast member's `model`; the file
+  loads once (GLTFLoader and SkeletonUtils only then), each person is a clone. A move plays its clip of that name
+  (exactly, a word of it, or a likely one: walk → *Walking*); its own clips by name too. Its head bone (`…Head`) looks at
+  things. `content/models/` (`GET /__models`, Export takes it; the Appear box's *As a model*). Not yet: arm IK and
+  holding for models, feet for models, models in scene files' locals.
+- The editor: the Moves preview has a rig (springs swing there) and a *Look at me* key. The springs' numbers are in the
+  files (skeleton, animal, wardrobe item), not on a panel yet.
+- Checked: `test/rig.test.mjs` (springs from the files, a spring's lag and settling, IK to a point and out of reach, look-at
+  left / behind / down / back, a foot on a step up and one down, the ground probe, hold → walk → wear → let go, reach,
+  attach / aim / keep near, a glTF character's clips and head) and a script of the new boxes, as boxes and as code; a
+  page in Electron on WebGPU (a cat on a step looking at the camera, a fox holding a cup with its balloon); the editor at
+  1600 and 1280 px, Graphite and Storybook: the Moves view with *Look at me*, a script with every new box. (On the way:
+  the Curve editor's key icons had grown huge from a too-broad `svg` rule; fixed.)
+- Not yet: a waist that turns with the look; the springs on a panel; scene-file constraints; a script box's `at`
+  field (Appear, Time of day) still shares its name with the box's place on the graph (older than this phase).
 
 ### Phase 11: Water
 - [ ] **Stylized water** (TSL): depth colour, foam where it meets edges and things, waves, ripples where someone walks

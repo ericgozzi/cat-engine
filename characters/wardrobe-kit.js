@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { box, cyl, sphere, rod, group, mat, sharedGeometry } from "../core/kit.js";
 import { buildParts, wearGroup, lookColors } from "../core/parts.js";
+import { markSpring } from "./rig.js";
 
 export const PI = Math.PI;
 export const INK = "#2A2622";   // the drawings' black (eyes, noses, outlines)
@@ -172,4 +173,5 @@ export const KIT = {
   THREE, PI, INK, CREAM, THIGH, SHIN, TORSO, box, cyl, sphere, rod, group, mat, capsule, ball, chain, onSkull,
   torsoRing, torsoFront, strap, necklace, snoutTip, shade, mix, lum, stripeColor, gold,
   parts: buildParts, wearGroup, lookColors,
+  spring: markSpring,   // spring(group, { stiffness, drag, weight, tip }): what's in the group swings (phase 10)
 };

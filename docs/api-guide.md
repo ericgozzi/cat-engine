@@ -222,19 +222,64 @@ await cat.say("Hello!");             // a speech bubble; waits until it's gone
 await cat.say("Hmm…", { for: 4 });   // keep it up 4 seconds
 await cat.face("fridge");            // turn towards something
 await cat.turnTo(90);                // or a direction, in degrees
+cat.lookAt("bunny");                 // keep their eyes on someone (or a thing, "camera", a spot)
+cat.lookAt(null);                    // look ahead again
 ```
+
+`face` turns the whole cat; `lookAt` only moves the head and the eyes, and keeps doing it while the bunny walks about,
+whatever the cat is doing (dancing, reading, walking). Something right behind them, they don't turn round for.
+
+### Picking things up
+
+```js
+await cat.walkTo("kitchen");
+await cat.hold("mug");               // reach for it, take it; the arm goes back to what it was doing
+await cat.walkTo("sofa0");           // the mug comes along, in the paw
+await cat.letGo();                   // it falls to the floor under it (or the table)
+await cat.reach("lamp");             // just a hand out to it, kept there until letGo()
+```
+
+They don't walk over to reach something: walk there first. `{ hand: "left" }` picks the paw (none: the nearer one).
+
+### Things that stick to someone
+
+```js
+world.thing("lantern").attachTo("cat", { bone: "left hand" });   // it goes where the paw goes
+world.thing("crown").attachTo("cat", { bone: "head", at: [0, 0.35, 0] });
+world.thing("sunflower").aimAt("cat");                          // keeps turning to face them
+world.thing("puppy").keepNear("cat", { max: 1.2 });              // follows them about
+world.thing("lantern").detach();                                // off again
+```
+
+Tails, ears, ties, scarves and balloons swing by themselves as everyone moves, and feet stand on the steps under them:
+nothing to write for that.
 
 ### Clothes, appearing and disappearing
 
 ```js
 cat.wear({ hat: "party" });          // only the hat changes
-cat.wear({ animal: "fox" });         // a whole new animal, same clothes
+cat.wear({ animal: "fox" });         // a whole new animal, same clothes (what they hold stays in the paw)
 
 await cat.hide();                    // pop out
 await cat.show();                    // pop back in
 cat.visible = false;                 // the same, when you don't need to wait
 cat.remove();                        // gone for good
 ```
+
+### Someone from another program
+
+A character made in Blender (or found on Mixamo) comes in as a glTF file, with its skin and animations:
+
+```js
+const robot = world.character("robot", { model: "content/models/robot.glb", height: 1.6 });
+await robot.ready;                   // (its file has loaded)
+await robot.walkTo("door");          // plays its Walk animation on the way
+robot.do("dance");                   // its Dance (any animation with "dance" in its name)
+robot.do("Backflip");                // or one of its own, by name
+robot.lookAt("cat");                 // its head bone follows
+```
+
+It wears what it came in, and doesn't pick things up yet.
 
 ### Asking what they're up to
 
@@ -243,6 +288,7 @@ cat.position    // { x, y, z }
 cat.doing       // "walk", "run", "read", "idle"…
 cat.look        // what they're wearing
 cat.visible     // shown or not
+cat.holding     // what's in their paw, or null
 ```
 
 ---

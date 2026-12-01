@@ -26,6 +26,8 @@
 import { badgeText } from "../core/badge.js";
 
 const F = (key, label, kind, more = {}) => ({ key, label, kind, ...more });
+/** Where on someone a thing can be attached (an Attach box's choices; person.bone takes them). */
+export const BONES = ["right hand", "left hand", "head", "back", "hips", "right foot", "left foot"];
 /** "hat: cowboy, top: hawaiian" → { hat: "cowboy", top: "hawaiian" } (a Wear box's clothes). */
 export function clothesOf(text) {
   const out = {};
@@ -50,7 +52,8 @@ export const SCRIPT_NODES = {
   // ── someone ──
   appear: {
     group: "someone", only: "script", icon: "sparkles", label: "Someone comes in",
-    fields: [F("who", "Who", "who"), F("at", "Where (empty: by the door)", "where", { optional: true }), F("animal", "As (an animal)", "animal", { optional: true, more: true })],
+    fields: [F("who", "Who", "who"), F("at", "Where (empty: by the door)", "where", { optional: true }), F("animal", "As (an animal)", "animal", { optional: true, more: true }),
+      F("model", "As a model (content/models/….glb)", "model", { optional: true, more: true })],
   },
   walk: {
     group: "someone", only: "script", icon: "footprints", label: "Walk to",
@@ -68,7 +71,21 @@ export const SCRIPT_NODES = {
     fields: [F("who", "Who", "who"), F("move", "Move", "move", { default: "wave" }), F("for", "For (s; empty: keeps at it)", "number", { default: 2, optional: true })],
   },
   say: { group: "someone", only: "script", icon: "message-circle", label: "Say", fields: [F("who", "Who", "who"), F("text", "What", "text", { default: "Hello!", optional: true })] },
-  face: { group: "someone", only: "script", icon: "eye", label: "Look at", fields: [F("who", "Who", "who"), F("to", "At", "where")] },
+  face: { group: "someone", only: "script", icon: "rotate-cw", label: "Turn to face", fields: [F("who", "Who", "who"), F("to", "Towards", "where")] },
+  // (phase 10: looking, reaching, holding)
+  look: {
+    group: "someone", only: "script", icon: "scan-eye", label: "Keep looking at",
+    fields: [F("who", "Who", "who"), F("to", "At (someone, a thing, camera; empty: ahead again)", "where", { optional: true })],
+  },
+  reach: {
+    group: "someone", only: "script", icon: "hand", label: "Reach for",
+    fields: [F("who", "Who", "who"), F("to", "What (or where)", "where"), F("hand", "Hand (empty: the nearer)", "choice", { options: ["right", "left"], optional: true, more: true })],
+  },
+  hold: {
+    group: "someone", only: "script", icon: "hand-grab", label: "Pick up",
+    fields: [F("who", "Who", "who"), F("thing", "Thing", "thing"), F("hand", "Hand (empty: the nearer)", "choice", { options: ["right", "left"], optional: true, more: true })],
+  },
+  letgo: { group: "someone", only: "script", icon: "hand-helping", label: "Let go", fields: [F("who", "Who", "who")] },
 
   // ── the world ──
   show: { group: "world", icon: "eye-off", label: "Show / hide a thing", fields: [F("thing", "Thing", "thing"), F("show", "Shown", "bool", { default: true })] },
@@ -85,6 +102,17 @@ export const SCRIPT_NODES = {
     group: "world", icon: "move", label: "Move a thing",
     fields: [F("thing", "Thing", "thing"), F("to", "To (empty: where it is)", "where", { optional: true }), F("turn", "Turned (degrees)", "number", { optional: true, more: true }),
       F("size", "Size (1: as built)", "number", { optional: true, more: true }), F("color", "Colour", "color", { optional: true, more: true }), F("over", "Over (s)", "number", { default: 1 })],
+  },
+  // (phase 10: constraints)
+  attach: {
+    group: "world", icon: "link", label: "Attach a thing",
+    fields: [F("thing", "Thing", "thing"), F("to", "To (someone, a thing; empty: off again)", "who", { optional: true }),
+      F("bone", "Where on them", "choice", { options: BONES, default: "right hand" })],
+  },
+  aim: { group: "world", icon: "crosshair", label: "Keep facing", fields: [F("thing", "Thing", "thing"), F("to", "Towards (empty: stop)", "where", { optional: true })] },
+  near: {
+    group: "world", icon: "magnet", label: "Keep near",
+    fields: [F("thing", "Thing", "thing"), F("to", "Who or what (empty: stop)", "where", { optional: true }), F("distance", "No farther than (m)", "number", { default: 1.5, more: true })],
   },
   weather: { group: "world", icon: "cloud", label: "Weather", fields: [F("clouds", "Clouds (0 clear … 1 overcast)", "number", { default: 0.8 }), F("over", "Over (s)", "number", { default: 3, more: true })] },
   time: { group: "world", icon: "clock", label: "Time of day", fields: [F("at", "Time", "text", { default: "21:30" }), F("over", "Over (s)", "number", { default: 3, more: true })] },
@@ -139,7 +167,7 @@ export function inputValues(script, given = {}) {
   for (const i of inputsOf(script)) out[i.name] = given?.[i.name] !== undefined && given[i.name] !== "" ? given[i.name] : i.default ?? "";
   return out;
 }
-const INPUT_KINDS = ["who", "where", "thing", "lamp", "move", "camera", "animal", "door", "text", "number"];
+const INPUT_KINDS = ["who", "where", "thing", "lamp", "move", "camera", "animal", "door", "model", "text", "number"];
 /** What a box still needs: the labels of its fields that aren't optional and aren't set (nor have a default). */
 export function missingFields(node) {
   return (SCRIPT_NODES[node.type]?.fields || []).filter((f) => !f.optional && f.kind !== "bool" && (node[f.key] ?? f.default ?? "") === "").map((f) => f.label);
@@ -287,7 +315,7 @@ async function act(world, node, s, early, ctx) {
   const who = () => world.character(need(s.who, "who"));
   switch (node.type) {
     case "appear": {
-      const p = world.character(need(s.who, "who"), { ...(s.animal ? { animal: s.animal } : {}), ...(s.at ? { at: where(s.at) } : {}) });
+      const p = world.character(need(s.who, "who"), { ...(s.animal ? { animal: s.animal } : {}), ...(s.model ? { model: s.model } : {}), ...(s.at ? { at: where(s.at) } : {}) });
       if (s.at) p.teleport(where(s.at));
       return void (await p.show());
     }
@@ -297,6 +325,13 @@ async function act(world, node, s, early, ctx) {
     case "do": return void (await who().do(need(s.move, "which move"), Number(s.for) > 0 ? { for: Number(s.for) } : {}));
     case "say": return void (await who().say(s.text ?? ""));
     case "face": return void (await who().face(where(need(s.to, "at what"))));
+    case "look": return void who().lookAt(s.to ? where(s.to) : null);
+    case "reach": return void (await who().reach(where(need(s.to, "what")), { hand: s.hand || undefined }));
+    case "hold": return void (await who().hold(need(s.thing, "which thing"), { hand: s.hand || undefined }));
+    case "letgo": return void (await who().letGo());
+    case "attach": { const t = world.thing(need(s.thing, "which thing")); return void (s.to ? t.attachTo(s.to, { bone: s.bone || "right hand" }) : t.detach()); }
+    case "aim": return void world.thing(need(s.thing, "which thing")).aimAt(s.to ? where(s.to) : null);
+    case "near": { const far = Number(s.distance) > 0 ? Number(s.distance) : 1.5; return void world.thing(need(s.thing, "which thing")).keepNear(s.to ? where(s.to) : null, { max: far, min: far / 2 }); }
     case "show": { const t = world.thing(need(s.thing, "which thing")); return void (await (s.show === false ? t.hide() : t.show())); }
     case "play": return void world.thing(need(s.thing, "which thing")).play(need(s.animation, "which animation"));
     case "lamp": {
@@ -388,6 +423,7 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
     const say = (t) => lines.push(`${ind}${t}`);
     switch (n.type) {
       case "appear":
+        if (s.model) say(`world.character(${S(n.who ?? "")}, { model: ${S(s.model)} });`);
         say(`${who}${s.animal ? ".wear({ animal: " + S(s.animal) + " })" : ""};`);
         if (s.at) say(`${who}.teleport(${at(s.at)});`);
         return say(`await ${who}.show();`);
@@ -408,6 +444,13 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
       case "do": return say(`await ${who}.do(${S(s.move)}${Number(s.for) > 0 ? `, { for: ${Number(s.for)} }` : ""});`);
       case "say": return say(`await ${who}.say(${S(s.text ?? "")});`);
       case "face": return say(`await ${who}.face(${at(s.to)});`);
+      case "look": return say(`${who}.lookAt(${s.to ? at(s.to) : "null"});`);
+      case "reach": return say(`await ${who}.reach(${at(s.to)}${s.hand ? `, { hand: ${S(s.hand)} }` : ""});`);
+      case "hold": return say(`await ${who}.hold(${S(s.thing)}${s.hand ? `, { hand: ${S(s.hand)} }` : ""});`);
+      case "letgo": return say(`await ${who}.letGo();`);
+      case "attach": return say(s.to ? `world.thing(${S(s.thing)}).attachTo(${S(s.to)}, { bone: ${S(s.bone || "right hand")} });` : `world.thing(${S(s.thing)}).detach();`);
+      case "aim": return say(`world.thing(${S(s.thing)}).aimAt(${s.to ? at(s.to) : "null"});`);
+      case "near": { const far = Number(s.distance) > 0 ? Number(s.distance) : 1.5; return say(`world.thing(${S(s.thing)}).keepNear(${s.to ? at(s.to) : "null"}, { max: ${far}, min: ${far / 2} });`); }
       case "show": return say(`await world.thing(${S(s.thing)}).${s.show === false ? "hide" : "show"}();`);
       case "play": return say(`world.thing(${S(s.thing)}).play(${S(s.animation)});`);
       case "lamp":

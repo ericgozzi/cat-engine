@@ -167,6 +167,7 @@ export async function handle(req, res) {
   if (path === "/__scripts") { answer(res, 200, await scriptFiles()); return true; }
   if (path === "/__hdri") { answer(res, 200, hdriFiles()); return true; }
   if (path === "/__textures") { answer(res, 200, textureFiles()); return true; }
+  if (path === "/__models") { answer(res, 200, modelFiles()); return true; }
   if (path === "/__looks") { answer(res, 200, lookFiles()); return true; }
   if (path === "/__look" && req.method === "POST") { await saveLook(req, res); return true; }
   if (path === "/__script-code" && req.method === "POST") { await saveScriptCode(req, res); return true; }
@@ -559,6 +560,8 @@ async function exportScene(req, res) {
     if (typeof hdri === "string" && /[./]/.test(hdri) && !hdri.startsWith("engine/") && !hdri.includes("..") && existsSync(join(ROOT, hdri))) { await mkdir(join(out, hdri, ".."), { recursive: true }); await cp(join(ROOT, hdri), join(out, hdri)); }
     // the pictures materials are made of (content/textures/): all of them, a material may come from the library
     if (!SOLO && existsSync(join(ROOT, "content", "textures"))) await copy("content/textures");
+    // the glTF characters (content/models/): all of them, a script or a page may bring one in
+    if (!SOLO && existsSync(join(ROOT, "content", "models"))) await copy("content/models");
     await writeFile(join(out, "scene.json"), JSON.stringify(json, null, 1));
     const three = (() => { try { return readFileSync(join(ROOT, "index.html"), "utf8").match(/three@([\d.]+)/)?.[1]; } catch { return null; } })() || "0.186.1";
     const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
@@ -601,6 +604,12 @@ async function exportScene(req, res) {
 function hdriFiles() {
   if (SOLO) return [];
   try { return readdirSync(join(ROOT, "content", "hdri")).filter((f) => /\.(hdr|exr)$/i.test(f)).map((f) => ({ id: f.replace(/\.\w+$/, ""), file: `content/hdri/${f}` })); }
+  catch { return []; }
+}
+
+// GET /__models: the project's glTF characters ([{ id, file }]: content/models/*.glb | .gltf; phase 10)
+function modelFiles() {
+  try { return readdirSync(join(ROOT, "content", "models")).filter((f) => /\.(glb|gltf)$/i.test(f)).sort().map((f) => ({ id: f.replace(/\.\w+$/, ""), file: `content/models/${f}` })); }
   catch { return []; }
 }
 

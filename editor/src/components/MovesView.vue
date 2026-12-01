@@ -14,6 +14,7 @@ import { createRenderer } from "@engine/core/renderer.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { buildCharacter, playMove, basePose, applyPose, CHANNELS, SKELETONS, normalizeLook, defaultLook, MOVE_LIST } from "@engine/index.js";
+import { makeRig } from "@engine/characters/rig.js";
 import { state, clone, open, moveFile } from "../store.js";
 import { M, live, shown, draftAt } from "../moves.js";
 import * as A from "../actions.js";
@@ -33,6 +34,9 @@ const dragAt = ref(null);   // a ◆ being dragged: where it is now
 
 let held = null;   // the version whose holds are shown
 let renderer, scene, camera, controls, mover, ro, holder = null, ch = null, seat = null, work = null, t = 0, dragging = false, raf = 0, last = performance.now();
+// (phase 10) its rig: the tail and ears swing; "Look at me": the head follows the view (not while a joint is picked)
+let rig = null;
+const lookMe = ref(false);
 // a ball joint picked (the shoulder): the yellow ball at the elbow; dragged, the arm points at it
 let aim = null;
 const st = { seed: 0.3, blink: 2, twitch: 3, phase: 0 };
@@ -49,6 +53,7 @@ function character() {
   scene.add(holder);
   ch = buildCharacter(holder, "cat", normalizeLook({ ...defaultLook("cat"), animal: M.animal, fur: undefined }, "cat"));
   ch.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  rig = makeRig(ch);
   held = null;
   pickJoint(null);   // (the joints a click can pick: every bone, its userData.bone)
 }
@@ -82,6 +87,8 @@ function tick() {
     }
     if (!dragging) {
       applyPose(ch, playMove(live.work || work, basePose(pose()), now(), 0), st, n / 1000, dt);
+      rig.look(lookMe.value && !selJoint ? camera : null);
+      rig.update(dt, { standing: false });
       if (aim?.visible) aim.userData.kid.getWorldPosition(aim.position);   // (the ball stays at the elbow)
       if (rings) placeRings();
     }
@@ -492,6 +499,7 @@ onBeforeUnmount(() => {
         <button v-for="s in [0.25, 0.5, 1]" :key="s" :class="{ on: M.speed === s }" @click="M.speed = s">{{ s === 1 ? "1 ×" : s === 0.5 ? "½ ×" : "¼ ×" }}</button>
       </span>
       <button class="btn" title="A key where the playhead is (K)" @click="A.addMoveKey(now())"><Icon name="plus" /> Key <kbd>K</kbd></button>
+      <button class="btn" :class="{ on: lookMe }" title="Their head follows you round (a look-at, on top of the animation: it isn't saved in it)" @click="lookMe = !lookMe"><Icon name="scan-eye" /> Look at me</button>
     </div>
     <div class="editor">
     <div class="gutter" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resizePanel('edit', $event)" @dblclick="unsizePanel('edit')" />

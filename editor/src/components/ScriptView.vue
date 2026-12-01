@@ -24,8 +24,10 @@ watch(tryFile, (f) => { try { localStorage.setItem("script-try-scene", f); } cat
 const tryScene = ref(null);
 watch(tryFile, async (f) => { tryScene.value = f ? await api.readFile(f).catch(() => null) : null; }, { immediate: true });
 const names = computed(() => S.withInputs(S.scriptNames(tryScene.value), doc.value.inputs || []));
+// (the project's glTF characters, for an Appear box's model: once)
+if (!state.models) api.getModels().then((m) => { state.models = m; }).catch(() => { state.models = []; });
 // its inputs: what it's given by the one who plays it (a world's story), each with a default; a box uses one as $name
-const INPUT_KINDS = { who: ":smile: someone", where: ":map-pin: somewhere", thing: ":armchair: a thing", lamp: ":lightbulb: a lamp", door: ":door-open: a door", move: ":music: a move", camera: ":video: a camera", animal: ":paw-print: an animal", text: ":message: words", number: ":binary: a number" };
+const INPUT_KINDS = { who: ":smile: someone", where: ":map-pin: somewhere", thing: ":armchair: a thing", lamp: ":lightbulb: a lamp", door: ":door-open: a door", move: ":music: a move", camera: ":video: a camera", animal: ":paw-print: an animal", model: ":box: a model", text: ":message: words", number: ":binary: a number" };
 const inputs = computed(() => doc.value.inputs || []);
 function rename(i, e) { if (!S.renameInput(i, e.target.value.trim())) e.target.value = inputs.value[i].name; }
 const linkProblems = computed(() => (isCode.value ? [] : validateScript(doc.value).filter((p) => p.path.startsWith("links") || !p.path)));

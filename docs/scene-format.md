@@ -248,8 +248,12 @@ arrows, read top to bottom:
 
 - **When** boxes start a chain: `start` (when it's played), `tap` (`on`: a thing's or someone's name; none: any
   tap), `every` (`seconds`).
-- **Someone**: `appear`, `walk` (ways out: `next` once they're there, `off` as they set off), `do`, `say`, `face`.
-  **The world**: `show`, `play`, `lamp`, `time`. **The camera**: `camera`.
+- **Someone**: `appear` (`model`: a glTF character, phase 10), `walk` (ways out: `next` once they're there, `off` as
+  they set off), `do`, `say`, `face` (turn to face); phase 10: `look` (keep looking at `to`; none: ahead again), `reach`
+  (`to`, `hand`), `hold` (pick up a `thing`), `letgo`.
+  **The world**: `show`, `play`, `lamp`, `time`; phase 10: `attach` (a `thing` `to` someone's `bone`; no `to`: off),
+  `aim` (a `thing` keeps facing `to`), `near` (a `thing` keeps near `to`, no farther than `distance`).
+  **The camera**: `camera`.
 - **Wait / choose**: `wait`; `chance` (`percent`) and `night`, ways out `yes` / `no`; `all` (wait for all: `count`
   ways in, `in1`, `in2`…: on once something's come in by each); `end` (`as`: how it ended).
 - A link: `out` (which way out; else the box's first), `in` (which way in; else its first). A box starts once the

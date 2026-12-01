@@ -17,6 +17,7 @@ import { makeLamp } from "./lamp.js";
 import { makeThing } from "./thing.js";
 import { notFound } from "./names.js";
 import { makeCamera, snapshot } from "./camera.js";
+import { groundProbe } from "../characters/rig.js";
 
 const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
 const GLOWS = /shade|bulb|glow|flame/i;   // a lamp's parts that light up with it
@@ -39,6 +40,7 @@ export function createWorld(json, { latitude, sun, sky, loaded, lighting, camera
   const root = s.root, center = s.data.center || { x: 0, z: 0 };
   if (!loaded) { root.position.set(-center.x, 0, -center.z); scene.add(root); }
   const clock = createClock();
+  const ground = groundProbe(root);   // (the floor under someone's feet, under what's dropped: phase 10)
 
   // the sun and the sky: the scene's, until world.time(…) says what time it is
   if (!sun) { sun = new THREE.DirectionalLight(); scene.add(sun, sun.target); }
@@ -208,6 +210,24 @@ export function createWorld(json, { latitude, sun, sky, loaded, lighting, camera
       if (n) return { x: n[0], z: n[1], y: n[2], node: target };
       throw notFound("spot, place, room or thing", target, [...Object.keys(s.spots), ...Object.keys(s.places), ...Object.keys(s.rooms), ...items.map((i) => i.name)]);
     },
+    /**
+     * What someone can look at, reach for, a thing aim at (phase 10): someone (their face), a thing, "camera" (the one
+     * the page draws through), a spot, place or room (a metre over its floor), [x, z, y] (y: none, 1 m) → an Object3D, a
+     * THREE.Vector3 (world) or a function giving one (it follows them). null for nothing.
+     */
+    targetOf(target) {
+      if (target == null || target === "") return null;
+      if (target.isObject3D || target.isVector3 || typeof target === "function") return target;
+      if (target === "camera") return () => { const cam = world.camera?.view ?? camera; return cam ? cam.getWorldPosition(new THREE.Vector3()) : null; };
+      if (typeof target === "object" && target.three) { const x = target; return x.three.root?.isObject3D ? () => x.three.root : x.three; }   // (someone: their body now, after wear())
+      if (Array.isArray(target)) return root.localToWorld(new THREE.Vector3(target[0], target[2] ?? 1, target[1]));
+      if (typeof target === "string" && people.has(target)) { const p = people.get(target); return () => p.three.root; }
+      if (typeof target === "string" && !s.spots[target] && !s.places[target] && !s.rooms[target]) { const o = itemNamed(target) || s.find(target); if (o) return o; }
+      const p = world.pointOf(target);
+      return root.localToWorld(new THREE.Vector3(p.x, (p.y ?? 0) + 1, p.z));
+    },
+    /** The floor under a point (world): world.ground.at(x, y, z, below) → its height, or null */
+    get ground() { return ground; },
     /** The walking network of everything that's here: { nodes: { name: [x, z, y?] }, edges: [[a, b]] } */
     paths() { return { nodes: { ...net.nodes }, edges: net.edges.map((e) => [...e]) }; },
     /** The way from one spot or point of the paths to another, through the edges: [node names], or null if they don't join. */
@@ -380,6 +400,7 @@ export function createWorld(json, { latitude, sun, sky, loaded, lighting, camera
 
     /** One frame: everything moves on by dt seconds. */
     tick(dt) {
+      ground.tick(dt);
       clock.tick(dt);
       sun.intensity = light.sun * (1 - clouds * 0.6);
       sky.intensity = light.sky * (1 - clouds * 0.12);

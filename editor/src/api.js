@@ -60,3 +60,5 @@ export const getLooks = () => fetch("/__looks", { cache: "no-store" }).then(json
 export const saveLook = (id, data) => fetch("/__look", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, data }) }).then(json);
 /** The project's pictures for materials (content/textures/): [{ id, file }]. */
 export const getTextures = () => fetch("/__textures", { cache: "no-store" }).then(json);
+/** The project's glTF characters (content/models/): [{ id, file }] */
+export const getModels = () => fetch("/__models", { cache: "no-store" }).then(json);

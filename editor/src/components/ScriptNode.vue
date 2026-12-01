@@ -24,7 +24,7 @@ const spread = (i, n) => ({ left: `${((i + 1) / (n + 1)) * 100}%` });
 const value = (f) => node.value[f.key] ?? f.default ?? "";
 // (a choice's words: how it's shown)
 const CHOICE = { walk: ":footprints: walking", run: ":rabbit: running", cycle: ":bike: by bike", drive: ":car: by car", open: "opens", close: "closes", toggle: "opens or closes",
-  closeup: "close up", portrait: "a portrait", full: "all of them", wide: "wide" };
+  closeup: "close up", portrait: "a portrait", full: "all of them", wide: "wide", right: "right hand", left: "left hand" };
 async function set(f, v) {
   if (f.kind === "number") return ed.setField(node.value.id, f.key, v === "" ? undefined : Number(v));
   if (f.kind === "bool") return ed.setField(node.value.id, f.key, v);

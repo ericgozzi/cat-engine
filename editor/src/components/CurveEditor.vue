@@ -184,7 +184,7 @@ const setType = (t, side) => { if (picked.value !== null) A.setChannelCurve(prop
 .bar button.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); border-color: transparent; }
 .bar button:disabled { opacity: .45; cursor: default; }
 .plot { position: relative; flex: 1; min-height: 120px; margin: 4px 64px 8px 288px; border: 1px solid var(--line); border-radius: 3px; background: var(--field); touch-action: none; cursor: crosshair; }
-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.plot > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 polyline { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
 polyline.dash { stroke-dasharray: 6 4; opacity: .8; }
 .zero { stroke: var(--line-2); stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
