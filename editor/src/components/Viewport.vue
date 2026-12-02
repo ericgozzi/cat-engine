@@ -13,7 +13,7 @@ import { defaultLook, timelineTime, withCast as castIn, resolveScene, animationL
 import { loadFocus, saveFocus, startIn, pastFocus, cleanFocus } from "../focus.js";
 import { ROAD_KINDS } from "@engine/scene/data.js";
 import { ownedKind, ownedKinds } from "@engine/core/plugins.js";
-import { slotEntries, toolEntry, componentOf } from "../plugins.js";
+import { slotEntries, toolEntry, componentOf, docEntry } from "../plugins.js";
 import { view } from "../viewapi.js";
 import { createOutline } from "@engine/workshops/outline.js";
 import { createViewport } from "../viewport.js";
@@ -43,7 +43,7 @@ const view3 = view;
 watch(() => state.snap, (c) => { vp?.setSnap(c); try { localStorage.setItem("editor-snap", JSON.stringify(c)); } catch {} }, { deep: true });
 const keys = (e) => {
   // (a row just clicked keeps the focus: its keys are the view's still, but Space is the button's)
-  if (e.target.matches?.("input, select, textarea") || (e.key === " " && e.target.matches?.("button")) || state.doc === "move" || state.doc === "script") return;
+  if (e.target.matches?.("input, select, textarea") || (e.key === " " && e.target.matches?.("button")) || docEntry(state.doc)?.view || state.doc === "script") return;   // (a plugin's kind of file with its own view: its own keys)
   if (NUMPAD[e.code]) { e.preventDefault(); vp?.view(NUMPAD[e.code][e.ctrlKey || e.metaKey ? 1 : 0]); return; }
   if (e.code === "Numpad5") { vp?.toggleOrtho(); return; }
   // Numpad 0 (or 0, with no numpad): through the live camera (and back); Ctrl Numpad 0: the picked camera, the main

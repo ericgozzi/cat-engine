@@ -737,9 +737,20 @@ features are completely apart: **the core's API is the only contract** between t
         plugin and keeps them, `world.character` throws that it needs it. `engine.js` still says the plugin's
         functions (the editor uses them) till step 2. Checked: 273 tests (`test/pluginchoice.test.mjs`: the park with
         Characters off), the editor live (people moving in a scene, an Animation file, no errors).
-  - [ ] 2. Its frontend: the Character and Animation kinds of file (the `doc` slot), the Moves view, the curve
-        editor, poses, the wardrobe; people's rows and properties in scenes, the cast's clips; `engine.js` stops
-        saying its functions.
+  - 2. Its frontend:
+    - [x] **2a. The `doc` slot and the Animation kind of file** (2026-12-02): a plugin brings a kind of file (its
+          content folder, its own main view, inspector, outliner and library parts, workspaces, a key on the top bar;
+          hooks for opening, tabs, undo, live registering). The Animation kind is the Characters plugin's: `MovesView`,
+          `CurveEditor`, `MoveProps`, `Dial`, `moves.js` moved into `packages/character/editor` (history kept), the
+          move actions out of the editor's `actions.js`; they reach the editor only through its api (new: `version`,
+          `setProp`, `setBadge`, `fileOf`, `deleteFile`, `engine` (renderer, mover), a frontend's `setup(ed)`). A
+          frontend may import `three` too. With Characters off: no Animation key, an Animation file says it needs the
+          plugin (the view and the inspector), kept as it is. The core still lists the files (by content folder:
+          the browser, thumbnails). Checked live: open one (its view, keys, inspector, library), add a key, undo; off
+          and on.
+    - [ ] 2b. The Character kind of file (the looks, the wardrobe, poses in the view).
+    - [ ] 2c. People in scenes (their rows and properties, the cast in the view and on the timeline, Rehearse);
+          `engine.js` stops saying the plugin's functions.
   - [ ] 3. Loading it only when a scene has people (pages and exports too).
 - [ ] Then the others, one at a time: roads, outdoor, the look, lights, filters, node materials, architecture (the
       order to decide as each starts).

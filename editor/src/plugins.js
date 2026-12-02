@@ -3,7 +3,10 @@
 // (slots.js) and its entries kept here; the editor's frame shows them in their slots. Its components load only when
 // their slot first shows (a project that never opens a panel never downloads it).
 import { reactive, markRaw, defineAsyncComponent } from "vue";
-import { state, change, select, picked, status, open } from "./store.js";
+import { state, change, select, picked, status, open, docKinds, moveFile, deleteMove } from "./store.js";
+import { createRenderer } from "@engine/core/renderer.js";
+import { createMover } from "@engine/workshops/edit3d.js";
+import { badgeText } from "@engine/core/badge.js";
 import { view } from "./viewapi.js";
 import { PANELS } from "./panels.js";
 import { WORKSPACES } from "./workspaces.js";
@@ -35,6 +38,16 @@ export const editorApi = Object.freeze({
   useTool: (id) => { state.draft = null; state.tool = id || null; },
   /** what the tool in use has drawn so far: [[x, z]…] (point by point), or null */
   get draft() { return Array.isArray(state.draft) ? state.draft : null; },
+  /** goes up at every change of the file (to read it again in a computed) */
+  get version() { return state.version; },
+  /** the open file's own settings: a top-level one (undefined: out), its badge */
+  setProp: (key, value) => A.setSceneProp(key, value),
+  setBadge: (badge) => A.setBadge(badge),
+  /** a file of a content folder ("moves"…) by its id; one deleted (its kind: "move"…) */
+  fileOf: (kind, id) => (kind === "moves" ? moveFile(id) : `${state.config?.content?.[kind]}/${id}.json`),
+  deleteFile: (kind, id) => (kind === "move" ? deleteMove(id) : Promise.reject(new Error(`deleting a ${kind} isn't the api's yet`))),
+  /** the engine's view tools, for a kind of file's own view (a renderer; the move-and-turn handles) */
+  engine: Object.freeze({ createRenderer, createMover, badgeText }),
 });
 
 export const reg = reactive({ plugins: [], entries: [], problems: [], on: null });   // (on: the ids in use; null: all)
@@ -46,6 +59,8 @@ export const CATALOG = Object.entries(import.meta.glob("../../packages/*/package
   .map(({ path, pkg }) => { const c = pkg.catEngine, id = path.split("/").at(-2); return { id, label: c.label || id, icon: c.icon || "puzzle", about: c.about || pkg.description || "", engine: !!c.engine, editor: !!c.editor }; })
   .sort((a, b) => a.label.localeCompare(b.label));
 export const isOn = (id) => !reg.on || reg.on.includes(id);
+/** A plugin's name, as its package says it ("Characters"). */
+export const pluginLabel = (id) => CATALOG.find((p) => p.id === id)?.label || id;
 /** The project's choice, in force: the engine's (what scenes build) and the editor's (what its slots show). */
 export function applyPluginChoice(list) {
   reg.on = Array.isArray(list) ? [...list] : null;
@@ -77,10 +92,15 @@ export function registerEditorPlugin(p) {
   if (problems.length) { reg.problems.push({ plugin: p?.id ?? "?", problems }); console.warn(`plugin ${p?.id}: ${problems.join("; ")}`); return false; }
   const entries = entriesOf(p);
   reg.plugins.push({ id: p.id, label: p.label || p.id });
+  p.setup?.(editorApi);   // (its modules that aren't components get the editor's api: docs/plugins.md)
   reg.entries.push(...entries.map((x) => markRaw(x)));
   // the panels and workspaces join the editor's own tables (they're looked up by id everywhere)
   for (const { slot, plugin, entry: e } of entries) {
     if (slot === "panel") PANELS[e.id] = { title: e.title, icon: e.icon, home: e.home || "right", for: (d) => isOn(plugin) && (!e.docs || e.docs.includes(d)), plugin, entry: e };
+    if (slot === "doc") {   // (a kind of file: its folder, so a file there opens as it; its workspaces)
+      docKinds.push({ id: e.id, folder: e.folder, plugin, entry: e });
+      WORKSPACES[e.id] = (e.workspaces || [{ id: e.id, label: e.label, icon: e.icon }]).map((w) => ({ ...w, set: w.set || {}, plugin, get off() { return !isOn(plugin); } }));
+    }
     if (slot === "workspace") WORKSPACES[e.doc] = placeAmong(WORKSPACES[e.doc] || [], [{ id: e.id, label: e.label, icon: e.icon, tip: e.tip || e.label, set: e.set || {}, after: e.after, before: e.before, plugin, get off() { return !isOn(plugin); } }]);
   }
   return true;
@@ -94,6 +114,11 @@ export const menuEntries = (menu) => slotEntries("menu", (e) => menu === "search
 export async function runEntry(x) {
   try { await x.entry.run(editorApi); } catch (err) { status(`${x.plugin}: ${err.message}`, false); console.error(err); }
 }
+/** A plugin's kind of file by its id ("move"), in use, or null; known: on or off (a file of it with its plugin off). */
+export const docEntry = (id) => reg.entries.find((x) => x.slot === "doc" && x.entry.id === id && isOn(x.plugin))?.entry || null;
+export const docKnown = (id) => reg.entries.find((x) => x.slot === "doc" && x.entry.id === id) || null;
+/** The plugins' kinds of file in use: [entry]. */
+export const docEntries = () => reg.entries.filter((x) => x.slot === "doc" && isOn(x.plugin)).map((x) => x.entry);
 /** A plugin's tool by its id (state.tool), or null. */
 export const toolEntry = (id) => (id ? reg.entries.find((x) => x.slot === "tool" && x.entry.id === id && isOn(x.plugin))?.entry || null : null);
 /** The inspector's part for what's picked (a plugin's kinds), or null. */

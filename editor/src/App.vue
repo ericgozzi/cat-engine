@@ -10,13 +10,13 @@
 import { computed, ref, reactive, watch, onMounted, onBeforeUnmount } from "vue";
 import { state, start, undo, redo, cycleTab, select, pickMany, picked, hidePicked, hideOthers, showAll } from "./store.js";
 import { view } from "./viewapi.js";
-import { slotEntries, componentOf, toolEntry } from "./plugins.js";
+import { slotEntries, componentOf, toolEntry, docEntry, docKnown, pluginLabel } from "./plugins.js";
+const docPart = computed(() => docEntry(state.doc));   // (a plugin's kind of file: its own view, docs/plugins.md)
 import { mirrorPart, editMesh, setEmode, meshOp, parentPicked, unparentPicked, finishShape, copyTlKeys, pasteTlKeys, hasKeyClip } from "./actions.js";
 import { COPY, REMOVE, copyPicked, copyAndMove, removePicked, addItems, allCommands, keyPicked, contextItems } from "./commands.js";
 import TopBar from "./components/TopBar.vue";
 import WorkspaceBar from "./components/WorkspaceBar.vue";
 import Viewport from "./components/Viewport.vue";
-import MovesView from "./components/MovesView.vue";
 import DockStack from "./components/DockStack.vue";
 import PanelWindow from "./components/PanelWindow.vue";
 import { stacksOf, layout, windows, drag, setSize, unsize, resetAll, panelItems, titleOf } from "./panels.js";
@@ -120,8 +120,8 @@ function keys(e) {
   const mod = e.ctrlKey || e.metaKey;
   if (e.key === "F3" || ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K" || (e.shiftKey && (e.key === "p" || e.key === "P"))))) { e.preventDefault(); openSearch(); return; }   // (F3, Ctrl K, Ctrl Shift P)
   if (state.doc === "script" && !mod) return;   // (a script: its page has the keys; Ctrl Z / Ctrl Y still undo and redo)
-  if (!mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "a" && state.doc !== "move") { e.preventDefault(); openAdd(); return; }
-  if (!mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "c" && state.doc !== "move") { e.preventDefault(); view.vp?.cursorHome(); return; }
+  if (!mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "a" && !docPart.value?.view) { e.preventDefault(); openAdd(); return; }
+  if (!mod && e.shiftKey && !e.altKey && e.key.toLowerCase() === "c" && !docPart.value?.view) { e.preventDefault(); view.vp?.cursorHome(); return; }
   if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
   else if (mod && (e.key.toLowerCase() === "y" || (e.key.toLowerCase() === "z" && e.shiftKey))) { e.preventDefault(); redo(); }
   else if (mod && e.key.toLowerCase() === "d" && COPY[state.sel?.kind]) { e.preventDefault(); copyPicked(); }
@@ -129,9 +129,9 @@ function keys(e) {
   else if (mod && !e.shiftKey && e.key.toLowerCase() === "c" && state.sel?.kind === "tkey") { e.preventDefault(); copyTlKeys(picked().filter((p) => p.kind === "tkey")); }
   else if (mod && !e.shiftKey && e.key.toLowerCase() === "v" && hasKeyClip() && (state.doc === "scene" || state.doc === "asset")) { e.preventDefault(); pasteTlKeys(state.tl.t); }
   // Ctrl P: what's picked onto the active one (picked last); Alt P: off what it's on
-  else if (mod && !e.altKey && e.key.toLowerCase() === "p" && state.doc !== "move") { e.preventDefault(); parentPicked(state.multi, state.sel); }
-  else if (!mod && e.altKey && e.key.toLowerCase() === "p" && state.doc !== "move") { e.preventDefault(); unparentPicked(picked()); }
-  else if (!mod && e.shiftKey && e.key.toLowerCase() === "d" && COPY[state.sel?.kind] && state.doc !== "move") { e.preventDefault(); copyAndMove(); }
+  else if (mod && !e.altKey && e.key.toLowerCase() === "p" && !docPart.value?.view) { e.preventDefault(); parentPicked(state.multi, state.sel); }
+  else if (!mod && e.altKey && e.key.toLowerCase() === "p" && !docPart.value?.view) { e.preventDefault(); unparentPicked(picked()); }
+  else if (!mod && e.shiftKey && e.key.toLowerCase() === "d" && COPY[state.sel?.kind] && !docPart.value?.view) { e.preventDefault(); copyAndMove(); }
   else if (!mod && !e.shiftKey && e.key.toLowerCase() === "a" && (state.doc === "scene" || state.doc === "asset") && state.mode === "things" && view.vp) {
     e.preventDefault();
     if (e.altKey) select(null); else pickMany(view.vp.everything());
@@ -170,7 +170,8 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
     <!-- (an animation: its view in the view's place, for its keys and curves) -->
     <!-- (a script: its page takes all of the work's space: its list and boxes, the graph, its code) -->
     <ScriptView v-if="state.doc === 'script'" :key="state.file" class="view module" />
-    <MovesView v-else-if="state.doc === 'move'" class="view module" data-view />
+    <component :is="componentOf(docPart, 'view')" v-else-if="docPart?.view" :key="state.doc" class="view module" data-view />
+    <div v-else-if="docKnown(state.doc)" class="view module needs" data-view><p><Icon name="puzzle" :size="18" /> This kind of file needs the {{ pluginLabel(docKnown(state.doc).plugin) }} plugin, off in this project (Settings → Plugins).</p></div>
     <div v-if="left.length" class="gutter cols" :style="{ left: `${sz.left + 6}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('left', $event)" @dblclick="unsize('left')" />
     <div v-if="right.length" class="gutter cols" :style="{ right: `${sz.right + 6}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('right', $event)" @dblclick="unsize('right')" />
     <div v-if="bottom.length" class="gutter rows" :style="{ left: `${left.length ? sz.left + 16 : 8}px`, right: `${right.length ? sz.right + 16 : 8}px`, bottom: `${sz.bottom + 36}px` }" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resize('bottom', $event)" @dblclick="unsize('bottom')" />
@@ -239,4 +240,7 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
 .dropzone { position: fixed; z-index: 60; pointer-events: none; border-radius: var(--radius); background: color-mix(in srgb, var(--active) 18%, transparent); box-shadow: inset 0 0 0 2px var(--active); transition: all .08s; }
 .dragchip { position: fixed; z-index: 61; pointer-events: none; padding: 4px 9px; border-radius: 7px; background: var(--float, var(--panel)); color: var(--ink); box-shadow: var(--module-shadow), var(--shadow, none); font-weight: 600; white-space: nowrap; }
 .dragchip small { font-weight: 400; color: var(--ink-2); }
+/* a plugin's kind of file with its plugin off: what it needs, in the middle */
+.needs { display: grid; place-items: center; color: var(--ink-2); font-size: 13px; }
+.needs p { display: flex; gap: 8px; align-items: center; max-width: 420px; text-align: center; }
 </style>

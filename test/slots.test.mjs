@@ -21,7 +21,7 @@ test("a big one: a kind of file, a workspace, a panel, inspector parts, a tool, 
   const p = {
     id: "character",
     contributes: {
-      doc: { id: "character", label: "Character", icon: "cat", view: lazy },
+      doc: { id: "character", label: "Character", icon: "cat", folder: "characters", view: lazy },
       workspace: [{ doc: "scene", id: "rig", label: "Rig", icon: "bone", after: "animate" }],
       panel: [{ id: "pose", title: "Pose", icon: "person-standing", component: lazy, home: "right" }],
       inspector: [{ kinds: ["bone", "ik"], component: lazy }, { rail: { id: "rig", icon: "bone", title: "The rig" }, component: lazy }],

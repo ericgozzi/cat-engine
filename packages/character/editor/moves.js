@@ -6,16 +6,18 @@
 // shown: every joint's number as they show it now (the playhead, live.work): what the panels read, so a ring dragged
 // on them, a slider, a point on the curve or the playhead running are the same numbers everywhere.
 import { reactive, shallowReactive, computed } from "vue";
-import { playMove, basePose, channelOf, CHANNELS } from "@engine/index.js";
-import { state, clone } from "./store.js";
+import { playMove, basePose, channelOf } from "../lib/character.js";
+import { CHANNELS } from "../lib/engine.js";
+import { ed } from "./ed.js";
+const clone = (x) => JSON.parse(JSON.stringify(x));
 
 export const M = reactive({ key: null, joint: null, t: 0, playing: true, speed: 1, animal: "cat", now: 0 });
 export const live = shallowReactive({ work: null });
 
 // the file's version, its keys in time order (a fresh object per change: the player keeps its tracks per object)
 const saved = computed(() => {
-  if (state.doc !== "move" || !state.scene?.keys) return null;
-  const mv = clone(state.scene);
+  if (ed.doc !== "move" || !ed.scene?.keys) return null;
+  const mv = clone(ed.scene);
   mv.keys.sort((a, b) => a.at - b.at);
   return mv;
 });
@@ -31,7 +33,7 @@ export const shown = computed(() => {
 /** A working copy of the file with joints set at time `at` (in the key there, or a new one): [name, j (a pair: 0 their
  * right, 1 their left; else −1), value], to show live. */
 export function draftAt(at, sets) {
-  const work = clone(state.scene);
+  const work = clone(ed.scene);
   let k = work.keys.find((x) => Math.abs(x.at - at) < 0.005);
   if (!k) work.keys.push((k = { at }));
   work.keys.sort((a, b) => a.at - b.at);

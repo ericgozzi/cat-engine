@@ -3,7 +3,7 @@
 // the side, as the arm moves: 0 down, 90 ahead (to the right), 180 up, −90 back; past 180 it goes on at −179 (the
 // short way, never back round). input: while dragged (shown at once); change: let go (saved).
 import { ref } from "vue";
-import { wrapAngle } from "@engine/core/skeleton.js";
+import { wrapAngle } from "../lib/engine.js";
 const props = defineProps({ value: { type: Number, default: 0 }, step: { type: Number, default: 1 } });
 const emit = defineEmits(["input", "change"]);
 const el = ref(null);

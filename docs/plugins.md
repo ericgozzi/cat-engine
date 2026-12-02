@@ -10,8 +10,8 @@ already asks and gives.
    which `loadScene` and `validateScene` load, so pages, the editor and the tests all have them.
 2. **A plugin imports nothing of the engine.** Its engine part imports only `three` (one copy: a peer dependency, as a
    frontend's `vue`; decided 2026-12-02) and its own files, and gets what it may use of the engine handed to it; its
-   frontend imports only `vue`, `catuix` and `@cat-engine/editor-api`. So a plugin can't reach into the core's
-   insides (nor the editor's), nor into another plugin's.
+   frontend imports only `vue`, `catuix`, `three` and `@cat-engine/editor-api` (and its own package's files). So a plugin
+   can't reach into the core's insides (nor the editor's), nor into another plugin's.
 3. **Plugins don't know about each other.** Something two features share (a railing: the fences, the stairs, the
    terraces) is a building block of the core's (`kit.railingAlong`), not one plugin's.
 4. **A field is one plugin's.** Two plugins can't both have `fences`.
@@ -188,7 +188,7 @@ export default { id: "screenshot", contributes: { menu: [{ in: "top-bar", label:
 
 | Slot | What it is | Needs | Shown |
 |---|---|---|---|
-| `doc` | a kind of file: a tab on top, its own view and workspaces (Scene, Character, World, Material) | `id`, `label`, `icon`, `view` | to come |
+| `doc` | a kind of file: a key on the top bar, its own main view, inspector, outliner and library parts, workspaces (Animation, Character…) | `id`, `label`, `icon`, `folder` (its content folder: a file there is one), `view`; `inspector`, `outliner`, `library` (components), `workspaces`, `tip`, `first(ed)` (the file the top bar's key opens), hooks: `opened()`, `tabState: { get, set }` (kept per tab), `fix(scene)` (after an undo), `live(data)` (registered as it's edited) | yes |
 | `workspace` | a mode of a kind of file: Layout, Plan, Lights, Animate, Look | `doc`, `id`, `label`, `icon`; `tip`, `set`, `after` / `before` | yes |
 | `panel` | a panel in any dock (left, right, under the view), that can go in a window of its own: Timeline, Nodes | `id`, `title`, `icon`, `component`; `home`, `docs` | yes |
 | `inspector` | a key on the inspector's rail (as Sun & sky's), and/or its part for a kind that's picked | `component`, and `rail: { id, icon, title }` or `kinds` | yes |
@@ -223,6 +223,14 @@ The one thing of the editor a plugin's component imports. `useEditor()` in a com
 | `ed.add(kind, item, what)` | a new thing of a kind the plugin owns (its field's items), on the floor in view → its index |
 | `ed.floors`, `ed.moveToFloor(sel, id)` | the file's floors (`[{ id, label, ground }]`); something onto another floor |
 | `ed.useTool(id)`, `ed.draft` | a tool of the view in use (a plugin's: its id); what it has drawn so far |
+| `ed.version` | goes up at every change of the file (to read it again in a computed) |
+| `ed.setProp(key, value)`, `ed.setBadge(badge)` | the open file's own settings, its badge (one undo step) |
+| `ed.fileOf(folder, id)`, `ed.deleteFile(kind, id)` | a file of a content folder by its id; one deleted |
+| `ed.engine` | the engine's view tools for a kind of file's own view: `createRenderer`, `createMover` (the move-and-turn handles), `badgeText` |
+
+A frontend's modules that aren't components get the same api with **`setup(ed)`** (the plugin's `editor/index.js`:
+`setup: (ed) => …`, called when the editor registers it). The editor's own `<Badge>` and `<BadgeField>` are there for a
+plugin's components, as catUIX's are.
 
 A frontend may also import its own package's files, its engine part too (fences' take their kinds from it).
 
@@ -240,7 +248,7 @@ panels and workspaces join the editor's own tables, the rest is read where each 
 | Plugin | Package | Engine part | Frontend |
 |---|---|---|---|
 | Scene stats | [packages/scene-stats](../packages/scene-stats) | none | one button by Rehearse: what the scene holds (the smallest plugin: an example to start one from) |
-| Characters | [packages/character](../packages/character) | the `people` service (people living in scenes, the cast, `world.character`) | not yet: the Character and Animation files, the Moves view, poses, people's rows are still the editor's |
+| Characters | [packages/character](../packages/character) | the `people` service (people living in scenes, the cast, `world.character`) | [editor/](../packages/character/editor): the **Animation** kind of file (its view, keys and curves, inspector, outliner and library parts). Not yet: the Character kind, people in scenes |
 | Fences | [packages/fences](../packages/fences) | `fences` (its items: `fence`) | [editor/](../packages/fences/editor): the fence tool (its hint: the kind), Shift A, its rows in the outliner (the Plan's), its part of the inspector |
 
 ## To come

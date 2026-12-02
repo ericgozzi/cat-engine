@@ -4,7 +4,7 @@
 // or a place. A material, a character, an animation or an asset being edited: theirs.
 // Nothing picked: the scene's own settings. Down the side, tabs: what's picked, and the file's own (the scene, the
 // asset…), to see while something is picked.
-import { slotEntries, inspectorFor, componentOf } from "../plugins.js";
+import { slotEntries, inspectorFor, componentOf, docEntry, docKnown, pluginLabel } from "../plugins.js";
 import { computed, ref, watch, onMounted, onBeforeUnmount } from "vue";
 import { plainLabel } from "../icons.js";
 import { foldable } from "../folds.js";
@@ -27,7 +27,6 @@ import GroundProps from "./GroundProps.vue";
 import RouteProps from "./RouteProps.vue";
 import NodeProps from "./NodeProps.vue";
 import MeshProps from "./MeshProps.vue";
-import MoveProps from "./MoveProps.vue";
 import TimelineProps from "./TimelineProps.vue";
 import MaterialProps from "./MaterialProps.vue";
 import MaterialPick from "./MaterialPick.vue";
@@ -40,7 +39,9 @@ const propTab = ref("picked");
 // (the plugins' parts: a rail key each, docs/plugins.md; and for a kind of their own that's picked)
 const railEntries = computed(() => slotEntries("inspector", (e) => !!e.rail));
 const railNow = computed(() => railEntries.value.find((x) => propTab.value === `plugin:${x.entry.rail.id}`) || null);
-const pickedPart = computed(() => inspectorFor(state.sel?.kind));   // the rail's key down: "picked" | "doc" (the file's own) | "sky" (a scene's sun and sky: its screen, sky, fog, night) | "render" (its shadows, lamps, quality) | "library"
+const pickedPart = computed(() => inspectorFor(state.sel?.kind));
+const docPart = computed(() => docEntry(state.doc));   // (a plugin's kind of file: its inspector)
+const docOff = computed(() => (!docPart.value && docKnown(state.doc)) || null);   // (…with its plugin off)   // the rail's key down: "picked" | "doc" (the file's own) | "sky" (a scene's sun and sky: its screen, sky, fog, night) | "render" (its shadows, lamps, quality) | "library"
 // (the Look workspace: the Sun & sky key on its Sky focus; leaving it: back to what's picked)
 watch(() => state.look && state.doc === "scene", (on) => { if (on) { state.skyFocus = "sky"; if (!isShown("sky")) propTab.value = "sky"; } else if (propTab.value === "sky") propTab.value = "picked"; }, { immediate: true });
 // (something picked: shown, unless the library is open: placing one picks it, and the library stays)
@@ -250,7 +251,9 @@ onBeforeUnmount(() => unfold?.());
     <RenderPanel v-else-if="propTab === 'render' && state.doc === 'scene'" class="lib" />
     <div v-show="!railNow && propTab !== 'library' && !(['sky', 'render'].includes(propTab) && state.doc === 'scene')" ref="bodyEl" class="body">
     <!-- :earth: ground mode: the ground -->
-    <GroundProps v-if="state.doc === 'scene' && state.mode === 'ground' && !sel" />
+    <!-- a plugin's kind of file with its plugin off: nothing to change here (not a scene's settings) -->
+    <p v-if="docOff" class="hint pad"><Icon name="puzzle" /> This {{ docOff.entry.label.toLowerCase() }} needs the {{ pluginLabel(docOff.plugin) }} plugin, off in this project: it's kept as it is (Settings → Plugins).</p>
+    <GroundProps v-else-if="state.doc === 'scene' && state.mode === 'ground' && !sel" />
     <!-- a placed thing -->
     <template v-else-if="item">
       <h2><Badge :of="asset" kind="asset" /> {{ item.name || item.asset }}</h2>
@@ -539,7 +542,7 @@ onBeforeUnmount(() => unfold?.());
     <component :is="componentOf(pickedPart.entry)" v-else-if="pickedPart" :key="pickedPart.plugin + sel.kind" />
 
     <!-- an animation -->
-    <MoveProps v-else-if="state.doc === 'move' && state.scene" />
+    <component :is="componentOf(docPart, 'inspector')" v-else-if="docPart?.inspector && state.scene" :key="state.doc" />
 
     <!-- a material -->
     <MaterialProps v-else-if="state.doc === 'material' && state.scene" />

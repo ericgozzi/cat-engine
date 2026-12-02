@@ -10,7 +10,6 @@ import { register, LIBRARY_BY_ID, MATERIALS, MOVE_LIST, MOVES } from "@engine/re
 import { defaultAnimation, STILL } from "@engine/scene/animations.js";
 import { camerasOf } from "@engine/scene/lighting.js";
 import { badgeOf, upgradeBadge } from "@engine/core/badge.js";
-import { M } from "./moves.js";
 import { view } from "./viewapi.js";
 import { savedShape } from "./camshapes.js";
 import { defaultWorkspace, applyWorkspace } from "./workspaces.js";
@@ -119,6 +118,10 @@ export async function start() {
   if (first) await open(first.file);
 }
 // (yours, or the starter pack's)
+// the plugins' kinds of file (plugins.js puts them here: docs/plugins.md, the doc slot): a file in one's folder is one
+export const docKinds = [];
+const docKindAt = (file) => docKinds.find((k) => inFolder(k.folder, file))?.id || null;
+const docHooks = (doc) => docKinds.find((k) => k.id === doc)?.entry || null;
 const inFolder = (kind, file) => [state.config?.content?.[kind], state.config?.starter?.[kind]].some((d) => d && file.startsWith(`${d}/`));
 /** Every file of the editor's lists (scenes, assets, …): { file, layer, … } by its file. */
 export const fileInfo = (file) => [state.scenes, state.assets, state.materials, state.characters, state.moves].flat().find((x) => x.file === file) || null;
@@ -137,7 +140,7 @@ function toLibrary() {
   if (state.doc === "asset") register({ assets: [clone(d)] });
   if (state.doc === "material") register({ materials: [clone(d)] });
   if (state.doc === "character") register({ characters: [clone(d)], ...(isCast(d.id) ? { cast: { [d.id]: { look: clone(d.look || {}), ...(d.book ? { book: d.book } : {}) } } } : {}) });
-  if (state.doc === "move") register({ moves: [{ ...clone(d), keys: [...(d.keys || [])].map(clone).sort((a, b) => a.at - b.at) }] });
+  docHooks(state.doc)?.live?.(clone(d));   // (a plugin's kind of file: registered as it is now, so what shows it follows)
 }
 /** A new asset or character (a file of its own, listed in its folder's index.js), opened. badge: { emoji } | { icon } | none. */
 export async function newItem(kind, id, badge, label) {
@@ -214,7 +217,7 @@ const tabLabel = (file) => file.split("/").pop().replace(/\.(json|js)$/, "");
 function tabFor(file) {
   const info = fileInfo(file) || state.scripts.find((x) => x.file === file), id = info?.id;
   const known = info?.data || LIBRARY_BY_ID[id] || MATERIALS[id] || MOVES[id] || info || {};
-  const doc = inFolder("scripts", file) ? "script" : inFolder("assets", file) ? "asset" : inFolder("materials", file) ? "material" : inFolder("characters", file) ? "character" : inFolder("moves", file) ? "move" : "scene";
+  const doc = inFolder("scripts", file) ? "script" : inFolder("assets", file) ? "asset" : inFolder("materials", file) ? "material" : inFolder("characters", file) ? "character" : docKindAt(file) || "scene";
   return { file, doc, label: known.label || id || tabLabel(file), badge: badgeOf(known), snap: null };
 }
 /** The tab in front, put away: everything it was showing, and where the camera was. */
@@ -225,7 +228,7 @@ function putAway() {
   for (const k of PER_TAB) fields[k] = state[k];
   t.label = state.scene?.label || state.scene?.id || t.label;
   t.badge = state.scene ? badgeOf(state.scene) : t.badge;
-  t.snap = markRaw({ fields, U: U.slice(), R: R.slice(), lastSaved, M: { key: M.key, t: M.t }, cam: view.vp?.cameraPose?.() || null });
+  t.snap = markRaw({ fields, U: U.slice(), R: R.slice(), lastSaved, kind: docHooks(state.doc)?.tabState?.get(), cam: view.vp?.cameraPose?.() || null });
 }
 /** A tab put away, in front again (its file read again if it changed meanwhile). */
 async function bringBack(t) {
@@ -233,7 +236,7 @@ async function bringBack(t) {
   for (const k of PER_TAB) state[k] = fields[k];
   U.length = 0; U.push(...t.snap.U); R.length = 0; R.push(...t.snap.R);
   lastSaved = t.snap.lastSaved;
-  M.key = t.snap.M.key; M.t = t.snap.M.t;
+  docHooks(state.doc)?.tabState?.set(t.snap.kind);   // (a plugin's kind of file: where it was)
   t.snap = null;
   if (state.doc !== "script") {
     const disk = await api.readFile(state.file).catch(() => null);
@@ -313,12 +316,12 @@ async function load(file) {
   const script = inFolder("scripts", file), code = script && file.endsWith(".js");
   const json = code ? { id: file.split("/").pop().replace(/\.js$/, ""), code: await api.readText(file) } : await api.readFile(file);
   state.file = file;
-  state.doc = script ? "script" : inFolder("assets", file) ? "asset" : inFolder("materials", file) ? "material" : inFolder("characters", file) ? "character" : inFolder("moves", file) ? "move" : "scene";
+  state.doc = script ? "script" : inFolder("assets", file) ? "asset" : inFolder("materials", file) ? "material" : inFolder("characters", file) ? "character" : docKindAt(file) || "scene";
   state.scene = json;
   state.mode = "things";
   state.playing = state.doc === "character";   // (someone: shown alive)
   state.mesh = null;
-  M.key = null; M.t = 0; M.playing = true;
+  docHooks(state.doc)?.opened?.();   // (a plugin's kind of file: from its start)
   state.tl.t = 0;
   state.anim = state.doc === "asset" && defaultAnimation(json) !== STILL ? defaultAnimation(json) : null;
   if (state.doc === "asset") state.bottom = state.anim ? "timeline" : "library";
@@ -452,7 +455,7 @@ async function onFileChanged({ file, error }) {
 
 // is what's picked still in the scene (after an undo, or a change on disk)?
 function stillThere(sel, s) {
-  if (state.doc === "move" && M.key !== null && !s.keys?.[M.key]) M.key = null;   // (an animation's key: undone)
+  docHooks(state.doc)?.fix?.(s);   // (a plugin's kind of file: what it had picked, still there?)
   if (!sel) return true;
   if (sel.kind === "item") return !!s.layout?.[sel.i];
   if (sel.kind === "part") return !!s.parts?.[sel.i];

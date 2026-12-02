@@ -8,7 +8,8 @@
     "label": "Characters",
     "icon": "cat",
     "about": "People and animals: their rig, poses and moves, walking their routes, models and the wardrobe. Off: the people in a scene stay in its file, not drawn; world.character says it needs it.",
-    "engine": "./index.js"
+    "engine": "./index.js",
+    "editor": "./editor/index.js"
   },
   "exports": {
     ".": "./index.js",
@@ -17,6 +18,7 @@
   "files": [
     "index.js",
     "lib",
+    "editor",
     "README.md"
   ],
   "sideEffects": false,

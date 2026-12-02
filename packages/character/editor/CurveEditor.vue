@@ -6,10 +6,12 @@
 // let go: saved. Live with the rest: a ring or a slider being dragged shows here at once, a point dragged here moves
 // them at once, and its number at the playhead is in the bar.
 import { computed, ref } from "vue";
-import { state } from "../store.js";
-import { M, live, shown } from "../moves.js";
-import * as A from "../actions.js";
-import { playMove, basePose, channelOf, CHANNELS, curveOf, curveIn, handleOf } from "@engine/index.js";
+import { useEditor } from "@cat-engine/editor-api";
+import { M, live, shown } from "./moves.js";
+import * as A from "./actions.js";
+import { playMove, basePose, channelOf, curveOf, curveIn, handleOf } from "../lib/character.js";
+import { CHANNELS } from "../lib/engine.js";
+const state = useEditor();   // (the file: state.scene)
 
 const props = defineProps({ name: { type: String, required: true }, color: { type: String, default: "#24459A" }, head: { type: Number, default: 0 } });
 const emit = defineEmits(["seek"]);

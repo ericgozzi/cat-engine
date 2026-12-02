@@ -25,7 +25,6 @@ export const WORKSPACES = reactive({   // (reactive: a plugin's workspaces join 
     { id: "nodes", label: "Nodes", icon: "workflow", tip: "Its graph: boxes joined left to right into its Output (noise, gradients, time, maths…), under its preview", set: { bottom: "nodes" } },
   ],
   character: [{ id: "character", label: "Character", icon: "cat", tip: "Their look: animal, clothes, colours; in a pose", set: {} }],
-  move: [{ id: "move", label: "Animation", icon: "person", tip: "Its keys and curves", set: {} }],
   script: [{ id: "script", label: "Script", icon: "script", tip: "Its boxes and arrows, or its code", set: {} }],
 });
 

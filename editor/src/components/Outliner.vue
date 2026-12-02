@@ -10,7 +10,7 @@
 // :lightbulb: Lights (lights mode first): the sun, the sky, its own lights, the lamps of placed things and its own light parts,
 // each with a :lightbulb: to switch it off in the view (Ctrl-click: only it on; not saved).
 const ARCH_LIST = [["columns", "column", "landmark", "column"], ["beams", "beam", "minus", "beam"], ["terraces", "terrace", "rectangle", "terrace"], ["pools", "pool", "pool", "pool"], ["beds", "bed", "flower", "garden bed"]];
-import { slotEntries } from "../plugins.js";
+import { slotEntries, docEntry, componentOf } from "../plugins.js";
 import { removeDim } from "../actions.js";
 import { stairsRise, stairsSteps, roadKind, roomPoints, polygonArea } from "@engine/scene/data.js";
 import { computed, ref } from "vue";
@@ -19,7 +19,6 @@ import { view } from "../viewapi.js";
 import { LIBRARY_BY_ID, resolveScene } from "@engine/index.js";
 import { floorsOf, addFloor, wallLength, addGroup, addRoute, addCamera, addLight, addLightAt, CAST_ROUTES, CHAR_POSES, isMark, parentPicked, unparentPicked } from "../actions.js";
 import { camerasOf, mainCamera, CHANNELS, lightType, LIGHT_DEFAULTS } from "@engine/index.js";
-import { M } from "../moves.js";
 import Eye from "./Eye.vue";
 import { badgeOf } from "@engine/core/badge.js";
 
@@ -97,6 +96,7 @@ const routes = computed(() => {
 const rowMenu = (e, sel) => { if (!isPicked(sel)) select(sel); view.menu?.({ x: e.clientX, y: e.clientY }); };
 const isSel = (kind, key) => picked().some((p) => p.kind === kind && (p.i === key || p.name === key));   // (the active one and the others picked with it)
 // a wall or a room: picked in walls mode
+const docPart = computed(() => docEntry(state.doc));
 const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel)); };
 // (the plugins' outliner sections under the plan: each with the rows its scene has, none: not there)
 const planSections = computed(() => (state.version, slotEntries("outliner", (e) => (e.under || "plan") === "plan").map((x) => ({ ...x, rows: (state.scene && x.entry.rows(state.scene)) || [] })).filter((x) => x.rows.length)));
@@ -231,13 +231,8 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
       <button v-for="(p, id) in CHAR_POSES" :key="id" class="row" :class="{ on: state.charPose === id }" @click="state.charPose = id"><Label :text="p.label" /></button>
     </template>
 
-    <!-- an animation: its keys -->
-    <template v-if="state.doc === 'move'">
-      <h2>Keys · {{ (s.keys || []).length }}</h2>
-      <button v-for="(k, i) in s.keys || []" :key="i" class="row" :class="{ on: M.key === i }" @click="M.playing = false; M.key = i">
-        <span class="ic"><Icon name="diamond" /></span> key {{ i + 1 }} <small>{{ k.at }} s · {{ Object.keys(k).filter((n) => CHANNELS[n]).length }} joints</small>
-      </button>
-    </template>
+    <!-- a plugin's kind of file: its part of the outliner (an animation: its keys) -->
+    <component :is="componentOf(docPart, 'outliner')" v-if="docPart?.outliner" :key="state.doc" />
 
     <template v-if="state.doc === 'scene' || state.doc === 'asset'">
       <!-- :building: the floors: which one to work on, which ones are shown -->

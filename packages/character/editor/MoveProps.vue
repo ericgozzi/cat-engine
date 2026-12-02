@@ -7,12 +7,15 @@
 // follow a ring dragged on them; a slider or a dial shows at once while dragged, saved when let go; with no key
 // picked, a number set makes a key of that joint where the playhead is.
 import { computed, reactive } from "vue";
-import { state, deleteMove, status } from "../store.js";
-import { M, live, shown, draftAt } from "../moves.js";
-import * as A from "../actions.js";
+import { useEditor } from "@cat-engine/editor-api";
+import { M, live, shown, draftAt } from "./moves.js";
+import * as A from "./actions.js";
 import Dial from "./Dial.vue";
-import BadgeField from "./BadgeField.vue";
-import { CHANNELS, SKELETONS, ANIMALS, HOLDS } from "@engine/index.js";
+import { HOLDS } from "../lib/character.js";
+import { CHANNELS, SKELETONS, ANIMALS } from "../lib/engine.js";
+// (the editor, through its api: the file (state.scene), deleting it, the status line; <BadgeField> is the editor's)
+const state = useEditor();
+const deleteMove = (id) => state.deleteFile("move", id), status = (text, ok) => state.status(text, ok);
 
 const mv = computed(() => state.scene);
 const key = computed(() => (M.key === null ? null : mv.value.keys[M.key] || null));

@@ -3,6 +3,7 @@
 // goes (Esc stops); the materials: pick one, then click parts to make them of it (Esc stops). A material, a character,
 // an animation open: the others of their kind (click one to open it), the wardrobe (click: they wear it).
 // Each thing on a little screen; the keys at the top show one kind of thing at a time.
+import { docEntry, componentOf } from "../plugins.js";
 import { computed, ref } from "vue";
 import { state, select } from "../store.js";
 import { LIBRARY, ANIMALS, TOPS, PANTS, HATS, ACCS, normalizeLook } from "@engine/index.js";
@@ -11,8 +12,8 @@ import { MOVE_LIST, MATERIAL_LIST, MATERIAL_GROUPS, materialSwatch } from "@engi
 import { open, moveFile } from "../store.js";
 import { plainLabel, splitLabel } from "../icons.js";
 // an animation: the others (the engine's)
-const moveList = computed(() => (state.version, MOVE_LIST.filter((m) => !find.value || `${m.label} ${m.id}`.toLowerCase().includes(find.value.toLowerCase()))));
-const openMove = (id) => open(moveFile(id));
+// (a plugin's kind of file: its part of the library)
+const docPart = computed(() => docEntry(state.doc));
 // a character: what they can wear (a hat or an extra clicked again comes off)
 const look = computed(() => (state.doc === "character" ? normalizeLook(state.scene?.look, state.scene?.id) : null));
 const wardrobe = computed(() => [["animal", ":paw-print: Animals", ANIMALS], ["top", ":shirt: Tops", TOPS], ["pants", ":shirt: Trousers", PANTS], ["hat", ":crown: Hats", HATS], ["acc", ":sparkles: Extras", ACCS]]
@@ -64,17 +65,8 @@ const pick = (id) => {
     <div v-if="KINDS.length" class="kinds" role="group" aria-label="What kind of thing">
       <button v-for="[k, label, ic] in KINDS" :key="k" class="btn" :class="{ on: kind === k }" @click="kind = k"><Icon :name="ic" :size="13" />{{ label }}</button>
     </div>
-    <!-- an animation: the others -->
-    <div v-if="state.doc === 'move'" class="groups">
-      <div class="group">
-        <div class="glabel"><Icon name="person" /> Animations</div>
-        <div class="tiles">
-          <button v-for="m in moveList" :key="m.id" class="tile" :class="{ on: state.scene?.id === m.id }" :title="m.label" @click="openMove(m.id)">
-            <span class="scr"><Badge :of="m" kind="move" :size="22" /></span><small>{{ m.label }}</small>
-          </button>
-        </div>
-      </div>
-    </div>
+    <!-- a plugin's kind of file: its part of the library (an animation: the others) -->
+    <component :is="componentOf(docPart, 'library')" v-if="docPart?.library" :key="state.doc" :find="find" />
     <!-- the materials: click one to open it -->
     <div v-else-if="state.doc === 'material'" class="groups">
       <div v-for="sh in materials" :key="sh.g" class="group">
@@ -144,7 +136,7 @@ const pick = (id) => {
         </div>
       </template>
     </div>
-    <p class="hint">{{ state.doc === "material" || state.doc === "move" ? "Click one to open it" : state.doc === "character" ? "Click one: they wear it (again: they take it off)" : state.doc === "asset" ? "Pick a shape, then click the floor or a part: it sits on what you click" : "Pick one, then click in the view where it goes" }}</p>
+    <p class="hint">{{ state.doc === "material" || docPart ? "Click one to open it" : state.doc === "character" ? "Click one: they wear it (again: they take it off)" : state.doc === "asset" ? "Pick a shape, then click the floor or a part: it sits on what you click" : "Pick one, then click in the view where it goes" }}</p>
   </section>
 </template>
 

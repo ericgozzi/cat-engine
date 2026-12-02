@@ -6,7 +6,7 @@ import * as A from "./actions.js";
 import { nextTick } from "vue";
 import { state, undo, redo, select, picked, pickMany, batch, open, hidePicked, hideOthers, showAll, status, tlOf } from "./store.js";
 import { view } from "./viewapi.js";
-import { menuEntries, runEntry } from "./plugins.js";
+import { menuEntries, runEntry, docEntry } from "./plugins.js";
 import { ownedKinds } from "@engine/core/plugins.js";
 import { LIBRARY } from "@engine/index.js";
 import { badgeOf } from "@engine/core/badge.js";
@@ -141,7 +141,7 @@ const vp = () => view.vp;
 const has = () => !!state.sel && state.sel.kind !== "scene";
 /** [{ group, icon | badge, label, keys, run }] that can be done now. */
 export function allCommands() {
-  const scene = state.doc === "scene", spatial = state.doc !== "move";
+  const scene = state.doc === "scene", spatial = !docEntry(state.doc)?.view;   // (a plugin's kind of file with a view of its own: not the 3D view's)
   const list = [
     [":eye: View", "arrow-up", "Look from the top", "Numpad 7", () => vp()?.view("top"), spatial],
     [":eye: View", "circle-dot", "Look from the front", "Numpad 1", () => vp()?.view("front"), spatial],

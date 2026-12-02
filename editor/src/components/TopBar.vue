@@ -2,6 +2,7 @@
 // The bar at the top: where you are (your project or the engine's starter pack), the kinds of file (the last one of a
 // kind opened, in its tab), the files open in tabs (FileTabs.vue), Browse (+), undo / redo, how saving is going, Find,
 // Settings. Under it, the file's workspaces, Play and Export (WorkspaceBar.vue).
+import { docEntry, docEntries, editorApi } from "../plugins.js";
 import { view } from "../viewapi.js";
 import { plainLabel } from "../icons.js";
 import { computed } from "vue";
@@ -26,9 +27,10 @@ const KINDS = [
   { doc: "asset", icon: "box", tip: "The asset library: the things placed in the scenes" },
   { doc: "material", icon: "palette", tip: "The materials: what things are made of (oak, linen, brass…), for any asset or scene" },
   { doc: "character", icon: "cat", tip: "The characters: the cast, and anyone a scene has as a local", needs: "characters" },
-  { doc: "move", icon: "person", tip: "The animations: how they move when they do something (cheer, dance…)" },
   { doc: "script", icon: "script", tip: "Scripts: pieces of story, as boxes and arrows (or code). A world plays them, one after the other" },
 ];
+// (the plugins' kinds of file too, before the scripts: docs/plugins.md, the doc slot)
+const kinds = computed(() => [...KINDS.filter((k) => k.doc !== "script"), ...docEntries().map((e) => ({ doc: e.id, icon: e.icon, tip: e.tip || e.label })), ...KINDS.filter((k) => k.doc === "script")]);
 // a kind: its tab if one is open (the last one used), else its first file in a new tab
 function openKind(doc) {
   state.page = null;
@@ -37,7 +39,8 @@ function openKind(doc) {
   if (tab) return open(tab.file);
   const first = { asset: state.assets.find((a) => a.data)?.file, material: state.materials[0]?.file, character: characters.value[0]?.file,
     move: MOVE_LIST[0] && moveFile(MOVE_LIST[0].id), script: state.scripts[0]?.file, scene: (state.scenes.find((s) => s.id === "house") || state.scenes[0])?.file }[doc];
-  if (first) open(first);
+  const theirs = docEntry(doc)?.first?.(editorApi);   // (a plugin's kind of file: its first one)
+  if (first || theirs) open(first || theirs);
   else if (doc === "script") askNew("script");   // (none yet: the first one)
 }
 // Browse (+): every file, with pictures; picked: in a tab
@@ -51,7 +54,7 @@ const toggle = (page) => { state.page = state.page === page ? null : page; };
     <strong v-else class="name" :title="where.tip"><Icon name="cat" :size="19" /></strong>
     <span v-if="state.config" class="where" :class="{ solo: state.config.solo }" :title="where.tip"><Icon :name="where.icon" :size="12" /> {{ where.text }}</span>
     <span class="kinds">
-      <template v-for="k in KINDS" :key="k.doc">
+      <template v-for="k in kinds" :key="k.doc">
         <button v-if="!k.needs || state.config?.content?.[k.needs]" class="ib" :class="{ on: !state.page && state.doc === k.doc }" :title="k.tip" :aria-label="k.tip" @click="openKind(k.doc)"><Icon :name="k.icon" :size="15" /></button>
       </template>
       <button class="ib" :class="{ on: state.page === 'world' }" title="The world: where the scenes go, how their paths join" aria-label="World" @click="toggle('world')"><Icon name="earth" :size="15" /></button>

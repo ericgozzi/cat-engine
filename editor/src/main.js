@@ -5,6 +5,7 @@ import { createApp } from "vue";
 import { CatUIX, sceneColors } from "catuix";
 import App from "./App.vue";
 import Badge from "./components/Badge.vue";
+import BadgeField from "./components/BadgeField.vue";
 import { installDesktopFrame } from "./desktop.js";
 import { state, scrub } from "./store.js";
 import { openHelpPage } from "./helppages.js";
@@ -31,5 +32,5 @@ const catuix = {
     light: () => { if (!state.scene) return null; const L = lightingOf(state.scene); return { sun: L.sun, sky: L.sky, lamp: state.scene.look?.lamps?.color || null }; },
   },
 };
-createApp(App).use(CatUIX, catuix).component("Badge", Badge).provide(EDITOR, editorApi).mount("#app");
+createApp(App).use(CatUIX, catuix).component("Badge", Badge).component("BadgeField", BadgeField)   /* (the editor's own a plugin can use too) */.provide(EDITOR, editorApi).mount("#app");
 installDesktopFrame();   // (in the desktop app: the top bar is the window's: desktop.js)
