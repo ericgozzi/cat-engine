@@ -186,7 +186,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
    * its own (as a scene of its parts) with the cat beside it, to see how big it is, playing anim (one of its
    * animations; null: still); "character": someone, on their own, in a pose (pose: { act, pose, walk }).
    */
-  function showScene(json, { keepCamera = false, doc = "scene", pose = null, anim = null, ref = null } = {}) {
+  function showScene(json, { keepCamera = false, doc = "scene", asScene = null, anim = null, ref = null } = {}) {
     mover.detach();
     // (its own materials back first: dispose frees those; whatever fails there, the old one is let go, so the view
     // never stays stuck on it: a material's preview kept showing after a scene was opened)
@@ -204,7 +204,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     }
     isAsset = doc !== "scene";
     if (doc === "asset") json = assetScene(json, anim, ref || {});
-    if (doc === "character") json = characterScene(json, pose || {});
+    if (asScene) json = asScene(json);   // (a plugin's kind of file, shown here: the scene it makes of it)
     if (doc === "material") json = materialScene(json);
     try {
       const interior = !!(json.rooms || json.walls);
@@ -310,11 +310,6 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       locals: [cat] };
   }
   // a character as a scene: them, in the middle (walking: a little loop), on a round of floor
-  function characterScene(c, { act = "idle", pose = "stand", walk = false, props = null }) {
-    const local = { look: c.look || {}, at: [0, 0], turn: 0.35, act, pose, ...(props ? { props } : {}) };
-    if (walk) local.steps = [{ go: [0.6, 0] }, { go: [0.6, 0.6] }, { go: [0, 0.6] }, { go: [0, 0] }];
-    return { format: 1, id: c.id, ground: { shape: "disc", color: "#E9DFC9", size: [2.4, 2.4] }, locals: [local] };
-  }
   // a material as a scene: shapes made of it (round, flat, upright: how its pattern lies), on a round of floor
   // a material on a wall, a ball, a cube, a pot, a board, a heap of cloth and a cat, under an HDRI's light (previewLight)
   let previewLight = "studio";

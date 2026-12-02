@@ -4,6 +4,7 @@
 // what it is on the right (where it's used, its file, whose it is); double-click or Enter: open it. An asset can be
 // placed in the scene that's open, a material painted on its parts. ＋ New makes one (in your project). In a project,
 // each card says whose it is: the starter pack's (read-only: your first change makes your copy) or yours.
+import { docEntry, docKnown } from "../plugins.js";
 import { computed, ref, watch, onMounted } from "vue";
 import { plainLabel } from "../icons.js";
 import { state, open, askNew, isCast, select, deleteScene } from "../store.js";
@@ -62,7 +63,7 @@ const all = computed(() => {
   };
 });
 const byFile = computed(() => new Map(Object.values(all.value).flat().map((c) => [c.file, c])));
-const kinds = computed(() => KINDS.filter((k) => k.id !== "character" || state.config?.content?.characters)
+const kinds = computed(() => KINDS.filter((k) => !docKnown(k.id) || docEntry(k.id)).filter((k) => k.id !== "character" || state.config?.content?.characters)
   .map((k) => ({ ...k, n: k.id === "recent" ? recentCards.value.length : all.value[k.id].length })));
 const recentCards = computed(() => state.recent.map((f) => byFile.value.get(f)).filter(Boolean));
 const kind = computed(() => state.browse.kind);

@@ -52,7 +52,7 @@ const railOn = (k) => (k === "picked" ? !!state.sel && propTab.value === "picked
 const sel = computed(() => (propTab.value === "doc" ? null : state.sel));
 const SEL_ICON = { part: "puzzle", group: "group", local: "smile", spot: "armchair", place: "map-pin", node: "dot", route: "footprints", wall: "brick-wall", room: "square", roof: "house", stairs: "stairs", camera: "camera", sun: "sun", light: "lightbulb", track: "film", clip: "film", tkey: "diamond" };
 const pickedIcon = computed(() => (state.sel?.kind === "item" ? badgeOf(LIBRARY_BY_ID[state.scene?.layout?.[state.sel.i]?.asset])?.icon || badgeOf(LIBRARY_BY_ID[state.scene?.layout?.[state.sel.i]?.asset])?.emoji || "armchair" : SEL_ICON[state.sel?.kind] || "target"));
-const LIBRARY_TIP = { scene: "The library: things to place, shapes, materials", asset: "The library: shapes and materials for its parts", material: "The other materials", character: "The wardrobe", move: "The other animations" };
+const LIBRARY_TIP = { scene: "The library: things to place, shapes, materials", asset: "The library: shapes and materials for its parts", material: "The other materials" };   // (a plugin's kind of file: its libraryTip)
 const DOC_TAB = { scene: ["clapperboard", "The scene's own settings"], asset: ["box", "The asset's own settings"], material: ["palette", "The material"], character: ["cat", "The character"], move: ["person", "The animation"] };
 const item = computed(() => (sel.value?.kind === "item" ? state.scene?.layout?.[sel.value.i] : null));
 const part = computed(() => (sel.value?.kind === "part" ? state.scene?.parts?.[sel.value.i] : null));
@@ -135,7 +135,6 @@ const makeSetting = () => { const label = prompt("A name for this colour setting
 // the ground's material (an island): it starts in the material's colour
 const setGroundMaterial = (v) => A.setSceneProp("ground", { ...state.scene.ground, material: v || undefined, ...(v ? { color: MATERIALS[v.slice(1)]?.color, tiles: undefined, planks: undefined } : {}) });
 // a character's look (as the engine will show it: complete)
-const look = computed(() => (state.doc === "character" ? normalizeLook(state.scene?.look, state.scene?.id) : {}));
 // a local's look: a made-up one (a number), a character ("@grandma"; not the cast: they're us), or their very own
 const lookChoices = computed(() => (state.version, CHARACTER_LIST.filter((c) => !isCast(c.id))));
 const lookKind = (l) => (typeof l === "number" || l === undefined ? "number" : typeof l === "string" ? l : "own");
@@ -243,7 +242,7 @@ onBeforeUnmount(() => unfold?.());
       <span v-if="state.doc === 'scene' && !isShown('sky')" class="rk"><button :class="{ on: railOn('sky') }" title="Sun and sky: the time of day, where, the sky, fog, night" aria-label="Sun and sky" @click="propTab = 'sky'"><Icon name="sun" :size="16" /></button><i :class="{ lit: railOn('sky') }" /></span>
       <span v-if="state.doc === 'scene' && !isShown('render')" class="rk"><button :class="{ on: railOn('render') }" title="Render: shadows, lamps, quality" aria-label="Render" @click="propTab = 'render'"><Icon name="gauge" :size="16" /></button><i :class="{ lit: railOn('render') }" /></span>
       <span v-for="x in railEntries" :key="x.entry.rail.id" class="rk"><button :class="{ on: railOn(`plugin:${x.entry.rail.id}`) }" :title="x.entry.rail.title" :aria-label="x.entry.rail.title" @click="propTab = `plugin:${x.entry.rail.id}`"><Icon :name="x.entry.rail.icon" :size="16" /></button><i :class="{ lit: railOn(`plugin:${x.entry.rail.id}`) }" /></span>
-      <span v-if="!isShown('library')" class="rk"><button :class="{ on: railOn('library') }" :title="LIBRARY_TIP[state.doc] || 'The library'" :aria-label="LIBRARY_TIP[state.doc] || 'The library'" @click="propTab = 'library'"><Icon name="library" :size="16" /></button><i :class="{ lit: railOn('library') }" /></span>
+      <span v-if="!isShown('library')" class="rk"><button :class="{ on: railOn('library') }" :title="LIBRARY_TIP[state.doc] || docPart?.libraryTip || 'The library'" :aria-label="LIBRARY_TIP[state.doc] || docPart?.libraryTip || 'The library'" @click="propTab = 'library'"><Icon name="library" :size="16" /></button><i :class="{ lit: railOn('library') }" /></span>
     </nav>
     <component :is="componentOf(railNow.entry)" v-if="railNow" :key="railNow.entry.rail.id" class="lib" />
     <AssetBrowser v-else-if="propTab === 'library'" class="lib" />
@@ -548,59 +547,6 @@ onBeforeUnmount(() => unfold?.());
     <MaterialProps v-else-if="state.doc === 'material' && state.scene" />
 
     <!-- a character -->
-    <template v-else-if="state.doc === 'character' && state.scene">
-      <h2><Badge :of="state.scene" kind="character" /> {{ state.scene.label }} <small class="kind">{{ isCast(state.scene.id) ? "one of the cast" : "a character" }}</small></h2>
-      <div class="grid">
-        <label>Id</label><code :title="`a scene's local is them with look: &quot;@${state.scene.id}&quot;`">@{{ state.scene.id }}</code>
-        <label>Name</label><input type="text" :value="state.scene.label" @change="A.setSceneProp('label', $event.target.value)">
-        <label>Badge</label><BadgeField :of="state.scene" kind="character" :title="`A badge for ${state.scene.label}`" @change="A.setBadge($event)" />
-      </div>
-      <p v-if="isCast(state.scene.id)" class="hint pad">The app's {{ state.scene.label }}: this is their look until it's changed in the app (each phone can dress them its own way).</p>
-      <h2>Their look <button class="btn small dice" title="Another outfit (the same animal)" @click="A.randomOutfit()"><Icon name="dices" /></button></h2>
-      <div class="grid">
-        <label>Animal</label>
-        <select :value="look.animal" @change="A.setLook({ animal: $event.target.value })">
-          <option v-for="a in ANIMALS" :key="a.id" :value="a.id">{{ a.emoji }} {{ a.label }}</option>
-        </select>
-        <label>Fur</label>
-        <span class="swatches">
-          <button v-for="c in animalOf(look.animal).furs" :key="c" class="sw" :class="{ on: c === look.fur }" :style="{ background: c }" :title="c" @click="A.setLook({ fur: c })" />
-          <input type="color" :value="look.fur" @change="A.setLook({ fur: $event.target.value.toUpperCase() })">
-        </span>
-        <label>Top</label>
-        <select :value="look.top" @change="A.setLook({ top: $event.target.value })">
-          <option v-for="t in TOPS" :key="t.id" :value="t.id">{{ t.emoji }} {{ t.label }}{{ t.fun ? " (a costume)" : "" }}</option>
-        </select>
-        <span />
-        <span class="swatches">
-          <button v-for="c in TOP_COLORS" :key="c" class="sw" :class="{ on: c === look.topColor }" :style="{ background: c }" :title="c" @click="A.setLook({ topColor: c })" />
-          <input type="color" :value="look.topColor" @change="A.setLook({ topColor: $event.target.value.toUpperCase() })">
-        </span>
-        <label>Trousers</label>
-        <select :value="look.pants" @change="A.setLook({ pants: $event.target.value })">
-          <option v-for="t in PANTS" :key="t.id" :value="t.id">{{ t.emoji }} {{ t.label }}</option>
-        </select>
-        <span />
-        <span class="swatches">
-          <button v-for="c in PANTS_COLORS" :key="c" class="sw" :class="{ on: c === look.pantsColor }" :style="{ background: c }" :title="c" @click="A.setLook({ pantsColor: c })" />
-          <input type="color" :value="look.pantsColor" @change="A.setLook({ pantsColor: $event.target.value.toUpperCase() })">
-        </span>
-        <label>Hat</label>
-        <select :value="look.hat" @change="A.setLook({ hat: $event.target.value })">
-          <option value="none">— none</option>
-          <option v-for="t in HATS" :key="t.id" :value="t.id">{{ badgeText(t) }} {{ t.label }}</option>
-        </select>
-        <label>Extra</label>
-        <select :value="look.acc" @change="A.setLook({ acc: $event.target.value })">
-          <option value="none">— none</option>
-          <option v-for="t in ACCS" :key="t.id" :value="t.id">{{ badgeText(t) }} {{ t.label }}</option>
-        </select>
-        <template v-if="state.scene.book">
-          <label>Their book</label><input type="color" :value="state.scene.book" @change="A.setSceneProp('book', $event.target.value.toUpperCase())">
-        </template>
-      </div>
-      <p class="hint pad">Or click a piece of clothing in the wardrobe below. The wardrobe's things are made in code (engine/content/wardrobe/); a thing to wear can also be an asset (<Icon name="puzzle" /> Assets: Worn).</p>
-    </template>
 
     <!-- an asset of the library -->
     <template v-else-if="state.doc === 'asset' && state.scene">

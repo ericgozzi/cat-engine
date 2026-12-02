@@ -26,11 +26,10 @@ const KINDS = [
   { doc: "scene", icon: "clapperboard", tip: "Scenes: the house, the islands" },
   { doc: "asset", icon: "box", tip: "The asset library: the things placed in the scenes" },
   { doc: "material", icon: "palette", tip: "The materials: what things are made of (oak, linen, brass…), for any asset or scene" },
-  { doc: "character", icon: "cat", tip: "The characters: the cast, and anyone a scene has as a local", needs: "characters" },
   { doc: "script", icon: "script", tip: "Scripts: pieces of story, as boxes and arrows (or code). A world plays them, one after the other" },
 ];
 // (the plugins' kinds of file too, before the scripts: docs/plugins.md, the doc slot)
-const kinds = computed(() => [...KINDS.filter((k) => k.doc !== "script"), ...docEntries().map((e) => ({ doc: e.id, icon: e.icon, tip: e.tip || e.label })), ...KINDS.filter((k) => k.doc === "script")]);
+const kinds = computed(() => [...KINDS.filter((k) => k.doc !== "script"), ...docEntries().map((e) => ({ doc: e.id, icon: e.icon, tip: e.tip || e.label, needs: e.folder })), ...KINDS.filter((k) => k.doc === "script")]);
 // a kind: its tab if one is open (the last one used), else its first file in a new tab
 function openKind(doc) {
   state.page = null;

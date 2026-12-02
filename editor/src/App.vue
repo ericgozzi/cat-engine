@@ -171,7 +171,7 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
     <!-- (a script: its page takes all of the work's space: its list and boxes, the graph, its code) -->
     <ScriptView v-if="state.doc === 'script'" :key="state.file" class="view module" />
     <component :is="componentOf(docPart, 'view')" v-else-if="docPart?.view" :key="state.doc" class="view module" data-view />
-    <div v-else-if="docKnown(state.doc)" class="view module needs" data-view><p><Icon name="puzzle" :size="18" /> This kind of file needs the {{ pluginLabel(docKnown(state.doc).plugin) }} plugin, off in this project (Settings → Plugins).</p></div>
+    <div v-else-if="docKnown(state.doc) && !docPart" class="view module needs" data-view><p><Icon name="puzzle" :size="18" /> This kind of file needs the {{ pluginLabel(docKnown(state.doc).plugin) }} plugin, off in this project (Settings → Plugins).</p></div>
     <div v-if="left.length" class="gutter cols" :style="{ left: `${sz.left + 6}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('left', $event)" @dblclick="unsize('left')" />
     <div v-if="right.length" class="gutter cols" :style="{ right: `${sz.right + 6}px` }" title="Drag: wider or narrower (double-click: as it was)" @pointerdown="resize('right', $event)" @dblclick="unsize('right')" />
     <div v-if="bottom.length" class="gutter rows" :style="{ left: `${left.length ? sz.left + 16 : 8}px`, right: `${right.length ? sz.right + 16 : 8}px`, bottom: `${sz.bottom + 36}px` }" title="Drag: taller or lower (double-click: as it was)" @pointerdown="resize('bottom', $event)" @dblclick="unsize('bottom')" />

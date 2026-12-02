@@ -7,19 +7,13 @@ import { docEntry, componentOf } from "../plugins.js";
 import { computed, ref } from "vue";
 import { state, select } from "../store.js";
 import { LIBRARY, ANIMALS, TOPS, PANTS, HATS, ACCS, normalizeLook } from "@engine/index.js";
-import { NEW_SHAPES, NEW_MESHES, sharedMeshes, setLook } from "../actions.js";
+import { NEW_SHAPES, NEW_MESHES, sharedMeshes } from "../actions.js";
 import { MOVE_LIST, MATERIAL_LIST, MATERIAL_GROUPS, materialSwatch } from "@engine/index.js";
 import { open, moveFile } from "../store.js";
 import { plainLabel, splitLabel } from "../icons.js";
 // an animation: the others (the engine's)
 // (a plugin's kind of file: its part of the library)
 const docPart = computed(() => docEntry(state.doc));
-// a character: what they can wear (a hat or an extra clicked again comes off)
-const look = computed(() => (state.doc === "character" ? normalizeLook(state.scene?.look, state.scene?.id) : null));
-const wardrobe = computed(() => [["animal", ":paw-print: Animals", ANIMALS], ["top", ":shirt: Tops", TOPS], ["pants", ":shirt: Trousers", PANTS], ["hat", ":crown: Hats", HATS], ["acc", ":sparkles: Extras", ACCS]]
-  .map(([key, label, list]) => ({ key, label, items: list.filter((t) => !find.value || `${t.label} ${t.id}`.toLowerCase().includes(find.value.toLowerCase())) }))
-  .filter((w) => w.items.length));
-const wear = (key, id) => setLook({ [key]: (key === "hat" || key === "acc") && look.value?.[key] === id ? "none" : id }, `wears ${id}`);
 // (the shared meshes: one shared here joins them; state.version, to see it)
 const shared = computed(() => (state.version, sharedMeshes()));
 
@@ -61,7 +55,7 @@ const pick = (id) => {
 
 <template>
   <section class="library">
-    <label class="find"><Icon name="search" :size="14" /><input v-model="find" type="search" :placeholder="state.doc === 'character' ? 'something to wear…' : 'a chair, a lamp…'" aria-label="Find in the library"></label>
+    <label class="find"><Icon name="search" :size="14" /><input v-model="find" type="search" :placeholder="docPart?.find || 'a chair, a lamp…'" aria-label="Find in the library"></label>
     <div v-if="KINDS.length" class="kinds" role="group" aria-label="What kind of thing">
       <button v-for="[k, label, ic] in KINDS" :key="k" class="btn" :class="{ on: kind === k }" @click="kind = k"><Icon :name="ic" :size="13" />{{ label }}</button>
     </div>
@@ -74,17 +68,6 @@ const pick = (id) => {
         <div class="tiles">
           <button v-for="m in sh.items" :key="m.id" class="tile" :class="{ on: state.scene?.id === m.id }" :title="m.label" @click="openMaterial(m.id)">
             <span class="scr"><img class="sw" :src="swatchOf(m)" alt=""></span><small>{{ m.label }}</small>
-          </button>
-        </div>
-      </div>
-    </div>
-    <!-- a character: the wardrobe -->
-    <div v-else-if="state.doc === 'character'" class="groups">
-      <div v-for="w in wardrobe" :key="w.key" class="group">
-        <div class="glabel"><Label :text="w.label" /></div>
-        <div class="tiles">
-          <button v-for="t in w.items" :key="t.id" class="tile" :class="{ on: look?.[w.key] === t.id }" :title="t.label" @click="wear(w.key, t.id)">
-            <span class="scr"><Badge :of="t" kind="asset" :size="22" /></span><small>{{ t.label }}</small>
           </button>
         </div>
       </div>
@@ -136,7 +119,7 @@ const pick = (id) => {
         </div>
       </template>
     </div>
-    <p class="hint">{{ state.doc === "material" || docPart ? "Click one to open it" : state.doc === "character" ? "Click one: they wear it (again: they take it off)" : state.doc === "asset" ? "Pick a shape, then click the floor or a part: it sits on what you click" : "Pick one, then click in the view where it goes" }}</p>
+    <p class="hint">{{ docPart ? docPart.libraryHint || "Click one to open it" : state.doc === "material" ? "Click one to open it" : state.doc === "asset" ? "Pick a shape, then click the floor or a part: it sits on what you click" : "Pick one, then click in the view where it goes" }}</p>
   </section>
 </template>
 

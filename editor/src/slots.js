@@ -10,7 +10,7 @@ const fn = (v) => typeof v === "function";
 const id = (v) => typeof v === "string" && /^[a-z][a-z0-9-]*$/.test(v);
 /** Each slot: what an entry must have (→ a problem, or null), and whether the editor shows it yet. */
 export const SLOTS = {
-  doc: { shown: true, need: (e) => (!id(e.id) ? "id" : !str(e.label) ? "label" : !str(e.icon) ? "icon" : !str(e.folder) ? "folder (its content folder: moves…)" : !fn(e.view) ? "view: () => import(…)" : ["inspector", "outliner", "library"].find((k) => e[k] !== undefined && !fn(e[k])) ? "inspector, outliner, library: () => import(…)" : null) },
+  doc: { shown: true, need: (e) => (!id(e.id) ? "id" : !str(e.label) ? "label" : !str(e.icon) ? "icon" : !str(e.folder) ? "folder (its content folder: moves…)" : !fn(e.view) && !fn(e.asScene) ? "view: () => import(…), or asScene(json) (shown in the editor's 3D view)" : ["inspector", "outliner", "library"].find((k) => e[k] !== undefined && !fn(e[k])) ? "inspector, outliner, library: () => import(…)" : null) },
   workspace: { shown: true, need: (e) => (!str(e.doc) ? "doc (the kind of file: scene, asset…)" : !id(e.id) ? "id" : !str(e.label) ? "label" : !str(e.icon) ? "icon" : null) },
   panel: { shown: true, need: (e) => (!id(e.id) ? "id" : !str(e.title) ? "title" : !str(e.icon) ? "icon" : !fn(e.component) ? "component: () => import(…)" : e.home && !["left", "right", "bottom"].includes(e.home) ? "home: left, right or bottom" : null) },
   inspector: { shown: true, need: (e) => (!fn(e.component) ? "component: () => import(…)" : !(Array.isArray(e.kinds) && e.kinds.every(str)) && !(e.rail && id(e.rail.id) && str(e.rail.icon) && str(e.rail.title)) ? "kinds: [picked kinds], or rail: { id, icon, title }" : null) },

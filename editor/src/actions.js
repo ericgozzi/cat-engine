@@ -1904,32 +1904,16 @@ export function removeSetting(id) {
   });
 }
 
-// ── A character: { id, emoji, label, look } (a cast member's: also "book") ──
-/** How a character is shown while you dress them (the character workshop's poses). */
-export const CHAR_POSES = {
-  stand: { label: ":person: Standing", act: "idle" }, wave: { label: ":hand: Waving", act: "wave" }, walk: { label: ":footprints: Walking", walk: true },
+// ── The cat by an asset (to see how big it is): how it's shown (its people: the Characters plugin's) ──
+export const REF_POSES = {
+  stand: { label: ":person: Standing", act: "idle" }, chair: { label: ":armchair: Sitting (a chair)", act: "idle", pose: "chair" },
+  sofa: { label: ":sofa: Sitting (a sofa)", act: "idle", pose: "sofa" }, bed: { label: ":bed: Lying (a bed)", act: "idle", pose: "bed" },
+  wave: { label: ":hand: Waving", act: "wave" }, walk: { label: ":footprints: Walking", walk: true },
   dance: { label: ":music: Dancing", act: "dance" }, read: { label: ":book-open: Reading (a chair)", act: "read", pose: "chair" },
   type: { label: ":laptop: At a laptop", act: "type", pose: "chair" }, movie: { label: ":popcorn: On the sofa", act: "movie", pose: "sofa" },
   sleep: { label: ":bed: Asleep", act: "sleep", pose: "bed" }, cook: { label: ":cooking-pot: Cooking", act: "stir" }, toast: { label: ":wine: A drink in hand", act: "toast" },
   run: { label: ":rabbit: Running", act: "run" }, stretch: { label: ":person-standing: Stretching", act: "stretch" }, yoga: { label: ":person-standing: Yoga", act: "yoga" },
 };
-/** How the cat by an asset is shown (to see how big it is): the workshop's poses, and just sitting or lying there. */
-export const REF_POSES = {
-  stand: CHAR_POSES.stand, chair: { label: ":armchair: Sitting (a chair)", act: "idle", pose: "chair" },
-  sofa: { label: ":sofa: Sitting (a sofa)", act: "idle", pose: "sofa" }, bed: { label: ":bed: Lying (a bed)", act: "idle", pose: "bed" },
-  ...Object.fromEntries(Object.entries(CHAR_POSES).filter(([id]) => id !== "stand")),
-};
-/** What they wear, some of it: { animal, fur, top, topColor, pants, pantsColor, hat, acc } (a new animal: its first fur). */
-export function setLook(patch, what) {
-  const next = { ...state.scene.look, ...patch };
-  if (patch.animal && !patch.fur && patch.animal !== state.scene.look?.animal) next.fur = animalOf(patch.animal).furs[0];
-  change(what || `look: ${Object.keys(patch).join(", ")}`, (s) => { s.look = normalizeLook(next, s.id); });
-}
-/** :dices: Another outfit (the same animal). */
-export function randomOutfit() {
-  const l = randomLook(state.scene.look?.animal);
-  setLook({ ...l, fur: state.scene.look?.fur || l.fur }, "a random outfit");
-}
 
 // ── A scene's timeline (engine/scene/timeline.js): { length, loop, tracks: [people's clips, things' keys, the camera's] } ──
 // The picked one: { kind: "track", t } | { kind: "clip", t, i } | { kind: "tkey", t, i } (t: the track's number).

@@ -17,7 +17,7 @@ import { computed, ref } from "vue";
 import { state, select, pickFrom, picked, isHidden, isLocked, isPicked, isLitOff, toggleLit, open as openFile } from "../store.js";
 import { view } from "../viewapi.js";
 import { LIBRARY_BY_ID, resolveScene } from "@engine/index.js";
-import { floorsOf, addFloor, wallLength, addGroup, addRoute, addCamera, addLight, addLightAt, CAST_ROUTES, CHAR_POSES, isMark, parentPicked, unparentPicked } from "../actions.js";
+import { floorsOf, addFloor, wallLength, addGroup, addRoute, addCamera, addLight, addLightAt, CAST_ROUTES, isMark, parentPicked, unparentPicked } from "../actions.js";
 import { camerasOf, mainCamera, CHANNELS, lightType, LIGHT_DEFAULTS } from "@engine/index.js";
 import Eye from "./Eye.vue";
 import { badgeOf } from "@engine/core/badge.js";
@@ -225,11 +225,6 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
     </button>
     <div v-if="s.ground" class="row static"><span class="ic"><Icon name="circle" /></span> Ground <small>{{ s.ground.shape || "disc" }}</small></div>
 
-    <!-- a character: how they're shown while you dress them -->
-    <template v-if="state.doc === 'character'">
-      <h2>Shown</h2>
-      <button v-for="(p, id) in CHAR_POSES" :key="id" class="row" :class="{ on: state.charPose === id }" @click="state.charPose = id"><Label :text="p.label" /></button>
-    </template>
 
     <!-- a plugin's kind of file: its part of the outliner (an animation: its keys) -->
     <component :is="componentOf(docPart, 'outliner')" v-if="docPart?.outliner" :key="state.doc" />

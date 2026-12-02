@@ -188,7 +188,7 @@ export default { id: "screenshot", contributes: { menu: [{ in: "top-bar", label:
 
 | Slot | What it is | Needs | Shown |
 |---|---|---|---|
-| `doc` | a kind of file: a key on the top bar, its own main view, inspector, outliner and library parts, workspaces (Animation, Character…) | `id`, `label`, `icon`, `folder` (its content folder: a file there is one), `view`; `inspector`, `outliner`, `library` (components), `workspaces`, `tip`, `first(ed)` (the file the top bar's key opens), hooks: `opened()`, `tabState: { get, set }` (kept per tab), `fix(scene)` (after an undo), `live(data)` (registered as it's edited) | yes |
+| `doc` | a kind of file: a key on the top bar, its own main view, inspector, outliner and library parts, workspaces (Animation, Character…) | `id`, `label`, `icon`, `folder` (its content folder: a file there is one), and **either** `view` (its own main view) **or** `asScene(json)` (shown in the editor's 3D view: the scene it makes of the file; `viewKey()`: shown again when it changes, `viewNote()`: a word in the view's header); `inspector`, `outliner`, `library` (components; `libraryTip`, `find`, `libraryHint`: the library's words), `workspaces`, `tip`, `first(ed)` (the file the top bar's key opens), hooks: `opened(ed)`, `tabState: { get, set }` (kept per tab), `fix(scene)` (after an undo), `live(data, ed)` (registered as it's edited) | yes |
 | `workspace` | a mode of a kind of file: Layout, Plan, Lights, Animate, Look | `doc`, `id`, `label`, `icon`; `tip`, `set`, `after` / `before` | yes |
 | `panel` | a panel in any dock (left, right, under the view), that can go in a window of its own: Timeline, Nodes | `id`, `title`, `icon`, `component`; `home`, `docs` | yes |
 | `inspector` | a key on the inspector's rail (as Sun & sky's), and/or its part for a kind that's picked | `component`, and `rail: { id, icon, title }` or `kinds` | yes |
@@ -226,6 +226,7 @@ The one thing of the editor a plugin's component imports. `useEditor()` in a com
 | `ed.version` | goes up at every change of the file (to read it again in a computed) |
 | `ed.setProp(key, value)`, `ed.setBadge(badge)` | the open file's own settings, its badge (one undo step) |
 | `ed.fileOf(folder, id)`, `ed.deleteFile(kind, id)` | a file of a content folder by its id; one deleted |
+| `ed.playing`, `ed.cast`, `ed.files(folder)` | the view running or still (read and set); the project's cast; a content folder's files (`[{ id, file }]`) |
 | `ed.engine` | the engine's view tools for a kind of file's own view: `createRenderer`, `createMover` (the move-and-turn handles), `badgeText` |
 
 A frontend's modules that aren't components get the same api with **`setup(ed)`** (the plugin's `editor/index.js`:
@@ -248,7 +249,7 @@ panels and workspaces join the editor's own tables, the rest is read where each 
 | Plugin | Package | Engine part | Frontend |
 |---|---|---|---|
 | Scene stats | [packages/scene-stats](../packages/scene-stats) | none | one button by Rehearse: what the scene holds (the smallest plugin: an example to start one from) |
-| Characters | [packages/character](../packages/character) | the `people` service (people living in scenes, the cast, `world.character`) | [editor/](../packages/character/editor): the **Animation** kind of file (its view, keys and curves, inspector, outliner and library parts). Not yet: the Character kind, people in scenes |
+| Characters | [packages/character](../packages/character) | the `people` service (people living in scenes, the cast, `world.character`) | [editor/](../packages/character/editor): the **Character** kind of file (them in a pose in the editor's 3D view, their look, the poses, the wardrobe) and the **Animation** kind (its own view, keys and curves, inspector, outliner and library parts). Not yet: people in scenes |
 | Fences | [packages/fences](../packages/fences) | `fences` (its items: `fence`) | [editor/](../packages/fences/editor): the fence tool (its hint: the kind), Shift A, its rows in the outliner (the Plan's), its part of the inspector |
 
 ## To come

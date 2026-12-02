@@ -6,7 +6,7 @@
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
 import { state, select, clone, tlOf, pickFrom, pickMany, unpick, batch, isPicked } from "../store.js";
 import { moveItem, nodeNear, addNodeFrom, movePart, moveLocal, movePlace, moveSpot, moveGroup, moveStep, movePlacePoint, moveNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom,
-  meshPick, meshMoved, setMesh, CHAR_POSES, REF_POSES, setClip, paintPart, addAt, targetName, keyThing, setCamera, setMainCamera, setLighting, setLight, addLight, addLightAt, keyCamera, cameraFromView, addOpeningAt, moveOpening, addRoof, moveRoof, addStairs, moveStairs, addCamera } from "../actions.js";
+  meshPick, meshMoved, setMesh, REF_POSES, setClip, paintPart, addAt, targetName, keyThing, setCamera, setMainCamera, setLighting, setLight, addLight, addLightAt, keyCamera, cameraFromView, addOpeningAt, moveOpening, addRoof, moveRoof, addStairs, moveStairs, addCamera } from "../actions.js";
 import { keyValues } from "../commands.js";
 import * as A from "../actions.js";
 import { defaultLook, timelineTime, withCast as castIn, resolveScene, animationLength } from "@engine/index.js";
@@ -364,9 +364,10 @@ const screenBox = computed(() => {
 });
 watch(() => state.doc, (d) => { if (d !== "scene") state.tl.cam = false; });
 // how the file is shown: a scene, an asset on its own, a character in a pose
-const showing = (keepCamera) => ({ keepCamera, doc: state.doc, pose: CHAR_POSES[state.charPose], anim: state.anim,
+const showing = (keepCamera) => ({ keepCamera, doc: state.doc, asScene: docEntry(state.doc)?.asScene || null, anim: state.anim,
   ref: { ...REF_POSES[state.refCat.pose], inside: state.refCat.inside } });
-watch(() => state.charPose, () => { if (vp && state.doc === "character") { vp.show(clone(state.scene), showing(true)); vp.setPlaying(state.playing); } });
+// (a plugin's kind of file shown here: shown again when what it shows changes, a character's pose)
+watch(() => docEntry(state.doc)?.viewKey?.(), () => { if (vp && docEntry(state.doc)?.asScene) { vp.show(clone(state.scene), showing(true)); vp.setPlaying(state.playing); } });
 // the cat by an asset, in another pose or place
 watch(() => ({ ...state.refCat }), () => {
   if (!vp || state.doc !== "asset") return;
@@ -387,7 +388,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
     <div class="vhead">
       <span v-if="state.doc === 'asset'" class="what"><Icon name="puzzle" /> {{ state.scene?.label }} <small>· the cat shows how big it is · blue: its front</small></span>
       <span v-else-if="state.doc === 'material'" class="what"><Badge :of="state.scene" kind="material" /> {{ state.scene?.label }} <small>· on a ball, a cube, a pot, a board and a wall · grid squares: 10 cm</small></span>
-      <span v-else-if="state.doc !== 'scene'" class="what"><Badge :of="state.scene" :kind="state.doc" /> {{ state.scene?.label }} <small>· {{ plainLabel(CHAR_POSES[state.charPose]?.label) }}</small></span>
+      <span v-else-if="state.doc !== 'scene'" class="what"><Badge :of="state.scene" :kind="state.doc" /> {{ state.scene?.label }} <small v-if="docEntry(state.doc)?.viewNote">· {{ plainLabel(docEntry(state.doc).viewNote()) }}</small></span>
       <!-- :eye: Architecture's layers: what's in the way, out of it (only here) -->
       <span v-if="state.doc === 'scene' && state.mode === 'walls'" class="grp layers" title="What's shown (only here): click to hide or show">
         <button v-for="[k, ic, tip] in LAYERS" :key="k" class="hb" :class="{ on: state.show[k] !== false }" :title="`${state.show[k] !== false ? 'Hide' : 'Show'} ${tip}`" @click="state.show[k] = state.show[k] === false"><Icon :name="ic" /></button>
@@ -433,7 +434,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       </span>
       <label v-if="state.tool === 'room' || state.tool === 'roomPoly'" class="opt" title="Inside walls round it too (not where there's one already)"><input v-model="state.roomWalls" type="checkbox"> with walls</label>
       <span class="sp" />
-      <span v-if="state.doc !== 'character' && state.doc !== 'material'" class="grp drop" title="Snapping (Shift Tab: on / off · while moving: Ctrl the other way, Shift free)">
+      <span v-if="!docEntry(state.doc)?.asScene && state.doc !== 'material'" class="grp drop" title="Snapping (Shift Tab: on / off · while moving: Ctrl the other way, Shift free)">
         <button class="hb" :class="{ on: state.snap.on }" aria-label="Snapping on or off" @click="state.snap.on = !state.snap.on"><Icon name="magnet" /></button>
         <button class="hb bd" @click="snapMenu = !snapMenu; showMenu = false"><Icon :name="SNAP_TO[state.snap.to][0]" /> {{ SNAP_TO[state.snap.to][1] }} <Icon name="chevron-down" :size="11" class="dd" /></button>
         <span v-if="snapMenu" class="dropmenu right" @mouseleave="snapMenu = false">

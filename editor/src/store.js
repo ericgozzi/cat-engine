@@ -25,7 +25,6 @@ export const state = reactive({
   scripts: [],         // the scripts (scripts/): [{ id, file, layer, badge, label, code }] (code: a .js, else a graph)
   file: null,          // the file being edited ("scenes/house.json", "engine/content/assets/stool.json", "characters/cat.json")
   doc: "scene",        // what it is: "scene" | "asset" | "material" | "character" | "move" (an animation) | "script" (:puzzle:: a graph; a .js: { id, code })
-  charPose: "stand",   // a character: how it's shown (a pose of CHAR_POSES)
   refCat: { pose: "stand", inside: false },   // an asset: the cat by it (a pose of REF_POSES; inside: in its middle, to sit on it, else beside it)
   bottom: "library",   // a scene: what's under the view: "library" (things to place) | "timeline" (its timeline)
   tl: { t: 0, cam: false, auto: false, view: "keys", focus: null, open: [] },   // (open: the targets whose rows are unfolded)   // (focus: { from, to }: the part Play loops, kept per file in this browser: focus.js)   // (view: "keys", a lane per track | "graph", the number tracks as curves)   // the timeline: where the playhead is (s), seen through a camera (true: the live one; a camera's name: that one), :circle-dot: auto key (a move keys it)
@@ -122,6 +121,8 @@ export async function start() {
 export const docKinds = [];
 const docKindAt = (file) => docKinds.find((k) => inFolder(k.folder, file))?.id || null;
 const docHooks = (doc) => docKinds.find((k) => k.id === doc)?.entry || null;
+let editorOf = () => null;   // (the editor's api, for the kinds' hooks: plugins.js sets it)
+export const setEditorOf = (fn) => { editorOf = fn; };
 const inFolder = (kind, file) => [state.config?.content?.[kind], state.config?.starter?.[kind]].some((d) => d && file.startsWith(`${d}/`));
 /** Every file of the editor's lists (scenes, assets, …): { file, layer, … } by its file. */
 export const fileInfo = (file) => [state.scenes, state.assets, state.materials, state.characters, state.moves].flat().find((x) => x.file === file) || null;
@@ -139,8 +140,7 @@ function toLibrary() {
   if (!d?.id) return;
   if (state.doc === "asset") register({ assets: [clone(d)] });
   if (state.doc === "material") register({ materials: [clone(d)] });
-  if (state.doc === "character") register({ characters: [clone(d)], ...(isCast(d.id) ? { cast: { [d.id]: { look: clone(d.look || {}), ...(d.book ? { book: d.book } : {}) } } } : {}) });
-  docHooks(state.doc)?.live?.(clone(d));   // (a plugin's kind of file: registered as it is now, so what shows it follows)
+  docHooks(state.doc)?.live?.(clone(d), editorOf());   // (a plugin's kind of file: registered as it is now, so what shows it follows)
 }
 /** A new asset or character (a file of its own, listed in its folder's index.js), opened. badge: { emoji } | { icon } | none. */
 export async function newItem(kind, id, badge, label) {
@@ -206,7 +206,7 @@ export async function refreshScenes() {
 // (the rest of the editor reads state.sel, state.scene… as before: switching puts the tab in front's away and brings
 // the other's back)
 const PER_TAB = ["file", "doc", "scene", "sel", "multi", "hidden", "locked", "undo", "redo", "tl", "anim", "mesh", "level", "floorShow", "mode",
-  "tool", "draft", "draftNode", "bottom", "lit", "walls", "charPose", "refCat", "placing", "placeInto", "linking", "playing",
+  "tool", "draft", "draftNode", "bottom", "lit", "walls", "refCat", "placing", "placeInto", "linking", "playing",
   "error", "look"];
 const tabsKey = () => `editor-tabs:${state.config?.solo ? "engine" : state.config?.name || "project"}`;
 function keepTabs() {
@@ -217,7 +217,7 @@ const tabLabel = (file) => file.split("/").pop().replace(/\.(json|js)$/, "");
 function tabFor(file) {
   const info = fileInfo(file) || state.scripts.find((x) => x.file === file), id = info?.id;
   const known = info?.data || LIBRARY_BY_ID[id] || MATERIALS[id] || MOVES[id] || info || {};
-  const doc = inFolder("scripts", file) ? "script" : inFolder("assets", file) ? "asset" : inFolder("materials", file) ? "material" : inFolder("characters", file) ? "character" : docKindAt(file) || "scene";
+  const doc = inFolder("scripts", file) ? "script" : inFolder("assets", file) ? "asset" : inFolder("materials", file) ? "material" : docKindAt(file) || "scene";
   return { file, doc, label: known.label || id || tabLabel(file), badge: badgeOf(known), snap: null };
 }
 /** The tab in front, put away: everything it was showing, and where the camera was. */
@@ -316,12 +316,12 @@ async function load(file) {
   const script = inFolder("scripts", file), code = script && file.endsWith(".js");
   const json = code ? { id: file.split("/").pop().replace(/\.js$/, ""), code: await api.readText(file) } : await api.readFile(file);
   state.file = file;
-  state.doc = script ? "script" : inFolder("assets", file) ? "asset" : inFolder("materials", file) ? "material" : inFolder("characters", file) ? "character" : docKindAt(file) || "scene";
+  state.doc = script ? "script" : inFolder("assets", file) ? "asset" : inFolder("materials", file) ? "material" : docKindAt(file) || "scene";
   state.scene = json;
   state.mode = "things";
-  state.playing = state.doc === "character";   // (someone: shown alive)
+  state.playing = false;   // (a kind of file shown alive: its opened hook)
   state.mesh = null;
-  docHooks(state.doc)?.opened?.();   // (a plugin's kind of file: from its start)
+  docHooks(state.doc)?.opened?.(editorOf());   // (a plugin's kind of file: from its start)
   state.tl.t = 0;
   state.anim = state.doc === "asset" && defaultAnimation(json) !== STILL ? defaultAnimation(json) : null;
   if (state.doc === "asset") state.bottom = state.anim ? "timeline" : "library";

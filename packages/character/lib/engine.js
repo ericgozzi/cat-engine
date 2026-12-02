@@ -8,7 +8,7 @@ const E = globalThis[KEY] ?? await new Promise((ok) => (globalThis[WAITING] ??= 
 export const { box, cyl, sphere, rod, group, mat, disposeTree, sharedGeometry, ball, shade, mix, lum } = E.kit;
 export const { buildParts, wearGroup, lookColors } = E.parts;
 export const { textureURL } = E.materials;
-export const { normalizeLook, lookKey, animalOf, defaultLook, TOPS, PANTS, HATS, ACCS } = E.looks;
+export const { normalizeLook, lookKey, animalOf, defaultLook, randomLook, TOPS, PANTS, HATS, ACCS, TOP_COLORS, PANTS_COLORS } = E.looks;
 export const { MOVES, MOVE_LIST, CAST, SKELETONS, CHANNELS, ANIMALS, register } = E.registry;
 export const { restPose, toward, wrapAngle } = E.skeleton;
 export const { groundProbe, targetPoint } = E.probe;

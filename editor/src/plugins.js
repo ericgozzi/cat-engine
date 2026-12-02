@@ -3,7 +3,7 @@
 // (slots.js) and its entries kept here; the editor's frame shows them in their slots. Its components load only when
 // their slot first shows (a project that never opens a panel never downloads it).
 import { reactive, markRaw, defineAsyncComponent } from "vue";
-import { state, change, select, picked, status, open, docKinds, moveFile, deleteMove } from "./store.js";
+import { state, change, select, picked, status, open, docKinds, moveFile, deleteMove, setEditorOf } from "./store.js";
 import { createRenderer } from "@engine/core/renderer.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { badgeText } from "@engine/core/badge.js";
@@ -38,6 +38,13 @@ export const editorApi = Object.freeze({
   useTool: (id) => { state.draft = null; state.tool = id || null; },
   /** what the tool in use has drawn so far: [[x, z]…] (point by point), or null */
   get draft() { return Array.isArray(state.draft) ? state.draft : null; },
+  /** the view running (people moving, things turning) or still */
+  get playing() { return state.playing; },
+  set playing(on) { state.playing = !!on; },
+  /** the project's cast (engine.config.json): [{ id, label, look? }] */
+  get cast() { return state.config?.cast || []; },
+  /** the files of a content folder ("characters", "moves"…): [{ id, file }] */
+  files: (kind) => ({ characters: state.characters, moves: state.moves, assets: state.assets, materials: state.materials }[kind] || []).map((f) => ({ id: f.id, file: f.file })),
   /** goes up at every change of the file (to read it again in a computed) */
   get version() { return state.version; },
   /** the open file's own settings: a top-level one (undefined: out), its badge */
@@ -50,6 +57,7 @@ export const editorApi = Object.freeze({
   engine: Object.freeze({ createRenderer, createMover, badgeText }),
 });
 
+setEditorOf(() => editorApi);   // (the kinds of file's hooks get the api too)
 export const reg = reactive({ plugins: [], entries: [], problems: [], on: null });   // (on: the ids in use; null: all)
 
 // ── which plugins the project uses (engine.config.json "plugins"; Settings → Plugins) ──

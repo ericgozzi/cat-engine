@@ -4,11 +4,24 @@
 import { M } from "./moves.js";
 import { ed } from "./ed.js";
 import { playMove, basePose, channelOf, curveOf, handleOf, HOLDS } from "../lib/character.js";
-import { CHANNELS, SKELETONS } from "../lib/engine.js";
+import { CHANNELS, SKELETONS, normalizeLook, animalOf, randomLook } from "../lib/engine.js";
 
 const change = (what, fn) => ed.change(what, fn);
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const r3 = (v) => { const r = Math.round(v * 1000) / 1000; return Object.is(r, -0) ? 0 : r; };
+// ── A character: { id, emoji, label, look } (a cast member's: also "book") ──
+/** What they wear, some of it: { animal, fur, top, topColor, pants, pantsColor, hat, acc } (a new animal: its first fur). */
+export function setLook(patch, what) {
+  const next = { ...ed.scene.look, ...patch };
+  if (patch.animal && !patch.fur && patch.animal !== ed.scene.look?.animal) next.fur = animalOf(patch.animal).furs[0];
+  change(what || `look: ${Object.keys(patch).join(", ")}`, (s) => { s.look = normalizeLook(next, s.id); });
+}
+/** :dices: Another outfit (the same animal). */
+export function randomOutfit() {
+  const l = randomLook(ed.scene.look?.animal);
+  setLook({ ...l, fur: ed.scene.look?.fur || l.fur }, "a random outfit");
+}
+
 /** The file's own settings and badge (the editor's, as for any file). */
 export const setSceneProp = (key, value) => ed.setProp(key, value);
 export const setBadge = (badge) => ed.setBadge(badge);

@@ -748,7 +748,14 @@ features are completely apart: **the core's API is the only contract** between t
           plugin (the view and the inspector), kept as it is. The core still lists the files (by content folder:
           the browser, thumbnails). Checked live: open one (its view, keys, inspector, library), add a key, undo; off
           and on.
-    - [ ] 2b. The Character kind of file (the looks, the wardrobe, poses in the view).
+    - [x] **2b. The Character kind of file** (2026-12-02): a kind of file can also be shown in the editor's own 3D
+          view (`asScene(json)`: the scene it makes of the file; `viewKey`, `viewNote`) instead of a view of its own.
+          The Character kind is the Characters plugin's: the look's inspector (`CharacterProps`), the poses in the
+          outliner (`CharacterPoses`, their state the plugin's, kept per tab), the wardrobe in the library
+          (`Wardrobe`), `setLook` and `randomOutfit`, the scene a character is shown as; the editor's api grew
+          `playing`, `cast`, `files(folder)`. The asset editor's reference cat keeps its own poses (`REF_POSES`: 2c).
+          The file browser leaves out a kind whose plugin is off (2a's Animations too). Checked live: a new character,
+          its look, a pose (the view and its header follow), a hat from the wardrobe and undo; off and on.
     - [ ] 2c. People in scenes (their rows and properties, the cast in the view and on the timeline, Rehearse);
           `engine.js` stops saying the plugin's functions.
   - [ ] 3. Loading it only when a scene has people (pages and exports too).
