@@ -3,7 +3,7 @@
 // (engine/scene/view.js) and by the islands' locals that have a routine (npc(…, { routine }) in engine/scene/kit.js).
 // Also the things a character can carry on an outing (a bike, a beer, a racket…).
 import * as THREE from "three";
-import { box, cyl, rod, group, mat } from "../core/kit.js";
+import { box, cyl, rod, group, mat } from "./engine.js";
 import { poseFor, blendPose, applyPose, showHolds } from "./character.js";
 
 const PI = Math.PI;

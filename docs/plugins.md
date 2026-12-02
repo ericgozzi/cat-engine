@@ -8,9 +8,10 @@ already asks and gives.
 
 1. **The core never imports a plugin.** The engine's own plugins are named in one file, [plugins.js](../plugins.js),
    which `loadScene` and `validateScene` load, so pages, the editor and the tests all have them.
-2. **A plugin imports nothing of the engine.** Its engine part gets what it may use in the `api` its functions are
-   handed; its frontend imports only `vue`, `catuix` and `@cat-engine/editor-api`. So a plugin can't reach into the
-   core's insides (nor the editor's), nor into another plugin's.
+2. **A plugin imports nothing of the engine.** Its engine part imports only `three` (one copy: a peer dependency, as a
+   frontend's `vue`; decided 2026-12-02) and its own files, and gets what it may use of the engine handed to it; its
+   frontend imports only `vue`, `catuix` and `@cat-engine/editor-api`. So a plugin can't reach into the core's
+   insides (nor the editor's), nor into another plugin's.
 3. **Plugins don't know about each other.** Something two features share (a railing: the fences, the stairs, the
    terraces) is a building block of the core's (`kit.railingAlong`), not one plugin's.
 4. **A field is one plugin's.** Two plugins can't both have `fences`.
@@ -92,6 +93,36 @@ export default {
 | `own(group, kind, i)` | says a group is item `i` of that kind: the editor picks it by that |
 
 The api is frozen: a plugin can't change what the next one gets.
+
+### Services: what the core asks a plugin for
+
+A plugin can **provide** a service by name; the core asks for it where it needs what the plugin does, and goes
+without when it isn't there (no plugin, or off):
+
+```js
+export default { id: "character", provides: { people: { buildCharacter, poseFor, makeWalker, … } } };
+```
+
+`service("people")` → it, or `null`; `providerOf("people")` → the plugin that has it, on or off (to say which one is
+missing). The Characters plugin's `people`: the scene builder draws the people living in a scene with it, the cast
+and the editor's view their people, `world.character` makes someone with it. Without it: nobody is drawn, the people
+stay in the file (the scene says they need the plugin), `world.character` throws "needs the Characters plugin".
+
+### The engine's api for a plugin's files
+
+A plugin whose files need the engine **as they load** (the Characters plugin: a material made once, a building kit)
+gets the engine's api before they run: [plugin-api.js](../plugin-api.js) puts it where its files read it (a global;
+`packages/character/lib/engine.js`), and `plugins.js` loads it first. Still nothing imported: the engine hands it over.
+
+| | |
+|---|---|
+| `kit` | core/kit.js: boxes, cylinders, spheres, materials, shared geometry; `ball`, `shade`, `mix`, `lum` |
+| `parts`, `materials` | core/parts.js (a look's parts, worn), core/materials.js (textures) |
+| `looks`, `registry` | the looks (animals, tops, hats…), the registry (moves, the cast, skeletons, channels) |
+| `skeleton`, `probe` | core/skeleton.js (channels, rest poses, angles), core/probe.js (the ground under a point, a target's point) |
+
+(The engine's own modules can be waiting on something as they load (a top-level `await`), so a plugin's file may run
+before the api is there: it then waits for it, which plugin-api.js says when it's set.)
 
 ### Things in the scene: a field's items
 
@@ -209,6 +240,7 @@ panels and workspaces join the editor's own tables, the rest is read where each 
 | Plugin | Package | Engine part | Frontend |
 |---|---|---|---|
 | Scene stats | [packages/scene-stats](../packages/scene-stats) | none | one button by Rehearse: what the scene holds (the smallest plugin: an example to start one from) |
+| Characters | [packages/character](../packages/character) | the `people` service (people living in scenes, the cast, `world.character`) | not yet: the Character and Animation files, the Moves view, poses, people's rows are still the editor's |
 | Fences | [packages/fences](../packages/fences) | `fences` (its items: `fence`) | [editor/](../packages/fences/editor): the fence tool (its hint: the kind), Shift A, its rows in the outliner (the Plan's), its part of the inspector |
 
 ## To come
@@ -219,8 +251,11 @@ As features move out, the contract gets what they need, one at a time (the roadm
 2. ~~Fences' frontend~~ (done: `packages/fences/editor/`; the `tool`, `outliner` and `add` slots shown; things in the
    scene handled by their items; `scene/fences.js` gone: the editor names no plugin).
 3. ~~Which plugins a project uses~~ (done: `engine.config.json` "plugins", Settings → Plugins, Scene stats).
-4. Then the editor's own features, one at a time (the Timeline, Look, Architecture, Lights, Character): the slots
-   proved by moving them.
+4. Then the editor's own features, one at a time: the slots proved by moving them. **Characters** (2026-12-02):
+   ~~its engine part~~ (`packages/character`: the rig, poses, walking, models, the wardrobe; the `people` service);
+   next its frontend (the Character and Animation kinds of file: the `doc` slot; the Moves view, the curve editor,
+   poses, people's rows and properties), then loading it only when a scene has people. Then the Timeline, Look,
+   Architecture, Lights.
 
 Later: a plugin's **upgrade steps**, its **keyable numbers**, its part of the **world API**, the services it adds to
 (light blockers, picking); **publishing** (a scope first: `@cat-engine/…` is what the packages say now).

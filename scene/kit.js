@@ -3,9 +3,8 @@
 // of a routine (go, stay). Island files never import this: engine/scene/view.js passes it in.
 import * as THREE from "three";
 import { box, cyl, sphere, rod, group, mat, ownMat, floorTexture } from "../core/kit.js";
-import { buildCharacter, poseFor, blendPose, applyPose, showHolds } from "../characters/character.js";
-import { makeWalker, startWalker, stepWalker, addProps } from "../characters/walker.js";
-import { ball, shade, mix, lum } from "../characters/wardrobe-kit.js";
+import { ball, shade, mix, lum } from "../core/kit.js";
+import { service } from "../core/plugins.js";   // (people: the Character plugin's, when it's there)
 import { LIBRARY_BY_ID, LOOKS, CHARACTERS } from "../registry.js";
 import { buildParts } from "../core/parts.js";
 import { findMaterial, standardMaterial, needsUVs, metreUVs } from "../core/materials.js";
@@ -145,6 +144,9 @@ const SIT_DROP = 0.08; // our chair pose sits a little higher than the old figur
  * Returns their group (so an island's ctx.tick can still move them by hand).
  */
 export function npc(g, x, z, rot, { shirt, pants, sit = false, i = 0, hair, hat, acc, y = 0, act = null, pose = null, routine = null, props = null, look = null } = {}) {
+  const people = service("people");
+  if (!people) { const p = new THREE.Group(); p.position.set(x, y, z); p.rotation.y = rot; g.add(p); return p; }   // (no Character plugin: an empty place, not drawn)
+  const { buildCharacter, poseFor, applyPose, showHolds, makeWalker, startWalker, addProps } = people;
   const c = buildCharacter(g, "local", look || localLook({ x, z, i, shirt, pants, hat, acc, hair }));
   const p = c.root;
   p.position.set(x, y - (sit ? SIT_DROP : 0), z);
@@ -169,6 +171,9 @@ export function npc(g, x, z, rot, { shirt, pants, sit = false, i = 0, hair, hat,
 }
 /** Every frame, for the island on screen: the locals breathe, blink, wag; act; and follow their routine. */
 export function tickLocals(g, t, dt) {
+  const people = service("people");
+  if (!people) return;
+  const { stepWalker, blendPose, poseFor, applyPose } = people;
   for (const l of g.userData.locals || []) {
     if (l.walker) { stepWalker(l.walker, t, dt, { props: l.props }); continue; }
     if (l.act) blendPose(l.cur, poseFor(l.act, l.pose, t, l.s.seed), Math.min(1, dt * 7));

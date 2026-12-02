@@ -9,7 +9,7 @@ import { createRenderer } from "../core/renderer.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const SRC = `${config.engine}/characters/character.js`;
+const SRC = `${config.engine}/packages/character/lib/character.js`;   // (the Character plugin's, roadmap phase 18)
 
 // ── What you're looking at (remembered between visits) ──
 const KEY = "dev-characters";

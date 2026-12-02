@@ -5,11 +5,11 @@
 // engine/content/moves/), blending, breathing, blinking.
 //
 import * as THREE from "three";
-import { box, cyl, sphere, rod, group, mat, disposeTree, sharedGeometry } from "../core/kit.js";
+import { box, cyl, sphere, rod, group, mat, disposeTree, sharedGeometry } from "./engine.js";
 import { KIT, headTools, topTools, hatTools, PI, INK, THIGH, SHIN, capsule, ball, shade, lum } from "./wardrobe-kit.js";
-import { normalizeLook, lookKey, animalOf, TOPS, PANTS, HATS, ACCS } from "../looks.js";
-import { MOVES, CAST, SKELETONS, CHANNELS } from "../registry.js";
-import { restPose, toward, wrapAngle } from "./skeleton.js";
+import { normalizeLook, lookKey, animalOf, TOPS, PANTS, HATS, ACCS } from "./engine.js";
+import { MOVES, CAST, SKELETONS, CHANNELS } from "./engine.js";
+import { restPose, toward, wrapAngle } from "./engine.js";
 import { markSpring, springsOf, stepSprings } from "./rig.js";
 
 export const HIP = THIGH + SHIN; // standing hip height

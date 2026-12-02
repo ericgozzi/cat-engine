@@ -4,9 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { createWorld } from "../api/index.js";
-import { buildCharacter, basePose, applyPose, poseFor, blendPose } from "../characters/character.js";
-import { makeRig, twoBone, groundProbe, targetPoint, springsOf, markSpring, stepSprings } from "../characters/rig.js";
-import { clipFor } from "../characters/model.js";
+import "../plugins.js";   // (the Character plugin's files get the engine's api first)
+import { buildCharacter, basePose, applyPose, poseFor, blendPose } from "../packages/character/lib/character.js";
+import { makeRig, twoBone, springsOf, markSpring, stepSprings } from "../packages/character/lib/rig.js";
+import { groundProbe, targetPoint } from "../core/probe.js";
+import { clipFor } from "../packages/character/lib/model.js";
 import { CHANNELS } from "../registry.js";
 
 const room = () => createWorld({ format: 1, id: "rig", ground: { w: 10, d: 10 }, spots: { sofa: { at: [2, 2], act: "idle" } } });

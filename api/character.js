@@ -4,9 +4,19 @@
 // Phase 10: they look at things (lookAt), reach for them, hold them and let go; their feet stand on the steps under
 // them; their tails, ears, ties swing. Or they're a glTF model ({ model }) with its own animations.
 import * as THREE from "three";
-import { buildCharacter, disposeCharacter, poseFor, walkPose, blendPose, applyPose, showHolds } from "../characters/character.js";
-import { makeRig, targetPoint } from "../characters/rig.js";
-import { buildModelCharacter, makeModelRig } from "../characters/model.js";
+import { targetPoint } from "../core/probe.js";
+import { service, providerOf } from "../core/plugins.js";
+// (someone: the Character plugin's people service: the world's part of it; asked when someone is made)
+const P = () => service("people");
+const buildCharacter = (...a) => P().buildCharacter(...a), disposeCharacter = (...a) => P().disposeCharacter(...a), poseFor = (...a) => P().poseFor(...a);
+const walkPose = (...a) => P().walkPose(...a), blendPose = (...a) => P().blendPose(...a), applyPose = (...a) => P().applyPose(...a), showHolds = (...a) => P().showHolds(...a);
+const makeRig = (...a) => P().makeRig(...a), buildModelCharacter = (...a) => P().buildModelCharacter(...a), makeModelRig = (...a) => P().makeModelRig(...a);
+/** Can the world have people here? (the Character plugin: in use) → throws what's missing otherwise. */
+export function needPeople(what = "world.character") {
+  if (P()) return;
+  const p = providerOf("people");
+  throw new Error(`${what}: needs the ${p?.label || "Character"} plugin${p ? ", off in this project (engine.config.json \"plugins\")" : ""}`);
+}
 import { canvasSprite, UI_FONT } from "../core/stage.js";
 import { emojiReady } from "../core/emoji.js";
 import { MOVES, MOVE_LIST, ANIMALS, CAST } from "../registry.js";

@@ -20,7 +20,7 @@ test("a plugin off: known, not asked; its fields said and kept, not built", () =
     setPluginsOn(["somebody-else"]);
     assert.equal(isPluginOn("fences"), false);
     assert.deepEqual(pluginList().map((p) => p.id), []);
-    assert.deepEqual(knownPlugins().map((p) => p.id), ["fences"]);
+    assert.deepEqual(knownPlugins().map((p) => p.id), ["fences", "character"]);
     assert.equal(fieldOwner("fences"), null);
     assert.equal(knownOwner("fences").id, "fences");
     assert.deepEqual(ownedKinds(), []);
@@ -75,4 +75,26 @@ test("/__plugins writes the choice in the project's engine.config.json, its othe
     assert.match(r.out, /^400 .*a list of ids/);
     assert.ok(!("plugins" in cfg()), "(a bad one changes nothing)");
   } finally { rmSync(project, { recursive: true, force: true }); }
+});
+
+test("Characters off: people stay in the file, not drawn; the scene says so; world.character needs the plugin", async () => {
+  const park = JSON.parse(readFileSync(join(ENGINE, "content", "islands", "park.json"), "utf8"));
+  const drawn = (s) => { let n = 0; s.root.traverse((o) => { if (o.userData.character !== undefined) n++; }); return n; };
+  const { createWorld } = await import("../api/index.js");
+  try {
+    assert.ok(park.locals?.length, "(the park has people living in it)");
+    const on = drawn(loadScene(park));
+    assert.ok(on > 0, "on: they're drawn");
+    setPluginsOn(["fences"]);
+    assert.equal(drawn(loadScene(park)), 0, "off: nobody drawn");
+    const said = validateScene(park).filter((p) => /Characters plugin, off in this project/.test(p.message));
+    assert.equal(said.length, 1);
+    assert.equal(said[0].warn, true);
+    assert.equal(park.locals.length > 0, true, "(kept)");
+    const world = createWorld(park);
+    assert.throws(() => world.character("cat"), /world.character: needs the Characters plugin, off in this project/);
+    world.tick(0.1);   // (a world without people still goes on)
+    world.dispose();
+  } finally { setPluginsOn(null); }
+  assert.ok(drawn(loadScene(park)) > 0, "on again: drawn");
 });

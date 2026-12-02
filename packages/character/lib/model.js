@@ -5,7 +5,7 @@
 // of its own clips by its exact name too. It wears what it came in (no wardrobe), and its arms don't reach (no IK yet).
 // three's GLTFLoader and SkeletonUtils load only when a scene has such a character (rule 5).
 import * as THREE from "three";
-import { textureURL } from "../core/materials.js";
+import { textureURL } from "./engine.js";
 import { targetPoint } from "./rig.js";
 
 const PI = Math.PI, D2R = PI / 180;

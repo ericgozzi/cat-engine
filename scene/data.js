@@ -5,7 +5,7 @@
 import { lookProblems, LOOK_PROPS } from "./look.js";
 import { filterProblems, FILTER_PROPS } from "./filters.js";
 import { isEase, EASES, markerProblems } from "./keys.js";
-import { pluginList, fieldOwner, knownOwner } from "../core/plugins.js";
+import { pluginList, fieldOwner, knownOwner, service, providerOf } from "../core/plugins.js";
 import "../plugins.js";   // (the plugins the engine comes with: their fields are scene settings)
 import { nodesProblems } from "../core/nodes.js";
 
@@ -814,6 +814,8 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
     if (r?.crossings !== undefined && (!Array.isArray(r.crossings) || !r.crossings.every((d) => isNum(d) && d >= 0))) err(`roads[${i}].crossings`, "where people cross it: metres along it");
   });
   if (json.driveOn !== undefined && !["right", "left"].includes(json.driveOn)) err("driveOn", "right or left: which side cars keep to");
+  // people with nobody to draw them (the Character plugin off): said, kept in the file
+  if ((json.locals?.length || json.steps?.length) && !service("people")) { const p = providerOf("people"); warn(json.locals?.length ? "locals" : "steps", `people: they need the ${p?.label || "Character"} plugin${p ? ", off in this project (engine.config.json \"plugins\")" : ""}: kept as they are, not shown`); }
   // the plugins' fields (🚧 fences…): each plugin checks its own
   const helpers = { err, warn, isNum, isPt, onLevel };
   for (const p of pluginList()) for (const [k, f] of Object.entries(p.fields)) if (json[k] !== undefined) f.check(json[k], json, helpers);

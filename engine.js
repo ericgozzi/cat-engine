@@ -11,8 +11,13 @@ export { createPost, canFilter } from "./core/post.js";
 export { FILTERS, FILTER_KINDS, FILTER_PROPS, newFilter, filterOf, filtersOf, filterTracks, drawOrder, forQuality, filterKeyed, filterProblems } from "./scene/filters.js";
 export * from "./core/sun.js";
 export * from "./core/badge.js";
-export * from "./characters/character.js";
-export * from "./characters/walker.js";
+// (the Character plugin's functions, as the engine said them before it was one: the editor uses them till its parts
+// move into the plugin's frontend, roadmap phase 18; plugins.js first: their files get the engine's api)
+import "./plugins.js";
+export * from "./packages/character/lib/character.js";
+export * from "./packages/character/lib/walker.js";
+export { makeRig, twoBone, markSpring, springsOf, stepSprings } from "./packages/character/lib/rig.js";
+export { groundProbe, targetPoint } from "./core/probe.js";
 export { createSceneView, createIslandView } from "./scene/view.js";
 export { loadScene } from "./scene/build.js";
 export { createPlayer, withCast } from "./scene/player.js";
@@ -29,6 +34,6 @@ export { FORMAT as SCENE_FORMAT, resolveScene, validateScene, upgradeScene, walk
 export { outlineOf, heightsOf, groundHeight, buildTerrain, PRESET_SIZE as GROUND_SIZES } from "./scene/ground.js";
 export { buildAsset, buildLayout, buildGround, buildScene, paramsOf, paramsDef, routineOf, tickLocals, motions, npc, toData as stepToData, SPEED } from "./scene/kit.js";
 // the toolkits the content's code gets as `kit` (a wardrobe item's, an island's / asset's)
-export * as wardrobeKit from "./characters/wardrobe-kit.js";
+export * as wardrobeKit from "./packages/character/lib/wardrobe-kit.js";
 export * as islandKit from "./scene/kit.js";
 export * as sceneKit from "./scene/kit.js";

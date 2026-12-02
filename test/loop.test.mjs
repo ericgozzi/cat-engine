@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { E } from "./project.mjs";
-import { wrapAngle, toward } from "../characters/skeleton.js";
+import { wrapAngle, toward } from "../core/skeleton.js";
 
 test("angles wrap into (−180, 180]", () => {
   assert.deepEqual([181, 180, -180, 359, -181, 540, 0].map(wrapAngle), [-179, 180, 180, -1, 179, 180, 0]);

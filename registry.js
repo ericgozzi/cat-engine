@@ -5,7 +5,7 @@
 // its own on top (same id = replaces it, in its place; a new id goes at the end).
 // No three.js here, so a page can list the wardrobe (a look editor) before the 3D has loaded.
 // Guide: engine/README.md
-import { channelsOf } from "./characters/skeleton.js";
+import { channelsOf } from "./core/skeleton.js";
 import { badgeOf } from "./core/badge.js";
 
 export const ANIMALS = [], TOPS = [], TROUSERS = [], HATS = [], EXTRAS = [];

@@ -13,12 +13,12 @@ import { sunAt, sunDirection, placeOf } from "../core/sun.js";
 import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST } from "../registry.js";
 import { createClock } from "./clock.js";
 import { createPlayhead } from "./playhead.js";
-import { makeCharacter } from "./character.js";
+import { makeCharacter, needPeople } from "./character.js";
 import { makeLamp } from "./lamp.js";
 import { makeThing } from "./thing.js";
 import { notFound } from "./names.js";
 import { makeCamera, snapshot } from "./camera.js";
-import { groundProbe } from "../characters/rig.js";
+import { groundProbe } from "../core/probe.js";
 
 const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
 const GLOWS = /shade|bulb|glow|flame/i;   // a lamp's parts that light up with it
@@ -110,7 +110,7 @@ export function createWorld(json, { latitude, sun, sky, loaded, lighting, camera
     /** Someone: world.character("cat"), world.character("Mimi", { animal: "fox", hat: "cowboy", at: "door" }).
      *  The first call brings them in (at: where; else by the door), the next ones give the same one. */
     character(name, opts = {}) {
-      if (!people.has(name)) people.set(name, makeCharacter(world, name, opts));
+      if (!people.has(name)) { needPeople(); people.set(name, makeCharacter(world, name, opts)); }
       return people.get(name);
     },
     get characters() { return [...people.values()]; },

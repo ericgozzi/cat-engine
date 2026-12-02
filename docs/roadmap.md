@@ -725,8 +725,24 @@ features are completely apart: **the core's API is the only contract** between t
         (no tool, rows or hedges; the scene's problem; its 2 fences kept), on again (the setting taken out).
         `test/pluginchoice.test.mjs`. Not yet: pages choosing (they build every plugin's fields), loading engine parts
         on demand.
-- [ ] Then the others, one at a time: roads, outdoor, the look, lights, filters, node materials, architecture,
-      characters (the order to decide as each starts).
+- **Characters into a plugin** (started 2026-12-02; the user's calls: engine first, and a plugin may import `three`):
+  - [x] **1. Its engine part** (2026-12-02): `packages/character` (the rig, poses and moves, walking, models, the
+        wardrobe: `characters/` moved, history kept), the core asking its **`people` service** (`service()`,
+        `providerOf()`: the scene builder's people living in scenes, the cast, the editor's view, `world.character`;
+        the world API itself stays the core's, as this phase says). What the core shares stayed the core's:
+        `core/skeleton.js` (the registry of moves uses it), `core/probe.js` (`groundProbe`, `targetPoint`: the world
+        and things use them), `ball`, `shade`, `mix`, `lum` in `core/kit.js` (asset building uses them). The plugin's
+        files get the engine's api handed over before they load (`plugin-api.js`; they wait for it when the engine's
+        own modules are still waiting on a top-level `await`). Off: nobody drawn, the scene says its people need the
+        plugin and keeps them, `world.character` throws that it needs it. `engine.js` still says the plugin's
+        functions (the editor uses them) till step 2. Checked: 273 tests (`test/pluginchoice.test.mjs`: the park with
+        Characters off), the editor live (people moving in a scene, an Animation file, no errors).
+  - [ ] 2. Its frontend: the Character and Animation kinds of file (the `doc` slot), the Moves view, the curve
+        editor, poses, the wardrobe; people's rows and properties in scenes, the cast's clips; `engine.js` stops
+        saying its functions.
+  - [ ] 3. Loading it only when a scene has people (pages and exports too).
+- [ ] Then the others, one at a time: roads, outdoor, the look, lights, filters, node materials, architecture (the
+      order to decide as each starts).
 
 ## Open questions (decide when the phase starts)
 - **Phase 2:** can a file be open in two tabs at once (two views of one scene)? Proposed: no, the tab is focused instead.

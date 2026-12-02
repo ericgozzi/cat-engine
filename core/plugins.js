@@ -13,6 +13,10 @@
 //                      moves, drags the points of, deletes, mirrors and copies them to another floor by that alone
 //   build(root, json, api)  its part of the 3D: adds to root, → { doors?, tickDoors?(dt), tick?(t, dt) } (all optional);
 //                      called only when the file has one of its fields
+//   provides           { people: { buildCharacter, … } }: services the core asks for by name (service("people")) where
+//                      it needs what the plugin does (the scene builder's people, the cast, world.character); none: the
+//                      core goes without (people in a file stay there, not drawn)
+//   setup             (its files get the engine's api before they load: plugin-api.js, a global the engine sets)
 //   (to come, as plugins need them: upgrade steps, keyable numbers, its part of the world API. Its frontend, the
 //   editor's slots: its package's editor/index.js, docs/plugins.md)
 //
@@ -60,5 +64,9 @@ export const knownOwner = (key) => owners.get(key) || null;
 export const ownedKinds = () => pluginList().flatMap((p) => Object.entries(p.fields).filter(([, f]) => f.items).map(([field, f]) => ({ ...f.items, field, plugin: p.id })));
 /** One of them by its kind ("fence"), or null. */
 export const ownedKind = (kind) => ownedKinds().find((k) => k.kind === kind) || null;
+/** A service a plugin in use provides ("people"), or null (none: the core goes without). */
+export const service = (name) => { for (const p of pluginList()) if (p.provides?.[name]) return p.provides[name]; return null; };
+/** The plugin that provides a service, on or off (to say which one a file needs), or null. */
+export const providerOf = (name) => [...plugins.values()].find((p) => p.provides?.[name]) || null;
 /** Does a scene file use a plugin (has one of its fields)? */
 export const usesPlugin = (json, p) => Object.keys(p.fields).some((k) => json?.[k] !== undefined);

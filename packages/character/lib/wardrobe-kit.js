@@ -3,8 +3,8 @@
 // on the skull or hug the torso, colour helpers. Item files never import this: engine/characters/character.js
 // passes it in, so engine/looks.js can list the items without loading 3D (the app opens before three.js does).
 import * as THREE from "three";
-import { box, cyl, sphere, rod, group, mat, sharedGeometry } from "../core/kit.js";
-import { buildParts, wearGroup, lookColors } from "../core/parts.js";
+import { box, cyl, sphere, rod, group, mat, sharedGeometry, ball, shade, mix, lum } from "./engine.js";
+import { buildParts, wearGroup, lookColors } from "./engine.js";
 import { markSpring } from "./rig.js";
 
 export const PI = Math.PI;
@@ -12,12 +12,8 @@ export const INK = "#2A2622";   // the drawings' black (eyes, noses, outlines)
 export const CREAM = "#F6EEDF"; // muzzles, bellies
 export const THIGH = 0.34, SHIN = 0.48; // leg lengths (m): hip → knee → floor
 
-// Colours: shade(c, 0.8) = darker, mix(a, b, 0.3) = a with 30 % of b, lum(c) = how light (0 … 1).
-const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-const hex = (a) => "#" + a.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
-export const shade = (h, k) => hex(rgb(h).map((v) => v * k));
-export const mix = (a, b, k) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * k)); };
-export const lum = (h) => { const [r, g, b] = rgb(h); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+// Colours (shade, mix, lum) and ball: the core kit's (asset building uses them too), as they were here
+export { shade, mix, lum, ball };
 
 export function capsule(parent, r, len, color, x, y, z, m) {
   const mesh = new THREE.Mesh(sharedGeometry(`capsule ${r} ${len}`, () => new THREE.CapsuleGeometry(r, len, 4, 12)), m || mat(color));
@@ -26,12 +22,6 @@ export function capsule(parent, r, len, color, x, y, z, m) {
   mesh.receiveShadow = true;
   parent.add(mesh);
   return mesh;
-}
-// A sphere placed by its CENTRE (kit's sphere takes the bottom), squashed by sx, sy, sz.
-export function ball(parent, r, color, cx, cy, cz, sx = 1, sy = 1, sz = 1, o = {}) {
-  const b = sphere(parent, r, color, cx, cy - r, cz, { seg: 14, ...o });
-  b.scale.set(sx, sy, sz);
-  return b;
 }
 // A chain of balls along a curve (tails, trunks), filled in so it reads as one tube. pts: [x, y, z, r, color?]
 export function chain(parent, pts, color) {

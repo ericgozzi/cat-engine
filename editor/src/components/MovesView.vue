@@ -7,14 +7,14 @@
 // the yellow ball at the elbow too, drag it and the arm points at it; drag a ◆
 // to move it in time; click the timeline to go there. The animation editor of the moves workshop
 // (engine/workshops/moves.js), in the editor.
-import { wrapAngle } from "@engine/characters/skeleton.js";
+import { wrapAngle } from "@engine/core/skeleton.js";
 import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from "vue";
 import * as THREE from "three";
 import { createRenderer } from "@engine/core/renderer.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { buildCharacter, playMove, basePose, applyPose, CHANNELS, SKELETONS, normalizeLook, defaultLook, MOVE_LIST } from "@engine/index.js";
-import { makeRig } from "@engine/characters/rig.js";
+import { makeRig } from "@engine/index.js";
 import { state, clone, open, moveFile } from "../store.js";
 import { M, live, shown, draftAt } from "../moves.js";
 import * as A from "../actions.js";

@@ -21,8 +21,8 @@ const files = (dir, out = []) => {
 };
 const imports = (file) => [...readFileSync(file, "utf8").matchAll(/^\s*(?:import|export)\s[^;]*?from\s+["']([^"']+)["']|^\s*import\s+["']([^"']+)["']/gm)].map((m) => m[1] || m[2]);
 
-test("the engine comes with its plugins registered: fences", () => {
-  assert.deepEqual(BUILTIN.map((p) => p.id), ["fences"]);
+test("the engine comes with its plugins registered: fences, characters", () => {
+  assert.deepEqual(BUILTIN.map((p) => p.id), ["fences", "character"]);
   assert.equal(pluginById("fences"), BUILTIN[0]);
   assert.equal(fieldOwner("fences"), BUILTIN[0]);
   assert.equal(fieldOwner("walls"), null);   // (the core's still)
@@ -33,22 +33,23 @@ test("the engine comes with its plugins registered: fences", () => {
 // (a plugin: a package whose package.json says catEngine: { engine, editor? })
 const pluginDirs = () => readdirSync(join(ENGINE, "packages")).filter((d) => { try { return !!JSON.parse(readFileSync(join(ENGINE, "packages", d, "package.json"), "utf8")).catEngine; } catch { return false; } });
 
-test("a plugin's engine part imports nothing of the engine; its frontend only vue, catuix and the editor's api", () => {
+test("a plugin's engine part imports only three.js (and its own files); its frontend only vue, catuix and the editor's api", () => {
   const dirs = pluginDirs();
   assert.ok(dirs.includes("fences"));
   assert.ok(!dirs.includes("catuix") && !dirs.includes("editor-api"), "(the design system and the editor's api: packages, not plugins)");
   for (const pkg of dirs) for (const f of files(join(ENGINE, "packages", pkg))) {
     const front = /[\\/]editor[\\/]/.test(f);
     const own = (s) => /^\.\.?\//.test(s) && resolve(dirname(f), s).startsWith(join(ENGINE, "packages", pkg) + sep);   // (its own package's files: its engine part too)
-    const bad = imports(f).filter((s) => (front ? !(/^(vue|catuix|@cat-engine\/editor-api)$/.test(s) || own(s)) : true));
+    const bad = imports(f).filter((s) => (front ? !(/^(vue|catuix|@cat-engine\/editor-api)$/.test(s) || own(s)) : !(/^three(\/addons\/.*)?$/.test(s) || own(s))));   // (an engine part: three.js, its own files)
     assert.deepEqual(bad, [], `${pkg}: ${f} imports`);
   }
 });
 
 test("the core and the editor never import a plugin (only plugins.js names them; the editor finds their frontends)", () => {
   assert.ok(imports(join(ENGINE, "scene", "build.js")).includes("../plugins.js"), "(the scan sees imports)");
-  const allowed = new Set([join(ENGINE, "plugins.js")]);
-  for (const dir of ["core", "scene", "api", "characters", join("editor", "src")]) {
+  // (engine.js: the engine's public api says the Character plugin's functions, as before, till the editor's step)
+  const allowed = new Set([join(ENGINE, "plugins.js"), join(ENGINE, "engine.js")]);
+  for (const dir of ["core", "scene", "api", join("editor", "src")]) {
     for (const f of files(join(ENGINE, dir))) {
       if (allowed.has(f)) continue;
       const bad = imports(f).filter((s) => /packages\//.test(s) || /(^|\/)fences\.js$/.test(s));

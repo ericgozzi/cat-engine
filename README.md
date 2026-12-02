@@ -145,10 +145,10 @@ buttons, examples and a script of your own to run and keep.
 | `core/stage.js` | `createStage(el, { fit, target, quality })`: renderer, an isometric camera, a gentle orbit, taps (`userData.tap`), a frame loop |
 | `core/parts.js`, `core/mesh.js` | an asset's parts (shapes, meshes, text, pictures, lights, someone) → 3D |
 | `core/sun.js` | `sunAt(date, latitude)`: where the sun is (no three.js) |
-| `characters/character.js` | `buildCharacter(parent, kind, look)`, the body on the skeleton's bones (`c.bones`), poses (`basePose`, `poseFor`, `walkPose`, `blendPose`, `applyPose`), animations (`playMove`: keys + waves), `showHolds` |
+| `packages/character/lib/character.js` (the Character plugin) | `buildCharacter(parent, kind, look)`, the body on the skeleton's bones (`c.bones`), poses (`basePose`, `poseFor`, `walkPose`, `blendPose`, `applyPose`), animations (`playMove`: keys + waves), `showHolds` |
 | `characters/skeleton.js` | a skeleton as data → its channels (`channelsOf`) and rest poses (`restPose`); no three.js |
-| `characters/walker.js` | someone following a routine of steps (`makeWalker`, `startWalker`, `stepWalker`), and the things they carry (`addProps`) |
-| `characters/wardrobe-kit.js` | the toolkit a wardrobe item's code gets |
+| `packages/character/lib/walker.js` | someone following a routine of steps (`makeWalker`, `startWalker`, `stepWalker`), and the things they carry (`addProps`) |
+| `packages/character/lib/wardrobe-kit.js` | the toolkit a wardrobe item's code gets |
 | `scene/data.js` | a scene file as data (no three.js): `resolveScene` (rooms, spots, places, paths), `walkGraph`, `validateScene` |
 | `scene/build.js` | `loadScene(json)`: a scene file → 3D, with `find(name)`, `route()`, day and night |
 | `scene/rooms.js` | an interior's floors and walls (they fold down when they face the camera) |

@@ -3,7 +3,7 @@
 // Constraints (phase 10): it can be attached to someone's bone (a hat on the head, a lantern in the hand), aim at
 // something (a sunflower at the sun, a camera on a tripod at someone), keep its distance (a pet, a balloon, a drone).
 import * as THREE from "three";
-import { targetPoint } from "../characters/rig.js";
+import { targetPoint } from "../core/probe.js";
 import { playAnimation, animationsOf } from "../scene/animations.js";
 import { notFound } from "./names.js";
 import { pop } from "./clock.js";

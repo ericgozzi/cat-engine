@@ -1,7 +1,10 @@
 // Who plays a loaded scene's routine: the people on an island of a world (world.load(…).enact). They follow the scene's
 // steps as they do in scene/view.js (a climb, a swim, the things they carry), inside the scene, wherever it was put.
-import { buildCharacter, disposeCharacter } from "../characters/character.js";
-import { makeWalker, startWalker, stepWalker, addProps } from "../characters/walker.js";
+import { service } from "../core/plugins.js";
+// (someone: the Character plugin's people service; none: nobody drawn)
+const P = () => service("people");
+const buildCharacter = (...a) => P()?.buildCharacter(...a) ?? null, disposeCharacter = (c) => c && P()?.disposeCharacter(c);
+const makeWalker = (...a) => P()?.makeWalker(...a), startWalker = (...a) => P()?.startWalker(...a), stepWalker = (...a) => P()?.stepWalker(...a), addProps = (...a) => P()?.addProps(...a);
 import { lookKey, normalizeLook } from "../looks.js";
 import { routineOf } from "./kit.js";
 import { trackFor } from "./timeline.js";
@@ -27,6 +30,7 @@ export function makeCast(scene, def) {
       key = looks;
       dispose();
       const solo = list.length < 2;
+      if (!P()) { people = []; return; }   // (no Character plugin: nobody)
       people = list.map(({ kind, look }, n) => {
         const c = buildCharacter(scene.root, kind, normalizeLook(look, kind));
         const p = Object.assign(makeWalker(c, { seed: seedOf(kind), extra: addProps(c) }), { n, kind });

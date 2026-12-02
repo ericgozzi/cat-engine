@@ -4,8 +4,11 @@
 // built by loadScene (build.js) the first time they're shown. Islands are built at character scale (≈ 4 units across).
 import * as THREE from "three";
 import { group } from "../core/kit.js";
-import { buildCharacter, disposeCharacter } from "../characters/character.js";
-import { makeWalker, startWalker, stepWalker, addProps } from "../characters/walker.js";
+import { service } from "../core/plugins.js";
+// (someone: the Character plugin's people service; none: nobody drawn)
+const P = () => service("people");
+const buildCharacter = (...a) => P()?.buildCharacter(...a) ?? null, disposeCharacter = (c) => c && P()?.disposeCharacter(c);
+const makeWalker = (...a) => P()?.makeWalker(...a), startWalker = (...a) => P()?.startWalker(...a), stepWalker = (...a) => P()?.stepWalker(...a), addProps = (...a) => P()?.addProps(...a);
 import { normalizeLook, lookKey } from "../looks.js";
 import { routineOf } from "./kit.js";
 import { loadScene } from "./build.js";
@@ -94,7 +97,7 @@ export function createSceneView(container, { scenes = {}, latitude = 47.4, onTap
       if (current) current.outer.visible = true;
       stage.setLook(current?.def || null, current?.g);   // (its sky, fog…: scene/look.js; none: the page's own background)
       const solo = !o || o.kinds.length < 2;
-      for (const kind of o?.kinds || []) person(kind);
+      if (P()) for (const kind of o?.kinds || []) person(kind);   // (no Character plugin: nobody)
       for (const [kind, p] of Object.entries(people)) {
         p.n = o ? o.kinds.indexOf(kind) : -1;
         if (p.n < 0) continue;
