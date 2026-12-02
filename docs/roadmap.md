@@ -756,8 +756,16 @@ features are completely apart: **the core's API is the only contract** between t
           `playing`, `cast`, `files(folder)`. The asset editor's reference cat keeps its own poses (`REF_POSES`: 2c).
           The file browser leaves out a kind whose plugin is off (2a's Animations too). Checked live: a new character,
           its look, a pose (the view and its header follow), a hat from the wardrobe and undo; off and on.
-    - [ ] 2c. People in scenes (their rows and properties, the cast in the view and on the timeline, Rehearse);
-          `engine.js` stops saying the plugin's functions.
+    - [x] **2c. People in scenes** (2026-12-02), with these differences: a scene's people (`locals`, the cast's
+          routes, people's timeline tracks) stay **core data**, as step 1 decided (routes on the walking network), so
+          their controls stay the editor's, but they **show only with someone to draw them**: `hasPeople()` (the
+          `people` service there: the Characters plugin, on). Off: no People in the outliner, no "a local" in the
+          library or Shift A, no people's tracks on the timeline (kept in the file), no cat by an asset, no people's
+          examples in Rehearse; the people in a scene stay as they are. **`engine.js` keeps saying the plugin's
+          functions**: it's the engine's public api as distributed (with its plugins), and the house project's
+          `js/apartment/portrait.js` uses them (`buildCharacter`, `poseFor`…); the editor itself uses none of them any
+          more (its last imports of them were dead). Checked live: the park's People, Shift A, Rehearse, an asset's
+          cat, on and off.
   - [ ] 3. Loading it only when a scene has people (pages and exports too).
 - [ ] Then the others, one at a time: roads, outdoor, the look, lights, filters, node materials, architecture (the
       order to decide as each starts).

@@ -11,6 +11,7 @@ import * as A from "../actions.js";
 import { view } from "../viewapi.js";
 import { timelineTime, TIMELINE_PROPS, LOOK_PROPS, FILTER_PROPS, animationLength, camerasOf, easeOf, EASE_KINDS } from "@engine/index.js";
 import { CURVE_COLORS } from "catuix";
+import { hasPeople } from "../plugins.js";
 import { focusFor, dragFocus, cleanFocus } from "../focus.js";
 
 const isAsset = computed(() => state.doc === "asset");
@@ -23,7 +24,7 @@ const rows = computed(() => (tl.value?.tracks || []).map((tr, t) => {
   let spans = [];
   if (person) { try { spans = A.clipSpans(state.scene, tr); } catch { spans = []; } }
   return { tr, t, person, spans };
-}));
+}).filter((r) => !r.person || hasPeople()));   // (people's tracks: kept in the file, shown with someone to draw them)
 const ticks = computed(() => {
   const step = L.value > 60 ? 10 : L.value > 20 ? 5 : L.value > 8 ? 2 : 1, out = [];
   for (let x = 0; x <= L.value + 1e-6; x += step) out.push(x);
@@ -306,7 +307,7 @@ const PROPS = Object.entries(TIMELINE_PROPS);
         <label v-if="hasCamera" title="Through the camera that's live (the main one, or the cuts'), as keyed: 0 (Esc: back)"><input :checked="!!state.tl.cam" type="checkbox" @change="state.tl.cam = $event.target.checked"> <Icon name="camera" /> Through the camera</label>
         <select class="add" @change="addTrack">
           <option value="">Track…</option>
-          <optgroup v-if="!isAsset" label="Someone: where they go, what they do">
+          <optgroup v-if="!isAsset && hasPeople()" label="Someone: where they go, what they do">
             <option v-for="x in targets.filter((x) => x.person)" :key="x.target" :value="x.target" :disabled="tl.tracks.some((tr) => tr.target === x.target)">{{ x.label }}</option>
           </optgroup>
           <optgroup v-for="x in targets.filter((x) => !x.person && !x.camera && !x.cuts && !x.look)" :key="x.target" :label="`${x.label}: how it…`">

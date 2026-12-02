@@ -13,7 +13,7 @@ import { defaultLook, timelineTime, withCast as castIn, resolveScene, animationL
 import { loadFocus, saveFocus, startIn, pastFocus, cleanFocus } from "../focus.js";
 import { ROAD_KINDS } from "@engine/scene/data.js";
 import { ownedKind, ownedKinds } from "@engine/core/plugins.js";
-import { slotEntries, toolEntry, componentOf, docEntry } from "../plugins.js";
+import { slotEntries, toolEntry, componentOf, docEntry, hasPeople } from "../plugins.js";
 import { view } from "../viewapi.js";
 import { createOutline } from "@engine/workshops/outline.js";
 import { createViewport } from "../viewport.js";
@@ -417,7 +417,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
           <button v-if="!floorNow.ground" :disabled="floorNow.count > 0" :title="floorNow.count ? 'Move or delete what\'s on it first' : ''" @click="A.removeFloor(floorNow.id)"><Icon name="trash" /> Delete this floor</button>
         </span>
       </span>
-      <span v-if="state.doc === 'asset'" class="grp drop" title="The cat: how they stand, sit or lie by it, and where">
+      <span v-if="state.doc === 'asset' && hasPeople()" class="grp drop" title="The cat: how they stand, sit or lie by it, and where">
         <button class="hb bd" @click="catMenu = !catMenu; snapMenu = false; showMenu = false"><Icon name="cat" /> {{ plainLabel(REF_POSES[state.refCat.pose]?.label) }} <Icon name="chevron-down" :size="11" class="dd" /></button>
         <span v-if="catMenu" class="dropmenu left"@mouseleave="catMenu = false">
           <span class="mh">Where</span>

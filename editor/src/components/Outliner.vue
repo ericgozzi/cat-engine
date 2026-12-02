@@ -10,7 +10,7 @@
 // :lightbulb: Lights (lights mode first): the sun, the sky, its own lights, the lamps of placed things and its own light parts,
 // each with a :lightbulb: to switch it off in the view (Ctrl-click: only it on; not saved).
 const ARCH_LIST = [["columns", "column", "landmark", "column"], ["beams", "beam", "minus", "beam"], ["terraces", "terrace", "rectangle", "terrace"], ["pools", "pool", "pool", "pool"], ["beds", "bed", "flower", "garden bed"]];
-import { slotEntries, docEntry, componentOf } from "../plugins.js";
+import { slotEntries, docEntry, componentOf, hasPeople } from "../plugins.js";
 import { removeDim } from "../actions.js";
 import { stairsRise, stairsSteps, roadKind, roomPoints, polygonArea } from "@engine/scene/data.js";
 import { computed, ref } from "vue";
@@ -367,7 +367,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
         </template>
 
         <!-- :smile: people: the locals, the routes -->
-        <template v-if="sec === 'people' && state.doc === 'scene' && ((s.locals || []).length || s.ground || routes.length)">
+        <template v-if="sec === 'people' && state.doc === 'scene' && hasPeople() && ((s.locals || []).length || s.ground || routes.length)">
           <h2 class="sec" @click="toggle('people')"><span class="chev"><Icon :name="chev('people')" :size="12" /></span> <Icon name="smile" /> People <small>{{ (s.locals || []).length }} locals · {{ routes.filter((r) => r.n).length }} routes</small></h2>
           <template v-if="isOpen('people')">
             <template v-if="(s.locals || []).length || s.ground">

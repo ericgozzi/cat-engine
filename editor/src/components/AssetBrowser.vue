@@ -3,7 +3,7 @@
 // goes (Esc stops); the materials: pick one, then click parts to make them of it (Esc stops). A material, a character,
 // an animation open: the others of their kind (click one to open it), the wardrobe (click: they wear it).
 // Each thing on a little screen; the keys at the top show one kind of thing at a time.
-import { docEntry, componentOf } from "../plugins.js";
+import { docEntry, componentOf, hasPeople } from "../plugins.js";
 import { computed, ref } from "vue";
 import { state, select } from "../store.js";
 import { LIBRARY, ANIMALS, TOPS, PANTS, HATS, ACCS, normalizeLook } from "@engine/index.js";
@@ -22,7 +22,7 @@ const find = ref("");
 const kind = ref("all");
 const show = (k) => kind.value === "all" || kind.value === k;
 const KINDS = computed(() => (state.doc === "scene"
-  ? [["all", "All", "boxes"], ["someone", "Someone", "person"], ["shapes", "Shapes", "shapes"], ["meshes", "Meshes", "spline"], ["materials", "Materials", "palette"],
+  ? [["all", "All", "boxes"], ...(hasPeople() ? [["someone", "Someone", "person"]] : []), ["shapes", "Shapes", "shapes"], ["meshes", "Meshes", "spline"], ["materials", "Materials", "palette"],
     ...Object.keys(groups.value).map((g) => [g, plainLabel(GROUPS[g] || g[0].toUpperCase() + g.slice(1)), splitLabel(GROUPS[g] || "").icon || "box"])]
   : state.doc === "asset" ? [["all", "All", "boxes"], ["shapes", "Shapes", "shapes"], ["meshes", "Meshes", "spline"], ["materials", "Materials", "palette"]] : []));
 // the materials, by shelf, each with its swatch (drawn again only when it changes)
@@ -73,7 +73,7 @@ const pick = (id) => {
       </div>
     </div>
     <div v-else class="groups">
-      <div v-if="state.doc === 'scene' && show('someone')" class="group">
+      <div v-if="state.doc === 'scene' && hasPeople() && show('someone')" class="group">
         <div class="glabel"><Icon name="person" /> Someone</div>
         <div class="tiles">
           <button class="tile" :class="{ on: state.placing === '@local' }" title="A local: someone who lives there (a made-up look; change what they do on the right)" @click="pick('@local')">

@@ -6,6 +6,7 @@
 // the start, :square: Stop, ↺ Reset. :save: keeps it as a rehearsal of the scene, a file next to it (<scene>.play/<name>.js,
 // engine/workshops/api.mjs) to run again, and to copy into the app. :film: Timeline: the scene's own timeline, played as
 // Export plays it (engine/scene/player.js). It's the working copy that plays: what you haven't saved too.
+import { hasPeople } from "../plugins.js";
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { state, clone, status } from "../store.js";
 import * as api from "../api.js";
@@ -136,7 +137,7 @@ function act(what, arg) {
 const examples = computed(() => {
   const n = names.value;
   if (!n) return [];
-  const [a, b] = people.value, sp = spots.value, mv = moves.value;
+  const [a, b] = hasPeople() ? people.value : [], sp = spots.value, mv = moves.value;   // (no one to draw them: no people's examples)
   const pickMove = (...want) => want.find((m) => mv.includes(m)) || mv[0];
   const list = [];
   if (a) {

@@ -249,7 +249,7 @@ panels and workspaces join the editor's own tables, the rest is read where each 
 | Plugin | Package | Engine part | Frontend |
 |---|---|---|---|
 | Scene stats | [packages/scene-stats](../packages/scene-stats) | none | one button by Rehearse: what the scene holds (the smallest plugin: an example to start one from) |
-| Characters | [packages/character](../packages/character) | the `people` service (people living in scenes, the cast, `world.character`) | [editor/](../packages/character/editor): the **Character** kind of file (them in a pose in the editor's 3D view, their look, the poses, the wardrobe) and the **Animation** kind (its own view, keys and curves, inspector, outliner and library parts). Not yet: people in scenes |
+| Characters | [packages/character](../packages/character) | the `people` service (people living in scenes, the cast, `world.character`) | [editor/](../packages/character/editor): the **Character** kind of file (them in a pose in the editor's 3D view, their look, the poses, the wardrobe) and the **Animation** kind (its own view, keys and curves, inspector, outliner and library parts). People in scenes are core data: the editor's controls for them show only when a plugin provides `people` (`hasPeople()`) |
 | Fences | [packages/fences](../packages/fences) | `fences` (its items: `fence`) | [editor/](../packages/fences/editor): the fence tool (its hint: the kind), Shift A, its rows in the outliner (the Plan's), its part of the inspector |
 
 ## To come

@@ -13,7 +13,7 @@ import { WORKSPACES } from "./workspaces.js";
 import { contributionProblems, entriesOf, placeAmong, isFor } from "./slots.js";
 import * as A from "./actions.js";   // (only called, never at load: the plugins' api reaches the editor's edits through here)
 import { levelsOf } from "@engine/scene/data.js";
-import { setPluginsOn } from "@engine/core/plugins.js";
+import { setPluginsOn, service } from "@engine/core/plugins.js";
 
 /** What a plugin's frontend gets (@cat-engine/editor-api's useEditor(), a button's run(ed)): the only way in. */
 export const editorApi = Object.freeze({
@@ -67,6 +67,10 @@ export const CATALOG = Object.entries(import.meta.glob("../../packages/*/package
   .map(({ path, pkg }) => { const c = pkg.catEngine, id = path.split("/").at(-2); return { id, label: c.label || id, icon: c.icon || "puzzle", about: c.about || pkg.description || "", engine: !!c.engine, editor: !!c.editor }; })
   .sort((a, b) => a.label.localeCompare(b.label));
 export const isOn = (id) => !reg.on || reg.on.includes(id);
+/** Is there someone to draw people (the people service: the Characters plugin, on)? The core's people controls (the
+ *  People in the outliner, a local in the library, people's tracks, the cat by an asset, Rehearse's examples) show only
+ *  then; the people in a file stay there either way. */
+export const hasPeople = () => (reg.on, !!service("people"));
 /** A plugin's name, as its package says it ("Characters"). */
 export const pluginLabel = (id) => CATALOG.find((p) => p.id === id)?.label || id;
 /** The project's choice, in force: the engine's (what scenes build) and the editor's (what its slots show). */

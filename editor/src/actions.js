@@ -1,8 +1,8 @@
 // What you can do to a scene, each one undoable and saved at once (store.js change()).
 import * as THREE from "three";
 import { state, change, batch, select, status, clone, open as openFile, tlOf, pickMany } from "./store.js";
-import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normalizeLook, randomLook, animalOf, CHANNELS, channelOf, playMove, basePose,
-  castStart, personSteps, walkGraph, camerasOf, trackFor, CAMERA_FOV, CAMERA_SETTINGS, reframe, handleOf, SKELETONS, curveOf } from "@engine/index.js";
+import { LIBRARY_BY_ID, paramsOf, SHAPES, resolveScene, partMesh, MESHES, normalizeLook, randomLook, animalOf,
+  castStart, personSteps, walkGraph, camerasOf, trackFor, CAMERA_FOV, CAMERA_SETTINGS, reframe } from "@engine/index.js";
 import { MESH_LIST, MATERIALS, register } from "@engine/registry.js";
 import * as api from "./api.js";
 import { levelsOf, levelOf, GROUND_LEVEL, roomPoints, roomAround, insidePolygon, polygonArea } from "@engine/scene/data.js";
