@@ -1,7 +1,9 @@
 <script setup>
 // The editor's own settings (kept in this browser, not in the files): its theme, the key hints in the status bar,
 // snapping, the panels' sizes. More can go here as sections.
+import { ref } from "vue";
 import { state } from "../store.js";
+import { CATALOG, isOn, setPluginOn, reg } from "../plugins.js";
 
 const THEMES = [
   { id: "dark", label: "Graphite", hint: "a graphite device: hardware keys, black screens for the fields, a light cap for what's picked" },
@@ -10,6 +12,10 @@ const THEMES = [
 ];
 const SNAPS = { increment: "By steps (5 cm, 15°)", grid: "The grid (every 5 cm)", surface: "A surface (under the mouse)", corner: "A corner (under the mouse)" };
 const emit = defineEmits(["reset-panels"]);
+// the plugins (docs/plugins.md): the project's choice, in its engine.config.json; a switch starts the editor again with it
+const busy = ref("");
+const partsOf = (p) => { const n = reg.entries.filter((x) => x.plugin === p.id).length; return [p.engine && "its part of scenes", p.editor && (n ? `${n} thing${n > 1 ? "s" : ""} in the editor` : "the editor")].filter(Boolean).join(" · "); };
+async function flip(p, yes) { busy.value = p.id; if (!(await setPluginOn(p.id, yes))) busy.value = ""; }
 </script>
 
 <template>
@@ -17,7 +23,7 @@ const emit = defineEmits(["reset-panels"]);
     <div class="ptabs"><span class="ptab on"><Icon name="settings" /> Settings</span><span style="flex: 1" /><button class="close" title="Back to the work (Esc)" @click="state.page = null"><Icon name="x" /> Close</button></div>
     <div class="body">
       <h1>Settings</h1>
-      <p class="hint">The editor's own, kept in this browser (not in the scene files).</p>
+      <p class="hint">The editor's own, kept in this browser (not in the scene files); the plugins are the project's, in its engine.config.json.</p>
 
       <h2>Theme</h2>
       <div class="themes">
@@ -37,6 +43,17 @@ const emit = defineEmits(["reset-panels"]);
         <select v-model="state.snap.to" style="width: 260px">
           <option v-for="(label, k) in SNAPS" :key="k" :value="k">{{ label }}</option>
         </select>
+      </div>
+
+      <h2>Plugins</h2>
+      <p class="hint">What this project uses, in its <code>engine.config.json</code> ("plugins"). One that's off leaves nothing in the editor (no tool, panel or button) and isn't built in scenes; a scene that has some of it keeps it as it is, and says so. A switch starts the editor again, your tabs as they were.</p>
+      <p v-if="state.config?.solo" class="hint">The engine on its own uses all its plugins: open a project to choose.</p>
+      <div class="plugs">
+        <div v-for="p in CATALOG" :key="p.id" class="plug" :class="{ off: !isOn(p.id) }">
+          <span class="pi"><Icon :name="p.icon" :size="18" /></span>
+          <span class="pt"><b>{{ p.label }}</b> <small>{{ partsOf(p) }}</small><span class="pa">{{ p.about }}</span></span>
+          <Toggle :value="isOn(p.id)" :label="busy === p.id ? '…' : isOn(p.id) ? 'On' : 'Off'" :tip="`${p.label}: ${isOn(p.id) ? 'on' : 'off'} in this project`" :class="{ dis: state.config?.solo || !!busy }" @change="(v) => !state.config?.solo && !busy && flip(p, v)" />
+        </div>
       </div>
 
       <h2>Panels</h2>
@@ -67,6 +84,15 @@ h2 { margin: 20px 0 10px; }
 .swatch.auto i:nth-child(1) { background: linear-gradient(90deg, #232323 50%, #FFFFFF 50%); }
 .swatch.auto i:nth-child(2) { background: linear-gradient(90deg, #2B2B2B 50%, #FFFFFF 50%); }
 .swatch.auto i:nth-child(3) { background: linear-gradient(90deg, #393939 50%, #FAF5EC 50%); }
+.plugs { display: grid; gap: 8px; }
+.plug { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 10px; background: var(--panel-2); box-shadow: inset 0 0 0 1px var(--line); }
+.plug.off { opacity: .62; }
+.pi { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); }
+.plug:not(.off) .pi { color: var(--active); }
+.pt { display: grid; gap: 2px; min-width: 0; }
+.pt small { color: var(--ink-3); font-weight: 500; }
+.pa { font-size: 11.5px; color: var(--ink-2); }
+.dis { pointer-events: none; opacity: .5; }
 .line { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .line small { color: var(--ink-2); }
 input[type=checkbox] { accent-color: var(--accent); }

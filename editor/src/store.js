@@ -103,6 +103,7 @@ const say = (text, ok = true) => { state.status = { ok, text }; };
 
 export async function start() {
   state.config = markRaw(await api.getConfig());
+  (await import("./plugins.js")).applyPluginChoice(state.config.plugins);   // (the plugins the project uses: before a scene is built)
   await refreshScenes();
   api.listen({
     onChange: onFileChanged,

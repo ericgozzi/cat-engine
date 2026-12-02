@@ -5,7 +5,7 @@
 import { lookProblems, LOOK_PROPS } from "./look.js";
 import { filterProblems, FILTER_PROPS } from "./filters.js";
 import { isEase, EASES, markerProblems } from "./keys.js";
-import { pluginList, fieldOwner } from "../core/plugins.js";
+import { pluginList, fieldOwner, knownOwner } from "../core/plugins.js";
 import "../plugins.js";   // (the plugins the engine comes with: their fields are scene settings)
 import { nodesProblems } from "../core/nodes.js";
 
@@ -769,7 +769,12 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   if (!json || typeof json !== "object" || Array.isArray(json)) return [{ path: "", message: "a scene is a { … } object" }];
   if (json.format !== FORMAT) err("format", `should be ${FORMAT}`);
   if (typeof json.id !== "string" || !json.id) err("id", "missing");
-  for (const k of Object.keys(json)) if (!KNOWN.has(k) && !fieldOwner(k)) warn(k, "not a scene setting (left over?)");
+  for (const k of Object.keys(json)) {
+    if (KNOWN.has(k) || fieldOwner(k)) continue;
+    const p = knownOwner(k);   // (a plugin's that's off in this project: said, and kept as it is)
+    if (p) warn(k, `needs the ${p.label || p.id} plugin, off in this project (engine.config.json "plugins"): kept as it is, not shown`);
+    else warn(k, "not a scene setting (left over?)");
+  }
   // the floors: each with its own id and a height; what's on one names it
   const levelIds = new Set();
   if (json.levels !== undefined) {

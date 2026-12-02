@@ -30,7 +30,7 @@ export const WORKSPACES = reactive({   // (reactive: a plugin's workspaces join 
 });
 
 /** The workspaces for the file in front. */
-export const workspacesOf = (doc = state.doc) => WORKSPACES[doc] || [];
+export const workspacesOf = (doc = state.doc) => (WORKSPACES[doc] || []).filter((w) => !w.off);   // (off: a plugin's, off in this project)
 /** The one in use: the first whose settings all match the editor now. */
 export function workspaceNow() {
   const list = workspacesOf();

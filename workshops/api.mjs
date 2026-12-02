@@ -37,7 +37,8 @@ const inPackage = (d) => !SOLO && (d === ENGINE || d.startsWith(`${ENGINE}/`) ||
  *   workshops: [{ emoji, label, page, edits: [folders] }]: the project's own workshops (in the menu; they can edit those),
  *   watch: [folders]: saving there rebuilds the workshops (default: the engine; the content folders always),
  *   cast: [{ id, badge, label, look? }]: the two people the island workshop puts on an island,
- *   scenes: [folders]: where scene files are, subfolders too (checked on every save; default: scenes/) }
+ *   scenes: [folders]: where scene files are, subfolders too (checked on every save; default: scenes/),
+ *   plugins: [ids]: the plugins the project uses (docs/plugins.md; none said: all of them) }
  */
 export const CONFIG = (() => {
   let c = {};
@@ -55,7 +56,7 @@ export const CONFIG = (() => {
   const cast = c.cast || [{ id: "one", badge: { icon: "circle" }, label: "The first one" }, { id: "two", badge: { icon: "heart" }, label: "The second one", look: { animal: "fox", topColor: "#D2453A" } }];
   const scenes = c.scenes || [...new Set([content.islands, ...(SOLO ? [] : ["scenes"])])];
   return { engine: ENGINE, solo: SOLO, name: basename(ROOT), setup: c.setup || null, project: SOLO ? null : PROJECT_INDEX,
-    content, starter: SOLO ? null : STARTER, workshops, edits, watch, cast, scenes };
+    content, starter: SOLO ? null : STARTER, workshops, edits, watch, cast, scenes, plugins: Array.isArray(c.plugins) ? c.plugins : null };
 })();
 // pages (a save there reloads the page): the engine's workshops and the project's own
 const PAGES = [inEngine("workshops/"), ...CONFIG.workshops.map((w) => w.page)];
@@ -158,6 +159,7 @@ export async function handle(req, res) {
     return true;
   }
   if (path === "/__config") { answer(res, 200, CONFIG); return true; }
+  if (path === "/__plugins" && req.method === "POST") { await setPlugins(req, res); return true; }
   if (path === "/__scenes") { answer(res, 200, await sceneList()); return true; }
   if (path === "/__worlds") { answer(res, 200, await sceneList({ worlds: true })); return true; }
   if (path === "/__assets") { answer(res, 200, assetFiles()); return true; }
@@ -313,6 +315,24 @@ const answer = (res, code, data) => { res.writeHead(code, { "content-type": "app
 // a file the workshops may change: a .js / .json file in one of the content folders (never in the engine or in
 // node_modules, in a project: those are the starter pack's)
 const editable = (rel) => /^[\w./-]+\.(js|json)$/.test(rel) && !rel.includes("..") && !inPackage(rel) && CONFIG.edits.some((d) => rel.startsWith(`${d}/`));
+
+// POST /__plugins { plugins: [ids] | null }: the plugins the project uses, in its engine.config.json (null: all of them,
+// the setting taken out). The engine on its own (no project) has no engine.config.json of its own to write: all of them.
+async function setPlugins(req, res) {
+  let body;
+  try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
+  const list = body?.plugins;
+  if (list !== null && !(Array.isArray(list) && list.every((x) => typeof x === "string" && /^[a-z][a-z0-9-]*$/.test(x)))) return answer(res, 400, { error: "plugins: a list of ids, or null" });
+  if (SOLO) return answer(res, 400, { error: "The engine on its own uses all its plugins: open a project to choose" });
+  const file = join(ROOT, "engine.config.json");
+  let c = {};
+  try { c = JSON.parse(await readFile(file, "utf8")); } catch (e) { if (e.code !== "ENOENT") return answer(res, 400, { error: `engine.config.json: ${e.message}` }); }
+  if (list === null) delete c.plugins; else c.plugins = [...new Set(list)];
+  await writeFile(file, `${JSON.stringify(c, null, 2)}\n`);
+  CONFIG.plugins = list === null ? null : c.plugins;
+  console.log(`✎ engine.config.json: plugins ${list === null ? "(all)" : JSON.stringify(c.plugins)}`);
+  answer(res, 200, { ok: true, plugins: CONFIG.plugins });
+}
 
 async function setProps(req, res) {
   let body;

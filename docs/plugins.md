@@ -28,8 +28,33 @@ packages/character/
   editor/*.vue      its own components
 ```
 
-A package is a plugin when its `package.json` says `catEngine`; either part can be missing (a plugin that's only a
-button has no engine part; fences have no frontend yet). Pages only ever load the engine part.
+A package is a plugin when its `package.json` says `catEngine`, and its folder's name is its id. Either part can be
+missing (a plugin that's only a button has no engine part). Pages only ever load the engine part.
+
+```json
+"catEngine": { "label": "Fences", "icon": "fence", "about": "Railings, fences, hedges…", "engine": "./index.js", "editor": "./editor/index.js" }
+```
+
+`label`, `icon` and `about` are what Settings → Plugins shows.
+
+## Which plugins a project uses
+
+A project says it in its `engine.config.json`:
+
+```json
+{ "plugins": ["fences", "scene-stats"] }
+```
+
+None said: all of them (a new plugin is on). Settings → Plugins has a switch each: it writes the list (all on again: the
+setting taken out) and the editor starts again with it, its tabs as they were. A plugin that's off:
+
+- leaves **nothing in the editor**: no tool, workspace, panel, inspector part, outliner rows or button (its slots skip it);
+- **isn't built or checked** in scenes (the core still knows it: `setPluginsOn(ids)`, `isPluginOn(id)`, `knownPlugins()`);
+- a scene that has some of it **keeps it as it is** (saving writes only what changed) and **says so** in its problems:
+  "`fences` needs the Fences plugin, off in this project".
+
+The engine on its own (no project) uses all its plugins. Pages still build every plugin's fields for now: choosing them
+for pages comes with loading the engine parts on demand.
 
 ## The engine's side
 
@@ -183,6 +208,7 @@ panels and workspaces join the editor's own tables, the rest is read where each 
 
 | Plugin | Package | Engine part | Frontend |
 |---|---|---|---|
+| Scene stats | [packages/scene-stats](../packages/scene-stats) | none | one button by Rehearse: what the scene holds (the smallest plugin: an example to start one from) |
 | Fences | [packages/fences](../packages/fences) | `fences` (its items: `fence`) | [editor/](../packages/fences/editor): the fence tool (its hint: the kind), Shift A, its rows in the outliner (the Plan's), its part of the inspector |
 
 ## To come
@@ -192,8 +218,7 @@ As features move out, the contract gets what they need, one at a time (the roadm
 1. ~~The slots and `@cat-engine/editor-api`~~ (done: workspace, panel, inspector, menu `top-bar` and F3, status).
 2. ~~Fences' frontend~~ (done: `packages/fences/editor/`; the `tool`, `outliner` and `add` slots shown; things in the
    scene handled by their items; `scene/fences.js` gone: the editor names no plugin).
-3. **Which plugins a project uses**: `"plugins": […]` in its `engine.config.json`, a Settings → Plugins page with a
-   switch each, a one-button plugin to show it; a scene that needs one that's off says so and keeps its data.
+3. ~~Which plugins a project uses~~ (done: `engine.config.json` "plugins", Settings → Plugins, Scene stats).
 4. Then the editor's own features, one at a time (the Timeline, Look, Architecture, Lights, Character): the slots
    proved by moving them.
 

@@ -22,6 +22,7 @@
 
 const plugins = new Map();   // id → plugin, in the order they came
 const owners = new Map();    // a file key → the plugin that has it
+let on = null;               // the ids a project uses (engine.config.json "plugins"; null: all of them)
 
 /** A plugin, checked: → the same object (frozen). */
 export function definePlugin(p) {
@@ -42,13 +43,21 @@ export function registerPlugin(p) {
   for (const k of Object.keys(p.fields)) owners.set(k, p);
   return p;
 }
-/** The plugins there are, in the order they came. */
-export const pluginList = () => [...plugins.values()];
+/** Which plugins a project uses (engine.config.json "plugins": their ids; null: all). One that's off stays known (its
+ *  fields aren't "left over?") but isn't asked: its fields aren't built nor checked, its things aren't the editor's. */
+export function setPluginsOn(ids) { on = Array.isArray(ids) ? new Set(ids) : null; }
+export const isPluginOn = (id) => !on || on.has(id);
+/** The plugins in use, in the order they came. */
+export const pluginList = () => [...plugins.values()].filter((p) => isPluginOn(p.id));
+/** Every plugin there is, on or off. */
+export const knownPlugins = () => [...plugins.values()];
 export const pluginById = (id) => plugins.get(id) || null;
-/** The plugin a file key is part of, or null (the core's, or nobody's). */
-export const fieldOwner = (key) => owners.get(key) || null;
+/** The plugin in use a file key is part of, or null (the core's, nobody's, or an off plugin's: knownOwner). */
+export const fieldOwner = (key) => { const p = owners.get(key); return p && isPluginOn(p.id) ? p : null; };
+/** The plugin a file key is part of, on or off. */
+export const knownOwner = (key) => owners.get(key) || null;
 /** The kinds of things plugins put in scenes (their fields' items): [{ kind, field, plugin, points, level, plan, layer, standOn, doors }]. */
-export const ownedKinds = () => [...plugins.values()].flatMap((p) => Object.entries(p.fields).filter(([, f]) => f.items).map(([field, f]) => ({ ...f.items, field, plugin: p.id })));
+export const ownedKinds = () => pluginList().flatMap((p) => Object.entries(p.fields).filter(([, f]) => f.items).map(([field, f]) => ({ ...f.items, field, plugin: p.id })));
 /** One of them by its kind ("fence"), or null. */
 export const ownedKind = (kind) => ownedKinds().find((k) => k.kind === kind) || null;
 /** Does a scene file use a plugin (has one of its fields)? */

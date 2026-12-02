@@ -142,4 +142,4 @@ function build(root, json, api) {
 /** The plugin (a plain object: the core's definePlugin checks it when it's registered). */
 // (its items: things the editor can pick in the Plan; their points dragged, moved, mirrored, copied to another floor)
 const items = { kind: "fence", points: true, level: true, plan: true, layer: "outdoor", standOn: false, doors: (f, i) => (f.gates || []).map((g, j) => g.name || `fence${i}.${j}`) };
-export default { id: "fences", fields: { fences: { check, items } }, build };
+export default { id: "fences", label: "Fences", fields: { fences: { check, items } }, build };

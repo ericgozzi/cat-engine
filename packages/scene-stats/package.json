@@ -1,0 +1,15 @@
+{
+  "name": "@cat-engine/scene-stats",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A plugin of the Cat engine's editor that is only a button: what the scene in front holds, said in the status line.",
+  "type": "module",
+  "catEngine": {
+    "label": "Scene stats",
+    "icon": "chart-no-axes-column",
+    "about": "One button by Rehearse: what the scene holds (walls, rooms, things, people, lights…), said in the status line. The smallest plugin there is: an example to start one from.",
+    "editor": "./editor/index.js"
+  },
+  "files": ["editor", "README.md"],
+  "sideEffects": false
+}

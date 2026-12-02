@@ -10,6 +10,7 @@ import { WORKSPACES } from "./workspaces.js";
 import { contributionProblems, entriesOf, placeAmong, isFor } from "./slots.js";
 import * as A from "./actions.js";   // (only called, never at load: the plugins' api reaches the editor's edits through here)
 import { levelsOf } from "@engine/scene/data.js";
+import { setPluginsOn } from "@engine/core/plugins.js";
 
 /** What a plugin's frontend gets (@cat-engine/editor-api's useEditor(), a button's run(ed)): the only way in. */
 export const editorApi = Object.freeze({
@@ -36,7 +37,30 @@ export const editorApi = Object.freeze({
   get draft() { return Array.isArray(state.draft) ? state.draft : null; },
 });
 
-export const reg = reactive({ plugins: [], entries: [], problems: [] });
+export const reg = reactive({ plugins: [], entries: [], problems: [], on: null });   // (on: the ids in use; null: all)
+
+// ── which plugins the project uses (engine.config.json "plugins"; Settings → Plugins) ──
+/** Every plugin package there is (packages/<id>/package.json saying catEngine): { id, label, icon, about, engine, editor }. */
+export const CATALOG = Object.entries(import.meta.glob("../../packages/*/package.json", { eager: true, import: "default" }))
+  .map(([path, pkg]) => ({ path, pkg })).filter((x) => x.pkg?.catEngine)
+  .map(({ path, pkg }) => { const c = pkg.catEngine, id = path.split("/").at(-2); return { id, label: c.label || id, icon: c.icon || "puzzle", about: c.about || pkg.description || "", engine: !!c.engine, editor: !!c.editor }; })
+  .sort((a, b) => a.label.localeCompare(b.label));
+export const isOn = (id) => !reg.on || reg.on.includes(id);
+/** The project's choice, in force: the engine's (what scenes build) and the editor's (what its slots show). */
+export function applyPluginChoice(list) {
+  reg.on = Array.isArray(list) ? [...list] : null;
+  setPluginsOn(reg.on);
+}
+/** A plugin on or off for this project: saved in its engine.config.json, then the editor starts again with it (its tabs back). */
+export async function setPluginOn(id, yes) {
+  const all = CATALOG.map((p) => p.id), now = reg.on || all;
+  const next = yes ? [...new Set([...now, id])] : now.filter((x) => x !== id);
+  const list = all.every((x) => next.includes(x)) ? null : all.filter((x) => next.includes(x));   // (all of them: the setting goes, so a new plugin is on)
+  const r = await fetch("/__plugins", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plugins: list }) }).then((x) => x.json());
+  if (r.error) { status(r.error, false); return false; }
+  location.reload();
+  return true;
+}
 const comps = new Map();
 /** A contributed component (its component, or another of its loaders: a tool's hint), loaded when first shown. */
 export const componentOf = (e, key = "component") => {
@@ -56,14 +80,14 @@ export function registerEditorPlugin(p) {
   reg.entries.push(...entries.map((x) => markRaw(x)));
   // the panels and workspaces join the editor's own tables (they're looked up by id everywhere)
   for (const { slot, plugin, entry: e } of entries) {
-    if (slot === "panel") PANELS[e.id] = { title: e.title, icon: e.icon, home: e.home || "right", for: (d) => !e.docs || e.docs.includes(d), plugin, entry: e };
-    if (slot === "workspace") WORKSPACES[e.doc] = placeAmong(WORKSPACES[e.doc] || [], [{ id: e.id, label: e.label, icon: e.icon, tip: e.tip || e.label, set: e.set || {}, after: e.after, before: e.before, plugin }]);
+    if (slot === "panel") PANELS[e.id] = { title: e.title, icon: e.icon, home: e.home || "right", for: (d) => isOn(plugin) && (!e.docs || e.docs.includes(d)), plugin, entry: e };
+    if (slot === "workspace") WORKSPACES[e.doc] = placeAmong(WORKSPACES[e.doc] || [], [{ id: e.id, label: e.label, icon: e.icon, tip: e.tip || e.label, set: e.set || {}, after: e.after, before: e.before, plugin, get off() { return !isOn(plugin); } }]);
   }
   return true;
 }
 
 /** A slot's entries for the file in front: [{ slot, plugin, entry }]. */
-export const slotEntries = (slot, filter = () => true) => reg.entries.filter((x) => x.slot === slot && isFor(x.entry, state.doc, editorApi) && filter(x.entry));
+export const slotEntries = (slot, filter = () => true) => reg.entries.filter((x) => x.slot === slot && isOn(x.plugin) && isFor(x.entry, state.doc, editorApi) && filter(x.entry));
 /** A menu's buttons ("top-bar", "search"…). F3's search also has every other menu's buttons. */
 export const menuEntries = (menu) => slotEntries("menu", (e) => menu === "search" || e.in === menu);
 /** Runs a button: its run(ed); what goes wrong is said, not thrown. */
@@ -71,7 +95,7 @@ export async function runEntry(x) {
   try { await x.entry.run(editorApi); } catch (err) { status(`${x.plugin}: ${err.message}`, false); console.error(err); }
 }
 /** A plugin's tool by its id (state.tool), or null. */
-export const toolEntry = (id) => (id ? reg.entries.find((x) => x.slot === "tool" && x.entry.id === id)?.entry || null : null);
+export const toolEntry = (id) => (id ? reg.entries.find((x) => x.slot === "tool" && x.entry.id === id && isOn(x.plugin))?.entry || null : null);
 /** The inspector's part for what's picked (a plugin's kinds), or null. */
 export const inspectorFor = (kind) => (kind ? slotEntries("inspector", (e) => e.kinds?.includes(kind))[0] || null : null);
 

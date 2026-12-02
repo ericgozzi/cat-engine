@@ -717,8 +717,14 @@ features are completely apart: **the core's API is the only contract** between t
         `outliner` (the Plan's) and `add` (Shift A) slots shown. Not kept: ArchScope's drag of a fence's height on its
         side view (the plugin's plan has no side; the height is its fader). Checked live: draw a hedge with the
         plugin's tool, its inspector and rows, a point out, a gate, Del, Undo; both themes.
-  - [ ] 3. Which plugins a project uses: `"plugins"` in `engine.config.json`, Settings → Plugins (a switch each), a
-        one-button plugin; a scene needing one that's off says so and keeps its data.
+  - [x] **3. Which plugins a project uses** (2026-12-02): `"plugins": [ids]` in `engine.config.json` (none: all), the
+        core's `setPluginsOn` (an off plugin known, not built nor checked; a scene's field of it said in its
+        problems and kept), the editor's slots skip it, **Settings → Plugins** (a switch each, from each package's
+        `catEngine`: label, icon, about; it writes the file through `/__plugins` and the editor starts again, tabs
+        kept), and **Scene stats** (`packages/scene-stats`): a plugin that's only a button. Checked live: fences off
+        (no tool, rows or hedges; the scene's problem; its 2 fences kept), on again (the setting taken out).
+        `test/pluginchoice.test.mjs`. Not yet: pages choosing (they build every plugin's fields), loading engine parts
+        on demand.
 - [ ] Then the others, one at a time: roads, outdoor, the look, lights, filters, node materials, architecture,
       characters (the order to decide as each starts).
 
