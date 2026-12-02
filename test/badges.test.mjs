@@ -6,9 +6,10 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { badgeOf, badgeText, badgeFrom, upgradeBadge, SHAPES, WEAR, LOOK_COLORS, HOLDS, PATTERNS, MATERIAL_GROUPS, SCRIPT_NODES, scriptToJs } from "../index.js";
+import { badgeOf, badgeText, badgeFrom, upgradeBadge, SHAPES, WEAR, LOOK_COLORS, PATTERNS, MATERIAL_GROUPS, SCRIPT_NODES, scriptToJs } from "../index.js";
 import { ROAD_KINDS } from "../scene/data.js";
 import { FENCE_KINDS } from "../packages/fences/index.js";
+import { HOLDS } from "../characters.js";
 
 const EMOJI = /\p{Extended_Pictographic}/u;
 const ICON = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;

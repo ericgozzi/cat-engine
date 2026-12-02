@@ -14,7 +14,7 @@ const content = { wardrobe: `${ENGINE}/content/wardrobe`, moves: `${ENGINE}/cont
   islands: `${ENGINE}/content/islands`, ...c.content };
 export const CONFIG = { engine: ENGINE, setup: c.setup || null, content, scenes: c.scenes || [content.islands, "scenes"] };
 
-export const E = await import("../index.js");
+export const E = { ...(await import("../index.js")), ...(await import("../characters.js")) };   // (the Characters plugin's functions: their own entry)
 if (CONFIG.setup) await import(pathToFileURL(join(ROOT, CONFIG.setup)).href);
 export const R = await import("../registry.js");
 

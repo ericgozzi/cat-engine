@@ -766,7 +766,15 @@ features are completely apart: **the core's API is the only contract** between t
           `js/apartment/portrait.js` uses them (`buildCharacter`, `poseFor`…); the editor itself uses none of them any
           more (its last imports of them were dead). Checked live: the park's People, Shift A, Rehearse, an asset's
           cat, on and off.
-  - [ ] 3. Loading it only when a scene has people (pages and exports too).
+  - [x] 3. Loading it only when a scene has people (pages and exports too). Done 2026-12-02, with these differences:
+          the user's call: the Characters functions **move out of the main entry** to `cat-engine/characters.js`
+          (importing it loads the plugin), and the house app changed with them (`portrait.js` imports from there;
+          `scene.js`, `outings.js`, `zurich.js` import it: they build scenes with people themselves). The core
+          knows a plugin before it's loaded (`registerLater`), `readyFor(json)` / `needService` load what a
+          scene needs; `open()` and the exported play page call it; the editor loads every plugin in use at its
+          start, frontends too (`loadPluginsInUse`), an off one never (checked live: off, only its package.json).
+          Tests: test/lazy.test.mjs, each case in a fresh Node (`CAT_LAZY=1`); the other tests load every plugin.
+          `plugin-api.js` was missing from the CLI's build list since step 1 (fixed with `characters.js`).
 - [ ] Then the others, one at a time: roads, outdoor, the look, lights, filters, node materials, architecture (the
       order to decide as each starts).
 

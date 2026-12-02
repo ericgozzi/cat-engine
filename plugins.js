@@ -3,8 +3,11 @@
 // The one place that names plugins: the core itself never imports one. (Later: a project's engine.config.json says
 // which it uses, and a scene loads the ones its file needs.)
 import "./plugin-api.js";   // (first: the plugins' files get the engine's api before they load)
-import { definePlugin, registerPlugin } from "./core/plugins.js";
+import { definePlugin, registerPlugin, registerLater } from "./core/plugins.js";
 import fences from "./packages/fences/index.js";
-import character from "./packages/character/index.js";
 
-export const BUILTIN = [fences, character].map((p) => registerPlugin(definePlugin(p)));
+export const BUILTIN = [
+  registerPlugin(definePlugin(fences)),
+  // (Characters: the rig, poses, walking… loaded when a scene has people, or when asked: readyFor, loadPlugins)
+  registerLater({ id: "character", label: "Characters", provides: ["people"], load: () => import("./packages/character/index.js") }),
+];

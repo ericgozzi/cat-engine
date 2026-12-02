@@ -13,7 +13,7 @@ import { WORKSPACES } from "./workspaces.js";
 import { contributionProblems, entriesOf, placeAmong, isFor } from "./slots.js";
 import * as A from "./actions.js";   // (only called, never at load: the plugins' api reaches the editor's edits through here)
 import { levelsOf } from "@engine/scene/data.js";
-import { setPluginsOn, service } from "@engine/core/plugins.js";
+import { setPluginsOn, service, loadPlugins } from "@engine/core/plugins.js";
 
 /** What a plugin's frontend gets (@cat-engine/editor-api's useEditor(), a button's run(ed)): the only way in. */
 export const editorApi = Object.freeze({
@@ -138,6 +138,13 @@ export const inspectorFor = (kind) => (kind ? slotEntries("inspector", (e) => e.
 
 // every plugin package's frontend, found where it is (in order of their ids, so where things go doesn't depend on
 // which loaded first)
-const found = import.meta.glob("../../packages/*/editor/index.js", { eager: true });
-for (const k of Object.keys(found).sort()) registerEditorPlugin(found[k].default);
+const found = import.meta.glob("../../packages/*/editor/index.js");
+/** The plugins in use, loaded (their engine parts, their frontends), in order of their ids: an off one never loads. */
+export async function loadPluginsInUse() {
+  await loadPlugins();
+  for (const k of Object.keys(found).sort()) {
+    const id = k.split("/").at(-3);
+    if (isOn(id) && !reg.plugins.some((p) => p.id === id)) registerEditorPlugin((await found[k]()).default);
+  }
+}
 if (import.meta.env.DEV) window.__plugins = { reg, registerEditorPlugin };   // (to check by hand)

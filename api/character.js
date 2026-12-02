@@ -5,7 +5,7 @@
 // them; their tails, ears, ties swing. Or they're a glTF model ({ model }) with its own animations.
 import * as THREE from "three";
 import { targetPoint } from "../core/probe.js";
-import { service, providerOf } from "../core/plugins.js";
+import { service, providerOf, isPluginOn } from "../core/plugins.js";
 // (someone: the Character plugin's people service: the world's part of it; asked when someone is made)
 const P = () => service("people");
 const buildCharacter = (...a) => P().buildCharacter(...a), disposeCharacter = (...a) => P().disposeCharacter(...a), poseFor = (...a) => P().poseFor(...a);
@@ -15,6 +15,7 @@ const makeRig = (...a) => P().makeRig(...a), buildModelCharacter = (...a) => P()
 export function needPeople(what = "world.character") {
   if (P()) return;
   const p = providerOf("people");
+  if (p?.later && isPluginOn(p.id)) throw new Error(`${what}: the ${p.label} plugin isn't loaded: this scene has nobody of its own (open(…, { characters: true }), or await readyFor(scene, { people: true }) first)`);
   throw new Error(`${what}: needs the ${p?.label || "Character"} plugin${p ? ", off in this project (engine.config.json \"plugins\")" : ""}`);
 }
 import { canvasSprite, UI_FONT } from "../core/stage.js";

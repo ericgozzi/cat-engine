@@ -38,10 +38,11 @@ export function definePlugin(p) {
   if (p.build !== undefined && typeof p.build !== "function") throw new Error(`plugin ${p.id}: build should be a function`);
   return Object.freeze({ fields: {}, ...p });
 }
-/** Registers a plugin (again: nothing). A field another plugin has: an error. */
+/** Registers a plugin (again: nothing). A field another plugin has: an error. (One known so far by registerLater: it, now.) */
 export function registerPlugin(p) {
   if (plugins.get(p.id) === p) return p;
-  if (plugins.has(p.id)) throw new Error(`there's a plugin "${p.id}" already`);
+  if (plugins.has(p.id) && !plugins.get(p.id).later) throw new Error(`there's a plugin "${p.id}" already`);
+  plugins.delete(p.id);
   for (const k of Object.keys(p.fields)) if (owners.has(k)) throw new Error(`plugin ${p.id}: the field "${k}" is ${owners.get(k).id}'s`);
   plugins.set(p.id, p);
   for (const k of Object.keys(p.fields)) owners.set(k, p);
@@ -51,6 +52,41 @@ export function registerPlugin(p) {
  *  fields aren't "left over?") but isn't asked: its fields aren't built nor checked, its things aren't the editor's. */
 export function setPluginsOn(ids) { on = Array.isArray(ids) ? new Set(ids) : null; }
 export const isPluginOn = (id) => !on || on.has(id);
+/**
+ * A plugin known now, loaded when it's needed (roadmap phase 18, step 3: a page without people never downloads the rig):
+ * { id, label, provides: ["people"] (what it will provide), load: () => import(…) (its module: { default: plugin }) }.
+ * Until it's loaded, its services are null; loadPlugin / needService / readyFor load it.
+ */
+export function registerLater({ id, label, provides = [], load }) {
+  if (plugins.has(id)) return plugins.get(id);
+  const p = Object.freeze({ id, label, fields: {}, provides: Object.fromEntries(provides.map((n) => [n, null])), later: true, load });
+  plugins.set(id, p);
+  return p;
+}
+const loading = new Map();
+/** A plugin loaded (one registerLater knew; on in this project): → it, or null. */
+export function loadPlugin(id) {
+  const p = plugins.get(id);
+  if (!p || !p.later) return Promise.resolve(p || null);
+  if (!loading.has(id)) loading.set(id, p.load().then((m) => registerPlugin(definePlugin(m.default || m))));
+  return loading.get(id);
+}
+/** Every plugin in use, loaded (the editor: it shows them all). */
+export const loadPlugins = () => Promise.all([...plugins.values()].filter((p) => p.later && isPluginOn(p.id)).map((p) => loadPlugin(p.id)));
+/** A service, its plugin loaded if it's one in use that isn't yet: → it, or null (none, or off). */
+export async function needService(name) {
+  if (service(name)) return service(name);
+  const p = [...plugins.values()].find((x) => x.later && name in x.provides && isPluginOn(x.id));
+  if (p) await loadPlugin(p.id);
+  return service(name);
+}
+/** What a scene needs of the services: people (someone living there, the cast's routes or tracks, a cast to show). */
+export function sceneNeeds(json, { cast = 0, people = false } = {}) {
+  const tracks = (json?.timeline?.tracks || []).some((t) => /^(cast|local):/.test(t.target));
+  return people || cast > 0 || json?.locals?.length || json?.steps?.length || json?.steps2?.length || tracks ? ["people"] : [];
+}
+/** A scene ready to build: the plugins it needs, loaded (before loadScene, createWorld, createPlayer). */
+export async function readyFor(json, options) { for (const name of sceneNeeds(json, options)) await needService(name); }
 /** The plugins in use, in the order they came. */
 export const pluginList = () => [...plugins.values()].filter((p) => isPluginOn(p.id));
 /** Every plugin there is, on or off. */
@@ -67,6 +103,6 @@ export const ownedKind = (kind) => ownedKinds().find((k) => k.kind === kind) || 
 /** A service a plugin in use provides ("people"), or null (none: the core goes without). */
 export const service = (name) => { for (const p of pluginList()) if (p.provides?.[name]) return p.provides[name]; return null; };
 /** The plugin that provides a service, on or off (to say which one a file needs), or null. */
-export const providerOf = (name) => [...plugins.values()].find((p) => p.provides?.[name]) || null;
+export const providerOf = (name) => [...plugins.values()].find((p) => p.provides && name in p.provides) || null;
 /** Does a scene file use a plugin (has one of its fields)? */
 export const usesPlugin = (json, p) => Object.keys(p.fields).some((k) => json?.[k] !== undefined);

@@ -11,12 +11,10 @@ export { createPost, canFilter } from "./core/post.js";
 export { FILTERS, FILTER_KINDS, FILTER_PROPS, newFilter, filterOf, filtersOf, filterTracks, drawOrder, forQuality, filterKeyed, filterProblems } from "./scene/filters.js";
 export * from "./core/sun.js";
 export * from "./core/badge.js";
-// (the Character plugin's functions, as the engine said them before it was one: the editor uses them till its parts
-// move into the plugin's frontend, roadmap phase 18; plugins.js first: their files get the engine's api)
+// (the Characters plugin's functions aren't here: cat-engine/characters.js has them, so what imports the engine doesn't
+// load the rig unless it needs it; the plugins, and loading the ones a scene needs:)
 import "./plugins.js";
-export * from "./packages/character/lib/character.js";
-export * from "./packages/character/lib/walker.js";
-export { makeRig, twoBone, markSpring, springsOf, stepSprings } from "./packages/character/lib/rig.js";
+export { readyFor, loadPlugins, needService, setPluginsOn, isPluginOn } from "./core/plugins.js";
 export { groundProbe, targetPoint } from "./core/probe.js";
 export { createSceneView, createIslandView } from "./scene/view.js";
 export { loadScene } from "./scene/build.js";
@@ -34,6 +32,5 @@ export { FORMAT as SCENE_FORMAT, resolveScene, validateScene, upgradeScene, walk
 export { outlineOf, heightsOf, groundHeight, buildTerrain, PRESET_SIZE as GROUND_SIZES } from "./scene/ground.js";
 export { buildAsset, buildLayout, buildGround, buildScene, paramsOf, paramsDef, routineOf, tickLocals, motions, npc, toData as stepToData, SPEED } from "./scene/kit.js";
 // the toolkits the content's code gets as `kit` (a wardrobe item's, an island's / asset's)
-export * as wardrobeKit from "./packages/character/lib/wardrobe-kit.js";
 export * as islandKit from "./scene/kit.js";
 export * as sceneKit from "./scene/kit.js";

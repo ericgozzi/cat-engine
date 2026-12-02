@@ -108,6 +108,25 @@ missing). The Characters plugin's `people`: the scene builder draws the people l
 and the editor's view their people, `world.character` makes someone with it. Without it: nobody is drawn, the people
 stay in the file (the scene says they need the plugin), `world.character` throws "needs the Characters plugin".
 
+### Loaded when it's needed
+
+A big plugin can be **known at once and loaded later** (the Characters plugin: a page without people never downloads
+the rig). `plugins.js` registers it with `registerLater({ id, label, provides: ["people"], load: () => import(…) })`:
+it's in the lists, on or off, and `providerOf("people")` names it, but its services are `null` until it's loaded.
+
+| | |
+|---|---|
+| `readyFor(json, { cast, people })` | loads what a scene needs (people: someone living there, the cast's routes or tracks, a cast to show, or `people: true`), before `loadScene`, `createWorld`, `createPlayer` |
+| `needService(name)` | a service, its plugin loaded if it's on and isn't yet; `null` when none is on |
+| `loadPlugin(id)`, `loadPlugins()` | one plugin, every plugin in use (the editor loads them all at its start, their frontends too) |
+
+`open()` and the exported play page call `readyFor` themselves (`open(el, scene, { characters: true })`: someone
+can be brought in though the scene has nobody). A plugin that's off is never loaded, its frontend neither. The
+engine's main entry (`index.js`) doesn't say the Characters functions any more: **`cat-engine/characters.js`** does
+(`buildCharacter`, `poseFor`, `applyPose`, `makeRig`, `wardrobeKit`…), for a page or an app that builds someone
+itself; importing it loads the plugin. An app that builds its own scenes with people (`loadScene`, `createWorld`)
+imports it, or awaits `readyFor` first.
+
 ### The engine's api for a plugin's files
 
 A plugin whose files need the engine **as they load** (the Characters plugin: a material made once, a building kit)

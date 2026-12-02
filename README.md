@@ -114,7 +114,8 @@ three.js comes from an import map (the engine is tested with 0.186.1):
 </script>
 <div id="stage" style="height: 400px"></div>
 <script type="module">
-  import { createStage, buildCharacter, poseFor, blendPose, applyPose } from "./engine/index.js";
+  import { createStage } from "./engine/index.js";
+  import { buildCharacter, poseFor, blendPose, applyPose } from "./engine/characters.js";   // (the Characters plugin: its own entry)
 
   const stage = createStage(document.querySelector("#stage"), { fit: [2.5, 2.5], target: [0, 0.9, 0] });
   const fox = buildCharacter(stage.scene, "someone", { animal: "fox", top: "hawaiian", hat: "cowboy" });

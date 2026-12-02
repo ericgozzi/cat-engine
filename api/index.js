@@ -11,6 +11,7 @@
 // Guide: engine/api/README.md. Everything here is built on the engine's own modules (engine/index.js); world.three
 // has what they built, for what this doesn't do.
 import * as THREE from "three";
+import { readyFor } from "../core/plugins.js";
 import "../content/index.js";
 import { ISLANDS } from "../content/islands/index.js";
 import { createStage } from "../core/stage.js";
@@ -31,12 +32,14 @@ export { runScript, scriptToJs, seededRandom, SCRIPT_NODES } from "../scene/scri
  * time: "21:30" / a Date / "now" (default: the scene's own light).
  * around: how far people may turn it, in degrees to each side (default: all the way round; a diorama made to be seen
  * from the front: 40). lighting: a sun and sky of your own (see createWorld). The view is the scene's (the editor's
- * view: fit, target), else all of it.
+ * view: fit, target), else all of it. characters: true: someone can be brought in (world.character) though the scene
+ * has nobody of its own (a scene with people, its cast's routes or tracks: always).
  */
-export async function open(el, scene, { latitude, time, around = Infinity, lighting } = {}) {
+export async function open(el, scene, { latitude, time, around = Infinity, lighting, characters = false } = {}) {
   const box = typeof el === "string" ? document.querySelector(el) : el;
   if (!box) throw new Error(`open: there's no element "${el}" on the page`);
   const json = typeof scene !== "string" ? scene : /[./]/.test(scene) ? await load(scene) : starter(scene);
+  await readyFor(json, { people: characters });   // (the plugins it needs: the Characters plugin when it has people)
 
   const view = json.view || {}, size = view.size || [6, 6], [cx, cz] = view.center || [0, 0];
   const stage = createStage(box, {

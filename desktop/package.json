@@ -31,7 +31,7 @@
         "from": "..",
         "to": "engine",
         "filter": [
-          "package.json", "cli.mjs", "server.mjs", "index.js", "engine.js", "looks.js", "registry.js", "plugins.js", "README.md",
+          "package.json", "cli.mjs", "server.mjs", "index.js", "engine.js", "looks.js", "registry.js", "plugins.js", "plugin-api.js", "characters.js", "README.md",
           "api/**", "core/**", "scene/**", "content/**", "fonts/**", "docs/**", "workshops/**",
           "editor/**", "!editor/dist/**", "!editor/node_modules/**",
           "packages/catuix/package.json", "packages/catuix/src/**", "packages/editor-api/**", "packages/fences/**", "packages/character/**", "packages/scene-stats/**"
