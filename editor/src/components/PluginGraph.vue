@@ -6,7 +6,7 @@ import { computed } from "vue";
 import { CATALOG, isOn } from "../plugins.js";
 
 const props = defineProps({ on: { type: Array, default: null } });   // (the project's choice: drawn again when it changes)
-const COL = 150, ROW = 78, NODE_H = 38, PAD = 16;
+const COL = 170, ROW = 78, NODE_H = 38, PAD = 16;
 
 const graph = computed(() => {
   void props.on;
@@ -59,7 +59,7 @@ const graph = computed(() => {
 .lines { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .lines path { fill: none; stroke: var(--ink-3); stroke-width: 1.5; }
 .lines path.off { stroke-dasharray: 4 4; opacity: .5; }
-.node { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 7px; height: 38px; max-width: 136px; padding: 0 12px; border-radius: 10px; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.node { position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 7px; height: 38px; max-width: 160px; padding: 0 12px; border-radius: 10px; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .node span { overflow: hidden; text-overflow: ellipsis; }
 .node :deep(svg) { flex: none; color: var(--active); }
 .node.core { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }

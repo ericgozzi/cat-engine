@@ -471,7 +471,6 @@ function stillThere(sel, s) {
   if (K) { const x = s[K.field]?.[sel.i]; return !!x && (sel.k === undefined || !!x.points?.[sel.k]); }
   if (sel.kind === "camera") return !!camerasOf(s)[sel.i ?? 0];
   if (sel.kind === "light") return !!s.lights?.[sel.i];
-  if (sel.kind === "stairs") return !!s.stairs?.[sel.i];
   if (sel.kind === "group") return !!s.groups?.[sel.name];
   if (state.doc === "asset" && state.anim && !s.animations?.[state.anim]) state.anim = null;   // (an animation: undone)
   if (sel.kind === "track") return !!tlOf(s)?.tracks?.[sel.t];

@@ -1,0 +1,46 @@
+{
+  "name": "@cat-engine/stairs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Stairs for the Cat engine: straight, L, U and spiral flights from one floor up to the next, their landing on to the floor up there, their railings, the stairwells they leave open in the floors, and a walking line up their middle in the walking network. A plugin: it imports nothing of the engine, the core hands it what it uses.",
+  "type": "module",
+  "catEngine": {
+    "label": "Stairs",
+    "icon": "stairs",
+    "about": "Straight, L, U and spiral stairs up to a floor: their steps, landing and railings, the floors left open over them, and a line up them in the walking network. Off: stairs in a file stay there, not built.",
+    "needs": [
+      "walking"
+    ],
+    "engine": "./index.js",
+    "editor": "./editor/index.js"
+  },
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "editor",
+    "test",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "sideEffects": false,
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "catuix": "^0.1.0",
+    "@cat-engine/editor-api": "^0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    },
+    "catuix": {
+      "optional": true
+    },
+    "@cat-engine/editor-api": {
+      "optional": true
+    }
+  }
+}

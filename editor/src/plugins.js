@@ -31,7 +31,9 @@ export const editorApi = Object.freeze({
   /** a new thing of a kind the plugin owns (core/plugins.js: a field's items), on the floor in view → its index */
   add: (kind, item, what) => A.addOwned(kind, item, what),
   /** the file's floors: [{ id, label, ground }] (one: the ground floor) */
-  get floors() { return levelsOf(state.scene || {}).map((l) => ({ id: l.id, label: l.label, ground: !!l.ground })); },
+  get floors() { return levelsOf(state.scene || {}).map((l) => ({ id: l.id, label: l.label, y: l.y ?? 0, ground: (l.y ?? 0) === 0 })); },
+  /** the floor in view (the one things drawn go on): { id, label, y } */
+  get floor() { const v = A.floorView(), l = levelsOf(state.scene || {}).find((x) => x.id === v.level); return { id: v.level, label: l?.label || v.level, y: v.y }; },
   /** something onto another floor (where it is on the plan stays) */
   moveToFloor: (sel, id) => A.moveToFloor(sel, id),
   /** a tool of the view in use (a plugin's: its id), or none */
@@ -80,6 +82,11 @@ export function neededBy(id, out = new Set()) { for (const p of CATALOG) if (p.n
  *  People in the outliner, a local in the library, people's tracks, the cat by an asset, Rehearse's examples) show only
  *  then; the people in a file stay there either way. */
 export const hasPeople = () => (reg.on, !!service("people"));
+/** Is the walking network there (the walking service: its plugin, on)? The core's controls for it (the Paths
+ *  workspace and mode, spots and places in Shift A, the outliner's Paths, its view toggles) show only then; the
+ *  spots, places and paths in a file stay there either way. */
+export const hasWalking = () => (reg.on, !!service("walking"));
+for (const w of WORKSPACES.scene) if (w.id === "paths") Object.defineProperty(w, "off", { get: () => !hasWalking(), configurable: true });
 /** A plugin's name, as its package says it ("Characters"). */
 export const pluginLabel = (id) => CATALOG.find((p) => p.id === id)?.label || id;
 /** The project's choice, in force: the engine's (what scenes build) and the editor's (what its slots show). */

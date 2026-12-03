@@ -246,7 +246,7 @@ const items = {
   mirror(r) { for (const l of r.lanes || []) l.at = -(l.at ?? 0); },
 };
 export default {
-  id: "roads", label: "Roads",
+  id: "roads", label: "Roads", needs: ["walking"],   // (its lanes are the walking network's lines)
   fields: { roads: { check, items }, driveOn: { check: checkDriveOn } },
   build, paths,
 };

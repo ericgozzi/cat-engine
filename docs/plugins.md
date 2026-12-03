@@ -46,7 +46,8 @@ missing (a plugin that's only a button has no engine part). Pages only ever load
 
 ## Plugins that need others
 
-A plugin can build on another (decided 2026-12-03: roads and people build on the walking network). It says so in its
+A plugin can build on another (decided 2026-12-03: roads and stairs build on the walking network; people don't: with
+it off they stand where they are). It says so in its
 `package.json` and its engine part, the same ids in both (a test holds it):
 
 ```json
@@ -65,8 +66,10 @@ Now:
 graph TD
   core["The core"] --> character["Characters"]
   core --> fences["Fences"]
-  core --> roads["Roads"]
   core --> stats["Scene stats"]
+  core --> walking["Walking network"]
+  walking --> roads["Roads"]
+  walking --> stairs["Stairs"]
 ```
 
 ## Which plugins a project uses
@@ -112,6 +115,8 @@ export default {
 | `fields` | its part of a scene file: each key, and `check(value, json, helpers)` reporting problems with `helpers.err(path, message)` (it doesn't work) or `helpers.warn` (it works, but). `helpers`: `isNum`, `isPt(v, [2, 3])`, `onLevel(path, x)` (a `level` that's one of the file's floors). A file key a plugin has is a scene setting (no "left over?" warning). `items` (optional): the field is a list of **things in the scene** (below) |
 | `build(root, json, api)` | its part of the 3D, called only when the file has one of its fields. Returns `{ doors, tickDoors(dt) }` (optional): its doors are the scene's (`world.door(name)`, the auto ones open when someone comes) |
 | `paths(json)` | its part of the **walking network**, called only when the file has one of its fields (below) |
+| `wells(json, y)` | where its things go up **through a floor** at height `y`: convex outlines `[[x, z]…]` the floors, their slabs and the ceilings under them leave open (🪜 the stairs'), called only when the file has one of its fields |
+| `check(json, helpers)` | its look at the **whole scene** when it's on, after the fields' checks: `helpers` as the fields', and `data` (`resolveScene`'s: the rooms, the spots, the network) |
 
 ### The api a build gets
 
@@ -121,6 +126,7 @@ export default {
 | `kit.box`, `kit.mat` | a rounded box, a material (core/kit.js) |
 | `kit.floorTexture(color, tiles)` | a paving's texture (a walkway's) |
 | `kit.railingAlong(group, points, { height, color })` | a railing along a line of points |
+| `kit.material(name, tint)` | a material of the scene's or the library's by its name (`"@oak"` or `"oak"`), ready to draw, tinted; none: `null` |
 | `floorY(level)` | a floor's height (no level: 0) |
 | `groundAt(x, z)` | the ground's height there (an island's hills), or `null` (no ground) |
 | `own(group, kind, i)` | says a group is item `i` of that kind: the editor picks it by that |
@@ -188,6 +194,7 @@ gets the engine's api before they run: [plugin-api.js](../plugin-api.js) puts it
 | `parts`, `materials` | core/parts.js (a look's parts, worn), core/materials.js (textures) |
 | `looks`, `registry` | the looks (animals, tops, hats…), the registry (moves, the cast, skeletons, channels) |
 | `skeleton`, `probe` | core/skeleton.js (channels, rest poses, angles), core/probe.js (the ground under a point, a target's point) |
+| `floors` | a scene's floors and what's on them: `levelsOf(json)`, `levelOf(json, id)`, `levelY(json, id)`, `floorHeight(json, id)`, `floorOutlines(json, id)` (its rooms' and slabs' outlines), `insidePolygon(pts, x, z)` (the Stairs plugin: how high, the floor up there) |
 
 (The engine's own modules can be waiting on something as they load (a top-level `await`), so a plugin's file may run
 before the api is there: it then waits for it, which plugin-api.js says when it's set.)
@@ -207,7 +214,10 @@ fields: { fences: { check, items: { kind: "fence", points: true, level: true, pl
 |---|---|
 | `kind` | what a picked one is (`{ kind: "fence", i, k? }`: `k`, one of its points) |
 | `points` | each has `points: [[x, z, y?]…]`: moved by moving them, a handle on each, mirrored |
-| `level` | each can be on a floor (`level`): added on the floor in view, copied with it |
+| `at`, `turn` | **placed** instead: each has `at: [x, z]` (and `turn`, radians): moved (and turned) with the gizmo, mirrored (🪜 stairs) |
+| `snap(json, item)` | where one's being moved (`item` at it): `[dx, dz]` onto something, or `null` (stairs onto the floor's edge up there); Alt held: not |
+| `copy: false` | a floor copied above or below doesn't take them (stairs: they'd go up from the floor they reach) |
+| `level` | each can be on a floor (`level`): added on the floor in view, copied with it, counted in its floor's row |
 | `plan` | picked in the Plan (the view's walls mode) |
 | `layer` | the view's layer it's shown with (`outdoor`) |
 | `standOn: false` | spots and places aren't put on top of it |
@@ -272,7 +282,7 @@ export default { id: "screenshot", contributes: { menu: [{ in: "top-bar", label:
 | `panel` | a panel in any dock (left, right, under the view), that can go in a window of its own: Timeline, Nodes | `id`, `title`, `icon`, `component`; `home`, `docs` | yes |
 | `inspector` | a key on the inspector's rail (as Sun & sky's), and/or its part for a kind that's picked | `component`, and `rail: { id, icon, title }` or `kinds` | yes |
 | `outliner` | a section of the outliner, its rows | `id`, `section`, `icon`, `rows(scene)` → `[{ icon, label, note, sel }]`; `under: "plan"` | in the Plan's group |
-| `tool` | a key in the view's tools, point by point (Enter, or the last point again, finishes) | `id`, `label`, `icon`, `mode` (the view's: `walls`…), `done(ed, points)`; `hint` (a component in the hint line), `min` (points, 2) | in the Plan's tools |
+| `tool` | a key in the view's tools, point by point (Enter, or the last point again, finishes), or one click (`once`) | `id`, `label`, `icon`, `mode` (the view's: `walls`…), `done(ed, points)`; `hint` (a component in the hint line; none: its `tip`), `min` (points, 2), `once` (one click: `done(ed, [point])`, the tool put down: stairs at their foot) | in the Plan's tools |
 | `menu` | a button in a menu: `top-bar` (by Rehearse, Export), `add` (Shift A), `context` (right-click), `search` (F3), `file`, `view-header` | `in`, `label`, `icon`, `run(ed)`; `tip`, `keys`, `group`, `mode` (`add`: the view's mode it's for) | `top-bar`, `add` (Shift A); every button in F3 too |
 | `status` | something in the status line | `component` | yes |
 | `world` | its section of the World page, for its things between the scenes (its field's items say `world: true`) | `field`, `title`, `icon`, `component`: it gets `def` (the world file), `items`, `drawing` (the points of the one being drawn, or null), `set(target, key, value)` (empty takes it out; saved), `remove(name)`, `draw(item)` (a new one: what it is; drawn in the view), `finish()`, `drop()` | yes |
@@ -301,7 +311,7 @@ The one thing of the editor a plugin's component imports. `useEditor()` in a com
 | `ed.view` | the 3D view, or `null` |
 | `ed.open(file)` | open a file in a tab |
 | `ed.add(kind, item, what)` | a new thing of a kind the plugin owns (its field's items), on the floor in view → its index |
-| `ed.floors`, `ed.moveToFloor(sel, id)` | the file's floors (`[{ id, label, ground }]`); something onto another floor |
+| `ed.floors`, `ed.floor`, `ed.moveToFloor(sel, id)` | the file's floors (`[{ id, label, y, ground }]`), the one in view (`{ id, label, y }`: what's drawn goes on it); something onto another floor |
 | `ed.useTool(id)`, `ed.draft` | a tool of the view in use (a plugin's: its id); what it has drawn so far |
 | `ed.version` | goes up at every change of the file (to read it again in a computed) |
 | `ed.setProp(key, value)`, `ed.setBadge(badge)` | the open file's own settings, its badge (one undo step) |
@@ -311,7 +321,7 @@ The one thing of the editor a plugin's component imports. `useEditor()` in a com
 
 A frontend's modules that aren't components get the same api with **`setup(ed)`** (the plugin's `editor/index.js`:
 `setup: (ed) => …`, called when the editor registers it). The editor's own `<Badge>` and `<BadgeField>` are there for a
-plugin's components, as catUIX's are.
+plugin's components, as catUIX's are, and `<MaterialPick>` (a material of the library's or the project's: the stairs').
 
 A frontend may also import its own package's files, its engine part too (fences' take their kinds from it).
 
@@ -331,6 +341,8 @@ panels and workspaces join the editor's own tables, the rest is read where each 
 | Scene stats | [packages/scene-stats](../packages/scene-stats) | none | one button by Rehearse: what the scene holds (the smallest plugin: an example to start one from) |
 | Characters | [packages/character](../packages/character) | the `people` service (people living in scenes, the cast, `world.character`) | [editor/](../packages/character/editor): the **Character** kind of file (them in a pose in the editor's 3D view, their look, the poses, the wardrobe) and the **Animation** kind (its own view, keys and curves, inspector, outliner and library parts). People in scenes are core data: the editor's controls for them show only when a plugin provides `people` (`hasPeople()`) |
 | Roads | [packages/roads](../packages/roads) | `roads`, `driveOn` (its items: `road`, lifted, mirrored, in world files too); its part of the walking network (a line a lane) | [editor/](../packages/roads/editor): the road tool (its hint: the kind), Shift A, its rows in the outliner, its part of the inspector (its plan, its lanes across, width and height at a point, lanes, crossings, which side cars keep to), its section of the World page |
+| Walking network | [packages/walking](../packages/walking) | `paths`, `spots`, `places`; the `walking` service (the scene's network with what the others' `paths` add, their loose ends joined; routes); its look at the whole scene (`check`) | none yet: the editor's own Paths workspace, mode and outliner section show only when it's on (`hasWalking()`) |
+| Stairs | [packages/stairs](../packages/stairs) (needs Walking network) | `stairs` (its items: `stairs`, placed and turned, snapped onto the floor's edge up there); its build, its walking line (`paths`), the stairwells (`wells`) | [editor/](../packages/stairs/editor): the stairs tool (one click: their foot), Shift A, its rows in the outliner, its part of the inspector (their plan and side step by step, how comfortable, the top and the end to drag; everything they say) |
 | Fences | [packages/fences](../packages/fences) | `fences` (its items: `fence`) | [editor/](../packages/fences/editor): the fence tool (its hint: the kind), Shift A, its rows in the outliner (the Plan's), its part of the inspector |
 
 ## To come
@@ -345,7 +357,9 @@ As features move out, the contract gets what they need, one at a time (the roadm
    ~~its engine part~~ (`packages/character`: the rig, poses, walking, models, the wardrobe; the `people` service);
    ~~its frontend~~ (the Character and Animation kinds of file: the `doc` slot), ~~loading it only when a scene has
    people~~. **Roads** (2026-12-03): ~~all of it~~ (its part of the walking network, `lift`, `mirror`, world files, the
-   `world` slot). Then outdoor, the look, lights, filters, node materials, architecture.
+   `world` slot). **Walking network** and **Stairs** (2026-12-03): ~~their engine parts~~ (the `walking` and `stairs`
+   services, the `wells` hook, plugin-level `check`, the `floors` api); ~~the stairs' frontend~~ (placed items, `snap`,
+   one-click tools); the walking network's frontend next (the Paths workspace). Then outdoor, the look, lights, filters, node materials, architecture.
 
 Later: a plugin's **upgrade steps**, its **keyable numbers**, its part of the **world API**, the services it adds to
 (light blockers, picking); **publishing** (a scope first: `@cat-engine/…` is what the packages say now).

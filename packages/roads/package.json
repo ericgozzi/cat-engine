@@ -8,6 +8,9 @@
     "label": "Roads",
     "icon": "road",
     "about": "Walkways, paths, small roads and streets: their tool in the Plan, their lanes (cars, bikes, people, crossings) in the walking network, their part of the inspector, roads between the scenes on the World page.",
+    "needs": [
+      "walking"
+    ],
     "engine": "./index.js",
     "editor": "./editor/index.js"
   },
@@ -29,7 +32,11 @@
     "@cat-engine/editor-api": "^0.1.0"
   },
   "peerDependenciesMeta": {
-    "vue": { "optional": true },
-    "@cat-engine/editor-api": { "optional": true }
+    "vue": {
+      "optional": true
+    },
+    "@cat-engine/editor-api": {
+      "optional": true
+    }
   }
 }

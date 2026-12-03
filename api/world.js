@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { loadScene } from "../scene/build.js";
 import { walkGraph } from "../scene/data.js";
+import { service, providerOf } from "../core/plugins.js";
 import { makeCast } from "../scene/cast.js";
 import { lightingOf, camerasOf } from "../scene/lighting.js";
 import { lookOf } from "../scene/look.js";
@@ -214,6 +215,7 @@ export function createWorld(json, { latitude, sun, sky, loaded, lighting, camera
       if (o) { const v = root.worldToLocal(o.getWorldPosition(new THREE.Vector3())); return { x: v.x, z: v.z, thing: true }; }
       const n = net.nodes[target];
       if (n) return { x: n[0], z: n[1], y: n[2], node: target };
+      if (!service("walking") && typeof target === "string") throw new Error(`nothing called ${target}: spots and places need the ${providerOf("walking")?.label || "Walking network"} plugin, off in this project`);
       throw notFound("spot, place, room or thing", target, [...Object.keys(s.spots), ...Object.keys(s.places), ...Object.keys(s.rooms), ...items.map((i) => i.name)]);
     },
     /**

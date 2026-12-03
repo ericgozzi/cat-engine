@@ -1051,7 +1051,7 @@ export function floorsOf(s = state.scene) {
   const ground = levelOf(s, null).id;
   return levelsOf(s).map((l) => {
     const mine = (x) => (x.level ?? ground) === l.id;
-    const count = Object.values(s?.rooms || {}).filter(mine).length + ["walls", "slabs", "roofs", "stairs"].reduce((n, k) => n + (s?.[k] || []).filter(mine).length, 0);
+    const count = Object.values(s?.rooms || {}).filter(mine).length + ["walls", "slabs", "roofs", ...ownedWith("level").map((K) => K.field)].reduce((n, k) => n + (s?.[k] || []).filter(mine).length, 0);
     return { ...l, y: l.y ?? 0, count, ground: l.id === ground };
   });
 }
@@ -1093,7 +1093,7 @@ export function copyFloor(id, where = "above") {
     s.levels ??= [{ ...GROUND_LEVEL }];
     s.levels.push({ id: to, label: name, y, ...(from.h ? { h: from.h } : {}) });
     s.levels.sort((a, b) => (a.y ?? 0) - (b.y ?? 0));
-    for (const k of ["walls", "slabs", ...ownedWith("level").map((K) => K.field)]) if (s[k]) s[k].push(...s[k].filter(mine).map(copy));
+    for (const k of ["walls", "slabs", ...ownedWith("level").filter((K) => K.copy !== false).map((K) => K.field)]) if (s[k]) s[k].push(...s[k].filter(mine).map(copy));
     const ids = new Set(Object.keys(s.rooms || {}));
     for (const [rid, r] of Object.entries(s.rooms || {})) {
       if (!mine(r)) continue;
@@ -1131,7 +1131,7 @@ export function removeFloor(id) {
 export function moveToFloor(sel, id) {
   const ground = levelOf(state.scene, null).id, to = id === ground ? null : id;
   change(`moved to another floor`, (s) => {
-    const x = sel.kind === "room" ? s.rooms[sel.id] : s[{ wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", ...ARCH, ...Object.fromEntries(ownedWith("level").map((K) => [K.kind, K.field])) }[sel.kind]]?.[sel.i];
+    const x = sel.kind === "room" ? s.rooms[sel.id] : s[{ wall: "walls", roof: "roofs", slab: "slabs", ...ARCH, ...Object.fromEntries(ownedWith("level").map((K) => [K.kind, K.field])) }[sel.kind]]?.[sel.i];
     if (!x) return;
     if (to == null) delete x.level; else x.level = to;
   });
@@ -1271,7 +1271,7 @@ export function splitWall(i, at) {
   select({ kind: "wall", i });
 }
 
-// ── Roofs (a rectangle: gable, hip or flat, on the outside walls' tops) and stairs (a straight flight from its foot) ──
+// ── Roofs (a rectangle: gable, hip or flat, on the outside walls' tops) ──
 /** A roof over the rectangle from two opposite corners. */
 // ── things plugins put in scenes (core/plugins.js: a field's items, as fences): what their kind says is enough to add
 // one on the floor in view, move it, drag its points, take it out; the plugin's own frontend does the rest (its inspector)
@@ -1289,6 +1289,22 @@ export function addOwned(kind, item, what = `a ${kind}`) {
   });
   select({ kind, i });
   return i;
+}
+/** A plugin's one-click tool (once: stairs at their foot): its done(ed, [point]) makes it; the tool is put down. */
+export function placeWithTool(p) {
+  const T = toolEntry(state.tool);
+  if (!T) return;
+  state.tool = null; state.draft = null;
+  T.done(editorApi, [[r2(p[0]), r2(p[1])]]);
+}
+/** A placed one (its kind says at: core/plugins.js), to x, z, turned (its kind says turn). */
+export function moveOwnedAt(sel, { x, z, turn }) {
+  change(`moved a ${sel.kind}`, (s) => {
+    const o = ownedOf(s, sel);
+    if (!o?.x) return;
+    o.x.at = [r2(x), r2(z)];
+    if (o.K.turn && turn !== undefined) { if (Math.abs(turn) > 1e-3) o.x.turn = Math.round(turn * 1000) / 1000; else delete o.x.turn; }
+  });
 }
 /** All of it moved by dx, dz (its points). */
 export function moveOwned(sel, dx, dz) {
@@ -1420,24 +1436,6 @@ export function removeRoof(i) {
   select(null);
   change(`deleted a roof`, (s) => { s.roofs.splice(i, 1); if (!s.roofs.length) delete s.roofs; });
 }
-/** Stairs whose foot is at [x, z], going up one storey (13 steps, 3 m long). */
-export function addStairs(at) {
-  let i;
-  // (up to the floor above, if there's one: they follow it; else as high as a floor, about 18 cm a step)
-  const y = floorView().y, above = levelsOf(state.scene).find((l) => (l.y ?? 0) > y + 0.01 && (state.scene.levels || []).length);
-  change(`stairs`, (s) => { i = (s.stairs ??= []).push(onFloor({ at: [r2(at[0]), r2(at[1])], width: 0.9, length: 3, ...(above ? { to: above.id } : {}) })) - 1; });
-  select({ kind: "stairs", i });
-}
-export function setStairs(i, patch, what = "changed the stairs") {
-  change(what, (s) => { const st = s.stairs[i]; for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete st[k]; else st[k] = v; } });
-}
-export function moveStairs(i, { x, z, turn }) {
-  change(`moved the stairs`, (s) => { const st = s.stairs[i]; st.at = [r2(x), r2(z)]; if (Math.abs(turn) > 1e-3) st.turn = Math.round(turn * 1000) / 1000; else delete st.turn; });
-}
-export function removeStairs(i) {
-  select(null);
-  change(`deleted the stairs`, (s) => { s.stairs.splice(i, 1); if (!s.stairs.length) delete s.stairs; });
-}
 export function setRoom(id, patch, what = `changed ${id}`) {
   change(what, (s) => {
     const r = s.rooms[id];
@@ -1513,7 +1511,7 @@ export function mirrorScene(axis) {
       for (const q of ["windows", "dormers", "chimneys"]) for (const o of r[q] || []) o.at = pt(o.at);
       if (r.dir != null) r.dir = deg(r.dir);
     }
-    for (const st of s.stairs || []) { st.at = pt(st.at); st.turn = turn(st.turn); }
+    for (const K of ownedWith("at")) for (const f of s[K.field] || []) { if (Array.isArray(f.at)) f.at = pt(f.at); if (K.turn) f.turn = turn(f.turn); K.mirror?.(f); }   // (a plugin's placed things: stairs…)
     for (const K of ownedWith("points")) for (const f of s[K.field] || []) { if (Array.isArray(f.points)) f.points = f.points.map(pt); K.mirror?.(f); }   // (a plugin's: fences, roads (their lanes change sides)…)
     for (const c of s.columns || []) c.at = pt(c.at);
     for (const b of s.beams || []) { b.a = pt(b.a); b.b = pt(b.b); }
@@ -2490,6 +2488,7 @@ export function finishShape() {
     return true;
   }
   const T = toolEntry(state.tool);
+  if (T?.once) return false;
   if (T) {   // (a plugin's tool, point by point: its done(ed, points) makes what it makes: docs/plugins.md)
     if (!Array.isArray(pts?.[0]) || pts.length < (T.min ?? 2)) return false;
     state.draft = null;

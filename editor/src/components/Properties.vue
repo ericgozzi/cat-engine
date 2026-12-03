@@ -50,7 +50,7 @@ watch(() => state.sel, (s) => { if (s && propTab.value === "doc") propTab.value 
 watch(() => ["library", "sky", "render"].filter(isShown), (out) => { if (out.includes(propTab.value)) propTab.value = "picked"; });
 const railOn = (k) => (k === "picked" ? !!state.sel && propTab.value === "picked" : k === "doc" ? propTab.value === "doc" || (!state.sel && propTab.value === "picked") : propTab.value === k);
 const sel = computed(() => (propTab.value === "doc" ? null : state.sel));
-const SEL_ICON = { part: "puzzle", group: "group", local: "smile", spot: "armchair", place: "map-pin", node: "dot", route: "footprints", wall: "brick-wall", room: "square", roof: "house", stairs: "stairs", camera: "camera", sun: "sun", light: "lightbulb", track: "film", clip: "film", tkey: "diamond" };
+const SEL_ICON = { part: "puzzle", group: "group", local: "smile", spot: "armchair", place: "map-pin", node: "dot", route: "footprints", wall: "brick-wall", room: "square", roof: "house", camera: "camera", sun: "sun", light: "lightbulb", track: "film", clip: "film", tkey: "diamond" };
 const pickedIcon = computed(() => (state.sel?.kind === "item" ? badgeOf(LIBRARY_BY_ID[state.scene?.layout?.[state.sel.i]?.asset])?.icon || badgeOf(LIBRARY_BY_ID[state.scene?.layout?.[state.sel.i]?.asset])?.emoji || "armchair" : SEL_ICON[state.sel?.kind] || "target"));
 const LIBRARY_TIP = { scene: "The library: things to place, shapes, materials", asset: "The library: shapes and materials for its parts", material: "The other materials" };   // (a plugin's kind of file: its libraryTip)
 const DOC_TAB = { scene: ["clapperboard", "The scene's own settings"], asset: ["box", "The asset's own settings"], material: ["palette", "The material"], character: ["cat", "The character"], move: ["person", "The animation"] };
@@ -461,7 +461,7 @@ onBeforeUnmount(() => unfold?.());
     <NodeProps v-else-if="sel?.kind === 'node'" />
 
     <!-- a wall or a room (walls mode) -->
-    <PlanProps v-else-if="['wall', 'room', 'roof', 'stairs', 'slab'].includes(sel?.kind)" />
+    <PlanProps v-else-if="['wall', 'room', 'roof', 'slab'].includes(sel?.kind)" />
     <ArchProps v-else-if="['column', 'beam', 'terrace', 'pool', 'bed'].includes(sel?.kind)" />
     <LinkProps v-else-if="sel?.kind === 'link'" />
     <StageProps v-else-if="['camera', 'sun', 'light'].includes(sel?.kind)" />

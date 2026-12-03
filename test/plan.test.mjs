@@ -15,7 +15,7 @@ test("roofs and stairs: no problems, built, roofs can be hidden", () => {
   assert.deepEqual(E.validateScene(house).filter((p) => !p.warn), []);
   const s = E.loadScene(house);
   const roofs = [], steps = [];
-  s.root.traverse((o) => { if (o.userData.roof !== undefined) roofs.push(o); if (o.userData.stairs !== undefined) steps.push(o); });
+  s.root.traverse((o) => { if (o.userData.roof !== undefined) roofs.push(o); if (o.userData.owned?.kind === "stairs") steps.push(o); });
   assert.equal(roofs.length, 3);
   assert.equal(steps.length, 1);
   assert.equal(steps[0].children.filter((c) => c.geometry?.type !== "CylinderGeometry").length, 10);   // (the steps; not the railing's bars)

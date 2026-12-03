@@ -1,0 +1,25 @@
+{
+  "name": "@cat-engine/walking",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The walking network for the Cat engine: spots, places, walking points and the lines between them (who goes along each), from the scene and its placed things, with what other plugins add (a road's lanes, the stairs); routes from spot to spot. A plugin: it imports nothing of the engine, the core hands it what it uses.",
+  "type": "module",
+  "catEngine": {
+    "label": "Walking network",
+    "icon": "footprints",
+    "about": "Spots, places and the paths between them: where people stand and sit, where things go, and the ways from one to the next (roads add their lanes, stairs their lines). Off: no spots or routes; people stand where they are.",
+    "engine": "./index.js"
+  },
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "test",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "sideEffects": false
+}

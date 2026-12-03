@@ -15,12 +15,15 @@ import { resolveScene, walkGraph, roomAt, upgradeScene, levelY } from "./data.js
 import { pluginList, usesPlugin } from "../core/plugins.js";
 import { box, mat, railingAlong, floorTexture } from "../core/kit.js";
 import { groundHeight } from "./ground.js";
+import { findMaterial, standardMaterial } from "../core/materials.js";
 import "../plugins.js";   // (the plugins the engine comes with: registered)
 
 /** What a plugin's build gets of the engine (core/plugins.js: the only thing it may use). */
 function buildApi(json) {
   const ground = json.ground ? groundOf(json) : null;
-  return Object.freeze({ THREE, kit: Object.freeze({ box, mat, railingAlong, floorTexture }), floorY: (level) => levelY(json, level), groundAt: (x, z) => (ground ? groundHeight(ground, x, z) : null),
+  // (material(name, tint): the scene's or the library's material by its name ("@oak" or "oak"), ready to draw; none: null)
+  const material = (v, tint) => { const m = typeof v === "string" && v ? findMaterial(v.replace(/^@/, ""), json.materials) : null; return m ? standardMaterial(m, { tint: tint || m.color }) : null; };
+  return Object.freeze({ THREE, kit: Object.freeze({ box, mat, railingAlong, floorTexture, material }), floorY: (level) => levelY(json, level), groundAt: (x, z) => (ground ? groundHeight(ground, x, z) : null),
     own: (g, kind, i) => { g.userData.owned = { kind, i }; return g; } });
 }
 
@@ -58,7 +61,7 @@ export function loadScene(input, { lights: mode = "night", assets = {}, reuse = 
 
   // what's there: the ground or the rooms, its own code (a code island), its own things, then the layout
   if (json.ground) buildGround(root, groundOf(json), json.materials);   // (🌄 flattened under what's built on it)
-  const interior = json.rooms || json.walls || json.roofs || json.stairs ? buildRooms(root, json, data.rooms, data.center, reuse) : null;
+  const interior = json.rooms || json.walls || json.roofs ? buildRooms(root, json, data.rooms, data.center, reuse) : null;
   // the plugins' parts (🛣 roads, 🚧 fences…: core/plugins.js), each only if the file has one of its fields
   const api = buildApi(json);
   const parts = pluginList().filter((p) => p.build && usesPlugin(json, p)).map((p) => p.build(root, json, api) || {});

@@ -25,7 +25,7 @@
 // and which lights are off.
 import { groundOf } from "@engine/scene/outdoor.js";
 import { roofOutline } from "@engine/scene/roofs.js";
-import { roomPoints, polygonArea, polygonMiddle, insidePolygon, stairsLayout, stairsRise, levelY, levelsOf, floorOutlines } from "@engine/scene/data.js";
+import { roomPoints, polygonArea, polygonMiddle, insidePolygon, levelY, levelsOf, floorOutlines } from "@engine/scene/data.js";
 import * as THREE from "three";
 import { cameraShape } from "./cameramark.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -160,6 +160,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (ownedKind(s.kind)?.points && s.k !== undefined) return onMoved(s, ownedKind(s.kind).lift ? { x: r3(o.position.x), y: r3(o.position.y - 0.08), z: r3(o.position.z) } : { x: r3(o.position.x), z: r3(o.position.z) });   // (a plugin's thing's point; lift: its height too, its dot 8 cm over it)
     if (ARCH_KINDS.includes(s.kind)) return onMoved(s, s.k !== undefined ? { k: s.k, x: r3(o.position.x), z: r3(o.position.z) } : { dx: r3(o.position.x), dz: r3(o.position.z) });
     if (ownedKind(s.kind)?.points) return onMoved(s, { dx: r3(o.position.x), dz: r3(o.position.z) });   // (all of it)
+    if (ownedKind(s.kind)?.at) return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z), turn: r3(yaw(o)) });   // (a plugin's placed thing: where, which way)
     if (s.kind === "room" || s.kind === "slab") return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
     if (s.kind === "group") return onMoved(s, { at: o.position.toArray().map(r3), rot: degrees(o), scale: o.scale.toArray().map(r3) });
     if (s.kind === "part") {
@@ -345,7 +346,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   // the ground stay as they are, to see where one walks
   const ghosts = new Map();   // a material → its see-through copy
   // (paths mode: all but the floors faded; walls mode: the furniture, not the plan: walls, floors, roofs, stairs)
-  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "stairs", "slab", "arch"].some((k) => x.userData[k] !== undefined) || ownedKind(x.userData.owned?.kind)?.plan) return true; return false; };
+  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "slab", "arch"].some((k) => x.userData[k] !== undefined) || ownedKind(x.userData.owned?.kind)?.plan) return true; return false; };
   function ghost(on = mode === "paths" || mode === "walls") {
     if (!current) return;
     const b = new THREE.Box3();
@@ -1285,7 +1286,6 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (s.kind === "item") return itemGroup(s.i);
     if (s.kind === "wall") return current.root.children.find((c) => c.userData.wall === s.i) || null;
     if (s.kind === "room") return current.root.children.find((c) => c.userData.room === s.id) || null;
-    if (s.kind === "stairs") return current.root.children.find((c) => c.userData.stairs === s.i) || null;
     if (s.kind === "slab") return current.root.children.find((c) => c.userData.slab === s.i) || null;
     if (ownedKind(s.kind)) return current.root.children.find((c) => c.userData.owned?.kind === s.kind && c.userData.owned.i === s.i) || null;
     if (ARCH_KINDS.includes(s.kind)) return current.root.children.find((c) => c.userData.arch?.kind === s.kind && c.userData.arch.i === s.i) || null;
@@ -1313,8 +1313,6 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (owned) return { kind: owned.userData.owned.kind, i: owned.userData.owned.i };
       const arch = chain.find((o) => o.userData.arch);
       if (arch) return { ...arch.userData.arch };
-      const stairs = chain.find((o) => o.userData.stairs !== undefined);
-      if (stairs) return { kind: "stairs", i: stairs.userData.stairs };
       const wall = chain.find((o) => o.userData.wall !== undefined);
       if (wall) return { kind: "wall", i: wall.userData.wall };
       const slab = chain.find((o) => o.userData.slab !== undefined);
@@ -1517,8 +1515,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       box.setFromObject(o); box.visible = true;
       return;
     }
-    if (sel.kind === "stairs") {
-      mover.attach(o, { move: true, lift: false, turn: true });
+    if (ownedKind(sel.kind)?.at) {   // (a plugin's placed thing: stairs…; turned if its kind says turn)
+      mover.attach(o, { move: true, lift: false, turn: !!ownedKind(sel.kind).turn });
       box.setFromObject(o); box.visible = true;
       return;
     }
@@ -1591,8 +1589,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
         if ((floor.show?.[L[k]?.id] ?? (k > here ? "off" : "on")) === "off" && o.visible) { o.visible = false; o.userData.floorHid = true; }
         return;
       }
-      // (stairs: each part as its floor says: the landing at the top is on the floor up there)
-      if (o.userData.stairs !== undefined && o.children.some((c) => c.userData.level !== undefined)) {
+      // (a thing whose parts say their own floor, each as its floor says: stairs' landing at the top is on the floor up there)
+      if (o.userData.owned && o.children.some((c) => c.userData.level !== undefined)) {
         for (const c of o.children) { if (c.userData.level === undefined) c.userData.level = o.userData.level; decide(c); }
         return;
       }
@@ -1804,35 +1802,17 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     return d;
   }
   function snapMove(d, A, opts) { return keepOnFloor(snapOnto(d, A, opts), A); }
-  // :footprints: stairs, moved: their top step's edge onto the edge of the floor they go up to (within 35 cm, the floor
-  // straight on past it), so the two meet; Alt held: not
-  const STAIRS_MAGNET = 0.35;
-  function stairsToFloor(d, A, o) {
-    if (sel?.kind !== "stairs" || !current || mouse.alt) return d;
-    const json = current.json, st = json.stairs?.[sel.i];
-    if (!st || !Array.isArray(st.at)) return d;
-    const P = current.root.worldToLocal(A.clone().add(d)), t = o ? o.rotation.y : st.turn || 0, c = Math.cos(t), sn = Math.sin(t);
-    const E = stairsLayout(json, { ...st, at: [P.x, P.z], turn: t, landing: false }).topEdge;
-    if (!E) return d;
-    const rot = ([x, z]) => [x * c + z * sn, -x * sn + z * c], e = rot(E.at), at = [P.x + e[0], P.z + e[1]], dir = rot(E.dir);
-    const top = levelY(json, st.level) + stairsRise(json, st), lvl = levelsOf(json).find((l) => Math.abs((l.y ?? 0) - top) < 0.05);
-    if (!lvl && top > 0.05) return d;
-    const outlines = floorOutlines(json, lvl?.id ?? null);
-    let best = null;
-    for (const pts of outlines) for (let k = 0; k < pts.length; k++) {
-      const p = pts[k], q = pts[(k + 1) % pts.length], len = Math.hypot(q[0] - p[0], q[1] - p[1]);
-      if (len < 0.3) continue;
-      const u = [(q[0] - p[0]) / len, (q[1] - p[1]) / len], n = [-u[1], u[0]], dn = dir[0] * n[0] + dir[1] * n[1];
-      if (Math.abs(dn) < 0.985) continue;   // (the floor's edge across the way up: within 10°)
-      const shift = -((at[0] - p[0]) * n[0] + (at[1] - p[1]) * n[1]) / dn;
-      if (Math.abs(shift) > STAIRS_MAGNET || (best && Math.abs(shift) >= Math.abs(best))) continue;
-      const m = [at[0] + dir[0] * shift, at[1] + dir[1] * shift], along = (m[0] - p[0]) * u[0] + (m[1] - p[1]) * u[1];
-      if (along < -E.half * 0.5 || along > len + E.half * 0.5) continue;   // (beside the edge, not past its end)
-      if (!insidePolygon(pts, m[0] + dir[0] * 0.1, m[1] + dir[1] * 0.1)) continue;   // (the floor on past it)
-      best = shift;
-    }
-    if (best === null) return d;
-    const W = current.root.localToWorld(new THREE.Vector3(P.x + dir[0] * best, P.y, P.z + dir[1] * best));
+  // a plugin's placed thing, moved: its kind's snap says where it goes onto (stairs: their top step's edge onto the
+  // edge of the floor they go up to); Alt held: not
+  function ownedSnap(d, A, o) {
+    const K = ownedKind(sel?.kind);
+    if (!K?.snap || !current || mouse.alt) return d;
+    const json = current.json, it = json[K.field]?.[sel.i];
+    if (!it || !Array.isArray(it.at)) return d;
+    const P = current.root.worldToLocal(A.clone().add(d)), t = o ? o.rotation.y : it.turn || 0;
+    const shift = K.snap(json, { ...it, at: [P.x, P.z], turn: t });
+    if (!shift) return d;
+    const W = current.root.localToWorld(new THREE.Vector3(P.x + shift[0], P.y, P.z + shift[1]));
     d.x = W.x - A.x; d.z = W.z - A.z;
     return d;
   }
@@ -1863,8 +1843,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   }
   // the gizmo's arrows: onto the grid, a surface, a corner (by steps: the gizmo does that itself)
   function snapDrag(o) {
-    if (dragStart && sel?.kind === "stairs" && mover.mode === "translate" && (snapCfg.to === "increment" || !snapping(mouse.shift, mouse.ctrl))) {
-      const d = stairsToFloor(o.getWorldPosition(new THREE.Vector3()).sub(dragStart), dragStart, o);
+    if (dragStart && ownedKind(sel?.kind)?.snap && mover.mode === "translate" && (snapCfg.to === "increment" || !snapping(mouse.shift, mouse.ctrl))) {
+      const d = ownedSnap(o.getWorldPosition(new THREE.Vector3()).sub(dragStart), dragStart, o);
       o.position.copy(o.parent.worldToLocal(dragStart.clone().add(d)));
       o.updateMatrixWorld(true);
       return;
@@ -1872,7 +1852,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!dragStart || snapCfg.to === "increment" || mover.mode !== "translate" || !snapping(mouse.shift, mouse.ctrl)) return;
     const ax = mover.axis, axis = ax && ax.length === 1 ? ax.toLowerCase() : null, can = mover.allow;
     const moving = new Set([o, ...group.map((g) => g.o)]);
-    const d = stairsToFloor(snapMove(o.getWorldPosition(new THREE.Vector3()).sub(dragStart), dragStart, { axis, lift: can.lift && (!ax || ax.includes("Y")), move: can.move, o, moving }), dragStart, o);
+    const d = ownedSnap(snapMove(o.getWorldPosition(new THREE.Vector3()).sub(dragStart), dragStart, { axis, lift: can.lift && (!ax || ax.includes("Y")), move: can.move, o, moving }), dragStart, o);
     o.position.copy(o.parent.worldToLocal(dragStart.clone().add(d)));
     o.updateMatrixWorld(true);
   }
@@ -1931,7 +1911,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (!M.can.move) { d.x = 0; d.z = 0; }
       if (snapOn && !typed && snapCfg.to === "increment") d.set(snapTo(d.x, GRID), snapTo(d.y, GRID), snapTo(d.z, GRID));
       else if (snapOn && !typed) snapMove(d, M.A, { axis: M.axis, lift: M.can.lift, move: M.can.move, o: M.active, moving: M.moving });
-      if (!typed && !M.axis) stairsToFloor(d, M.A, M.active);
+      if (!typed && !M.axis) ownedSnap(d, M.A, M.active);
       D = new THREE.Matrix4().makeTranslation(d.x, d.y, d.z);
       text = M.axis ? `${M.axis.toUpperCase()} ${d.getComponent("xyz".indexOf(M.axis)).toFixed(2)} m` : ["x", "y", "z"].filter((k) => Math.abs(d[k]) > 1e-4).map((k) => `${k} ${d[k].toFixed(2)}`).join(" · ") || "0 m";
     } else if (M.op === "r") {

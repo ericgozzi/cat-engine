@@ -40,7 +40,7 @@ test("what's on a floor is built at its height, its walls as high as it says", (
   assert.ok(Math.abs(top(walls[1]) - 2.2) < 0.05, `laundry wall ${top(walls[1])}`);
   assert.ok(Math.abs(top(walls[0]) - 2.6) < 0.05, `ground wall ${top(walls[0])}`);
   let stairs;
-  s.root.traverse((o) => { if (o.userData.stairs === 0) stairs = o; });
+  s.root.traverse((o) => { if (o.userData.owned?.kind === "stairs" && o.userData.owned.i === 0) stairs = o; });
   assert.equal(stairs.position.y, -2.6);
   assert.equal(stairs.userData.level, "laundry");
   s.dispose();
@@ -56,7 +56,8 @@ test("the file is checked: a floor twice, a floor that isn't there", () => {
 });
 
 test("walls and stairs go up to a floor: the one above, the one they say, or their own height", async () => {
-  const { wallHeight, stairsRise, stairsSteps, floorHeight } = await import("../scene/data.js");
+  const { wallHeight, floorHeight } = await import("../scene/data.js");
+  const { stairsRise, stairsSteps } = await import("../packages/stairs/index.js");
   const two = {
     format: 1, id: "twoFloors",
     levels: [{ id: "cellar", y: -2.9 }, { id: "ground", y: 0 }, { id: "attic", y: 3, h: 2 }],

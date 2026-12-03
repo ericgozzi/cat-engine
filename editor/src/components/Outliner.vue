@@ -2,7 +2,7 @@
 // The scene's things, in sections that open and close (kept for next time), the mode's own first: :house: the rooms and
 // what's placed in each (a picked thing shows its own spots and places under it), :puzzle: its own parts (by group),
 // :clapperboard: the stage (the camera, the sun and the sky, the lights), :smile: people (locals, routes), :brick-wall: the plan (rooms, walls
-// named by the rooms they're along, roofs, stairs), :footprints: paths
+// named by the rooms they're along, roofs), :footprints: paths
 // (walking points, spots, places). Click one to pick it (Shift: more), right-click for what to do with it.
 // What's on what shows as a tree: a placed thing's spots, places and walking points under it (▸ opens them), a group's
 // parts and groups under it. Drag a row onto a placed thing or a group to put it on (in) it, onto the scene's row to
@@ -10,9 +10,9 @@
 // :lightbulb: Lights (lights mode first): the sun, the sky, its own lights, the lamps of placed things and its own light parts,
 // each with a :lightbulb: to switch it off in the view (Ctrl-click: only it on; not saved).
 const ARCH_LIST = [["columns", "column", "landmark", "column"], ["beams", "beam", "minus", "beam"], ["terraces", "terrace", "rectangle", "terrace"], ["pools", "pool", "pool", "pool"], ["beds", "bed", "flower", "garden bed"]];
-import { slotEntries, docEntry, componentOf, hasPeople } from "../plugins.js";
+import { slotEntries, docEntry, componentOf, hasPeople, hasWalking } from "../plugins.js";
 import { removeDim } from "../actions.js";
-import { stairsRise, stairsSteps, roomPoints, polygonArea } from "@engine/scene/data.js";
+import { roomPoints, polygonArea } from "@engine/scene/data.js";
 import { computed, ref } from "vue";
 import { state, select, pickFrom, picked, isHidden, isLocked, isPicked, isLitOff, toggleLit, open as openFile } from "../store.js";
 import { view } from "../viewapi.js";
@@ -395,7 +395,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
           </template>
         </template>
 
-        <!-- :brick-wall: the plan: rooms (their floors), walls, roofs, stairs -->
+        <!-- :brick-wall: the plan: rooms (their floors), walls, roofs (and the plugins' things: stairs, roads, fences…) -->
         <template v-if="sec === 'plan' && state.doc === 'scene' && (s.rooms || s.walls)">
           <h2 class="sec" @click="toggle('plan')"><span class="chev"><Icon :name="chev('plan')" :size="12" /></span> <Icon name="brick-wall" /> Plan <small>{{ Object.keys(s.rooms || {}).length }} rooms · {{ (s.walls || []).length }} walls</small></h2>
           <template v-if="isOpen('plan')">
@@ -440,14 +440,11 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
                 </button>
               </template>
             </template>
-            <template v-if="(s.roofs || []).length || (s.stairs || []).length || (s.slabs || []).length">
-              <div class="sub" @click="toggle('extras')"><span class="chev"><Icon :name="chev('extras')" :size="12" /></span> Roofs, stairs & landings <small>{{ (s.roofs || []).length + (s.stairs || []).length + (s.slabs || []).length }}</small></div>
+            <template v-if="(s.roofs || []).length || (s.slabs || []).length">
+              <div class="sub" @click="toggle('extras')"><span class="chev"><Icon :name="chev('extras')" :size="12" /></span> Roofs & landings <small>{{ (s.roofs || []).length + (s.slabs || []).length }}</small></div>
               <template v-if="isOpen('extras')">
                 <button v-for="(r, i) in s.roofs || []" :key="`r${i}`" class="row in" :class="{ on: state.sel?.kind === 'roof' && state.sel.i === i }" @click="pickPlan({ kind: 'roof', i })">
                   <span class="ic"><Icon name="house" /></span> roof {{ i + 1 }} <small>{{ r.style || (r.auto ? "hip" : "gable") }} · {{ r.auto ? "over the top floor" : r.points ? `${r.points.length} corners` : `${r.rect[2]} × ${r.rect[3]} m` }}</small>
-                </button>
-                <button v-for="(st, i) in s.stairs || []" :key="`s${i}`" class="row in" :class="{ on: state.sel?.kind === 'stairs' && state.sel.i === i }" @click="pickPlan({ kind: 'stairs', i })">
-                  <span class="ic"><Icon name="stairs" /></span> stairs {{ i + 1 }} <small>{{ stairsSteps(s, st) }} steps · {{ Math.round(stairsRise(s, st) * 100) / 100 }} m up</small>
                 </button>
                 <button v-for="(sl, i) in s.slabs || []" :key="`f${i}`" class="row in" :class="{ on: state.sel?.kind === 'slab' && state.sel.i === i }" @click="pickPlan({ kind: 'slab', i })">
                   <span class="ic"><Icon name="square-dashed" /></span> floor {{ i + 1 }} <small>no room · {{ sl.rect[2] }} × {{ sl.rect[3] }} m</small>
@@ -458,7 +455,7 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
         </template>
 
         <!-- :footprints: where people walk and stay, and the app's named places -->
-        <template v-if="sec === 'paths' && state.doc === 'scene'">
+        <template v-if="sec === 'paths' && state.doc === 'scene' && hasWalking()">
           <h2 class="sec" @click="toggle('paths')"><span class="chev"><Icon :name="chev('paths')" :size="12" /></span> <Icon name="footprints" /> Paths <small>{{ nodes.length }} points · {{ spots.length }} spots · {{ places.length }} places</small></h2>
           <template v-if="isOpen('paths')">
             <div class="sub" @click="toggle('nodes')"><span class="chev"><Icon :name="chev('nodes')" :size="12" /></span> Walking points <small>{{ nodes.length }}</small></div>

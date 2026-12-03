@@ -6,7 +6,7 @@ import * as A from "./actions.js";
 import { nextTick } from "vue";
 import { state, undo, redo, select, picked, pickMany, batch, open, hidePicked, hideOthers, showAll, status, tlOf } from "./store.js";
 import { view } from "./viewapi.js";
-import { menuEntries, runEntry, docEntry, hasPeople } from "./plugins.js";
+import { menuEntries, runEntry, docEntry, hasPeople, hasWalking } from "./plugins.js";
 import { ownedKinds } from "@engine/core/plugins.js";
 import { LIBRARY } from "@engine/index.js";
 import { badgeOf } from "@engine/core/badge.js";
@@ -14,13 +14,13 @@ import { KIND_ICON } from "./icons.js";
 import { CAM_SHAPES } from "./camshapes.js";
 import { MATERIALS } from "@engine/registry.js";
 import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep, removeNode, removePlacePoint, removeSpot, removePlace,
-  removeClip, removeTlKey, removeTrack, removeMarker, removeRoof, removeStairs, removeSlab, removeOwned, removeLight, copyLight, addCamera, copyCamera, removeCamera, cameraFromView, addLight, keyCamera, mirrorPart, editMesh, addAt, NEW_SHAPES, NEW_MESHES, sharedMeshes, targetName, keyThing,
+  removeClip, removeTlKey, removeTrack, removeMarker, removeRoof, removeSlab, removeOwned, removeLight, copyLight, addCamera, copyCamera, removeCamera, cameraFromView, addLight, keyCamera, mirrorPart, editMesh, addAt, NEW_SHAPES, NEW_MESHES, sharedMeshes, targetName, keyThing,
   parentPicked, unparentPicked, isMark } from "./actions.js";
 
 export const COPY = { item: copyItem, part: copyPart, local: copyLocal, group: copyGroup, light: copyLight, camera: (_, s) => copyCamera(s.i ?? 0) };
 export const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom, group: removeGroup, route: (_, s) => removeStep(s.key, s.j), node: removeNode,
   place: (_, s) => (s.k !== undefined ? removePlacePoint(s.name, s.owner, s.k) : removePlace(s.name)), spot: removeSpot,
-  clip: (_, s) => removeClip(s.t, s.i), tkey: (_, s) => removeTlKey(s.t, s.i), marker: (_, s) => removeMarker(s.i), track: (_, s) => removeTrack(s.t), roof: removeRoof, stairs: removeStairs, slab: removeSlab, link: (_, s) => A.unlinkNodes(s.a, s.b),
+  clip: (_, s) => removeClip(s.t, s.i), tkey: (_, s) => removeTlKey(s.t, s.i), marker: (_, s) => removeMarker(s.i), track: (_, s) => removeTrack(s.t), roof: removeRoof, slab: removeSlab, link: (_, s) => A.unlinkNodes(s.a, s.b),
   column: (_, s) => A.removeArch("column", s.i), beam: (_, s) => A.removeArch("beam", s.i), terrace: (_, s) => A.removeArch("terrace", s.i), pool: (_, s) => A.removeArch("pool", s.i), bed: (_, s) => A.removeArch("bed", s.i), light: removeLight, camera: (_, s) => removeCamera(s.i ?? 0) };
 // (what plugins put in scenes: deleted by what their kind says: core/plugins.js)
 for (const K of ownedKinds()) REMOVE[K.kind] ??= (_, s) => removeOwned(s);
@@ -100,7 +100,6 @@ function ownAddItems() {
     { group: ":landmark: Architecture", icon: "house", label: "A roof", hint: "two corners", run: tool("roof") },
     { group: ":landmark: Architecture", icon: "tent", label: "A roof of any shape", hint: "corner by corner", run: tool("roofPoly") },
     { group: ":landmark: Architecture", icon: "house", label: "A roof over the top floor", hint: "it follows the outside walls", run: () => A.addAutoRoof() },
-    { group: ":landmark: Architecture", icon: "stairs", label: "Stairs", hint: "click their foot", run: tool("stairs") },
     { group: ":landmark: Architecture", icon: "square-dashed", label: "A floor (no room)", hint: "a landing, a terrace: two corners", run: tool("slab") },
     { group: ":landmark: Architecture", icon: "landmark", label: "A column", hint: "click where it stands", run: tool("column") },
     { group: ":landmark: Architecture", icon: "minus", label: "A beam", hint: "two clicks", run: tool("beam") },
@@ -111,7 +110,7 @@ function ownAddItems() {
     { group: ":landmark: Architecture", icon: "move-horizontal", label: "Mirror it all, left–right", hint: "walls, rooms, things, paths", run: () => A.mirrorScene("x") },
     { group: ":landmark: Architecture", icon: "move-vertical", label: "Mirror it all, front–back", hint: "walls, rooms, things, paths", run: () => A.mirrorScene("z") },
   ];
-  if (doc === "scene" && state.mode === "paths") return [
+  if (doc === "scene" && state.mode === "paths" && hasWalking()) return [
     { group: ":footprints: Paths", icon: "dot", label: "A walking point", run: add("@node") },
     { group: ":footprints: Paths", icon: "armchair", label: "A spot", hint: "where someone stays", run: add("@spot") },
     { group: ":footprints: Paths", icon: "map-pin", label: "A place", hint: "a point the app uses", run: add("@place") },
@@ -165,9 +164,9 @@ export function allCommands() {
     [":magnet: Snap", "align-end-horizontal", "Snap onto surfaces (set it down on a table)", "", () => { state.snap = { on: true, to: "surface" }; }, spatial],
     [":magnet: Snap", "triangle-right", "Snap onto corners", "", () => { state.snap = { on: true, to: "corner" }; }, spatial],
     [":eye: View", "grid-3x3", `${state.show.grid ? "Hide" : "Show"} the grid`, "", () => { state.show.grid = !state.show.grid; }, spatial],
-    [":eye: View", "footprints", `${state.show.paths ? "Hide" : "Show"} the paths`, "", () => { state.show.paths = !state.show.paths; }, scene],
-    [":eye: View", "armchair", `${state.show.spots ? "Hide" : "Show"} the spots`, "", () => { state.show.spots = !state.show.spots; }, scene],
-    [":eye: View", "map-pin", `${state.show.places ? "Hide" : "Show"} the places`, "", () => { state.show.places = !state.show.places; }, scene],
+    [":eye: View", "footprints", `${state.show.paths ? "Hide" : "Show"} the paths`, "", () => { state.show.paths = !state.show.paths; }, scene && hasWalking()],
+    [":eye: View", "armchair", `${state.show.spots ? "Hide" : "Show"} the spots`, "", () => { state.show.spots = !state.show.spots; }, scene && hasWalking()],
+    [":eye: View", "map-pin", `${state.show.places ? "Hide" : "Show"} the places`, "", () => { state.show.places = !state.show.places; }, scene && hasWalking()],
     [":pencil: Edit", "undo", "Undo", "Ctrl Z", undo, state.undo.length],
     [":pencil: Edit", "redo", "Redo", "Ctrl Y", redo, state.redo.length],
     [":pencil: Edit", "group", "Pick everything", "A", () => pickMany(vp()?.everything() || []), spatial && state.mode === "things"],
@@ -189,7 +188,7 @@ export function allCommands() {
     [":clapperboard: Scene", "play", state.playing ? "Stop" : "Play", "Space", () => { state.playing = !state.playing; }, spatial],
     [":clapperboard: Scene", "armchair", "Things mode", "", () => { state.mode = "things"; }, scene && state.mode !== "things"],
     [":clapperboard: Scene", "landmark", "Architecture: walls, rooms, floors, stairs, roofs, roads", "", () => { state.mode = "walls"; }, scene && state.mode !== "walls"],
-    [":clapperboard: Scene", "footprints", "Paths mode: where they walk", "", () => { state.mode = "paths"; }, scene && state.mode !== "paths"],
+    [":clapperboard: Scene", "footprints", "Paths mode: where they walk", "", () => { state.mode = "paths"; }, scene && hasWalking() && state.mode !== "paths"],
     [":clapperboard: Scene", "earth", "Ground mode", "", () => { state.mode = "ground"; }, scene && state.mode !== "ground"],
     [":clapperboard: Scene", "camera", "Cameras mode", "", () => { state.mode = "cameras"; }, scene && state.mode !== "cameras"],
     [":clapperboard: Scene", "lightbulb", "Lights mode", "", () => { state.mode = "lights"; }, scene && state.mode !== "lights"],

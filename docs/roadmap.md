@@ -790,12 +790,41 @@ features are completely apart: **the core's API is the only contract** between t
       architecture screen (ArchScope): its inspector draws its own plan and its lanes across. Checked live: a street
       drawn, its inspector, a point lifted 1 m, the World page's Roads. 279 tests, and the package's own 6.
 - [ ] **The walking network a plugin** (the user's call, 2026-12-03: the paths, spots and places), which this phase
-      first kept in the core. Others build on it (roads add their lanes, people walk it), so it comes with:
+      first kept in the core. Others build on it (roads add their lanes, stairs their lines), so it comes with the
+      plugins that need others (below). Characters don't need it (the user's call, 2026-12-03): with it off, people
+      stand where they are.
+  - [x] **Its engine part** (2026-12-03): `packages/walking` (`@cat-engine/walking`): `paths`, `spots`, `places`, their
+        checks (a plugin-level `check(json, helpers)`, the whole scene, with `resolveScene`'s data), and the `walking`
+        service (`resolve`: the network with what the others' `paths` add, loose ends joined; `walkGraph`, `walkRoute`,
+        `stayGaps`, `splitStays`). The core asks the service; off, no spots, places or routes, and `world.pointOf`
+        says why. Roads need it. The editor's Paths workspace, mode, view toggles and outliner section show only when
+        it's on (`hasWalking()`). Checked live: the graph (the core → Walking network → Roads), and with it off no
+        Paths tab, Roads off with it.
+  - [x] **Stairs, a plugin needing it** (the user's call, 2026-12-03): `packages/stairs` (`@cat-engine/stairs`): their
+        layout, build, checks, walking line (`paths`) and the stairwells, through a new hook (`wells(json, y)`: the
+        floors leave them open). The contract grew `kit.material(name, tint)` and the plugin api's `floors` (levels,
+        a floor's height, its outlines: what stairs measure against). The editor asks the `stairs` service for their
+        numbers (its tool, Shift A, outliner rows, inspector, snapping to the floor's edge), shown only when it's on
+        (`hasStairs()`). 283 tests, and the package's own 6.
+  - [x] **The stairs' frontend** (2026-12-03): `packages/stairs/editor`: the stairs tool, Shift A, their outliner
+        section, their inspector with their own screen (plan and side step by step, how comfortable, the top and the
+        end to drag: ArchScope draws no stairs any more). The contract grew **placed items** (`at`, `turn`: the editor
+        moves, turns, mirrors, deletes them and counts them on their floor), `snap(json, item)` (stairs onto the
+        floor's edge up there, as before), `copy: false`, **one-click tools** (`once`), `ed.floor` (the floor in view)
+        and the floors' `y`; `<MaterialPick>` is there for plugins. The editor names no stairs any more; the `stairs`
+        service went (nothing asked it). With these differences: a floor copied above or below never took stairs and
+        still doesn't (`copy: false`); the outliner lists them in their own section, not with the roofs.
+        Found on the way: the editor's server hung at start (Vite runs the workshops' api from its bundled config,
+        and plugin-api.js importing scene/data.js made a cycle a top-level await blocked): the floors now reach
+        plugin-api.js through core/plugins.js (`provideFloors`), and `test/configbundle.test.mjs` keeps plugin-api.js
+        clear of that cycle. Checked live: the tool, the inspector and its screen, moving and turning, the floor's
+        count, off. 284 tests, and the package's own 7.
+  - [ ] The walking network's frontend into its package: the Paths workspace and mode, spots, places, walking points
+        and links, their tools, inspectors and outliner section, the view's drawing of them (a `viewport` slot).
 - [x] **Plugins that need others** (2026-12-03): a plugin says which it needs (`catEngine.needs`, and `needs` in its
       engine part: a test holds them the same); one whose need is off is off too; Settings' switches carry them along;
       and **a graph of them** (Settings → Plugins, `PluginGraph.vue`; `pluginGraph()` in the core; docs/plugins.md):
-      each plugin with its icon and name, read top to bottom, the core at the top. Checked live, both themes. Flat
-      till the walking network is a plugin (nothing needs another yet).
+      each plugin with its icon and name, read top to bottom, the core at the top. Checked live, both themes.
 - [ ] Then the others, one at a time: outdoor, the look, lights, filters, node materials, architecture (the order to
       decide as each starts).
 

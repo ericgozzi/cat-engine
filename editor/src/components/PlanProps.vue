@@ -1,13 +1,13 @@
 <script setup>
 // The settings of a wall (its kind, its ends, its doors and windows; split it in two), a room (its id, name, where
 // and how big, its floor: a colour, or a material it tints), a roof (its style, how high, how far over the walls, its
-// colour or material) or stairs (where their foot is, which way, how many steps, how high). The walls' material (all
+// colour or material) or a floor with no room. The walls' material (all
 // of them). Part of the properties panel, in walls mode.
 import { computed } from "vue";
 import { state, select } from "../store.js";
 import * as A from "../actions.js";
 import { MATERIALS } from "@engine/index.js";
-import { wallHeight, stairsRise, stairsSteps, levelY, polygonArea, wallThickness } from "@engine/scene/data.js";
+import { wallHeight, levelY, polygonArea, wallThickness } from "@engine/scene/data.js";
 import MaterialPick from "./MaterialPick.vue";
 import ArchScope from "./ArchScope.vue";
 import { roofOutline } from "@engine/scene/roofs.js";
@@ -16,11 +16,10 @@ const sel = computed(() => state.sel);
 // :building: which floor it's on (only when the scene has more than one): moved to another, it stays where it is on the plan
 const floors = computed(() => (state.version, A.floorsOf(state.scene)));
 const floorOf = (x) => x?.level ?? floors.value.find((f) => f.ground)?.id;
-// :building: how high a wall (or stairs) goes: as its floor (up to the floor above), up to a floor, or its own height
+// :building: how high a wall goes: as its floor (up to the floor above), up to a floor, or its own height
 const r2 = (v) => Math.round(v * 100) / 100;
 const above = (x) => floors.value.filter((f) => f.y > levelY(state.scene, x.level) + 0.01);
 const wallHow = (w) => (w.h > 0 ? "own" : w.to ?? "auto");
-const stairsHow = (st) => (st.rise > 0 ? "own" : st.to ?? "auto");
 const floorAboveLabel = (x) => { const a = above(x)[0]; return a ? `up to the floor above (${a.label})` : "as high as its floor"; };
 // :brick-wall: how the wall is shown, and where it's cut (empty: the usual: an outside wall down to its rim, an inside one at 1.15 m)
 const SHOWS = [
@@ -34,7 +33,6 @@ const setCut = (which, e) => { const v = e.target.value === "" ? undefined : num
 const wall = computed(() => (sel.value?.kind === "wall" ? state.scene?.walls?.[sel.value.i] : null));
 const room = computed(() => (sel.value?.kind === "room" ? state.scene?.rooms?.[sel.value.id] : null));
 const roof = computed(() => (sel.value?.kind === "roof" ? state.scene?.roofs?.[sel.value.i] : null));
-const stairs = computed(() => (sel.value?.kind === "stairs" ? state.scene?.stairs?.[sel.value.i] : null));
 // :house: what's on a roof, and where its middle is (a new one goes there)
 const ON_ROOF = [["windows", "app-window", "Roof window"], ["dormers", "house-plus", "Dormer"], ["chimneys", "brick-wall", "Chimney"]];
 const roofMiddle = computed(() => { const pts = (roof.value && roofOutline(state.scene, roof.value)) || [[0, 0]], xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2]; });
@@ -55,7 +53,6 @@ const setRoofRect = (k, e) => {
   A.setRoof(sel.value.i, { rect: r });
 };
 const setRoofMaterial = (v) => A.setRoof(sel.value.i, { material: v || undefined, ...(v ? { color: MATERIALS[v.slice(1)]?.color } : {}) }, "the roof: what it's made of");
-const setStairsMaterial = (v) => A.setStairs(sel.value.i, { material: v || undefined, ...(v ? { color: MATERIALS[v.slice(1)]?.color } : {}) }, "the stairs: what they're made of");
 const D = 180 / Math.PI;
 const len = computed(() => (wall.value ? A.wallLength(wall.value) : 0));
 const num = (e) => { const v = Number(e.target.value); return Number.isFinite(v) ? Math.round(v * 100) / 100 : undefined; };
@@ -108,9 +105,6 @@ const DOOR_STYLES = [{ id: "", icon: "square-dashed", tip: "Just a gap (a door o
 const WINDOW_STYLES = [{ id: "plain", icon: "app-window", label: "Plain" }, { id: "french", icon: "door-open", label: "French", tip: "French: to the floor" }, { id: "round", icon: "circle", label: "Round" }];
 const ROOF_STYLES = [{ id: "gable", icon: "triangle", label: "Gable", tip: "Gable: two slopes" }, { id: "hip", icon: "pyramid", label: "Hip", tip: "Hip: slopes all round" }, { id: "shed", icon: "triangle-right", label: "Shed", tip: "Shed: one slope" }, { id: "flat", icon: "minus", label: "Flat" }];
 const RIDGES = [{ id: "", label: "Long side", tip: "Along the longer side" }, { id: "x", label: "Along x" }, { id: "z", label: "Along z" }];
-const STAIR_SHAPES = [{ id: "straight", icon: "move-up", label: "Straight" }, { id: "L", icon: "corner-up-right", label: "L", tip: "L: a landing and a turn" }, { id: "U", icon: "undo-2", label: "U", tip: "U: a landing and back beside it" }, { id: "spiral", icon: "rotate-cw", label: "Spiral", tip: "Spiral: round a pole (x, z: its middle)" }];
-const SIDES = [{ id: "left", icon: "corner-up-left", label: "Left" }, { id: "right", icon: "corner-up-right", label: "Right" }];
-const RAILINGS = [{ id: "both", label: "Both" }, { id: "outside", label: "Outside" }, { id: "none", label: "None" }];
 const PATTERN_OPTS = [{ id: "planks", icon: "rows-3", tip: "Planks" }, { id: "herringbone", icon: "chevrons-right", tip: "Herringbone" }, { id: "tiles", icon: "grid-3x3", tip: "Small tiles" }, { id: "bigTiles", icon: "grid-2x2", tip: "Big tiles" }, { id: "carpet", icon: "square", tip: "Carpet" }];
 const P = {
   paint: ["#F3EEE6", "#FFFFFF", "#E9DCC6", "#D7E3E8", "#E8D5D5", "#C9D6C3", "#B9B4AA"],
@@ -243,38 +237,6 @@ const setOpeningRange = (j, [from, to]) => A.setOpening(sel.value.i, j, { from, 
       <button v-for="[kind, icon, label] in ON_ROOF" :key="kind" class="btn small" :title="`${label}, in the middle of the roof`" @click="A.addOnRoof(sel.i, kind, roofMiddle)"><Icon name="plus" /> <Icon :name="icon" /> {{ label }}</button>
       <span class="sp" /><button class="btn small danger" title="Delete the roof (Del)" aria-label="Delete the roof" @click="A.removeRoof(sel.i)"><Icon name="trash" /></button>
     </div>
-  </template>
-
-  <!-- ── stairs ── -->
-  <template v-else-if="stairs">
-    <h2><Icon name="stairs" /> Stairs {{ sel.i + 1 }} <small class="kind">{{ stairsSteps(state.scene, stairs) }} steps · {{ r2(stairsRise(state.scene, stairs)) }} m up</small></h2>
-    <ArchScope :sel="sel" />
-    <div class="ctl">
-      <div v-if="floors.length > 1" class="r"><span class="l">Floor</span><Seg :value="floorOf(stairs)" :options="floorOpts" label="Floor" @change="(id) => A.moveToFloor(sel, id)" /></div>
-      <div class="r col"><span class="l">Shape</span><Seg :value="stairs.shape || 'straight'" :options="STAIR_SHAPES" label="Shape" @change="(v) => A.setStairs(sel.i, { shape: v === 'straight' ? undefined : v }, 'the stairs: their shape')" /></div>
-      <div v-if="stairs.shape && stairs.shape !== 'straight'" class="r"><span class="l">Turning</span><Seg :value="stairs.side || 'right'" :options="SIDES" label="Turning" @change="(v) => A.setStairs(sel.i, { side: v === 'right' ? undefined : 'left' })" /></div>
-      <div class="knobs">
-        <div class="kn"><Encoder :value="stairsSteps(state.scene, stairs)" :min="2" :max="60" color="#FF7A45" label="steps" @change="(v) => A.setStairs(sel.i, { steps: v }, 'the stairs: how many steps')" /><button v-if="stairs.steps" class="mini" title="As many as make about 18 cm a step" @click="A.setStairs(sel.i, { steps: undefined })">auto</button></div>
-        <div class="kn"><Knob :value="Math.round((stairs.turn || 0) * D)" :step="15" label="turn" @change="(v) => A.setStairs(sel.i, { turn: v / D || undefined }, 'the stairs: which way')" /></div>
-        <RingKnob v-if="stairs.shape === 'spiral'" :value="stairs.angle ?? 300" :min="90" :max="720" :step="15" color="#FF7A45" label="round °" @change="(v) => A.setStairs(sel.i, { angle: v })" />
-      </div>
-      <div class="r"><span class="l">Wide</span><Fader :value="stairs.width || 0.9" :min="0.5" :max="3" :step="0.05" unit="m" label="Wide" @change="(v) => A.setStairs(sel.i, { width: v })" /></div>
-      <div v-if="stairs.shape !== 'spiral'" class="r"><span class="l">Long</span><Fader :value="stairs.length || 3" :min="0.5" :max="8" :step="0.05" unit="m" label="Long" @change="(v) => A.setStairs(sel.i, { length: v })" /></div>
-      <div v-if="stairs.shape === 'L' || stairs.shape === 'U'" class="r"><span class="l" title="The run after the landing">Then</span><Fader :value="stairs.length2 ?? stairs.length ?? 2" :min="0.5" :max="8" :step="0.05" unit="m" label="Then" @change="(v) => A.setStairs(sel.i, { length2: v })" /></div>
-      <div v-if="stairs.shape === 'U'" class="r"><span class="l" title="Between the two runs">Gap</span><Fader look="slot" :value="stairs.gap ?? 0.1" :min="0" :max="1" :step="0.05" unit="m" label="Gap" @change="(v) => A.setStairs(sel.i, { gap: v })" /></div>
-      <div class="r col"><span class="l" title="Up to a floor: they follow it if it moves">Up to</span><Seg :value="stairsHow(stairs)" :options="heightOpts(stairs, 'Their')" label="Up to" @change="(v) => A.setStairs(sel.i, v === 'own' ? { rise: r2(stairsRise(state.scene, stairs)), to: undefined } : v === 'auto' ? { rise: undefined, to: undefined } : { to: v, rise: undefined })" /></div>
-      <div v-if="stairsHow(stairs) === 'own'" class="r"><span class="l" /><Fader :value="r2(stairsRise(state.scene, stairs))" :min="0.2" :max="8" :step="0.05" unit="m" label="How high" @change="(v) => A.setStairs(sel.i, { rise: v })" /></div>
-      <div class="r"><span class="l">Railings</span><Seg :value="stairs.railing || 'both'" :options="RAILINGS" label="Railings" @change="(v) => A.setStairs(sel.i, { railing: v === 'both' ? undefined : v })" /></div>
-      <div class="r"><span class="l" /><Toggle :value="stairs.walk !== false" label="People walk up them" tip="Walking points up their middle, joined to the floors at the foot and the top" @change="(v) => A.setStairs(sel.i, { walk: v ? undefined : false })" /></div>
-      <div class="r"><span class="l">Made of</span><MaterialPick :value="stairs.material || ''" none="— a colour" :tint="stairs.color || ''" @pick="setStairsMaterial" /></div>
-      <div class="r"><span class="l">{{ stairs.material ? "Tint" : "Colour" }}</span><Swatches :value="stairs.color || '#C9A27A'" :palette="P.wood" label="Stairs colour" @change="(c) => A.setStairs(sel.i, { color: c })" /></div>
-    </div>
-    <h2>Their foot</h2>
-    <div class="grid xyz">
-      <label>x</label><input type="number" step="0.05" :value="stairs.at[0]" @change="A.setStairs(sel.i, { at: [num($event) ?? stairs.at[0], stairs.at[1]] })">
-      <label>z</label><input type="number" step="0.05" :value="stairs.at[1]" @change="A.setStairs(sel.i, { at: [stairs.at[0], num($event) ?? stairs.at[1]] })">
-    </div>
-    <div class="keys pad"><span class="sp" /><button class="btn small danger" title="Delete the stairs (Del)" aria-label="Delete the stairs" @click="A.removeStairs(sel.i)"><Icon name="trash" /></button></div>
   </template>
 
   <!-- ── a floor with no room ── -->

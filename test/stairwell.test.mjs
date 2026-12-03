@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { E } from "./project.mjs";
-import { stairsLayout, stairwellsAt, stairsToScene } from "../scene/data.js";
+import { stairsLayout, stairwellsAt, stairsToScene } from "../packages/stairs/index.js";
 
 const two = (upRect, stairs) => ({
   format: 1, id: "wellTest",

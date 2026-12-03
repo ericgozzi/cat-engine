@@ -21,8 +21,8 @@ const files = (dir, out = []) => {
 };
 const imports = (file) => [...readFileSync(file, "utf8").matchAll(/^\s*(?:import|export)\s[^;]*?from\s+["']([^"']+)["']|^\s*import\s+["']([^"']+)["']/gm)].map((m) => m[1] || m[2]);
 
-test("the engine comes with its plugins registered: fences, roads, characters", () => {
-  assert.deepEqual(BUILTIN.map((p) => p.id), ["fences", "roads", "character"]);
+test("the engine comes with its plugins registered: fences, roads, walking, characters", () => {
+  assert.deepEqual(BUILTIN.map((p) => p.id), ["fences", "roads", "walking", "stairs", "character"]);
   assert.equal(pluginById("fences"), BUILTIN[0]);
   assert.equal(fieldOwner("fences"), BUILTIN[0]);
   assert.equal(fieldOwner("walls"), null);   // (the core's still)
@@ -88,7 +88,7 @@ test("a plugin of one's own: its field is a scene setting, its checks run, its b
   const s = loadScene(scene);
   assert.equal(s.root.children.filter((c) => c.name === "flag").length, 2);
   assert.deepEqual(Object.keys(got).sort(), ["THREE", "floorY", "groundAt", "kit", "own"]);
-  assert.deepEqual(Object.keys(got.kit).sort(), ["box", "floorTexture", "mat", "railingAlong"]);
+  assert.deepEqual(Object.keys(got.kit).sort(), ["box", "floorTexture", "mat", "material", "railingAlong"]);
   assert.ok(Object.isFrozen(got), "the api can't be changed by a plugin");
   assert.ok(s.doors.some((d) => d.name === "flagdoor"), "its doors are the scene's");
   s.tickDoors(0.1);

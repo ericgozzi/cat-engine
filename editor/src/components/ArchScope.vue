@@ -1,5 +1,5 @@
 <script setup>
-// The architecture's screen (the picked wall, room, roof, stairs, floor, column, beam, terrace, pool or garden
+// The architecture's screen (the picked wall, room, roof, floor, column, beam, terrace, pool or garden
 // bed): lines on black, as the other screens. Each element is drawn the way it's best understood, from above (the
 // plan, with the walls round it faint) and/or from the side (an elevation, a section), with its numbers, and handles
 // (orange) on what you'd want to change by hand:
@@ -7,22 +7,21 @@
 //   sides, a window's sill;
 //   a room, a floor (no room): the plan; drag the far corner (how big: a rectangle's);
 //   a roof: its footprint and its section across; drag the ridge (how high, or how steep), the eave (the overhang);
-//   stairs: their plan and their section, step by step (how high, how deep, are they comfortable); drag the top (how
-//   high: their own), the end (how long);
+//   (stairs: the Stairs plugin draws its own, packages/stairs/editor)
 //   a column: plan and side (drag its top: how high; its side: how thick); a beam: plan and section (its depth);
 //   a terrace, a garden bed: plan and side (drag the top: how high); a pool: the plan;
 // One drag, one undo step (the sends in between join it).
 import { ref, computed } from "vue";
 import { state, select } from "../store.js";
 import * as A from "../actions.js";
-import { wallHeight, wallThickness, stairsRise, stairsSteps, stairsLayout, floorHeight, roomPoints, polygonArea } from "@engine/scene/data.js";
+import { wallHeight, wallThickness, floorHeight, roomPoints, polygonArea } from "@engine/scene/data.js";
 import { roofOutline } from "@engine/scene/roofs.js";
 import { sender, drag } from "catuix";
 
 const props = defineProps({ sel: { type: Object, required: true } });
 const S = computed(() => (state.version, state.scene));
 const r2 = (v) => Math.round(v * 100) / 100;
-const KEY = { wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", column: "columns", beam: "beams", terrace: "terraces", pool: "pools", bed: "beds" };
+const KEY = { wall: "walls", roof: "roofs", slab: "slabs", column: "columns", beam: "beams", terrace: "terraces", pool: "pools", bed: "beds" };
 const el = computed(() => (props.sel.kind === "room" ? S.value?.rooms?.[props.sel.id] : S.value?.[KEY[props.sel.kind]]?.[props.sel.i]) || null);
 const kind = computed(() => props.sel.kind);
 const level = computed(() => el.value?.level ?? null);
@@ -41,11 +40,6 @@ const plan = computed(() => {
   if (["terrace", "pool", "bed"].includes(k)) return { poly: e.points, closed: true, fill: k === "pool" ? e.color || "#3FA7D6" : e.color || "#B98A5E" };
   if (k === "column") { const s = e.size ?? 0.3; return { dot: { at: e.at, r: s / 2, square: e.shape === "square" } }; }
   if (k === "beam") return { poly: [e.a, e.b], closed: false, width: (e.size || [0.2, 0.25])[0] };
-  if (k === "stairs") {
-    const L = stairsLayout(S.value, e), t = e.turn || 0, c = Math.cos(t), s = Math.sin(t), [ax, az] = e.at;
-    const W = (x, z) => [ax + x * c + z * s, az - x * s + z * c];
-    return { treads: L.treads.map((q) => [W(q.x0, q.z0), W(q.x1, q.z0), W(q.x1, q.z1), W(q.x0, q.z1)]), wedges: L.wedges.length ? L.wedges.map((q) => { const at = (a, r) => W(Math.sin(a) * r, Math.cos(a) * r); return [at(q.a0, q.r0), at(q.a0, q.r1), at(q.a1, q.r1), at(q.a1, q.r0)]; }) : [], foot: W(0, 0), up: W(0, 0.6) };
-  }
   return null;
 });
 const layout = computed(() => {
@@ -69,7 +63,6 @@ const planPts = computed(() => {
   const p = plan.value;
   if (!p) return [[0, 0]];
   if (p.dot) return [[p.dot.at[0] - 1.2, p.dot.at[1] - 1.2], [p.dot.at[0] + 1.2, p.dot.at[1] + 1.2]];
-  if (p.treads) return [...p.treads.flat(), ...p.wedges.flat()];
   const pts = p.poly;
   if (p.width) { const pad = p.width / 2 + 0.3; const xs = pts.map((q) => q[0]), zs = pts.map((q) => q[1]); return [[Math.min(...xs) - pad, Math.min(...zs) - pad], [Math.max(...xs) + pad, Math.max(...zs) + pad]]; }
   return pts;
@@ -94,12 +87,6 @@ const side = computed(() => {
     const pitch = e.pitch ?? 30, h = style === "flat" ? 0.15 : byH ? e.h ?? Math.round(span * 33) / 100 : style === "shed" ? span * Math.tan((pitch * Math.PI) / 180) : (span / 2) * Math.tan((pitch * Math.PI) / 180);
     return { w: span + over * 2 + 0.6, h: h + 1.2, roof: { span, over, h, style, byH, pitch } };
   }
-  if (k === "stairs") {
-    const n = stairsSteps(S.value, e), rise = stairsRise(S.value, e), Lay = stairsLayout(S.value, e);
-    let run = 0; const P = Lay.path; for (let q = 2; q < P.length - 1; q++) run += Math.hypot(P[q][0] - P[q - 1][0], P[q][1] - P[q - 1][1]);
-    run = Math.max(run, e.length || 3);
-    return { w: run + 0.6, h: rise + 0.4, stairs: { n, rise, run, step: rise / n, tread: run / n } };
-  }
   if (k === "column") { const h = e.h ?? levelH.value; return { w: 1.6, h: h + 0.3, col: { h, s: e.size ?? 0.3 } }; }
   if (k === "beam") { const [bw, bd] = e.size || [0.2, 0.25], top = e.y ?? levelH.value; return { w: 1.6, h: top + 0.3, beam: { bw, bd, top } }; }
   if (k === "terrace" || k === "bed") { const h = e.height ?? (k === "bed" ? 0.4 : 0.6); return { w: 2.4, h: Math.max(1.2, h + 0.6), block: { h, color: e.color || (k === "bed" ? "#8A6A4A" : "#B98A5E"), plants: k === "bed" && e.plants !== false, railing: k === "terrace" && e.railing !== false } }; }
@@ -123,20 +110,10 @@ const readout = computed(() => {
   if (k === "room") { const pts = roomPoints(e); return `${(e.label || props.sel.id).toUpperCase()} · ${r2(polygonArea(pts))} M²`; }
   if (k === "slab") return `FLOOR · ${e.rect[2]} × ${e.rect[3]} M · ${r2(e.rect[2] * e.rect[3])} M²`;
   if (k === "roof") return `${sd.roof.style.toUpperCase()} · ${sd.roof.byH ? `${r2(sd.roof.h)} M` : `${sd.roof.pitch}°`} · +${sd.roof.over} M`;
-  if (k === "stairs") return `${sd.stairs.n} STEPS · ${Math.round(sd.stairs.step * 100)}/${Math.round(sd.stairs.tread * 100)} CM`;
   if (k === "column") return `COLUMN · ${e.shape === "square" ? "SQUARE" : "ROUND"} · ${r2((e.size ?? 0.3) * 100)} CM · ${r2(sd.col.h)} M`;
   if (k === "beam") return `BEAM · ${r2(Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]))} M · ${Math.round(sd.beam.bw * 100)} × ${Math.round(sd.beam.bd * 100)} CM`;
   if (k === "terrace" || k === "bed" || k === "pool") return `${k.toUpperCase()} · ${r2(polygonArea(e.points))} M²${sd?.block ? ` · ${r2(sd.block.h)} M HIGH` : ""}`;
   return k.toUpperCase();
-});
-// a stair's comfort: two risers and a tread make about 63 cm (60 … 65), a riser 15 … 19 cm
-const comfort = computed(() => {
-  const st = side.value?.stairs;
-  if (!st) return null;
-  const r = st.step * 100, t = st.tread * 100, step = 2 * r + t;
-  if (r > 21 || t < 20) return { ok: false, text: "STEEP" };
-  if (r < 13 || step > 70) return { ok: false, text: "SHALLOW" };
-  return step >= 58 && step <= 66 && r >= 15 && r <= 19 ? { ok: true, text: "COMFORTABLE" } : { ok: null, text: "OK" };
 });
 
 // ── handles: drag them; each says what it changes ──
@@ -176,11 +153,6 @@ const sideHandles = computed(() => {
       return () => A.setRoof(i(), { pitch: Math.max(1, Math.min(79, Math.round((Math.atan(hh / run) * 180) / Math.PI))) }, "the roof: how steep");
     } });
     out.push({ id: "over", x: sx(mid - span / 2 - over), y: sy(1), cur: "ew-resize", tip: "How far past the walls", set: (ev) => { const [x] = sideM(ev); return () => A.setRoof(i(), { over: Math.max(0, r2(mid - span / 2 - x)) }, "the roof: its overhang"); } });
-  }
-  if (k === "stairs") {
-    const { rise, run } = sd.stairs, x0 = 0.3;
-    out.push({ id: "rise", x: sx(x0 + run), y: sy(rise), cur: "ns-resize", tip: "How high they go (their own)", set: (ev) => { const [, y] = sideM(ev); return () => A.setStairs(i(), { rise: Math.max(0.3, r2(y)), to: undefined }, "the stairs: how high"); } });
-    if (!e.shape || e.shape === "straight") out.push({ id: "run", x: sx(x0 + run), y: sy(0), cur: "ew-resize", tip: "How long they are", set: (ev) => { const [x] = sideM(ev); return () => A.setStairs(i(), { length: Math.max(0.5, r2(x - x0)) }, "the stairs: how long"); } });
   }
   if (k === "column") {
     const { h, s } = sd.col, mid = sd.w / 2;
@@ -241,11 +213,6 @@ const openingShape = (o) => {
             <rect v-if="plan.dot.square" :x="px(plan.dot.at)[0] - plan.dot.r * PT.s" :y="px(plan.dot.at)[1] - plan.dot.r * PT.s" :width="plan.dot.r * 2 * PT.s" :height="plan.dot.r * 2 * PT.s" fill="rgba(255,122,69,.18)" stroke="#FF7A45" stroke-width="1.6" />
             <circle v-else :cx="px(plan.dot.at)[0]" :cy="px(plan.dot.at)[1]" :r="plan.dot.r * PT.s" fill="rgba(255,122,69,.18)" stroke="#FF7A45" stroke-width="1.6" />
           </template>
-          <template v-if="plan.treads">
-            <path v-for="(q, k) in [...plan.treads, ...plan.wedges]" :key="`t${k}`" :d="path(q, true)" fill="rgba(255,122,69,.08)" stroke="#FF7A45" stroke-width="1" />
-            <line :x1="px(plan.foot)[0]" :y1="px(plan.foot)[1]" :x2="px(plan.up)[0]" :y2="px(plan.up)[1]" stroke="#2BE38B" stroke-width="1.6" />
-            <circle :cx="px(plan.foot)[0]" :cy="px(plan.foot)[1]" r="3" fill="#2BE38B" />
-          </template>
           <text v-if="panels.plan" :x="panels.plan[0] + panels.plan[2] - 8" :y="panels.plan[3] - 8" class="t end dim">PLAN</text>
         </template>
 
@@ -276,13 +243,6 @@ const openingShape = (o) => {
             <line :x1="sx(side.w / 2)" :y1="sy(1)" :x2="sx(side.w / 2)" :y2="sy(1 + side.roof.h)" stroke="#5A5A5E" stroke-dasharray="2 3" />
             <text :x="sx(side.w / 2) + 4" :y="sy(1 + side.roof.h / 2)" class="t" fill="#ECECEE">{{ r2(side.roof.h) }} m</text>
           </template>
-          <!-- stairs, step by step -->
-          <template v-if="side.stairs">
-            <path :d="Array.from({ length: side.stairs.n }, (_, k) => `L${sx(0.3 + k * side.stairs.tread)} ${sy((k + 1) * side.stairs.step)} L${sx(0.3 + (k + 1) * side.stairs.tread)} ${sy((k + 1) * side.stairs.step)}`).join(' ').replace(/^L/, `M${sx(0.3)} ${sy(0)} L`)" fill="none" stroke="#FF7A45" stroke-width="1.6" stroke-linejoin="round" />
-            <line :x1="sx(0.3)" :y1="sy(0)" :x2="sx(0.3 + side.stairs.run)" :y2="sy(side.stairs.rise)" stroke="#2BE38B" stroke-width=".8" stroke-dasharray="3 3" />
-            <text :x="sx(0.3 + side.stairs.run) + 4" :y="sy(side.stairs.rise / 2)" class="t" fill="#ECECEE">{{ r2(side.stairs.rise) }} m</text>
-            <text :x="sx(0.3 + side.stairs.run / 2)" :y="ST.gy + 12" class="t mid" fill="#ECECEE">{{ r2(side.stairs.run) }} m</text>
-          </template>
           <!-- a column, a beam -->
           <template v-if="side.col">
             <rect :x="sx(side.w / 2 - side.col.s / 2)" :y="sy(side.col.h)" :width="side.col.s * ST.s" :height="side.col.h * ST.s" fill="rgba(236,231,222,.15)" stroke="#FF7A45" stroke-width="1.6" />
@@ -310,8 +270,7 @@ const openingShape = (o) => {
           <rect :x="h.x - (h.small ? 3.5 : 4.5)" :y="h.y - (h.small ? 3.5 : 4.5)" :width="h.small ? 7 : 9" :height="h.small ? 7 : 9" rx="1.5" fill="#FF7A45" stroke="#000" stroke-width="1.4" />
         </g>
       </svg>
-      <span class="ro tl" :class="{ room: !!comfort }">{{ readout }}</span>
-      <span v-if="comfort" class="ro tr" :class="{ ok: comfort.ok === true, no: comfort.ok === false }">{{ comfort.text }}</span>
+      <span class="ro tl">{{ readout }}</span>
     </div>
   </div>
 </template>

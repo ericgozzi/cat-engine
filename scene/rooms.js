@@ -4,14 +4,14 @@
 // interior walls ("int") are cut low. Exterior walls go round the plan clockwise seen from above, so their outside is
 // on the left of a → b. A room's floor and the walls can be made of a material (a room's material: "@oak", its floor
 // colour tints it; wallStyle.material: the walls'), from the scene's own materials or the library's. Roofs (gable, hip,
-// flat: on the outside walls' tops; showRoofs(false) to look in) and straight stairs, solid steps from the floor up.
+// flat: on the outside walls' tops; showRoofs(false) to look in). (Stairs: the Stairs plugin's; their wells keep floors open.)
 import * as THREE from "three";
 import { box, mat, floorTexture, FLOOR_PATTERNS } from "../core/kit.js";
 import { ClippingGroup } from "../core/renderer.js";
 import { findMaterial, standardMaterial, needsUVs, metreUVs } from "../core/materials.js";
 import { LID_LAYER } from "./lighting.js";
-import { levelOf, levelsOf, floorHeight, wallHeight, stairsRise, stairsSteps, wallJoins, wallThickness, roomPoints, insidePolygon, stairsLayout, fitRoomToWalls, stairwellsAt } from "./data.js";
-import { railingAlong } from "../core/kit.js";
+import { levelOf, levelsOf, floorHeight, wallHeight, wallJoins, wallThickness, roomPoints, insidePolygon, fitRoomToWalls } from "./data.js";
+import { pluginList, usesPlugin } from "../core/plugins.js";
 import { buildRoof, roofGeometry, roofLevel } from "./roofs.js";
 
 /** A wall's piece, its faces sorted by which way they look (in the wall's own numbers): group 0 its top, bottom, ends;
@@ -55,7 +55,7 @@ function prism(quad, y0, y1) {
 }
 /**
  * An outline ([[x, z]…]) made into a flat solid, thick, its top at y: a room's floor, a slab. Its uvs in metres.
- * wells (convex outlines, stairwellsAt's): left open, where stairs go up through it.
+ * wells (convex outlines, the plugins' wells hook: the stairs'): left open, where stairs go up through it.
  */
 function slabOf(pts, y, thick, wells = []) {
   const pieces = cutWells(pts, wells);
@@ -140,8 +140,8 @@ export function buildRooms(root, json, rooms, center, reuse = null) {
   const fits = {};
   for (const [id, r] of Object.entries(rooms)) fits[id] = fitRoomToWalls(outlineOf(r), json.walls || [], r.level ?? null);
   const slabs = [...Object.entries(rooms).map(([id, r]) => ({ ...r, fit: fits[id] })), ...(json.slabs || []).map((s, i) => ({ x: s.rect[0], z: s.rect[1], w: s.rect[2], d: s.rect[3], color: s.color, level: s.level, slab: i, invisible: s.invisible }))];
-  // (where stairs come up through a floor: left open)
-  const wellsAt = {}, wellsOf = (y) => (wellsAt[y.toFixed(3)] ??= stairwellsAt(json, y));
+  // (where stairs come up through a floor: left open; the plugins' wells hook, 🪜 the stairs')
+  const wellsAt = {}, wellsOf = (y) => (wellsAt[y.toFixed(3)] ??= pluginList().filter((p) => p.wells && usesPlugin(json, p)).flatMap((p) => p.wells(json, y) || []));
   const grown = (r, g) => [[r.x - g, r.z - g], [r.x + r.w + g, r.z - g], [r.x + r.w + g, r.z + r.d + g], [r.x - g, r.z + r.d + g]];
   for (const r of slabs) {
     // (a room of any shape: its slab is its outline; else a box a little bigger than it)
@@ -427,7 +427,7 @@ export function buildRooms(root, json, rooms, center, reuse = null) {
   root.updateMatrixWorld(true);
   cutWalls();
 
-  // the roofs (a gable, a hip or a flat one over a rectangle, on top of the outside walls) and the stairs
+  // the roofs (a gable, a hip or a flat one over a rectangle, on top of the outside walls)
   const roofs = new THREE.Group();
   roofs.name = "roofs";
   root.add(roofs);
@@ -438,41 +438,7 @@ export function buildRooms(root, json, rooms, center, reuse = null) {
     if (r.invisible === true) unseen(g);
     roofs.add(g);
   });
-  (json.stairs || []).forEach((st, index) => {
-    const g = tag(new THREE.Group(), st.level);
-    g.position.set(st.at[0], lv(st.level).y, st.at[1]);
-    g.rotation.y = st.turn || 0;
-    g.userData.stairs = index;
-    root.add(g);
-    const sm = materialOf(st.material) && standardMaterial(materialOf(st.material), { tint: st.color });
-    const S2 = stairsLayout(json, st), color = st.color || STAIRS_COLOR;
-    // each step (and landing) a block from the floor up: a solid flight; a spiral's, wedges round a pole
-    for (const tr of S2.treads) box(g, tr.x1 - tr.x0, tr.top, tr.z1 - tr.z0, color, (tr.x0 + tr.x1) / 2, 0, (tr.z0 + tr.z1) / 2, { r: 0.008, m: sm || undefined });
-    for (const wd of S2.wedges) {
-      const shape = new THREE.Shape(), sg = st.side === "left" ? 1 : -1;
-      const pt = (a, r) => new THREE.Vector2(Math.sin(sg * a) * r, -Math.cos(sg * a) * r);   // (in the shape's plane: x, −z)
-      const steps = 6, p0 = pt(wd.a0, wd.r0);
-      shape.moveTo(p0.x, p0.y);
-      for (let q = 0; q <= steps; q++) { const p = pt(wd.a0 + ((wd.a1 - wd.a0) * q) / steps, wd.r1); shape.lineTo(p.x, p.y); }
-      const p1 = pt(wd.a1, wd.r0);
-      shape.lineTo(p1.x, p1.y);
-      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, wd.top - 0.07, 0);
-      const m = new THREE.Mesh(geo, sm || mat(color));
-      m.castShadow = m.receiveShadow = true;
-      g.add(m);
-    }
-    // its top landing (data.js: on to the floor up there), as thick as a floor's slab
-    if (S2.landing) {
-      const ln = new THREE.Mesh(slabOf(S2.landing.pts, S2.landing.top - 0.002, S2.landing.thick), sm || mat(color));
-      ln.castShadow = ln.receiveShadow = true;
-      ln.name = "landing";
-      g.add(tag(ln, S2.landing.level));   // (on the floor up there: shown with it)
-    }
-    if (S2.pole) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(S2.pole.r, S2.pole.r, S2.pole.h, 16), mat("#8A8F98")); pole.position.y = S2.pole.h / 2; g.add(pole); }
-    // its railings: along both sides, the outside only (the first edge: outside the turn), or none
-    const which = st.railing ?? "both";
-    if (which !== "none") (which === "outside" ? S2.edges.slice(0, 1) : S2.edges).forEach((e) => railingAlong(g, e.map(([x, z, y]) => new THREE.Vector3(x, y, z)), { height: 0.9, color: st.railingColor || "#5C5F66" }));
-  });
+
 
   // :lamp: what stops lamps' light, whatever's shown: an invisible copy (only lamps' shadows see it: LID_LAYER) of each
   // wall whole (not its doors, its glass: their light goes through an open door, a window), each slab and each roof, at
@@ -560,5 +526,4 @@ export function doorControl(d) {
   }
 }
 
-const STAIRS_COLOR = "#C9A27A";
 export { roofGeometry };

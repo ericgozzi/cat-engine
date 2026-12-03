@@ -13,6 +13,10 @@
 //                      true (each has points: [[x, z, y?]…]), level: true (each on a floor), plan: true (picked in the
 //                      Plan), layer: "outdoor", standOn: false, doors(item, i) → the names of its doors }): the editor
 //                      moves, drags the points of, deletes, mirrors and copies them to another floor by that alone.
+//                      at: true: placed instead (each has at: [x, z], where it is; turn: true: and turn, which way):
+//                      the editor moves it (turns it) by that. snap(json, item) → [dx, dz] or null: where it's being
+//                      moved (item: at it), a shift onto something (stairs onto the floor's edge). copy: false: a floor
+//                      copied above or below doesn't take it.
 //                      lift: true: a point's handle goes up and down too (its y). mirror(item): what else changes when
 //                      it's mirrored (its points are, by the editor). world: true: a world file can have the field too,
 //                      its items named, between the scenes (scene/worldfile.js: a scene of their own, the plugin's id)
@@ -22,6 +26,9 @@
 //                      { name: [x, z, y?] }, edges: [[a, b, meta?]], uses: { name: ["walk"…] } (who goes there; none:
 //                      people), ends: [{ n, skip(name) }] (loose ends: the core joins each to the nearest point within
 //                      1.2 m someone who goes there can use too, not one skip says is its own) }
+//   wells(json, y)     where its things go up through a floor at height y: convex outlines [[x, z]…] the floors there
+//                      leave open (🪜 the stairs'), called only when the file has one of its fields
+//   check(json, helpers)  its look at the whole scene, when it's on (helpers: the fields' ones, and data: resolveScene's)
 //   provides           { people: { buildCharacter, … } }: services the core asks for by name (service("people")) where
 //                      it needs what the plugin does (the scene builder's people, the cast, world.character); none: the
 //                      core goes without (people in a file stay there, not drawn)
@@ -29,9 +36,21 @@
 //   (to come, as plugins need them: upgrade steps, keyable numbers, its part of the world API. Its frontend, the
 //   editor's slots: its package's editor/index.js, docs/plugins.md)
 //
-// The api a build gets (createBuildApi): THREE; kit: { box, mat, railingAlong, floorTexture } (core/kit.js); floorY(level): a floor's
+// The api a build gets (createBuildApi): THREE; kit: { box, mat, railingAlong, floorTexture, material(name, tint) } (core/kit.js;
+// material: a scene's or the library's, by name, or null); floorY(level): a floor's
 // height; groundAt(x, z): the ground's height there, or null (no ground); own(group, kind, i): says a group is that
 // item (the editor picks it by that).
+
+// ── the floors, for plugins (plugin-api.js's floors area): scene/data.js hands them over as it loads ──
+const FLOOR_FNS = ["levelsOf", "levelOf", "levelY", "floorHeight", "floorOutlines", "insidePolygon"];
+let floorFns = null;
+/** scene/data.js's floor functions (levelsOf, levelOf, levelY, floorHeight, floorOutlines, insidePolygon), given once. */
+export function provideFloors(fns) { floorFns = fns; }
+/** A scene's floors and what's on them, for plugins: each asked when it's used. */
+export const floors = Object.freeze(Object.fromEntries(FLOOR_FNS.map((k) => [k, (...a) => {
+  if (!floorFns) throw new Error("the engine's floors aren't there yet (scene/data.js loads them)");
+  return floorFns[k](...a);
+}])));
 
 const plugins = new Map();   // id → plugin, in the order they came
 const owners = new Map();    // a file key → the plugin that has it
@@ -46,7 +65,10 @@ export function definePlugin(p) {
   }
   if (p.build !== undefined && typeof p.build !== "function") throw new Error(`plugin ${p.id}: build should be a function`);
   if (p.needs !== undefined && !(Array.isArray(p.needs) && p.needs.every((n) => typeof n === "string" && n !== p.id))) throw new Error(`plugin ${p.id}: needs should be a list of other plugins' ids`);
+  if (p.check !== undefined && typeof p.check !== "function") throw new Error(`plugin ${p.id}: check should be a function`);
   if (p.paths !== undefined && typeof p.paths !== "function") throw new Error(`plugin ${p.id}: paths should be a function`);
+  if (p.wells !== undefined && typeof p.wells !== "function") throw new Error(`plugin ${p.id}: wells should be a function`);
+  for (const [k, f] of Object.entries(p.fields || {})) if (f.items?.snap !== undefined && typeof f.items.snap !== "function") throw new Error(`plugin ${p.id}: field "${k}" items' snap should be a function`);
   for (const [k, f] of Object.entries(p.fields || {})) if (f.items?.mirror !== undefined && typeof f.items.mirror !== "function") throw new Error(`plugin ${p.id}: field "${k}" items' mirror should be a function`);
   return Object.freeze({ fields: {}, needs: [], ...p });
 }
