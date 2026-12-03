@@ -2,16 +2,17 @@
 // :link: A link between two walking points (clicked in the view, paths mode): which way it goes (both, or one way, either way
 // round) and who goes along it (walking, running, cycling, driving), like a street's lanes. Part of the properties panel.
 import { computed } from "vue";
-import { state, select } from "../store.js";
-import * as A from "../actions.js";
+import { useEditor } from "@cat-engine/editor-api";
+import * as A from "./actions.js";
+const ed = useEditor();
 
-const sel = computed(() => state.sel);
-const edges = computed(() => (state.version, state.scene?.paths?.edges || []));
+const sel = computed(() => ed.sel);
+const edges = computed(() => (ed.version, ed.scene?.paths?.edges || []));
 const way = computed(() => A.linkWay(edges.value, sel.value.a, sel.value.b));   // both | out (a → b) | in (b → a)
 const use = computed(() => A.linkUse(edges.value, sel.value.a, sel.value.b));
 const USES = [["walk", "footprints", "Walking"], ["run", "rabbit", "Running"], ["cycle", "bike", "Cycling"], ["drive", "car", "Driving"]];
 const toggle = (u) => A.setLinkUse(sel.value.a, sel.value.b, use.value.includes(u) ? use.value.filter((x) => x !== u) : [...use.value, u]);
-const point = (n) => select({ kind: "node", name: n });
+const point = (n) => ed.select({ kind: "node", name: n });
 </script>
 
 <template>
@@ -36,7 +37,7 @@ const point = (n) => select({ kind: "node", name: n });
   <div class="actions">
     <button class="btn" @click="point(sel.a)"><Icon name="dot" /> {{ sel.a }}</button>
     <button class="btn" @click="point(sel.b)"><Icon name="dot" /> {{ sel.b }}</button>
-    <button class="btn danger" title="Del" @click="A.unlinkNodes(sel.a, sel.b); select(null)"><Icon name="trash" /> Unlink them</button>
+    <button class="btn danger" title="Del" @click="A.unlinkNodes(sel.a, sel.b); ed.select(null)"><Icon name="trash" /> Unlink them</button>
   </div>
 </template>
 

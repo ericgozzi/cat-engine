@@ -1,5 +1,6 @@
 // Spots, places and walking points put on a placed thing and taken off again (the editor's Ctrl P / Alt P): they stay
 // where they are, and from then on move and turn with it.   npm test
+import { reframe } from "../packages/walking/index.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { E } from "./project.mjs";
@@ -26,7 +27,7 @@ function same(a, b) {
 function move(s, key, name, to) {
   const out = structuredClone(s), own = key === "nodes" ? out.paths.nodes : out[key];
   const from = out.layout.find((it) => it[key]?.[name] !== undefined) || null, holder = from ? from[key] : own;
-  const v = E.reframe(key, holder[name], from, to === null ? null : out.layout[to]);
+  const v = reframe(key, holder[name], from, to === null ? null : out.layout[to]);
   delete holder[name];
   (to === null ? own : (out.layout[to][key] ??= {}))[name] = v;
   return out;

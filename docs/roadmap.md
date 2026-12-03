@@ -819,8 +819,21 @@ features are completely apart: **the core's API is the only contract** between t
         plugin-api.js through core/plugins.js (`provideFloors`), and `test/configbundle.test.mjs` keeps plugin-api.js
         clear of that cycle. Checked live: the tool, the inspector and its screen, moving and turning, the floor's
         count, off. 284 tests, and the package's own 7.
-  - [ ] The walking network's frontend into its package: the Paths workspace and mode, spots, places, walking points
-        and links, their tools, inspectors and outliner section, the view's drawing of them (a `viewport` slot).
+  - [x] **The walking network's frontend into its package** (2026-12-03): `packages/walking/editor` has it all: the
+        Paths workspace (its mode, "paths"), its tools (• walking points, :compass: a walk checked and the whole network,
+        :link: links, a new spot or place), its drawing over the view with the handles and moves of its points, spots and
+        places (the `viewport` slot, now shown), the inspectors of a walking point, a link, a spot and a place, the
+        paths' map open big, its outliner section, its words in Shift A and the search, and the view's :eye: toggles.
+        The slots grew for it: a tool's own `click`, `pick`, `off`, or a `run` button; a viewport entry's `pick`,
+        `remove`, `puts`, `hint`, `shows`; an outliner section of its own (`under: "top"`, `groups`); search entries'
+        `when` and `label(ed)`; `ed.mode`, `tool`, `show`, `placing`, `redraw()`, `placeFrom`, `draft` set;
+        `editorService(name)` (a frontend's `provides` while it's on). The core keeps two forwarders (`isMark`,
+        `setMarkOwner`: putting marks on things, its parenting), and `reframe` moved into the package. With these
+        differences: Shift A in paths mode lists the things to add as well (the walking ones in their group); the walk
+        checked is drawn by the plugin over the view (no `setWalk` in the view any more: `redraw()`); the view still
+        knows the mode by name ("paths": all marks shown, the ghosting) and the show keys' defaults. Checked live: the
+        tab, the five tools, the outliner, a point added and linked, a walk checked, the inspectors, the map, deleting,
+        a spot put from a point, all of it off (no tab, no section). 284 tests, and the package's own 5.
 - [x] **Plugins that need others** (2026-12-03): a plugin says which it needs (`catEngine.needs`, and `needs` in its
       engine part: a test holds them the same); one whose need is off is off too; Settings' switches carry them along;
       and **a graph of them** (Settings → Plugins, `PluginGraph.vue`; `pluginGraph()` in the core; docs/plugins.md):

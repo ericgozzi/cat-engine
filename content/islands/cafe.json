@@ -14,7 +14,8 @@
   },
   "walls": [
     { "a": [-2.95, -2.95], "b": [3.25, -2.95], "kind": "int", "openings": [], "t": 0.3, "cutH": 1.9 },
-    { "a": [-2.95, 1.05], "b": [-2.95, -2.95], "kind": "int", "openings": [], "show": "full" }
+    { "a": [-2.95, 1.05], "b": [-2.95, -2.95], "kind": "int", "openings": [{ "from": 1.2, "to": 2.7, "type": "arch", "style": "single" }], "show": "full" },
+    { "a": [3.25, -2.95], "b": [3.25, 1.05], "kind": "int", "openings": [] }
   ],
   "parts": [],
   "paths": {
@@ -35,7 +36,21 @@
     "stand": { "at": [-1.753, -0.222], "face": 0.785, "node": "p1" },
     "stand2": { "at": [-0.1, -1.7], "node": "p2" }
   },
-  "timeline": { "length": 20, "loop": true, "tracks": [{ "target": "look", "prop": "dark", "keys": [[0, 1]] }] },
+  "timeline": {
+    "length": 14,
+    "tracks": [
+      { "target": "spot2", "prop": "x", "keys": [[0, -5.88], [9.06, 3.35]] },
+      { "target": "spot2", "prop": "y", "keys": [[0, 3.12]] },
+      { "target": "spot2", "prop": "z", "keys": [[0, -1.75]] },
+      { "target": "spot2", "prop": "power", "keys": [[0, 12.8], [9.08, 51.98]] },
+      { "target": "spot1", "prop": "x", "keys": [[0, 2.92], [6.12, 2.839, "hold"]] },
+      { "target": "spot1", "prop": "y", "keys": [[0, 3.64], [6.12, 3.64, "hold"]] },
+      { "target": "spot1", "prop": "z", "keys": [[0, -0.75], [6.12, -0.75, "hold"]] },
+      { "target": "spot1", "prop": "power", "keys": [[0, 42.14, "hold"], [6.12, 58.996]] },
+      { "target": "partyChair", "prop": "turnX", "keys": [] },
+      { "target": "spot1", "prop": "power", "keys": [] }
+    ]
+  },
   "locals": [
     { "look": 73, "at": [-1.288, -0.05], "steps": [{ "stay": 5, "spot": "stand2" }, { "stay": 5, "spot": "stand", "act": "dance" }, { "stay": 5, "spot": "spot", "act": "wave" }] }
   ],
@@ -49,23 +64,22 @@
     "links": [{ "from": "start1", "to": "walk1" }, { "from": "walk1", "to": "do1" }, { "from": "do1", "to": "say1" }]
   },
   "lighting": {
-    "sun": { "at": [6, 12, -4], "look": [0, 0, 0], "color": "#8FA6FF", "power": 0.35 },
-    "sky": { "color": "#3A4580", "ground": "#1E1A2E", "power": 0.55 }
+    "sun": { "at": [6.5, 15.5, 6.3], "look": [0, 0, 0], "color": "#FFF1DC", "power": 0.3 },
+    "sky": { "color": "#9FA8B2", "ground": "#D9CBB8", "power": 1.3 }
   },
   "badge": { "emoji": "☕" },
   "look": {
-    "shadows": { "soft": 0.3, "contact": 0.5 },
-    "preset": "party-night",
-    "dark": 1,
-    "sky": { "kind": "painted", "top": "#0E1030", "horizon": "#3B2A66", "ground": "#14122A", "clouds": 0.15 },
-    "environment": { "hdri": "night", "power": 0.6 },
-    "weather": "overcast",
-    "night": { "stars": 0.8, "fireflies": 30 },
-    "lamps": { "power": 1.6, "color": "#FF7AD9" }
+    "shadows": { "soft": 0.35, "contact": 0.4 },
+    "preset": "golden-hour",
+    "dark": 0,
+    "sky": { "kind": "physical", "haze": 0.6, "clouds": 1 },
+    "weather": "rain",
+    "environment": { "hdri": "sunset", "power": 0.8 },
+    "fog": { "near": 12, "far": 90, "color": "#9AA3AB" }
   },
   "lights": [
-    { "name": "spot1", "type": "area", "at": [2.17, 3.64, -0.75], "power": 21.5, "look": [1.5, 0.5, -0.1], "color": "#C52869", "width": 0.79, "height": 0.91 },
-    { "name": "spot2", "type": "spot", "at": [-5.88, 3.12, -1.75], "color": "#FF8400", "power": 8, "reach": 7.5, "look": [-2.68, 0, 0], "angle": 35 }
+    { "name": "spot1", "type": "area", "at": [0.86, 3.64, -0.75], "power": 21.5, "look": [1.5, 0.5, -0.1], "color": "#DA2842", "width": 0.79, "height": 0.91 },
+    { "name": "spot2", "type": "spot", "at": [1.6, 3.12, -1.75], "color": "#FF8400", "power": 8, "reach": 7.5, "look": [-2.68, 0, 0], "angle": 35 }
   ],
   "places": { "place": [2.55, 0, -0.69] },
   "cameras": [

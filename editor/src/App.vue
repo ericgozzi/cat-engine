@@ -13,7 +13,7 @@ import { view } from "./viewapi.js";
 import { slotEntries, componentOf, toolEntry, docEntry, docKnown, pluginLabel } from "./plugins.js";
 const docPart = computed(() => docEntry(state.doc));   // (a plugin's kind of file: its own view, docs/plugins.md)
 import { mirrorPart, editMesh, setEmode, meshOp, parentPicked, unparentPicked, finishShape, copyTlKeys, pasteTlKeys, hasKeyClip } from "./actions.js";
-import { COPY, REMOVE, copyPicked, copyAndMove, removePicked, addItems, allCommands, keyPicked, contextItems } from "./commands.js";
+import { COPY, removerOf, copyPicked, copyAndMove, removePicked, addItems, allCommands, keyPicked, contextItems } from "./commands.js";
 import TopBar from "./components/TopBar.vue";
 import WorkspaceBar from "./components/WorkspaceBar.vue";
 import Viewport from "./components/Viewport.vue";
@@ -27,7 +27,6 @@ import PlayPage from "./components/PlayPage.vue";
 import WorldPage from "./components/WorldPage.vue";
 import ScriptView from "./components/ScriptView.vue";
 import BadgePicker from "./components/BadgePicker.vue";
-import NetworkMap from "./components/NetworkMap.vue";
 import { ColorPicker } from "catuix";
 import HelpPage from "./components/HelpPage.vue";
 
@@ -141,7 +140,7 @@ function keys(e) {
     if (e.altKey) showAll(); else if (e.shiftKey) hideOthers(view.vp.everything()); else hidePicked();
   }
   else if (!mod && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "i" && state.sel && (state.doc === "scene" || state.doc === "asset")) { e.preventDefault(); keyPicked(); }
-  else if ((e.key === "Delete" || e.key === "Backspace") && REMOVE[state.sel?.kind]) { e.preventDefault(); removePicked(); }
+  else if ((e.key === "Delete" || e.key === "Backspace") && removerOf(state.sel?.kind)) { e.preventDefault(); removePicked(); }
   else if (!mod && e.key.toLowerCase() === "m" && state.doc === "asset" && state.sel?.kind === "part") mirrorPart(state.sel.i);
   else if (e.key === "Enter" && (state.tool === "outline" || state.tool === "paint" || toolEntry(state.tool) || state.tool === "roomPoly" || state.tool === "roofPoly" || ["terrace", "pool", "bed"].includes(state.tool))) { e.preventDefault(); finishShape(); }
   else if (e.key === "Escape") {
@@ -179,7 +178,6 @@ onBeforeUnmount(() => { removeEventListener("keydown", keys); removeEventListene
     <div v-if="drag.id && drag.box" class="dropzone" :style="{ left: `${drag.box.left}px`, top: `${drag.box.top}px`, width: `${drag.box.width}px`, height: `${drag.box.height}px` }" />
     <div v-if="drag.id" class="dragchip" :style="{ left: `${Math.min(drag.x + 12, 99999)}px`, top: `${drag.y + 10}px` }">{{ titleOf(drag.id) }}<small>{{ drag.to?.window ? " · a window of its own" : drag.to ? "" : " · let go outside the window: a window of its own" }}</small></div>
     <PanelWindow v-for="w in windows" :key="w.id" :win="w" />
-    <NetworkMap v-if="state.netMap && state.doc === 'scene'" />
     <ColorPicker />
     <HelpPage />
     <Settings v-if="state.page === 'settings'" class="page module" @reset-panels="resetSizes" />

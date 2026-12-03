@@ -6,24 +6,25 @@ import * as A from "./actions.js";
 import { nextTick } from "vue";
 import { state, undo, redo, select, picked, pickMany, batch, open, hidePicked, hideOthers, showAll, status, tlOf } from "./store.js";
 import { view } from "./viewapi.js";
-import { menuEntries, runEntry, docEntry, hasPeople, hasWalking } from "./plugins.js";
+import { menuEntries, runEntry, docEntry, hasPeople, editorApi, viewEntryFor } from "./plugins.js";
 import { ownedKinds } from "@engine/core/plugins.js";
 import { LIBRARY } from "@engine/index.js";
 import { badgeOf } from "@engine/core/badge.js";
 import { KIND_ICON } from "./icons.js";
 import { CAM_SHAPES } from "./camshapes.js";
 import { MATERIALS } from "@engine/registry.js";
-import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep, removeNode, removePlacePoint, removeSpot, removePlace,
+import { removeItem, copyItem, removePart, copyPart, removeLocal, copyLocal, removeWall, removeRoom, removeGroup, copyGroup, removeStep,
   removeClip, removeTlKey, removeTrack, removeMarker, removeRoof, removeSlab, removeOwned, removeLight, copyLight, addCamera, copyCamera, removeCamera, cameraFromView, addLight, keyCamera, mirrorPart, editMesh, addAt, NEW_SHAPES, NEW_MESHES, sharedMeshes, targetName, keyThing,
   parentPicked, unparentPicked, isMark } from "./actions.js";
 
 export const COPY = { item: copyItem, part: copyPart, local: copyLocal, group: copyGroup, light: copyLight, camera: (_, s) => copyCamera(s.i ?? 0) };
-export const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom, group: removeGroup, route: (_, s) => removeStep(s.key, s.j), node: removeNode,
-  place: (_, s) => (s.k !== undefined ? removePlacePoint(s.name, s.owner, s.k) : removePlace(s.name)), spot: removeSpot,
-  clip: (_, s) => removeClip(s.t, s.i), tkey: (_, s) => removeTlKey(s.t, s.i), marker: (_, s) => removeMarker(s.i), track: (_, s) => removeTrack(s.t), roof: removeRoof, slab: removeSlab, link: (_, s) => A.unlinkNodes(s.a, s.b),
+export const REMOVE = { item: removeItem, part: removePart, local: removeLocal, wall: removeWall, room: removeRoom, group: removeGroup, route: (_, s) => removeStep(s.key, s.j),
+  clip: (_, s) => removeClip(s.t, s.i), tkey: (_, s) => removeTlKey(s.t, s.i), marker: (_, s) => removeMarker(s.i), track: (_, s) => removeTrack(s.t), roof: removeRoof, slab: removeSlab,
   column: (_, s) => A.removeArch("column", s.i), beam: (_, s) => A.removeArch("beam", s.i), terrace: (_, s) => A.removeArch("terrace", s.i), pool: (_, s) => A.removeArch("pool", s.i), bed: (_, s) => A.removeArch("bed", s.i), light: removeLight, camera: (_, s) => removeCamera(s.i ?? 0) };
 // (what plugins put in scenes: deleted by what their kind says: core/plugins.js)
 for (const K of ownedKinds()) REMOVE[K.kind] ??= (_, s) => removeOwned(s);
+// (deleting a plugin's thing over the view: its viewport entry's remove(sel): :footprints: a walking point, a spot, a place)
+export const removerOf = (kind) => REMOVE[kind] || (viewEntryFor(kind)?.remove ? (_, s) => viewEntryFor(kind).remove(s) : null);
 const key = (sel) => sel.i ?? sel.id ?? sel.name;
 
 /** All that's picked, copied (several: one step); the copies are picked. */
@@ -44,10 +45,10 @@ export function copyAndMove() {
 // (deleted from the end, so the numbers before still hold)
 const ORDER = { item: 0, local: 1, part: 2, group: 3, spot: 4, place: 4, node: 4, tkey: 5 };   // (keys: the last index first, so the others keep theirs)
 export function removePicked() {
-  const list = picked().filter((s) => REMOVE[s.kind]);
-  if (list.length < 2) return list.length && REMOVE[list[0].kind](key(list[0]), list[0]);
+  const list = picked().filter((s) => removerOf(s.kind));
+  if (list.length < 2) return list.length && removerOf(list[0].kind)(key(list[0]), list[0]);
   list.sort((a, b) => ORDER[a.kind] - ORDER[b.kind] || (b.i ?? 0) - (a.i ?? 0));
-  batch(`deleted ${list.length} things`, () => { for (const s of list) REMOVE[s.kind](key(s), s); });
+  batch(`deleted ${list.length} things`, () => { for (const s of list) removerOf(s.kind)(key(s), s); });
 }
 
 // ── I: keys at the playhead for what's picked, as it is now (where, its turn; its tilt and size too if they aren't plain) ──
@@ -110,12 +111,6 @@ function ownAddItems() {
     { group: ":landmark: Architecture", icon: "move-horizontal", label: "Mirror it all, left–right", hint: "walls, rooms, things, paths", run: () => A.mirrorScene("x") },
     { group: ":landmark: Architecture", icon: "move-vertical", label: "Mirror it all, front–back", hint: "walls, rooms, things, paths", run: () => A.mirrorScene("z") },
   ];
-  if (doc === "scene" && state.mode === "paths" && hasWalking()) return [
-    { group: ":footprints: Paths", icon: "dot", label: "A walking point", run: add("@node") },
-    { group: ":footprints: Paths", icon: "armchair", label: "A spot", hint: "where someone stays", run: add("@spot") },
-    { group: ":footprints: Paths", icon: "map-pin", label: "A place", hint: "a point the app uses", run: add("@place") },
-    { group: ":footprints: Paths", icon: "plus", label: "Walking points, click by click", run: tool("node") },
-  ];
   const shapes = [
     ...NEW_SHAPES.map((x) => ({ group: `:puzzle: Shapes${into ? ` :arrow-right: ${into}` : ""}`, badge: badgeOf(x), label: x.label, run: add(`@shape:${x.id}`, into) })),
     ...[...NEW_MESHES, ...sharedMeshes()].map((x) => ({ group: `:shapes: Meshes${into ? ` :arrow-right: ${into}` : ""}`, badge: badgeOf(x), label: x.label, hint: x.hint, run: add(`@shape:${x.id}`, into) })),
@@ -164,9 +159,6 @@ export function allCommands() {
     [":magnet: Snap", "align-end-horizontal", "Snap onto surfaces (set it down on a table)", "", () => { state.snap = { on: true, to: "surface" }; }, spatial],
     [":magnet: Snap", "triangle-right", "Snap onto corners", "", () => { state.snap = { on: true, to: "corner" }; }, spatial],
     [":eye: View", "grid-3x3", `${state.show.grid ? "Hide" : "Show"} the grid`, "", () => { state.show.grid = !state.show.grid; }, spatial],
-    [":eye: View", "footprints", `${state.show.paths ? "Hide" : "Show"} the paths`, "", () => { state.show.paths = !state.show.paths; }, scene && hasWalking()],
-    [":eye: View", "armchair", `${state.show.spots ? "Hide" : "Show"} the spots`, "", () => { state.show.spots = !state.show.spots; }, scene && hasWalking()],
-    [":eye: View", "map-pin", `${state.show.places ? "Hide" : "Show"} the places`, "", () => { state.show.places = !state.show.places; }, scene && hasWalking()],
     [":pencil: Edit", "undo", "Undo", "Ctrl Z", undo, state.undo.length],
     [":pencil: Edit", "redo", "Redo", "Ctrl Y", redo, state.redo.length],
     [":pencil: Edit", "group", "Pick everything", "A", () => pickMany(vp()?.everything() || []), spatial && state.mode === "things"],
@@ -176,7 +168,7 @@ export function allCommands() {
     [":pencil: Edit", "scaling", "Size it", "S", () => vp()?.transform("s"), spatial && has()],
     [":pencil: Edit", "copy", "Copy it", "Ctrl D", copyPicked, COPY[state.sel?.kind]],
     [":pencil: Edit", "copy", "Copy it and move the copy", "Shift D", copyAndMove, spatial && COPY[state.sel?.kind]],
-    [":pencil: Edit", "trash", "Delete it", "Del", removePicked, REMOVE[state.sel?.kind]],
+    [":pencil: Edit", "trash", "Delete it", "Del", removePicked, removerOf(state.sel?.kind)],
     [":pencil: Edit", "link", state.sel?.kind === "group" ? `Put the others in ${state.sel.name}` : "Put the others on it (the one picked last)", "Ctrl P", () => parentPicked(state.multi, state.sel),
       state.multi.length && (state.sel?.kind === "item" || state.sel?.kind === "group")],
     [":pencil: Edit", "unlink", "Take it off what it's on", "Alt P", () => unparentPicked(picked()),
@@ -188,7 +180,6 @@ export function allCommands() {
     [":clapperboard: Scene", "play", state.playing ? "Stop" : "Play", "Space", () => { state.playing = !state.playing; }, spatial],
     [":clapperboard: Scene", "armchair", "Things mode", "", () => { state.mode = "things"; }, scene && state.mode !== "things"],
     [":clapperboard: Scene", "landmark", "Architecture: walls, rooms, floors, stairs, roofs, roads", "", () => { state.mode = "walls"; }, scene && state.mode !== "walls"],
-    [":clapperboard: Scene", "footprints", "Paths mode: where they walk", "", () => { state.mode = "paths"; }, scene && hasWalking() && state.mode !== "paths"],
     [":clapperboard: Scene", "earth", "Ground mode", "", () => { state.mode = "ground"; }, scene && state.mode !== "ground"],
     [":clapperboard: Scene", "camera", "Cameras mode", "", () => { state.mode = "cameras"; }, scene && state.mode !== "cameras"],
     [":clapperboard: Scene", "lightbulb", "Lights mode", "", () => { state.mode = "lights"; }, scene && state.mode !== "lights"],
@@ -198,8 +189,6 @@ export function allCommands() {
     [":brick-wall: Walls", "arrow-up", "Walls up (all full height)", "", () => { state.walls = "up"; }, scene && state.walls !== "up"],
     [":brick-wall: Walls", "square-dashed", "Walls: cutaway (each as it says)", "", () => { state.walls = "cutaway"; }, scene && state.walls !== "cutaway"],
     [":brick-wall: Walls", "scissors", "Walls down (all cut, a plan)", "", () => { state.walls = "down"; }, scene && state.walls !== "down"],
-    [":footprints: Paths", "compass", "Check a walk (from a point to another, there and back)", "", () => view.walkCheck?.(), scene],
-    [":footprints: Paths", "stethoscope", "Check the whole network (points cut off, no way back)", "", () => view.checkNetwork?.(), scene],
     ...[["furniture", "armchair", "the furniture"], ["walls", "brick-wall", "the walls"], ["roofs", "house", "the roofs"], ["outdoor", "tree", "outdoors"], ["dims", "ruler", "the measurements"]]
       .map(([k, ic, what]) => [":eye: View", ic, `${state.show[k] !== false ? "Hide" : "Show"} ${what}`, "", () => { state.show[k] = state.show[k] === false; }, scene]),
     [":clapperboard: Scene", "library", "Show the library", "", () => { state.bottom = "library"; }, (scene || state.doc === "asset") && state.bottom !== "library"],
@@ -213,7 +202,7 @@ export function allCommands() {
     ...state.characters.map((c) => ({ badge: { icon: KIND_ICON.character }, label: c.id, file: c.file, keys: "character" })),
   ].filter((o) => o.file !== state.file).map((o) => ({ group: ":folder-open: Open", badge: o.badge, label: `Open: ${o.label}`, keys: o.keys, run: () => open(o.file) }));
   // (every plugin's buttons, whatever menu they're in: docs/plugins.md; the add menu's come with the adds)
-  const plugged = menuEntries("search").filter((x) => x.entry.in !== "add").map((x) => ({ group: `:puzzle: ${x.plugin}`, icon: x.entry.icon, label: x.entry.label, keys: x.entry.keys || "", run: () => runEntry(x) }));
+  const plugged = menuEntries("search").filter((x) => x.entry.in !== "add" && (!x.entry.when || x.entry.when(editorApi))).map((x) => ({ group: x.entry.group || `:puzzle: ${x.plugin}`, icon: x.entry.icon, label: typeof x.entry.label === "function" ? x.entry.label(editorApi) : x.entry.label, keys: x.entry.keys || "", run: () => runEntry(x) }));
   return [...list, ...plugged, ...adds, ...opens];
 }
 

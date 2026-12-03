@@ -2,58 +2,58 @@
 // A walking point: its name, where it is, and its links (people walk along them, from one point to the next; a spot
 // says which point they come from). Part of the properties panel.
 import { computed } from "vue";
-import { state, select } from "../store.js";
-import * as A from "../actions.js";
-import { resolveScene } from "@engine/index.js";
+import { useEditor } from "@cat-engine/editor-api";
+import * as A from "./actions.js";
 import PathScope from "./PathScope.vue";
+const ed = useEditor();
 
-const name = computed(() => state.sel.name);
-const data = computed(() => resolveScene(state.scene));
+const name = computed(() => ed.sel.name);
+const data = computed(() => ed.resolve(ed.scene));
 const at = computed(() => data.value.nodes[name.value] || [0, 0, 0]);   // [x, z, y]
 const owner = computed(() => A.nodeOwner(name.value));
 // which way each link goes: both, only from here, only to here (a click: the next one)
-const wayOf = (n) => A.linkWay(state.scene.paths?.edges, name.value, n);
+const wayOf = (n) => A.linkWay(ed.scene.paths?.edges, name.value, n);
 const WAY_ICON = { both: "arrow-left-right", out: "arrow-right", in: "arrow-left" }, NEXT_WAY = { both: "out", out: "in", in: "both" };
 const WAY_TIP = { both: "Both ways (click: only from here)", out: "One way: only from here to there (click: only from there)", in: "One way: only from there to here (click: both ways)" };
-const links = computed(() => (state.scene.paths?.edges || []).filter((e) => e.includes(name.value)).map(([a, b]) => (a === name.value ? b : a)));
+const links = computed(() => (ed.scene.paths?.edges || []).filter((e) => e.includes(name.value)).map(([a, b]) => (a === name.value ? b : a)));
 // (a place can be a point of the network too)
 const others = computed(() => [...new Set([...Object.keys(data.value.nodes), ...Object.entries(data.value.places).filter(([, p]) => !p.points.length).map(([k]) => k)])]
   .filter((n) => n !== name.value && !links.value.includes(n)).sort());
-const isPlace = (n) => !!data.value.places[n] && !state.scene.paths?.nodes?.[n];
+const isPlace = (n) => !!data.value.places[n] && !ed.scene.paths?.nodes?.[n];
 // the spots people reach from here
 const spots = computed(() => Object.entries(data.value.spots).filter(([, s]) => s.node === name.value).map(([k]) => k));
 // :building: onto the floor being worked on (its height)
-const floorY = computed(() => (state.version, A.floorView().y));
+const floorY = computed(() => (ed.version, ed.floor.y));
 const ontoFloor = () => A.moveNode(name.value, { x: at.value[0], y: floorY.value, z: at.value[1] });
 const setOn = (e) => { const v = e.target.value; A.setMarkOwner("node", name.value, v === "" ? null : Number(v)); e.target.value = owner.value ?? ""; };
 const linkTo = (e) => { const to = e.target.value; e.target.value = ""; if (to) A.linkNodes(name.value, to); };
-const startLink = () => { state.linking = name.value; };
-const newFromHere = () => { const from = name.value; select(null); state.placing = "@node"; state.placeInto = from; };
-const spotFromHere = () => { const from = name.value; select(null); state.placing = "@spot"; state.placeInto = from; };
+const startLink = () => { ed.linking = name.value; };
+const newFromHere = () => { const from = name.value; ed.select(null); ed.placeFrom("node", from); };
+const spotFromHere = () => { const from = name.value; ed.select(null); ed.placeFrom("spot", from); };
 </script>
 
 <template>
-  <h2><Icon name="dot" /> {{ name }} <small class="kind">a walking point{{ owner === null ? "" : ` on ${state.scene.layout[owner]?.name}` }}</small></h2>
+  <h2><Icon name="dot" /> {{ name }} <small class="kind">a walking point{{ owner === null ? "" : ` on ${ed.scene.layout[owner]?.name}` }}</small></h2>
   <div class="grid">
     <label>Name</label><input type="text" :value="name" title="spots find it by it" @change="A.renameNode(name, $event.target.value.trim())">
     <label>On</label>
     <select :value="owner ?? ''" title="On a placed thing it moves and turns with it (Ctrl P / Alt P); it stays where it is" @change="setOn">
       <option value="">(the scene's own)</option>
-      <option v-for="(it, j) in state.scene.layout || []" :key="j" :value="j">{{ it.name || it.asset }}</option>
+      <option v-for="(it, j) in ed.scene.layout || []" :key="j" :value="j">{{ it.name || it.asset }}</option>
     </select>
   </div>
-  <PathScope :sel="state.sel" />
+  <PathScope :sel="ed.sel" />
   <p v-if="owner === null && Math.abs((at[2] ?? 0) - floorY) > 0.005" class="hint pad"><button class="link" @click="ontoFloor"><Icon name="download" /> Onto this floor ({{ floorY }} m)</button></p>
   <p v-if="owner !== null" class="hint pad">On a thing: it moves with it (its numbers stay the thing's own).</p>
   <h2>Linked to · {{ links.length }}</h2>
   <div v-for="n in links" :key="n" class="link-row">
-    <button class="name" @click="select({ kind: isPlace(n) ? 'place' : 'node', name: n })"><Icon :name="isPlace(n) ? 'map-pin' : 'dot'" /> {{ n }}</button>
+    <button class="name" @click="ed.select({ kind: isPlace(n) ? 'place' : 'node', name: n })"><Icon :name="isPlace(n) ? 'map-pin' : 'dot'" /> {{ n }}</button>
     <button class="way" :class="wayOf(n)" :title="WAY_TIP[wayOf(n)]" @click="A.setLinkWay(name, n, NEXT_WAY[wayOf(n)])"><Icon :name="WAY_ICON[wayOf(n)]" :size="13" /></button>
     <button class="x" title="Unlink" @click="A.unlinkNodes(name, n)"><Icon name="x" /></button>
   </div>
   <p v-if="!links.length" class="hint pad"><Icon name="warning" /> Nothing yet: nobody can walk here.</p>
   <div class="pad row2">
-    <button class="btn small" :class="{ on: state.linking }" title="Then click another walking point (or a place) in the view" @click="startLink"><Icon name="link" /> Link: click one</button>
+    <button class="btn small" :class="{ on: ed.linking }" title="Then click another walking point (or a place) in the view" @click="startLink"><Icon name="link" /> Link: click one</button>
     <select @change="linkTo">
       <option value="">or pick it…</option>
       <option v-for="n in others" :key="n" :value="n"><Icon :name="isPlace(n) ? 'map-pin' : 'dot'" /> {{ n }}</option>

@@ -40,7 +40,6 @@ export const state = reactive({
   // :lightbulb: the lights, previewed (not saved): night 0 (as the file has it) … 1 (the sun a moon, the sky dark, the lamps on);
   // off: the lights switched off in the view ("sun", "sky", "light:2" its own, "item:3" a placed thing's lamps, "part:5")
   lit: { night: 0, off: [] },
-  netMap: false,       // the paths' map open big (NetworkMap.vue; not saved)
   skyFocus: "sun",     // the Sun & sky key's screen (SkyScope.vue): "sun" | "sky" | "fog" | "night" (not saved)
   locked: [],          // :lock: not picked in the view (a click goes through it, a box leaves it out; the outliner still picks it; not saved): the same keys
   multi: [],           // picked too (Shift-click, a box, A), besides sel (the active one): MULTI kinds only
@@ -49,15 +48,11 @@ export const state = reactive({
   linking: null,       // a walking point's name: the next one clicked gets linked to it
   mesh: null,          // :pencil: a mesh part's shape being edited: { part, emode: "point" | "face", sel: [numbers], sym, xray }
   playing: false,      // :play: the scene runs (locals, motions); stopped while editing
-  walkCheck: { from: null, to: null, by: "walk" },   // :compass: the walk being checked (paths mode's :compass:)
-  linkOneWay: false,   // :link: links drawn (• and :link: tools): one way (from the point before to the next)
-  linkUse: null,       //    who goes along them: [walk, run, cycle, drive] (null: people)
   walls: "cutaway",    // :brick-wall: the walls in the view: "up" (all full height), "cutaway" (each as it says) or "down" (all cut); only here, not in the file
   floorShow: {},       // :building: how a floor is shown in the view, by its id: "on" (all of it), "ghost" (faint), "off" (hidden) (not saved); not there: as usual (above the one worked on hidden, below it ghosted)
   level: null,         // :building: the floor being worked on (its id in the scene's levels; null: the ground floor): drawn on, and what's above it cut away
   mode: "things",      // "things" (what's in the scene) | "walls" (its plan: rooms, walls, doors, windows) | "paths" (network, spots, places, routes) | "lights" (only the lights, with their helpers)
   tool: null,          // drawing in walls mode: "wall" | "room"; in paths mode: "node" (walking points, linked one by one) | "link"
-  draftNode: null,     // paths mode's tools: the walking point the next one gets linked to
   draft: null,         // the first point of what's being drawn ([x, z]); an outline or a painted area: its points so far ([[x, z], …])
   // :mountain: ground mode's brush (sculpting its heights): raise | lower | smooth | flatten, how wide (m), how strong (0 … 1)
   brush: { kind: "raise", radius: 0.8, strength: 0.5 },
@@ -207,7 +202,7 @@ export async function refreshScenes() {
 // (the rest of the editor reads state.sel, state.scene… as before: switching puts the tab in front's away and brings
 // the other's back)
 const PER_TAB = ["file", "doc", "scene", "sel", "multi", "hidden", "locked", "undo", "redo", "tl", "anim", "mesh", "level", "floorShow", "mode",
-  "tool", "draft", "draftNode", "bottom", "lit", "walls", "refCat", "placing", "placeInto", "linking", "playing",
+  "tool", "draft", "bottom", "lit", "walls", "refCat", "placing", "placeInto", "linking", "playing",
   "error", "look"];
 const tabsKey = () => `editor-tabs:${state.config?.solo ? "engine" : state.config?.name || "project"}`;
 function keepTabs() {

@@ -10,13 +10,13 @@
 // :lightbulb: Lights (lights mode first): the sun, the sky, its own lights, the lamps of placed things and its own light parts,
 // each with a :lightbulb: to switch it off in the view (Ctrl-click: only it on; not saved).
 const ARCH_LIST = [["columns", "column", "landmark", "column"], ["beams", "beam", "minus", "beam"], ["terraces", "terrace", "rectangle", "terrace"], ["pools", "pool", "pool", "pool"], ["beds", "bed", "flower", "garden bed"]];
-import { slotEntries, docEntry, componentOf, hasPeople, hasWalking } from "../plugins.js";
+import { slotEntries, docEntry, componentOf, hasPeople, editorApi } from "../plugins.js";
 import { removeDim } from "../actions.js";
 import { roomPoints, polygonArea } from "@engine/scene/data.js";
 import { computed, ref } from "vue";
 import { state, select, pickFrom, picked, isHidden, isLocked, isPicked, isLitOff, toggleLit, open as openFile } from "../store.js";
 import { view } from "../viewapi.js";
-import { LIBRARY_BY_ID, resolveScene } from "@engine/index.js";
+import { LIBRARY_BY_ID } from "@engine/index.js";
 import { floorsOf, addFloor, wallLength, addGroup, addRoute, addCamera, addLight, addLightAt, CAST_ROUTES, isMark, parentPicked, unparentPicked } from "../actions.js";
 import { camerasOf, mainCamera, CHANNELS, lightType, LIGHT_DEFAULTS } from "@engine/index.js";
 import Eye from "./Eye.vue";
@@ -55,31 +55,6 @@ const tree = computed(() => {
 });
 const partName = (p, i) => p.name || (p.shape === "text" ? `“${p.text}”` : `${p.shape} ${i + 1}`);
 const locals = computed(() => (s.value.locals || []).map((l, i) => ({ l, i })).filter(({ l, i }) => has(`${l.name || ""} local ${i + 1} ${l.act || ""}`)));
-const spots = computed(() => {
-  const out = Object.keys(s.value.spots || {}).map((name) => ({ name, on: null }));
-  for (const it of s.value.layout || []) for (const name of Object.keys(it.spots || {})) out.push({ name, on: it.name });
-  return out.filter((p) => has(p.name));
-});
-// (each by who has it: a name can be on several things; one made of points: its first point)
-const places = computed(() => {
-  const pick = (name, v, owner) => (v?.points?.length ? { kind: "place", name, owner, k: 0 } : { kind: "place", name });
-  const out = Object.entries(s.value.places || {}).map(([name, v]) => ({ name, on: null, owner: null, n: v?.points?.length || 0, sel: pick(name, v, null) }));
-  (s.value.layout || []).forEach((it, i) => { for (const [name, v] of Object.entries(it.places || {})) out.push({ name, on: it.name, owner: i, n: v?.points?.length || 0, sel: pick(name, v, i) }); });
-  return out.filter((p) => has(p.name));
-});
-const placeOn = (p) => state.sel?.kind === "place" && state.sel.name === p.name && (state.sel.owner === undefined || state.sel.owner === p.owner);
-// the walking network's points (the scene's, and those on things)
-const nodes = computed(() => {
-  const own = Object.keys(s.value.paths?.nodes || {}).map((name) => ({ name, on: null }));
-  for (const it of s.value.layout || []) for (const name of Object.keys(it.nodes || {})) own.push({ name, on: it.name });
-  // (and the places that are points of it)
-  for (const name of resolveScene(s.value).placeNodes) own.push({ name, on: null, place: true });
-  const edges = s.value.paths?.edges || [];
-  return own.map((n) => ({ ...n, links: edges.filter((e) => e.includes(n.name)).length })).filter((n) => has(`${n.name} ${n.on || ""}`));
-});
-const newNode = () => { select(null); state.placing = "@node"; };
-const newSpot = () => { select(null); state.placing = "@spot"; };
-const newPlace = () => { select(null); state.placing = "@place"; };
 // routes: the cast's (a scene they're shown in: not an interior, where the app walks them) and the locals'
 const routes = computed(() => {
   const out = [], cast = state.config?.cast || [];
@@ -99,6 +74,10 @@ const isSel = (kind, key) => picked().some((p) => p.kind === kind && (p.i === ke
 const docPart = computed(() => docEntry(state.doc));
 const pickPlan = (sel) => { state.mode = "walls"; setTimeout(() => select(sel)); };
 // (the plugins' outliner sections under the plan: each with the rows its scene has, none: not there)
+// (the plugins' own sections, in the order's place of their id: the rows the search keeps)
+const topSections = computed(() => (state.version, state.doc === "scene" && state.scene ? slotEntries("outliner", (e) => e.under === "top").map((x) => ({ ...x, note: x.entry.note?.(state.scene) || "", groups: x.entry.groups(state.scene).map((g) => ({ ...g, rows: g.rows.filter((r) => has(`${r.label} ${r.note || ""}`)) })) })) : []));
+// (a row picked: the same kind and name, or index; a thing's own: the same owner)
+const rowOn = (sel) => picked().some((p) => p.kind === sel.kind && p.name === sel.name && p.i === sel.i && (p.owner === undefined || sel.owner === undefined || p.owner === sel.owner));
 const planSections = computed(() => (state.version, slotEntries("outliner", (e) => (e.under || "plan") === "plan").map((x) => ({ ...x, rows: (state.scene && x.entry.rows(state.scene)) || [] })).filter((x) => x.rows.length)));
 
 // open or closed: sections, sub-lists and rooms ("room:kitchen"); what wasn't touched follows the mode (its own section open)
@@ -454,39 +433,21 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
           </template>
         </template>
 
-        <!-- :footprints: where people walk and stay, and the app's named places -->
-        <template v-if="sec === 'paths' && state.doc === 'scene' && hasWalking()">
-          <h2 class="sec" @click="toggle('paths')"><span class="chev"><Icon :name="chev('paths')" :size="12" /></span> <Icon name="footprints" /> Paths <small>{{ nodes.length }} points · {{ spots.length }} spots · {{ places.length }} places</small></h2>
-          <template v-if="isOpen('paths')">
-            <div class="sub" @click="toggle('nodes')"><span class="chev"><Icon :name="chev('nodes')" :size="12" /></span> Walking points <small>{{ nodes.length }}</small></div>
-            <template v-if="isOpen('nodes')">
-              <button v-for="n in nodes" :key="n.name" class="row in" :class="{ on: isSel(n.place ? 'place' : 'node', n.name), dim: isHidden({ kind: n.place ? 'place' : 'node', name: n.name }) || isLocked({ kind: n.place ? 'place' : 'node', name: n.name }) }"
-                draggable="true" @dragstart="dragStart($event, { kind: n.place ? 'place' : 'node', name: n.name })" @dragend="dragEnd"
-                @click="pickFrom($event, { kind: n.place ? 'place' : 'node', name: n.name })" @contextmenu.prevent="rowMenu($event, { kind: n.place ? 'place' : 'node', name: n.name })">
-                <span class="ic"><Icon :name="n.place ? 'map-pin' : 'dot'" /></span> {{ n.name }} <small>{{ n.on ? `on ${n.on} · ` : "" }}<Label :text="n.links ? `${n.links} link${n.links > 1 ? 's' : ''}` : ':warning: no links'" /></small>
-                <Eye :sel="{ kind: n.place ? 'place' : 'node', name: n.name }" />
-              </button>
-              <div class="pad in"><button class="btn small" title="Click where it goes" @click="newNode"><Icon name="plus" /> Walking point</button></div>
-            </template>
-            <div class="sub" @click="toggle('spots')"><span class="chev"><Icon :name="chev('spots')" :size="12" /></span> Spots <small>{{ spots.length }}</small></div>
-            <template v-if="isOpen('spots')">
-              <button v-for="p in spots" :key="`${p.on}/${p.name}`" class="row in" :class="{ on: isSel('spot', p.name), dim: isHidden({ kind: 'spot', name: p.name }) || isLocked({ kind: 'spot', name: p.name }) }"
-                draggable="true" @dragstart="dragStart($event, { kind: 'spot', name: p.name })" @dragend="dragEnd"
-                @click="pickFrom($event, { kind: 'spot', name: p.name })" @contextmenu.prevent="rowMenu($event, { kind: 'spot', name: p.name })">
-                <span class="ic"><Icon name="armchair" /></span> {{ p.name }} <small v-if="p.on">on {{ p.on }}</small>
-                <Eye :sel="{ kind: 'spot', name: p.name }" />
-              </button>
-              <div class="pad in"><button class="btn small" title="Where someone stays: click where it goes" @click="newSpot"><Icon name="plus" /> Spot</button></div>
-            </template>
-            <div class="sub" @click="toggle('places')"><span class="chev"><Icon :name="chev('places')" :size="12" /></span> Places <small>{{ places.length }}</small></div>
-            <template v-if="isOpen('places')">
-              <button v-for="p in places" :key="`${p.on}/${p.name}`" class="row in" :class="{ on: placeOn(p), dim: isHidden(p.sel) || isLocked(p.sel) }"
-                :draggable="isMark(p.sel)" @dragstart="dragStart($event, p.sel)" @dragend="dragEnd"
-                @click="isMark(p.sel) ? pickFrom($event, p.sel) : select(p.sel)" @contextmenu.prevent="rowMenu($event, p.sel)">
-                <span class="ic"><Icon name="map-pin" /></span> {{ p.name }} <small>{{ p.n ? `${p.n} point${p.n > 1 ? "s" : ""}` : "" }}{{ p.n && p.on ? " · " : "" }}{{ p.on ? `on ${p.on}` : "" }}</small>
-                <Eye :sel="p.sel" />
-              </button>
-              <div class="pad in"><button class="btn small" title="A named point (the app puts things there; it can be a walking point too): click where it goes" @click="newPlace"><Icon name="plus" /> Place</button></div>
+        <!-- a plugin's own section (:footprints: the walking network: its points, spots, places), its sub-lists -->
+        <template v-for="x in topSections.filter((t) => t.entry.id === sec)" :key="x.entry.id">
+          <h2 class="sec" @click="toggle(x.entry.id)"><span class="chev"><Icon :name="chev(x.entry.id)" :size="12" /></span> <Icon :name="x.entry.icon" /> {{ x.entry.section }} <small>{{ x.note }}</small></h2>
+          <template v-if="isOpen(x.entry.id)">
+            <template v-for="g in x.groups" :key="g.id">
+              <div class="sub" @click="toggle(g.id)"><span class="chev"><Icon :name="chev(g.id)" :size="12" /></span> {{ g.label }} <small>{{ g.rows.length }}</small></div>
+              <template v-if="isOpen(g.id)">
+                <button v-for="(r, j) in g.rows" :key="`${g.id}${j}`" class="row in" :class="{ on: rowOn(r.sel), dim: isHidden(r.sel) || isLocked(r.sel) }"
+                  :draggable="isMark(r.sel)" @dragstart="dragStart($event, r.sel)" @dragend="dragEnd"
+                  @click="isMark(r.sel) ? pickFrom($event, r.sel) : select(r.sel)" @contextmenu.prevent="rowMenu($event, r.sel)">
+                  <span class="ic"><Icon :name="r.icon || x.entry.icon" /></span> {{ r.label }} <small v-if="r.note"><Label :text="r.note" /></small>
+                  <Eye :sel="r.sel" />
+                </button>
+                <div v-if="g.add" class="pad in"><button class="btn small" :title="g.add.tip || g.add.label" @click="g.add.run(editorApi)"><Icon name="plus" /> {{ g.add.label }}</button></div>
+              </template>
             </template>
           </template>
         </template>

@@ -3,7 +3,7 @@
 // (slots.js) and its entries kept here; the editor's frame shows them in their slots. Its components load only when
 // their slot first shows (a project that never opens a panel never downloads it).
 import { reactive, markRaw, defineAsyncComponent } from "vue";
-import { state, change, select, picked, status, open, docKinds, moveFile, deleteMove, setEditorOf } from "./store.js";
+import { state, change, batch, select, picked, status, open, docKinds, moveFile, deleteMove, setEditorOf } from "./store.js";
 import { createRenderer } from "@engine/core/renderer.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { badgeText } from "@engine/core/badge.js";
@@ -12,7 +12,7 @@ import { PANELS } from "./panels.js";
 import { WORKSPACES } from "./workspaces.js";
 import { contributionProblems, entriesOf, placeAmong, isFor } from "./slots.js";
 import * as A from "./actions.js";   // (only called, never at load: the plugins' api reaches the editor's edits through here)
-import { levelsOf } from "@engine/scene/data.js";
+import { levelsOf, resolveScene } from "@engine/scene/data.js";
 import { setPluginsOn, service, loadPlugins } from "@engine/core/plugins.js";
 
 /** What a plugin's frontend gets (@cat-engine/editor-api's useEditor(), a button's run(ed)): the only way in. */
@@ -21,7 +21,30 @@ export const editorApi = Object.freeze({
   get file() { return state.file; },
   get scene() { return state.scene; },
   change: (what, fn) => change(what, fn),
+  /** several edits as one undo step: what (or a function giving it), fn() makes them */
+  batch: (what, fn) => batch(what, fn),
+  /** a scene file's resolved data (engine/scene/data.js resolveScene: spots, places, the network with every plugin's lines) */
+  resolve: (json) => resolveScene(json),
   get picked() { return picked(); },
+  /** what was picked last (the inspector's): { kind, … }, or null */
+  get sel() { return state.sel; },
+  /** what the view waits for: the next thing picked goes to the plugin's viewport pick (:link: a walking point's name), or null */
+  get linking() { return state.linking; },
+  set linking(name) { state.linking = name || null; },
+  /** the next click in the view puts a new one of a kind there (its viewport entry's puts[what]), from something (into); null: none */
+  placeFrom: (what, from = null) => { state.tool = null; state.placing = what ? `@${what}` : null; state.placeInto = what ? from : null; },
+  /** the new kind being put now ("spot"…), what it comes from */
+  get placing() { return state.placing?.startsWith("@") ? state.placing.slice(1) : null; },
+  get placeInto() { return state.placeInto; },
+  /** the view's mode (a workspace's: things, walls, a plugin's…) */
+  get mode() { return state.mode; },
+  set mode(m) { state.mode = m; },
+  /** the tool in use (its id), or none */
+  get tool() { return state.tool; },
+  /** what's shown over the view ({ key: on }: a viewport entry's shows) */
+  get show() { return state.show; },
+  /** what the plugins draw over the view, drawn again (their own state changed) */
+  redraw: () => view.vp?.redraw?.(),
   select: (s) => select(s),
   get playhead() { return state.tl.t; },
   set playhead(t) { state.playing = false; state.tl.t = Math.max(0, Number(t) || 0); },
@@ -40,6 +63,7 @@ export const editorApi = Object.freeze({
   useTool: (id) => { state.draft = null; state.tool = id || null; },
   /** what the tool in use has drawn so far: [[x, z]…] (point by point), or null */
   get draft() { return Array.isArray(state.draft) ? state.draft : null; },
+  set draft(d) { state.draft = d || null; },
   /** the view running (people moving, things turning) or still */
   get playing() { return state.playing; },
   set playing(on) { state.playing = !!on; },
@@ -85,8 +109,6 @@ export const hasPeople = () => (reg.on, !!service("people"));
 /** Is the walking network there (the walking service: its plugin, on)? The core's controls for it (the Paths
  *  workspace and mode, spots and places in Shift A, the outliner's Paths, its view toggles) show only then; the
  *  spots, places and paths in a file stay there either way. */
-export const hasWalking = () => (reg.on, !!service("walking"));
-for (const w of WORKSPACES.scene) if (w.id === "paths") Object.defineProperty(w, "off", { get: () => !hasWalking(), configurable: true });
 /** A plugin's name, as its package says it ("Characters"). */
 export const pluginLabel = (id) => CATALOG.find((p) => p.id === id)?.label || id;
 /** The project's choice, in force: the engine's (what scenes build) and the editor's (what its slots show). */
@@ -114,6 +136,9 @@ export const componentOf = (e, key = "component") => {
   return m.get(k);
 };
 
+const SERVICES = {};
+/** What a plugin's frontend provides by name ("walking": its edits), when it's on; else null. */
+export const editorService = (k) => (SERVICES[k] && isOn(SERVICES[k].plugin) ? SERVICES[k].v : null);
 /** Registers a plugin's frontend: its entries go in their slots (its problems: said, and it's left out). */
 export function registerEditorPlugin(p) {
   const problems = contributionProblems(p);
@@ -122,6 +147,7 @@ export function registerEditorPlugin(p) {
   const entries = entriesOf(p);
   reg.plugins.push({ id: p.id, label: p.label || p.id });
   p.setup?.(editorApi);   // (its modules that aren't components get the editor's api: docs/plugins.md)
+  for (const [k, v] of Object.entries(p.provides || {})) SERVICES[k] = { plugin: p.id, v };   // (what the editor asks it for by name)
   reg.entries.push(...entries.map((x) => markRaw(x)));
   // the panels and workspaces join the editor's own tables (they're looked up by id everywhere)
   for (const { slot, plugin, entry: e } of entries) {
@@ -148,6 +174,8 @@ export const docEntry = (id) => reg.entries.find((x) => x.slot === "doc" && x.en
 export const docKnown = (id) => reg.entries.find((x) => x.slot === "doc" && x.entry.id === id) || null;
 /** The plugins' kinds of file in use: [entry]. */
 export const docEntries = () => reg.entries.filter((x) => x.slot === "doc" && isOn(x.plugin)).map((x) => x.entry);
+/** The viewport entry that has a kind of picked thing (its kinds: ["spot", "node"…]), or null. */
+export const viewEntryFor = (kind) => (kind ? slotEntries("viewport", (e) => e.kinds?.includes(kind))[0]?.entry || null : null);
 /** A plugin's tool by its id (state.tool), or null. */
 export const toolEntry = (id) => (id ? reg.entries.find((x) => x.slot === "tool" && x.entry.id === id && isOn(x.plugin))?.entry || null : null);
 /** The inspector's part for what's picked (a plugin's kinds), or null. */

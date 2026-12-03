@@ -8,18 +8,36 @@
     "label": "Walking network",
     "icon": "footprints",
     "about": "Spots, places and the paths between them: where people stand and sit, where things go, and the ways from one to the next (roads add their lanes, stairs their lines). Off: no spots or routes; people stand where they are.",
-    "engine": "./index.js"
+    "engine": "./index.js",
+    "editor": "./editor/index.js"
   },
   "exports": {
     ".": "./index.js"
   },
   "files": [
     "index.js",
+    "editor",
     "test",
     "README.md"
   ],
   "scripts": {
     "test": "node --test \"test/*.test.mjs\""
   },
-  "sideEffects": false
+  "sideEffects": false,
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "catuix": "^0.1.0",
+    "@cat-engine/editor-api": "^0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    },
+    "catuix": {
+      "optional": true
+    },
+    "@cat-engine/editor-api": {
+      "optional": true
+    }
+  }
 }

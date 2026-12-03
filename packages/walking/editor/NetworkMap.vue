@@ -8,12 +8,13 @@
 // A link: click it to pick it; its bar says which way people go along it (both, one way, the other way), who goes
 // along it (walking, running, cycling, driving) and unlinks it. Del takes out what's picked, Esc closes the map.
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
-import { state, select } from "../store.js";
-import * as A from "../actions.js";
-import { resolveScene } from "@engine/index.js";
+import { useEditor } from "@cat-engine/editor-api";
+import * as A from "./actions.js";
+import { ui } from "./ui.js";
 import { sender, drag } from "catuix";
+const ed = useEditor();
 
-const data = computed(() => (state.version, resolveScene(state.scene)));
+const data = computed(() => (ed.version, ed.resolve(ed.scene)));
 const r3 = (v) => Math.round(v * 1000) / 1000;
 const tool = ref("move");
 const link = ref(null);   // a picked link: [a, b]
@@ -25,7 +26,7 @@ onMounted(() => {
   window.addEventListener("keydown", onKey, true);
 });
 onBeforeUnmount(() => { ro?.disconnect(); window.removeEventListener("keydown", onKey, true); });
-const close = () => { state.netMap = false; };
+const close = () => { ui.netMap = false; };
 
 // all of it, fitted; then the user's pan and zoom
 const bounds = computed(() => {
@@ -60,10 +61,10 @@ const edges = computed(() => (data.value.edges || []).map(([a, b, m]) => {
 const nodes = computed(() => Object.entries(data.value.nodes).map(([name, n]) => ({ name, x: sx(n[0]), y: sz(n[1]), place: data.value.placeNodes?.includes(name), thing: A.nodeOwner(name) !== null && A.nodeOwner(name) !== undefined })));
 const spots = computed(() => Object.entries(data.value.spots).map(([name, p]) => { const n = p.node && data.value.nodes[p.node]; return { name, x: sx(p.x), y: sz(p.z), rot: ((p.rot || 0) * 180) / Math.PI, from: n ? [sx(n[0]), sz(n[1])] : null }; }));
 const places = computed(() => Object.entries(data.value.places).flatMap(([name, p]) => (p.points?.length ? p.points.map((q, k) => ({ key: `${name}${k}`, name, x: sx(q.x), y: sz(q.z), point: true })) : [{ key: name, name, x: sx(p.x), y: sz(p.z) }])));
-const selNode = computed(() => (state.sel?.kind === "node" || (state.sel?.kind === "place" && data.value.nodes[state.sel.name]) ? state.sel.name : null));
-const isSel = (kind, name) => state.sel?.kind === kind && state.sel?.name === name && state.sel?.k === undefined;
+const selNode = computed(() => (ed.sel?.kind === "node" || (ed.sel?.kind === "place" && data.value.nodes[ed.sel.name]) ? ed.sel.name : null));
+const isSel = (kind, name) => ed.sel?.kind === kind && ed.sel?.name === name && ed.sel?.k === undefined;
 const nodeAt = (px, py, not) => nodes.value.filter((n) => n.name !== not).find((n) => Math.hypot(n.x - px, n.y - py) < 12)?.name || null;
-const pickNode = (name) => select({ kind: data.value.placeNodes?.includes(name) ? "place" : "node", name });
+const pickNode = (name) => ed.select({ kind: data.value.placeNodes?.includes(name) ? "place" : "node", name });
 
 // moving a mark (a drag: one undo step)
 let pending = null;
@@ -71,7 +72,7 @@ const { send, later } = sender((_, p) => p && p(), () => pending);
 function moveMark(kind, name, e) {
   if (tool.value === "link") return linkFrom(kind, name, e);
   link.value = null;
-  if (kind === "node") pickNode(name); else select({ kind, name });
+  if (kind === "node") pickNode(name); else ed.select({ kind, name });
   view.value = { ...V.value };
   const [px0, py0] = local(e), d = data.value;
   const at0 = kind === "node" ? { x: d.nodes[name][0], z: d.nodes[name][1], y: d.nodes[name][2] } : kind === "spot" ? { x: d.spots[name].x, z: d.spots[name].z, y: d.spots[name].y } : { x: d.places[name].x, z: d.places[name].z, y: d.places[name].y, turn: d.places[name].turn };
@@ -98,7 +99,7 @@ function linkFrom(kind, name, e) {
     const [px, py] = local(ev), to = nodeAt(px, py, name); rubber.value = null;
     if (!to) return;
     if (kind === "spot") { A.setSpot(name, { node: to }); return; }
-    const on = (state.scene.paths?.edges || []).some(([a, b]) => (a === name && b === to) || (a === to && b === name));
+    const on = (ed.scene.paths?.edges || []).some(([a, b]) => (a === name && b === to) || (a === to && b === name));
     if (on) A.unlinkNodes(name, to); else A.linkNodes(name, to);
     link.value = on ? null : [name, to];
   };
@@ -120,7 +121,7 @@ function downEmpty(e) {
   let moved = false;
   const el = e.currentTarget; el.setPointerCapture(e.pointerId);
   const move = (ev) => { const [qx, qy] = local(ev); if (Math.hypot(qx - px, qy - py) > 3) moved = true; view.value = { ...v0, cx: v0.cx - (qx - px) / v0.s, cz: v0.cz - (qy - py) / v0.s }; };
-  const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); if (!moved) select(null); };
+  const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); if (!moved) ed.select(null); };
   el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
 }
 
@@ -129,11 +130,11 @@ const linkInfo = computed(() => {
   if (!link.value) return null;
   const [a, b] = link.value, e = edges.value.find((x) => (x.a === a && x.b === b) || (x.a === b && x.b === a));
   if (!e) return null;
-  return { a: e.a, b: e.b, x: e.mx, y: e.my, ang: e.ang, way: A.linkWay(state.scene.paths?.edges, e.a, e.b), use: A.linkUse(state.scene.paths?.edges, e.a, e.b) };
+  return { a: e.a, b: e.b, x: e.mx, y: e.my, ang: e.ang, way: A.linkWay(ed.scene.paths?.edges, e.a, e.b), use: A.linkUse(ed.scene.paths?.edges, e.a, e.b) };
 });
 const USES = [{ id: "walk", icon: "footprints" }, { id: "run", icon: "wind" }, { id: "cycle", icon: "bike" }, { id: "drive", icon: "car" }];
 const toggleUse = (u) => { const L = linkInfo.value, now = L.use.includes(u) ? L.use.filter((x) => x !== u) : [...L.use, u]; A.setLinkUse(L.a, L.b, now); };
-const pickLink = (e, l) => { e.stopPropagation(); if (tool.value === "link") return; link.value = [l.a, l.b]; select(null); };
+const pickLink = (e, l) => { e.stopPropagation(); if (tool.value === "link") return; link.value = [l.a, l.b]; ed.select(null); };
 
 function onKey(e) {
   if (e.target.closest?.("input, select, textarea")) return;
@@ -143,8 +144,8 @@ function onKey(e) {
   if (e.key === "Delete" || e.key === "Backspace") {
     e.stopPropagation(); e.preventDefault();
     if (linkInfo.value) { A.unlinkNodes(linkInfo.value.a, linkInfo.value.b); link.value = null; }
-    else if (state.sel?.kind === "node") A.removeNode(state.sel.name);
-    else if (state.sel?.kind === "spot") A.removeSpot(state.sel.name);
+    else if (ed.sel?.kind === "node") A.removeNode(ed.sel.name);
+    else if (ed.sel?.kind === "spot") A.removeSpot(ed.sel.name);
   }
 }
 const TOOLS = [{ id: "move", icon: "move", label: "Move", key: "M" }, { id: "link", icon: "link", label: "Link", key: "L" }, { id: "add", icon: "plus", label: "Add", key: "A" }];
@@ -187,7 +188,7 @@ const counts = computed(() => ({ n: Object.keys(data.value.nodes).length, e: (da
               <text :x="p.x + 12" :y="p.y + 18" class="nm sp">{{ p.name }}</text>
             </g>
             <!-- places -->
-            <g v-for="p in places" :key="`p${p.key}`" class="mk" @pointerdown.stop="p.point ? select({ kind: 'place', name: p.name }) : moveMark('place', p.name, $event)">
+            <g v-for="p in places" :key="`p${p.key}`" class="mk" @pointerdown.stop="p.point ? ed.select({ kind: 'place', name: p.name }) : moveMark('place', p.name, $event)">
               <path v-if="p.point" :transform="`translate(${p.x} ${p.y})`" d="M0 -6 L6 0 L0 6 L-6 0 Z" fill="#000" stroke="#FFD23F" stroke-width="1.6" />
               <g v-else :transform="`translate(${p.x} ${p.y})`"><path d="M0 0 L-6 -10 A6.5 6.5 0 1 1 6 -10 Z" :fill="isSel('place', p.name) ? '#FF7A45' : '#FFD23F'" /><circle cy="-12" r="2.2" fill="#000" /></g>
               <text :x="p.x + 9" :y="p.y - 10" class="nm pl">{{ p.name }}</text>

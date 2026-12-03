@@ -5,14 +5,14 @@
 // now go to the status bar at the bottom of the window.
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
 import { state, select, clone, tlOf, pickFrom, pickMany, unpick, batch, isPicked } from "../store.js";
-import { moveItem, nodeNear, addNodeFrom, movePart, moveLocal, movePlace, moveSpot, moveGroup, moveStep, movePlacePoint, moveNode, linkNodes, moveWall, moveWallEnd, moveRoom, addWall, addRoom,
+import { moveItem, movePart, moveLocal, moveGroup, moveStep, moveWall, moveWallEnd, moveRoom, addWall, addRoom,
   meshPick, meshMoved, setMesh, REF_POSES, setClip, paintPart, addAt, targetName, keyThing, setCamera, setMainCamera, setLighting, setLight, addLight, addLightAt, keyCamera, cameraFromView, addOpeningAt, moveOpening, addRoof, moveRoof, addCamera } from "../actions.js";
 import { keyValues } from "../commands.js";
 import * as A from "../actions.js";
 import { defaultLook, timelineTime, withCast as castIn, resolveScene, animationLength } from "@engine/index.js";
 import { loadFocus, saveFocus, startIn, pastFocus, cleanFocus } from "../focus.js";
 import { ownedKind, ownedKinds } from "@engine/core/plugins.js";
-import { slotEntries, toolEntry, componentOf, docEntry, hasPeople, hasWalking } from "../plugins.js";
+import { slotEntries, toolEntry, viewEntryFor, componentOf, docEntry, hasPeople, editorApi } from "../plugins.js";
 import { view } from "../viewapi.js";
 import { createOutline } from "@engine/workshops/outline.js";
 import { createViewport } from "../viewport.js";
@@ -78,18 +78,10 @@ onMounted(() => {
       if (state.doc === "material") return;   // (the shapes it's shown on aren't the file's)
       // painting with a material (picked in the library): the part clicked is made of it
       if (state.placing?.startsWith("@mat:")) { if (sel?.kind === "part") { paintPart(sel.i, state.placing.slice(5)); state.sel = sel; } return; }
-      // linking: the walking point clicked next gets linked to the picked one
-      // (a place can be a point of the network too)
-      const point = sel?.kind === "node" || (sel?.kind === "place" && sel.k === undefined);
-      // the :link: tool (paths mode): each point clicked is linked to the one before
-      if (state.tool === "link") {
-        if (!point) return;
-        if (state.draftNode && state.draftNode !== sel.name) linkNodes(state.draftNode, sel.name);
-        const at = resolveScene(state.scene).nodes[sel.name] || resolveScene(state.scene).places[sel.name] && [resolveScene(state.scene).places[sel.name].x, resolveScene(state.scene).places[sel.name].z];
-        state.draftNode = sel.name; state.draft = at ? [at[0], at[1]] : null;
-        return;
-      }
-      if (state.linking && point) { const from = state.linking; state.linking = null; if (from !== sel.name) linkNodes(from, sel.name); select(nodeOrPlace(from)); return; }
+      // a plugin's tool that picks things (:link: the walking points clicked, one after another), or something the view
+      // waits for (a plugin's pick: :link: the point to link to)
+      if (toolEntry(state.tool)?.pick) { toolEntry(state.tool).pick(editorApi, sel); return; }
+      if (slotEntries("viewport").some((x) => x.entry.pick?.(sel))) return;
       if (!sel && (e?.shiftKey || e?.ctrlKey)) return;   // (Shift-click on nothing: what's picked stays)
       pickFrom(e, sel);
     },
@@ -114,10 +106,7 @@ onMounted(() => {
       else if (sel.kind === "group") moveGroup(sel.name, c);
       else if (sel.kind === "route") moveStep(sel.key, sel.j, c);
       else if (sel.kind === "local") moveLocal(sel.i, c);
-      else if (sel.kind === "place" && sel.k !== undefined) movePlacePoint(sel.name, sel.owner, sel.k, c);
-      else if (sel.kind === "place") movePlace(sel.name, c);
-      else if (sel.kind === "node") moveNode(sel.name, c);
-      else if (sel.kind === "spot") moveSpot(sel.name, c);
+      else if (viewEntryFor(sel.kind)?.moved) viewEntryFor(sel.kind).moved(sel, c);   // (a plugin's thing over the view: :footprints: a spot, a point…)
       else if (sel.kind === "wall" && sel.end) moveWallEnd(sel.i, sel.end, [c.x, c.z]);
       else if (sel.kind === "wall" && sel.opening !== undefined) moveOpening(sel.i, sel.opening, [c.x, c.z]);
       else if (sel.kind === "roof") moveRoof(sel.i, c.x, c.z);
@@ -137,15 +126,6 @@ onMounted(() => {
       // the ground's outline, a painted area: point by point; on the first point again (or Enter): done
       // :paint-bucket: a room from the walls round where it's clicked; ⬠ a room point by point, done on the first point again (or Enter)
       if (state.tool === "roomFill") { A.roomFromWalls(p); return; }
-      if (state.tool === "walkcheck") {   // (:compass: from a walking point to another: the way, there and back)
-        const n = A.nodeAt(p);
-        if (!n) return;
-        const W = state.walkCheck;
-        if (!W.from || W.to) { W.from = n; W.to = null; walkResult.value = null; vp?.setWalk(null); return; }
-        W.to = n;
-        showWalk();
-        return;
-      }
       if (state.tool === "column") { A.addColumn(p); return; }   // (:landmark: one click: it goes on)
       if (state.tool === "beam") { if (!state.draft) state.draft = p; else { A.addBeam(state.draft, p); state.draft = null; } return; }
       if (state.tool === "measure") { if (!state.draft) state.draft = p; else { A.addDim(state.draft, p); state.draft = null; } return; }   // (:ruler: two clicks: kept)
@@ -157,6 +137,7 @@ onMounted(() => {
       }
       // a plugin's tool: one click, done (once: stairs at their foot); or point by point (:road: a road, :construction: a
       // fence), on the last one again (or Enter): done
+      if (toolEntry(state.tool)?.click || toolEntry(state.tool)?.pick) { toolEntry(state.tool).click?.(editorApi, p); return; }   // (its own clicks: • walking points…)
       if (toolEntry(state.tool)?.once) { A.placeWithTool(p); return; }
       if (toolEntry(state.tool)) {
         const pts = Array.isArray(state.draft?.[0]) ? state.draft : [];
@@ -170,14 +151,7 @@ onMounted(() => {
         state.draft = [...pts, p];
         return;
       }
-      if (!state.draft && state.tool !== "node") { state.draft = p; return; }
-      if (state.tool === "node") {   // walking points click by click, each linked to the last (onto one that's there: linked to it)
-        const there = nodeNear(p, 0.15), name = there || addNodeFrom(p, state.draftNode);
-        if (there && state.draftNode && there !== state.draftNode) linkNodes(state.draftNode, there);
-        const at = resolveScene(state.scene).nodes[name];
-        state.draftNode = name; state.draft = at ? [at[0], at[1]] : p;
-        return;
-      }
+      if (!state.draft) { state.draft = p; return; }
       if (state.tool === "wall") { addWall(state.draft, p); state.draft = p; }
       else if (state.tool === "room") { addRoom(state.draft, p, state.roomWalls); state.draft = null; }
       else if (state.tool === "roof") { addRoof(state.draft, p); state.draft = null; state.tool = null; }
@@ -223,34 +197,10 @@ watch(() => state.version, () => {
 });
 watch(() => [state.sel, state.multi], () => vp?.select(state.sel, state.multi), { deep: true });
 // (a file opened: its ground floor, store.js's load(); a tab back in front: its own floor)
-// :compass: the walk checked: its way drawn, what it found said in the hint line
-const walkResult = ref(null);
-function showWalk() {
-  const W = state.walkCheck;
-  if (!W.from || !W.to) { walkResult.value = null; vp?.setWalk(null); return; }
-  const r = A.checkWalk(W.from, W.to, W.by);
-  walkResult.value = r;
-  vp?.setWalk(r.there ? r.there.map((n) => r.nodes[n]) : null, r.there ? [] : [r.nodes[W.from], r.nodes[W.to]]);
-}
-watch(() => [state.walkCheck.by, state.version], () => { if (state.tool === "walkcheck") showWalk(); });
-watch(() => state.tool, (t) => { if (t !== "walkcheck") { vp?.setWalk(null); walkResult.value = null; state.walkCheck.from = state.walkCheck.to = null; } });
-// :stethoscope: the whole network: what's cut off, the one-way links with no way back
-function checkNetwork() {
-  walkResult.value = null;
-  const r = A.checkNetwork(state.walkCheck.by);
-  vp?.setWalk(null, [...r.alone.map((n) => r.nodes[n]), ...r.noWayBack.map(([, b]) => r.nodes[b])]);
-  const bits = [];
-  if (r.alone.length) bits.push(`${r.alone.length} point${r.alone.length > 1 ? "s" : ""} cut off (${r.alone.slice(0, 4).join(", ")}${r.alone.length > 4 ? "…" : ""})`);
-  if (r.noWayBack.length) bits.push(`${r.noWayBack.length} one-way link${r.noWayBack.length > 1 ? "s" : ""} with no way back (${r.noWayBack.slice(0, 3).map(([a, b]) => `${a} → ${b}`).join(", ")})`);
-  networkResult.value = bits.length ? `:warning: ${bits.join(" · ")}: red rings` : ":check: Every point can be reached, and every one-way link has a way back";
-}
-const networkResult = ref("");
-// (the mode first: changing it puts the tool down; then the tool, then the check)
-view.walkCheck = () => { state.mode = "paths"; nextTick(() => { state.tool = "walkcheck"; }); };
-view.checkNetwork = () => { state.mode = "paths"; nextTick(() => { state.tool = "walkcheck"; nextTick(checkNetwork); }); };
+// a plugin's tool put away: it says so (:compass: the walk checked goes)
+watch(() => state.tool, (t, was) => { if (was && was !== t) toolEntry(was)?.off?.(editorApi); });
 watch(() => [state.walls, state.version], () => vp?.setWalls(state.walls));
 watch(() => ({ ...state.planSnap }), (s) => { vp?.setPlanSnap(s); try { localStorage.setItem("editor-plan-snap", JSON.stringify(s)); } catch {} }, { immediate: true });   // (:brick-wall: a new scene: shown the same way)
-const toggleLinkUse = (u) => { const now = state.linkUse || ["walk", "run", "cycle"], next = now.includes(u) ? now.filter((x) => x !== u) : [...now, u]; if (next.length) state.linkUse = next; };
 const LAYERS = [["furniture", "armchair", "the furniture"], ["walls", "brick-wall", "the walls"], ["roofs", "house", "the roofs"], ["outdoor", "tree", "outdoors: columns, terraces, pools, beds, fences, roads"], ["paths", "footprints", "the paths"], ["dims", "ruler", "the measurements"]];
 const WALLS = [["up", "arrow-up", "Walls up: every wall full height"], ["cutaway", "square-dashed", "Cutaway: each wall as it says (the ones in the way lower)"], ["down", "scissors", "Walls down: every wall cut, like a plan"]];
 // Look: the scene as its page shows it (the editor's helpers out of the way; only here, not saved)
@@ -283,7 +233,7 @@ watch(() => outlined.value && `${outlined.value.name}/${outlined.value.md.kind}`
 });
 // (undone, or changed elsewhere: the outline follows)
 watch(() => outlined.value && JSON.stringify([outlined.value.md.points, outlined.value.md.curve]), () => { if (outline && outlined.value) outline.set(outlined.value.md.points, !!outlined.value.md.curve); });
-watch(() => state.placing, (p) => vp?.setPlacing(p === "@node" || p === "@spot" ? "floor" : !!p && !p.startsWith("@mat:")));
+watch(() => state.placing, (p) => vp?.setPlacing(putOf(p)?.floor ? "floor" : !!p && !p.startsWith("@mat:")));   // (a plugin's new thing put on the floor only: • a walking point, a spot)
 watch(shown, (s) => vp?.setShow(s), { deep: true });
 watch(() => state.hidden, (h) => vp?.setHidden(h), { deep: true });
 watch(() => state.locked, (l) => vp?.setLocked(l), { deep: true });
@@ -291,7 +241,7 @@ watch(() => state.lit, (l) => vp?.setLit(clone(l)), { deep: true });
 // lights mode: a new light where the 3D cursor is (a bulb 2 m over it; a spot shining down on it)
 const newLight = (type) => addLightAt(type, vp?.cursor);
 watch(() => state.mode, (m) => {
-  state.tool = null; state.draft = null; state.draftNode = null; state.placing = null;
+  state.tool = null; state.draft = null; state.placing = null;
   if (m !== "walls" && ["wall", "room", "roof", "slab", "column", "beam", "terrace", "pool", "bed", ...ownedKinds().filter((K) => K.plan).map((K) => K.kind)].includes(state.sel?.kind)) select(null);
   if (m === "paths" && ["item", "part", "local", "group"].includes(state.sel?.kind)) select(null);
   if (m === "lights" && !["light", "sun", "camera", "item", "part"].includes(state.sel?.kind)) select(null);
@@ -302,8 +252,10 @@ watch(() => state.mode, (m) => {
 });
 watch(() => ({ ...state.brush }), (b) => vp?.setBrush(b));
 watch(() => [state.tool, state.draft], ([t, d]) => vp?.setTool(t, d ? [...d] : null), { deep: true });
-watch(() => state.draft, (d) => { if (!d) state.draftNode = null; });   // (Esc: the chain ends there)
-const tool = (t) => { state.draft = null; state.draftNode = null; state.placing = null; state.tool = state.tool === t ? null : t; };
+// a plugin's new thing being put ("@spot": its viewport entry's puts.spot), and what the view waits for, said by a plugin
+const putOf = (p) => (p?.startsWith("@") ? slotEntries("viewport").map((x) => x.entry.puts?.[p.slice(1)]).find(Boolean) || null : null);
+const viewHint = computed(() => slotEntries("viewport", (e) => !!e.hint && !!e.hinting?.(editorApi))[0]?.entry || null);
+const tool = (t) => { state.draft = null; state.placing = null; state.tool = state.tool === t ? null : t; };
 const placeNew = (what) => { state.tool = null; select(null); state.placing = state.placing === what ? null : what; };
 // :play: Play: the locals and what moves on its own run, and the cast walk their steps; stopped, everything goes back to
 // its first pose
@@ -377,7 +329,6 @@ watch(() => ({ ...state.refCat }), () => {
 const withCast = (json) => castIn(json, (state.config?.cast || []).map((c) => ({ id: c.id, look: defaultLook(c.id) })));
 defineExpose({ frame });
 // a walking point by name: a place of the network is picked as the place
-const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(name) ? { kind: "place", name } : { kind: "node", name });
 </script>
 
 <template>
@@ -457,10 +408,10 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span class="grp drop">
         <button class="hb bd" title="What's shown in the view, and framing" @click="showMenu = !showMenu; snapMenu = false"><Icon name="eye" /> <Icon name="chevron-down" :size="11" class="dd" /></button>
         <span v-if="showMenu" class="dropmenu right" @mouseleave="showMenu = false">
-          <template v-if="state.doc === 'scene' && state.mode !== 'paths'">
-            <label><input v-model="state.show.paths" type="checkbox"> <Icon name="footprints" /> Paths</label>
-            <label><input v-model="state.show.spots" type="checkbox"> <Icon name="armchair" /> Spots</label>
-            <label><input v-model="state.show.places" type="checkbox"> <Icon name="map-pin" /> Places</label>
+          <template v-if="state.doc === 'scene'">   <!-- (what the plugins draw over the view: :footprints: paths, spots, places; their own mode shows all) -->
+            <template v-for="x in slotEntries('viewport', (e) => !!e.shows && e.showsAll !== state.mode)" :key="x.plugin">
+              <label v-for="o in x.entry.shows" :key="o.key"><input v-model="state.show[o.key]" type="checkbox"> <Icon :name="o.icon" /> {{ o.label }}</label>
+            </template>
           </template>
           <label v-if="state.doc === 'scene' && state.mode === 'things'" title="The cameras, the sun, the lights"><input v-model="state.show.stage" type="checkbox"> <Icon name="clapperboard" /> Stage</label>
           <label v-if="state.scene?.roofs" title="Hidden: look in from above"><input v-model="state.show.roofs" type="checkbox"> <Icon name="house" /> Roofs</label>
@@ -518,12 +469,8 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
           <button title="A panel light: soft, on the ceiling over the 3D cursor (a window, a screen, a soft box)" @click="newLight('area')"><Icon name="rectangle-horizontal" /></button>
           <button title="Bounce light: the room's light bouncing round, baked round the 3D cursor" @click="newLight('probe')"><Icon name="box" /></button>
         </template>
-        <template v-else-if="state.doc === 'scene' && state.mode === 'paths' && hasWalking()">
-          <button :class="{ on: state.tool === 'node' }" title="Walking points, click by click: each is linked to the one before (click one that's there to link to it; Esc ends a line)" @click="tool('node')"><Icon name="dot" /></button>
-          <button :class="{ on: state.tool === 'walkcheck' }" title="Check a walk: click a walking point, then another: the way someone would go, there and back" @click="tool('walkcheck')"><Icon name="compass" /></button>
-          <button :class="{ on: state.tool === 'link' }" title="Link: click a walking point (or a place), then the next one… (Esc ends)" @click="tool('link')"><Icon name="link" /></button>
-          <button :class="{ on: state.placing === '@spot' }" title="A spot: where someone stays (click where; it comes from the nearest walking point)" @click="placeNew('@spot')"><Icon name="armchair" /></button>
-          <button :class="{ on: state.placing === '@place' }" title="A place: a named point the app puts things at (click where: on the floor or on something)" @click="placeNew('@place')"><Icon name="map-pin" /></button>
+        <template v-else-if="state.doc === 'scene' && state.mode !== 'walls'">   <!-- (a plugin's mode: its tools) -->
+          <button v-for="x in slotEntries('tool', (e) => e.mode === state.mode)" :key="x.entry.id" :class="{ on: x.entry.on ? x.entry.on(editorApi) : state.tool === x.entry.id }" :title="x.entry.tip || x.entry.label" @click="x.entry.run ? (state.tool = null, x.entry.run(editorApi)) : tool(x.entry.id)"><Icon :name="x.entry.icon" /></button>
         </template>
       </div>
       <!-- the view's floating toolbar (the one glass thing): move, turn, size what's picked; add at the 3D cursor -->
@@ -555,19 +502,6 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span v-else-if="state.tool === 'outline' || state.tool === 'paint'" class="hint-line">{{ state.draft?.length ? `${state.draft.length} point${state.draft.length === 1 ? "" : "s"}: click the next one · the first one again or ` : `Click the first point of ${state.tool === "outline" ? "the ground's outline" : "the painted area"} · then the next ones · ` }}<kbd>Enter</kbd> closes it · <kbd>Esc</kbd> {{ state.draft ? "drops it" : "stops" }}</span>
       <span v-else-if="state.tool === 'sculpt'" class="hint-line"><Icon name="mountain" /> Drag on the ground: {{ state.brush.kind }} ({{ state.brush.radius }} m wide) · settings on the right · middle-drag turns the view · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'wall'" class="hint-line">{{ state.draft ? "Click where the wall ends (it goes on from there)" : "Click where the wall starts" }} · snaps to the walls' ends and by 15° (<kbd>Shift</kbd>: any way) · <kbd>Esc</kbd> {{ state.draft ? "ends it" : "stops" }}</span>
-      <span v-else-if="state.tool === 'node'" class="hint-line"><span class="linkset" title="The links you draw now"><button class="hb" :class="{ on: !state.linkOneWay }" title="Both ways" @click="state.linkOneWay = false"><Icon name="arrow-left-right" /></button><button class="hb" :class="{ on: state.linkOneWay }" title="One way: from the point before to the next" @click="state.linkOneWay = true"><Icon name="arrow-right" /></button><button v-for="[u, ic] in [['walk', 'footprints'], ['run', 'rabbit'], ['cycle', 'bike'], ['drive', 'car']]" :key="u" class="hb" :class="{ on: (state.linkUse || ['walk', 'run', 'cycle']).includes(u) }" :title="`For ${u === 'drive' ? 'cars' : u === 'cycle' ? 'bikes' : u === 'walk' ? 'walking' : 'running'}`" @click="toggleLinkUse(u)"><Icon :name="ic" /></button></span> {{ state.draftNode ? `Click where the next walking point goes (linked to ${state.draftNode}), or an existing one to link to it` : "Click where the first walking point goes (or an existing one, to go on from it)" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends the line" : "stops" }}</span>
-      <span v-else-if="state.tool === 'walkcheck'" class="hint-line walkcheck">
-        <button v-for="[u, ic] in [['walk', 'footprints'], ['run', 'rabbit'], ['cycle', 'bike'], ['drive', 'car']]" :key="u" class="hb" :class="{ on: state.walkCheck.by === u }" :title="`Going by ${u}`" @click="state.walkCheck.by = u"><Icon :name="ic" /></button>
-        <template v-if="walkResult">
-          <b v-if="walkResult.there"><Icon name="check" /> {{ state.walkCheck.from }} <Icon name="arrow-right" /> {{ state.walkCheck.to }}: {{ walkResult.length.toFixed(1) }} m, {{ walkResult.there.length }} points</b>
-          <b v-else class="bad"><Icon name="x" /> No way from {{ state.walkCheck.from }} to {{ state.walkCheck.to }}</b>
-          · back: <b :class="{ bad: !walkResult.back }">{{ walkResult.back ? "yes" : "no way back (a one-way link?)" }}</b>
-        </template>
-        <span v-else-if="networkResult">{{ networkResult }}</span>
-        <span v-else>{{ state.walkCheck.from ? `From ${state.walkCheck.from}: click where to` : "Click the walking point to start from" }}</span>
-        · <button class="hb" title="Check the whole network: points cut off, one-way links with no way back" @click="checkNetwork"><Icon name="stethoscope" /> Check it all</button>
-      </span>
-      <span v-else-if="state.tool === 'link'" class="hint-line"><span class="linkset" title="The links you draw now"><button class="hb" :class="{ on: !state.linkOneWay }" title="Both ways" @click="state.linkOneWay = false"><Icon name="arrow-left-right" /></button><button class="hb" :class="{ on: state.linkOneWay }" title="One way: from the point before to the next" @click="state.linkOneWay = true"><Icon name="arrow-right" /></button><button v-for="[u, ic] in [['walk', 'footprints'], ['run', 'rabbit'], ['cycle', 'bike'], ['drive', 'car']]" :key="u" class="hb" :class="{ on: (state.linkUse || ['walk', 'run', 'cycle']).includes(u) }" :title="`For ${u === 'drive' ? 'cars' : u === 'cycle' ? 'bikes' : u === 'walk' ? 'walking' : 'running'}`" @click="toggleLinkUse(u)"><Icon :name="ic" /></button></span> {{ state.draftNode ? `Click the point to link ${state.draftNode} to` : "Click a walking point (or a place) to link from" }} · <kbd>Esc</kbd> {{ state.draftNode ? "ends" : "stops" }}</span>
       <span v-else-if="state.tool === 'room'" class="hint-line">{{ state.draft ? "Click the opposite corner" : "Click one corner of the room" }}{{ state.roomWalls ? " (its walls too)" : "" }} · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'column'" class="hint-line">Click where a column stands · it goes up to the floor above · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'beam'" class="hint-line">{{ state.draft ? "Click where it ends" : "Click where the beam starts" }} · it sits under the floor above · <kbd>Esc</kbd> stops</span>
@@ -576,6 +510,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span v-else-if="state.tool === 'roomPoly'" class="hint-line">{{ state.draft?.length ? `${state.draft.length} corner${state.draft.length === 1 ? "" : "s"}: click the next one · the first one again or ` : "Click a corner of the room · then the next ones · " }}<kbd>Enter</kbd> closes it · <kbd>Esc</kbd> {{ state.draft ? "drops it" : "stops" }}</span>
       <span v-else-if="state.tool === 'measure'" class="hint-line">{{ state.draft ? "Click where it ends" : "Click where it starts" }} · it stays on the plan (the outline lists them) · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'roomFill'" class="hint-line">Click inside walls that close it off all round: the room is made from them · <kbd>Esc</kbd> stops</span>
+      <span v-else-if="toolEntry(state.tool)?.click || toolEntry(state.tool)?.pick" class="hint-line"><component :is="componentOf(toolEntry(state.tool), 'hint')" v-if="toolEntry(state.tool).hint" /><template v-else>{{ toolEntry(state.tool).tip || toolEntry(state.tool).label }} · <kbd>Esc</kbd> stops</template></span>
       <span v-else-if="toolEntry(state.tool)?.once" class="hint-line"><component :is="componentOf(toolEntry(state.tool), 'hint')" v-if="toolEntry(state.tool).hint" /><template v-else>{{ toolEntry(state.tool).tip || toolEntry(state.tool).label }}</template> · <kbd>Esc</kbd> stops</span>
       <span v-else-if="toolEntry(state.tool)" class="hint-line">
         <component :is="componentOf(toolEntry(state.tool), 'hint')" v-if="toolEntry(state.tool).hint" />
@@ -583,10 +518,7 @@ const nodeOrPlace = (name) => (resolveScene(state.scene).placeNodes.includes(nam
       <span v-else-if="state.tool === 'slab'" class="hint-line">{{ state.draft ? "Click the opposite corner" : "Click one corner of the floor (a landing, a terrace)" }} · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'roof'" class="hint-line">{{ state.draft ? "Click the opposite corner" : "Click one corner of the roof (over the outside walls)" }} · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.tool === 'door' || state.tool === 'window' || state.tool === 'arch'" class="hint-line">Click on a wall where the {{ state.tool }} goes · drag it along the wall afterwards · <kbd>Esc</kbd> stops</span>
-      <span v-else-if="state.linking" class="hint-line">Click the walking point (or place) to link {{ state.linking }} to · <kbd>Esc</kbd> stops</span>
-      <span v-else-if="state.placing === '@spot'" class="hint-line">Click where the spot goes{{ state.placeInto ? ` (they come from ${state.placeInto})` : "" }} · <kbd>Esc</kbd> stops</span>
-      <span v-else-if="state.placing === '@place'" class="hint-line">Click where the place goes (on the floor or on something) · <kbd>Esc</kbd> stops</span>
-      <span v-else-if="state.placing === '@node'" class="hint-line">Click where the walking point goes{{ state.placeInto ? ` (linked to ${state.placeInto})` : "" }} · <kbd>Esc</kbd> stops</span>
+      <span v-else-if="viewHint" class="hint-line"><component :is="componentOf(viewHint, 'hint')" /></span>   <!-- (a plugin's: what the view waits for, :link: a point to link to, • where a new point goes) -->
       <span v-else-if="state.placing?.startsWith('@mat:')" class="hint-line"><Icon name="palette" /> Click a part: it's made of {{ state.placing.slice(5) }} · <kbd>Esc</kbd> stops</span>
       <span v-else-if="state.placing" class="hint-line">Click where it goes{{ state.placeInto ? ` (in ${state.placeInto})` : "" }} · <kbd>Esc</kbd> to stop</span>
       <template v-else-if="state.settings.hints">

@@ -27,3 +27,10 @@ ends are joined to the nearest point within 1.2 m that someone who goes there ca
 - **Off**: no spots, places or routes; people stand where they are; plugins that need it (Roads) are off too.
 - **Tests** (`npm test` here): the plugin on its own, no engine. The contract it follows is the Cat engine's
   `docs/plugins.md`.
+
+## Its part in the editor (`editor/`)
+
+The Paths workspace and its tools (• walking points click by click, :compass: a walk checked, :link: links, a new spot or
+place), the network drawn over the 3D view with the handles of its points, spots and places, their inspectors, the
+paths' map open big, its outliner section and its words in Shift A and the search (the engine's docs/plugins.md: the
+slots it fills). It imports only vue, catuix, `@cat-engine/editor-api` and its own files.

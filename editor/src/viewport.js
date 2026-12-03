@@ -40,7 +40,7 @@ import { lookValue } from "@engine/scene/look.js";
 import { createPost } from "@engine/core/post.js";
 import { FILTER_PROPS } from "@engine/scene/filters.js";
 import { ownedKind } from "@engine/core/plugins.js";
-import { toolEntry } from "./plugins.js";
+import { toolEntry, slotEntries, viewEntryFor } from "./plugins.js";
 
 const ARCH_KINDS = ["column", "beam", "terrace", "pool", "bed"];   // (:construction: engine/scene/outdoor.js)
 const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C", BLUE = "#3D7DCA";
@@ -53,7 +53,7 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
 /**
  * createViewport(el, { onPick(sel | null), onMoved(sel, change), onPlace({ x, y, z }), onDraw([x, z]) }) →
  * { show(json, { keepCamera, doc, pose }), select(sel), setShow({ paths, spots, places, grid }), setPlacing(on | "floor"), setPlaying(on),
- *   setMode("things" | "walls" | "paths"), setTool(null | "wall" | "room" | "node" | "link", draft), frame(), dispose() }
+ *   setMode("things" | "walls" | "paths"), setTool(null | "wall" | "room" | a plugin's…, draft), redraw(), frame(), dispose() }
  * sel: { kind: "item", i } | { kind: "part", i } | { kind: "local", i } | { kind: "place" | "spot" | "group", name }
  * change (when a drag ends): item / local: { x, y, z, turn } · part: { at, rot, size } · group: { at, rot, scale } (in the
  *   group it's in) · place / spot: { x, y, z, turn } (scene numbers)
@@ -741,28 +741,6 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   }
 
   // :compass: a walk: a thick orange line along it, an arrow at its end; the points it can't reach, red rings
-  const walkLine = new THREE.Group();
-  walkLine.userData.overlay = true;
-  world.add(walkLine);
-  function drawWalk(points, bad = []) {
-    for (const o of [...walkLine.children]) { walkLine.remove(o); o.geometry.dispose(); o.material.dispose(); }
-    if (points?.length >= 2) {
-      const curve = new THREE.CatmullRomCurve3(points.map(([x, z, y = 0]) => new THREE.Vector3(x, y + 0.12, z)), false, "catmullrom", 0);
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, points.length * 6, 0.05, 6), new THREE.MeshBasicMaterial({ color: "#F08A00", depthTest: false, transparent: true, opacity: 0.9 }));
-      tube.renderOrder = 13;
-      walkLine.add(tube);
-      const [x, z, y = 0] = points.at(-1), end = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), new THREE.MeshBasicMaterial({ color: "#F08A00", depthTest: false }));
-      end.position.set(x, y + 0.12, z);
-      end.renderOrder = 13;
-      walkLine.add(end);
-    }
-    for (const [x, z, y = 0] of bad) {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: RED, depthTest: false, transparent: true }));
-      ring.position.set(x, y + 0.1, z);
-      ring.renderOrder = 13;
-      walkLine.add(ring);
-    }
-  }
   // a picked terrace, pool or bed: a handle on each corner of its outline
   function drawOutlinePoints() {
     const t = current.json[{ terrace: "terraces", pool: "pools", bed: "beds" }[sel.kind]]?.[sel.i];
@@ -871,7 +849,20 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   });
   nav.addEventListener("pointerleave", () => { navHover = null; });
 
-  // ── overlays: the walking network (navy), the spots (green arrows), the places (yellow); spots and places can be picked ──
+  /** What a plugin's viewport entry gets (docs/plugins.md: viewport): to draw over the view, its things picked by
+   *  userData.pick; where its handle goes. */
+  function viewApi() {
+    return {
+      THREE, data: current?.data, scene: current?.json, mode, picked: sel,
+      add: (o) => overlay.add(o),
+      /** a kind of overlay shown (the view's eye menu: paths, spots, places…; their workspace's mode: all) */
+      shows: (k) => mode !== "lights" && mode !== "cameras" && (show[k] || mode === "paths"),
+      hidden: (kind, name) => hiddenKeys.includes(`${kind}:${name}`),
+      onFloor: (y = 0) => onShownFloor(y),
+      placer, colors: { NAVY, GREEN, YELLOW, RED },
+    };
+  }
+  // ── overlays: the routes, and what plugins draw over the view (the walking network, spots, places); picked by userData.pick ──
   const flat = (color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 });
   function drawOverlay() {
     for (const o of [...overlay.children]) { overlay.remove(o); o.traverse((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
@@ -886,9 +877,6 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       l.renderOrder = 5;
       overlay.add(l);
     };
-    if (on("paths") && on("spots")) {   // each spot to its walking point: dotted
-      for (const s of Object.values(data.spots)) { const n = data.nodes[s.node]; if (n && onShownFloor(s.y || 0)) dashed([[n[0], n[1], n[2] ?? 0], [s.x, s.z, s.y || 0]], GREEN, Y, 0.03); }
-    }
     if (mode === "paths") {   // every route, as it's walked (the picked one also gets its steps' dots)
       const routes = [...["steps", "steps2", "solo"].map((k) => [k, current.json[k], ROUTE_COLORS[k]]), ...(current.json.locals || []).map((l) => ["local", l.steps, ROUTE_COLORS.local])];
       routes.forEach(([, list], n) => {
@@ -901,78 +889,11 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
         if (pts.length > 1) dashed([...pts, pts[0]], routes[n][2], Y + 0.02 + n * 0.004, 0.1);
       });
     }
-    if (on("paths")) {
-      for (const [a, b, meta] of data.edges) {
-        const A = data.nodes[a], B = data.nodes[b];
-        if (A && B && !onShownFloor(A[2] ?? 0) && !onShownFloor(B[2] ?? 0)) continue;   // (:building: another floor's: a stair down from here still shows)
-        if (!A || !B) continue;
-        const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(A[0], Y + (A[2] ?? 0), A[1]), new THREE.Vector3(B[0], Y + (B[2] ?? 0), B[1])]);   // (at their heights: :building: a floor, a stair)
-        const color = meta?.crossing ? YELLOW : meta?.use?.includes("drive") ? RED : meta?.use && !meta.use.includes("walk") ? GREEN : NAVY;   // (:road: who uses it)
-        const picked = sel?.kind === "link" && ((sel.a === a && sel.b === b) || (sel.a === b && sel.b === a));
-        const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: picked ? YELLOW : color, depthTest: false }));
-        l.renderOrder = picked ? 7 : 5;
-        if (mode === "paths") l.userData.pick = { kind: "link", a, b };   // (:link: click it)
-        if (meta?.oneWay) {   // (one way: an arrow in its middle, from a to b)
-          const hA = A[2] ?? 0, hB = B[2] ?? 0, len = Math.hypot(B[0] - A[0], B[1] - A[1]);
-          const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 10), flat(color));
-          tip.position.set((A[0] + B[0]) / 2, Y + (hA + hB) / 2 + 0.02, (A[1] + B[1]) / 2);
-          tip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(B[0] - A[0], hB - hA, B[1] - A[1]).normalize());
-          tip.renderOrder = 6;
-          tip.material.depthTest = false;
-          if (len > 0.3) overlay.add(tip);
-        }
-        overlay.add(l);
-      }
-      for (const [name, [x, z, h = 0]] of Object.entries(data.nodes)) {
-        if (!onShownFloor(h)) continue;
-        if (off(data.placeNodes?.includes(name) ? "place" : "node", name)) continue;
-        const m = new THREE.Mesh(new THREE.CircleGeometry(0.07, 16), flat(NAVY));
-        m.rotation.x = -Math.PI / 2; m.position.set(x, Y + h, z); m.renderOrder = 6;
-        m.userData.pick = data.placeNodes?.includes(name) ? { kind: "place", name } : { kind: "node", name };
-        overlay.add(m);
-      }
-    }
-    if (on("spots")) {
-      for (const [name, s] of Object.entries(data.spots)) {
-        if (!onShownFloor(s.y || 0)) continue;   // (:building: another floor's)
-        if (off("spot", name)) continue;
-        const m = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 3), flat(GREEN));
-        m.rotation.set(Math.PI / 2, 0, 0);
-        m.renderOrder = 6;
-        m.userData.pick = { kind: "spot", name };
-        const holder = new THREE.Group();
-        holder.position.set(s.x, (s.y || 0) + Y + 0.01, s.z);
-        holder.rotation.y = s.rot || 0;
-        holder.add(m);
-        overlay.add(holder);
-      }
-    }
-    if (on("places")) {
-      // (each point by who has it: the same name can be on several things)
-      const owners = [[null, current.json.places || {}], ...(current.json.layout || []).map((it, i) => [i, it.places || {}])];
-      for (const [owner, places] of owners) for (const [name, v] of Object.entries(places)) {
-        if (off("place", name)) continue;
-        const pts = v?.points?.length ? v.points.map((_, k) => ({ k, ...placePoint({ name, owner, k }) })) : [{ ...data.places[name], k: undefined }];
-        for (const q of pts) {
-          const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), flat(YELLOW));
-          m.position.set(q.x, q.y, q.z); m.renderOrder = 6;
-          m.userData.pick = q.k === undefined ? { kind: "place", name } : { kind: "place", name, owner, k: q.k };
-          overlay.add(m);
-        }
-      }
-    }
+    // the plugins' (:footprints: the walking network, the spots, the places: packages/walking/editor/view.js)
+    const V = viewApi();
+    for (const x of slotEntries("viewport")) x.entry.draw?.(V);
   }
 
-  /** Where a place's point is, in the scene's numbers ({ name, owner, k }: owner = a layout index or null). */
-  function placePoint({ name, owner, k }) {
-    const it = owner === null || owner === undefined ? null : current.json.layout?.[owner];
-    const v = (it ? it.places : current.json.places)?.[name]?.points?.[k];
-    if (v === undefined) return null;
-    const P = it ? placer(it) : { lift: 0, at: (x, z) => [x, z] };
-    const at = Array.isArray(v) ? v : v.at || [0, 0];
-    const [x, z] = P.at(at[0], at[at.length - 1]);
-    return { x, y: (at.length === 3 ? at[1] : 0) + P.lift, z };
-  }
 
   // ── a route: its steps in order, back to the first (it loops) ──
   // where a step is: [x, z, y, face] (a stay: at its spot)
@@ -1248,7 +1169,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   };
   let drawAt = null;   // (where the drawing tool is: its length is written there)
   renderer.domElement.addEventListener("pointermove", (e) => {
-    if (!tool || tool === "door" || tool === "window" || tool === "arch" || tool === "link") return;
+    if (!tool || tool === "door" || tool === "window" || tool === "arch" || toolEntry(tool)?.pick) return;
     const p = tool === "sculpt" ? floorPoint(e, false) : floorPoint(e);
     if (p) { drawPreview(p); drawAt = p; }
     if (stroke && p) dab(p[0], p[1]);
@@ -1433,6 +1354,16 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       mover.attach(handle, { move: true, lift: false, turn: true });
       return;
     }
+    const VE = viewEntryFor(sel.kind);
+    if (VE?.handle) {   // (a plugin's thing drawn over the view: where its handle is: :footprints: a spot, a point…)
+      const h = VE.handle(sel, viewApi());
+      if (!h) return;
+      handle.position.set(...h.at);
+      handle.rotation.set(0, h.turn || 0, 0);
+      handle.visible = true;
+      if (h.move !== false) mover.attach(handle, { move: true, lift: h.lift !== false, turn: !!h.turnable });
+      return;
+    }
     if (sel.kind === "camera" || sel.kind === "sun" || sel.kind === "light") {
       const p = stagePoint(sel);
       if (!p) return;
@@ -1440,34 +1371,6 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       handle.rotation.set(0, 0, 0);
       handle.visible = true;
       mover.attach(handle, { move: true, lift: true, turn: false });
-      return;
-    }
-    if (sel.kind === "node") {
-      const n = current.data.nodes[sel.name];
-      if (!n) return;
-      handle.position.set(n[0], n[2] ?? 0, n[1]);   // (where it is: :building: on its floor, up a stair)
-      handle.rotation.set(0, 0, 0);
-      handle.visible = true;
-      mover.attach(handle, { move: true, lift: true, turn: false });
-      return;
-    }
-    if (sel.kind === "place" && sel.k !== undefined) {
-      const q = placePoint(sel);
-      if (!q) return;
-      handle.position.set(q.x, q.y, q.z);
-      handle.rotation.set(0, 0, 0);
-      handle.visible = true;
-      mover.attach(handle, { move: true, lift: true, turn: false });
-      return;
-    }
-    if (sel.kind === "place" || sel.kind === "spot") {
-      const p = sel.kind === "place" ? current.data.places[sel.name] : current.data.spots[sel.name];
-      if (!p) return;
-      handle.position.set(p.x, p.y || 0, p.z);
-      handle.rotation.set(0, p.turn ?? p.rot ?? 0, 0);
-      handle.visible = true;
-      // (a place made of several points: its points are picked one by one)
-      if (!(sel.kind === "place" && p.points.length)) mover.attach(handle, { move: true, lift: true, turn: true });
       return;
     }
     drawMarks();
@@ -1624,7 +1527,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       return onOpening?.(i, tool, ((p.x - w.a[0]) * (w.b[0] - w.a[0]) + (p.z - w.a[1]) * (w.b[1] - w.a[1])) / len);
     }
     if (tool === "sculpt") return;   // (its strokes: above)
-    if (tool && tool !== "link") { const p = floorPoint(e); if (p) onDraw?.(p); return; }   // (drawing: before the gizmo has a say)
+    if (tool && !toolEntry(tool)?.pick) { const p = floorPoint(e); if (p) onDraw?.(p); return; }   // (drawing: before the gizmo has a say)
     if (mover.busy()) return;
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -2123,7 +2026,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (!env.drawsBackground) applyLit();
       grid.visible = show.grid; current?.showRoofs?.(show.roofs !== false); applyLayers(); drawOverlay(); drawLabels(); },
     /** :compass: A walk to show: its points ([x, z, y]), ok (found: orange; else nothing), or null: none. */
-    setWalk(points, bad = []) { drawWalk(points, bad); },
+    /** what the plugins draw over the view, drawn again (their own state changed: the editor api's redraw) */
+    redraw() { drawOverlay(); select(sel); },
     /** Placing: true (on what is clicked), "floor" (on the floor, through what stands there), or false. */
     setPlacing(on) { placing = on; renderer.domElement.style.cursor = on ? "crosshair" : ""; },
     /** Run the scene (locals, what moves on its own), or hold it still (show() it again for its first pose). from: its time now (seek's). */

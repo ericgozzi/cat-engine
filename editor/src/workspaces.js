@@ -10,7 +10,6 @@ export const WORKSPACES = reactive({   // (reactive: a plugin's workspaces join 
     { id: "layout", label: "Layout", icon: "armchair", tip: "What's in the scene: place, move and change things (the library: the inspector's Library key)", set: { mode: "things", bottom: "library", look: false } },
     { id: "plan", label: "Plan", icon: "landmark", tip: "Its architecture: walls, rooms, doors, windows, floors, stairs, roofs, roads", set: { mode: "walls", look: false } },
     { id: "ground", label: "Ground", icon: "mountain", tip: "The ground: its shape or an outline you draw, its size, painted areas, hills and dips", set: { mode: "ground", look: false } },
-    { id: "paths", label: "Paths", icon: "footprints", tip: "Where people walk and stay: the walking network, the spots, the places, the routes", set: { mode: "paths", look: false } },
     { id: "lights", label: "Lights", icon: "lightbulb", tip: "Only the lights: the sun, the sky, its own lights and the lamps; see it at night", set: { mode: "lights", look: false } },
     { id: "cameras", label: "Cameras", icon: "camera", tip: "Only the cameras: where each one stands, where it points, its type and zoom", set: { mode: "cameras", look: false } },
     { id: "animate", label: "Animate", icon: "film", tip: "The timeline under the view: keys, cameras' cuts, what moves when", set: { mode: "things", bottom: "timeline", look: false } },

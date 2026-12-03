@@ -7,14 +7,15 @@
 // on the screen: how much round it (Fit: it and its neighbours; 2, 5, 10, 20 m). Under it the nudge keys (Nudge.vue, without its screen): by
 // steps, up and down, a spot turned. One drag, one undo step. Its corner key opens it big (NetworkMap.vue).
 import { ref, computed } from "vue";
-import { state, select } from "../store.js";
-import * as A from "../actions.js";
-import { resolveScene } from "@engine/index.js";
+import { useEditor } from "@cat-engine/editor-api";
+import * as A from "./actions.js";
+import { ui } from "./ui.js";
 import { sender, drag } from "catuix";
 import { Nudge } from "catuix";
+const ed = useEditor();
 
 const props = defineProps({ sel: { type: Object, required: true } });
-const data = computed(() => (state.version, resolveScene(state.scene)));
+const data = computed(() => (ed.version, ed.resolve(ed.scene)));
 const r3 = (v) => Math.round(v * 1000) / 1000;
 // a placed thing's own numbers → the scene's (the reverse of actions.js toItem)
 const fromItem = (it, x, y, z) => { const t = it.turn || 0, c = Math.cos(t), s = Math.sin(t); return { x: it.x + x * c + z * s, y: (it.y || 0) + y, z: it.z - x * s + z * c }; };
@@ -27,8 +28,8 @@ const picked = computed(() => {
   if (s.kind === "spot") { const p = d.spots[s.name]; return p && { kind: "spot", name: s.name, x: p.x, z: p.z, y: p.y || 0, turn: Math.round(((p.rot || 0) * 180) / Math.PI), label: s.name }; }
   if (s.kind === "place") {
     if (s.k !== undefined) {
-      const it = s.owner === null || s.owner === undefined ? null : state.scene.layout[s.owner];
-      const raw = (it ? it.places : state.scene.places)?.[s.name]?.points?.[s.k];
+      const it = s.owner === null || s.owner === undefined ? null : ed.scene.layout[s.owner];
+      const raw = (it ? it.places : ed.scene.places)?.[s.name]?.points?.[s.k];
       if (raw === undefined) return null;
       const [x, y, z] = rawPoint(raw), w = it ? fromItem(it, x, y, z) : { x, y, z };
       return { kind: "point", name: s.name, ...w, label: `${s.name} · ${s.k + 1}` };
@@ -88,7 +89,7 @@ const isMe = (kind, name) => {
   if (kind === "node") return (s.kind === "node" || (s.kind === "place" && s.k === undefined)) && s.name === name;
   return s.kind === kind && s.name === name && s.k === undefined;
 };
-const links = computed(() => (pickedNode.value ? (state.scene.paths?.edges || []).filter((e) => e.includes(pickedNode.value)).length : null));
+const links = computed(() => (pickedNode.value ? (ed.scene.paths?.edges || []).filter((e) => e.includes(pickedNode.value)).length : null));
 
 // clicks and drags on the map
 const svg = ref(null);
@@ -105,11 +106,11 @@ function grabMe(e) {
 }
 function clickNode(name, e) {
   if (e.shiftKey && pickedNode.value && name !== pickedNode.value) {
-    const on = (state.scene.paths?.edges || []).some(([a, b]) => (a === name && b === pickedNode.value) || (b === name && a === pickedNode.value));
+    const on = (ed.scene.paths?.edges || []).some(([a, b]) => (a === name && b === pickedNode.value) || (b === name && a === pickedNode.value));
     if (on) A.unlinkNodes(pickedNode.value, name); else A.linkNodes(pickedNode.value, name);
     return;
   }
-  select({ kind: data.value.placeNodes?.includes(name) ? "place" : "node", name });
+  ed.select({ kind: data.value.placeNodes?.includes(name) ? "place" : "node", name });
 }
 const KIND_LABEL = { node: "WALKING POINT", spot: "SPOT", place: "PLACE", point: "POINT" };
 </script>
@@ -127,7 +128,7 @@ const KIND_LABEL = { node: "WALKING POINT", spot: "SPOT", place: "PLACE", point:
           <path v-if="l.oneWay" :transform="`translate(${l.mx} ${l.my}) rotate(${l.ang})`" d="M-4 -4 L3 0 L-4 4" fill="none" :stroke="l.lit ? '#5ED4E8' : '#8A8A90'" stroke-width="1.4" />
         </g>
         <!-- spots: from their walking point -->
-        <g v-for="p in spots" :key="`s${p.name}`" class="mk" @click="select({ kind: 'spot', name: p.name })">
+        <g v-for="p in spots" :key="`s${p.name}`" class="mk" @click="ed.select({ kind: 'spot', name: p.name })">
           <line v-if="p.from" :x1="p.from[0]" :y1="p.from[1]" :x2="sx(p.x)" :y2="sz(p.z)" stroke="#FF5C85" stroke-width=".8" stroke-dasharray="2 3" opacity=".6" />
           <g :transform="`translate(${sx(p.x)} ${sz(p.z)}) rotate(${-p.rot})`">
             <rect x="-6" y="-6" width="12" height="12" rx="2" :fill="isMe('spot', p.name) ? 'rgba(255,122,69,.2)' : '#000'" :stroke="isMe('spot', p.name) ? '#FF7A45' : '#FF5C85'" stroke-width="1.4" />
@@ -135,7 +136,7 @@ const KIND_LABEL = { node: "WALKING POINT", spot: "SPOT", place: "PLACE", point:
           </g>
         </g>
         <!-- places and their points -->
-        <g v-for="p in places" :key="`p${p.key}`" class="mk" @click="select({ kind: 'place', name: p.name })">
+        <g v-for="p in places" :key="`p${p.key}`" class="mk" @click="ed.select({ kind: 'place', name: p.name })">
           <path v-if="p.point" :transform="`translate(${sx(p.x)} ${sz(p.z)})`" d="M0 -4 L4 0 L0 4 L-4 0 Z" fill="#000" stroke="#FFD23F" stroke-width="1.2" />
           <g v-else :transform="`translate(${sx(p.x)} ${sz(p.z)})`"><path d="M0 0 L-4 -7 A4.5 4.5 0 1 1 4 -7 Z" :fill="isMe('place', p.name) ? '#FF7A45' : '#FFD23F'" /><circle cy="-8.5" r="1.6" fill="#000" /></g>
         </g>
@@ -154,7 +155,7 @@ const KIND_LABEL = { node: "WALKING POINT", spot: "SPOT", place: "PLACE", point:
       </svg>
       <span class="ro tl">{{ KIND_LABEL[picked.kind] }} · {{ picked.label.toUpperCase() }}</span>
       <span class="ro bl">X {{ r3(picked.x) }} · Z {{ r3(picked.z) }}{{ picked.y ? ` · UP ${r3(picked.y)}` : "" }}{{ links !== null ? ` · ${links} LINK${links === 1 ? "" : "S"}` : "" }}</span>
-      <button class="big" title="Open the map big: link, unlink, which way, from where, new points" aria-label="Open the map big" @click="state.netMap = true"><Icon name="maximize-2" :size="12" /></button>
+      <button class="big" title="Open the map big: link, unlink, which way, from where, new points" aria-label="Open the map big" @click="ui.netMap = true"><Icon name="maximize-2" :size="12" /></button>
       <span class="zoom" role="group" aria-label="How much of the map">
         <button v-for="(z, k) in ZOOMS" :key="z" :class="{ on: zoom === k }" :aria-pressed="zoom === k" :title="z === 'fit' ? 'It and its neighbours' : `${z} m round it`" @click="zoom = k">{{ z === "fit" ? "FIT" : z }}</button>
       </span>

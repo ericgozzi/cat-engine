@@ -12,20 +12,17 @@ import { state, select, isCast, open, tlOf } from "../store.js";
 import { isShown } from "../panels.js";
 import { ANIMALS, TOPS, PANTS, HATS, ACCS, TOP_COLORS, PANTS_COLORS, animalOf, normalizeLook, CHARACTER_LIST } from "@engine/index.js";
 import * as A from "../actions.js";
-import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, paramsDef, paramsOf, validateScene, resolveScene, animationsOf, defaultAnimation, animationLength, STILL } from "@engine/index.js";
+import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST, paramsDef, paramsOf, validateScene, animationsOf, defaultAnimation, animationLength, STILL } from "@engine/index.js";
 import PlanProps from "./PlanProps.vue";
 import AssetBrowser from "./AssetBrowser.vue";
 import SkyPanel from "./SkyPanel.vue";
 import { Nudge } from "catuix";
 import ShapeScope from "./ShapeScope.vue";
-import PathScope from "./PathScope.vue";
 import RenderPanel from "./RenderPanel.vue";
 import ArchProps from "./ArchProps.vue";
-import LinkProps from "./LinkProps.vue";
 import StageProps from "./StageProps.vue";
 import GroundProps from "./GroundProps.vue";
 import RouteProps from "./RouteProps.vue";
-import NodeProps from "./NodeProps.vue";
 import MeshProps from "./MeshProps.vue";
 import TimelineProps from "./TimelineProps.vue";
 import MaterialProps from "./MaterialProps.vue";
@@ -181,51 +178,8 @@ const setAt = (k, e) => {
   A.setLocal(i(), { at });
 };
 
-// a spot or a place: where it is now (the scene's numbers), and who has it
 // what doesn't add up in the scene (engine/scene/data.js validateScene: the dev server checks the same on save)
 const problems = computed(() => (state.scene ? validateScene(state.scene, { assetIds: new Set(LIBRARY.map((a) => a.id)), characterIds: new Set(CHARACTER_LIST.map((c) => c.id)) }) : []));
-const spotOrPlace = computed(() => (sel.value?.kind === "spot" || sel.value?.kind === "place" ? sel.value : null));
-const resolved = computed(() => {
-  if (!spotOrPlace.value) return null;
-  // (the same numbers the viewport has: the file's, gathered)
-  const s = spotOrPlace.value, key = s.kind === "place" ? "places" : "spots";
-  const it = s.owner !== undefined ? (s.owner === null ? null : state.scene.layout[s.owner]) : (state.scene.layout || []).find((x) => x[key]?.[s.name] !== undefined);
-  const raw = it ? it[key]?.[s.name] : s.kind === "place" ? state.scene.places?.[s.name] : state.scene.spots?.[s.name];
-  return { on: it?.name || null, raw };
-});
-// who it's on (a layout index, "" the scene's own), and onto another one
-const markOn = (s) => { const it = A.ownerOf(s.kind, s.name)?.item; return it === null || it === undefined ? "" : it; };
-const setOn = (s, e) => { const v = e.target.value; A.setMarkOwner(s.kind, s.name, v === "" ? null : Number(v)); e.target.value = markOn(s); };
-// a place made of several points: every thing that has some (the same name adds up), and their points
-const pointOwners = computed(() => {
-  const s = spotOrPlace.value;
-  if (s?.kind !== "place") return [];
-  const out = [];
-  if (state.scene.places?.[s.name]?.points) out.push({ owner: null, label: "the scene's own", pts: state.scene.places[s.name].points });
-  (state.scene.layout || []).forEach((it, i) => { if (it.places?.[s.name]?.points) out.push({ owner: i, label: `on ${it.name || it.asset}`, pts: it.places[s.name].points }); });
-  return out;
-});
-const ptText = (v) => { const a = Array.isArray(v) ? v : v.at || []; return a.join(", ") + (Array.isArray(v) ? "" : ` +${Object.keys(v).filter((k) => k !== "at").join(", ")}`); };
-const nodes = computed(() => (state.scene ? A.nodeNames().sort() : []));
-// the walking network, for a spot's node and a place's links: its points, and the places that can be one
-const data = computed(() => (state.scene ? resolveScene(state.scene) : null));
-const walkable = computed(() => (data.value ? [...new Set([...Object.keys(data.value.nodes), ...Object.entries(data.value.places).filter(([, p]) => !p.points.length).map(([k]) => k)])].sort() : []));
-const isPlace = (n) => !!data.value?.places[n] && !state.scene.paths?.nodes?.[n];
-// a place: is it a point of the walking network (linked to some), and to which
-const placeLinks = computed(() => {
-  const s = spotOrPlace.value;
-  if (s?.kind !== "place" || pointOwners.value.length) return null;
-  return (state.scene.paths?.edges || []).filter((e) => e.includes(s.name)).map(([a, b]) => (a === s.name ? b : a));
-});
-const linkPlace = (e) => { const to = e.target.value; e.target.value = ""; if (to) A.linkNodes(spotOrPlace.value.name, to); };
-// a spot: the routes' steps that stay there ({ key, j, label })
-const usedBy = computed(() => {
-  const s = spotOrPlace.value;
-  if (s?.kind !== "spot") return [];
-  const keys = [...Object.keys(A.CAST_ROUTES), ...(state.scene.locals || []).map((_, k) => `local:${k}`)];
-  return keys.flatMap((key) => (A.routeOf(state.scene, key) || []).map((st, j) => ({ key, j, st })).filter(({ st }) => st.spot === s.name)
-    .map(({ key, j }) => ({ key, j, label: `${key.startsWith("local:") ? state.scene.locals[Number(key.slice(6))].name || `local ${Number(key.slice(6)) + 1}` : key} ${j + 1}` })));
-});
 // its sections fold: a click on a bar (folds.js; kept in this browser)
 const bodyEl = ref(null);
 let unfold = null;
@@ -457,82 +411,10 @@ onBeforeUnmount(() => unfold?.());
     <!-- a route (the cast's, a local's) -->
     <RouteProps v-else-if="sel?.kind === 'route'" />
 
-    <!-- a walking point -->
-    <NodeProps v-else-if="sel?.kind === 'node'" />
-
     <!-- a wall or a room (walls mode) -->
     <PlanProps v-else-if="['wall', 'room', 'roof', 'slab'].includes(sel?.kind)" />
     <ArchProps v-else-if="['column', 'beam', 'terrace', 'pool', 'bed'].includes(sel?.kind)" />
-    <LinkProps v-else-if="sel?.kind === 'link'" />
     <StageProps v-else-if="['camera', 'sun', 'light'].includes(sel?.kind)" />
-
-    <!-- a spot or a place -->
-    <template v-else-if="spotOrPlace">
-      <h2><Icon :name="spotOrPlace.kind === 'spot' ? 'armchair' : 'map-pin'" /> {{ spotOrPlace.name }}</h2>
-      <p class="hint pad">{{ resolved?.on ? `On ${resolved.on}: it moves and turns with it.` : `The scene's own ${spotOrPlace.kind}.` }}
-        {{ spotOrPlace.kind === "spot" ? "Where someone goes to sit, stand or sleep." : "The app puts something here, by this name." }}</p>
-      <PathScope :sel="spotOrPlace" />
-      <div v-if="spotOrPlace.k === undefined && !pointOwners.length || pointOwners.length === 1" class="grid">
-        <label>On</label>
-        <select :value="markOn(spotOrPlace)" title="On a placed thing it moves and turns with it (Ctrl P / Alt P); it stays where it is" @change="setOn(spotOrPlace, $event)">
-          <option value="">(the scene's own)</option>
-          <option v-for="(it, j) in state.scene.layout || []" :key="j" :value="j">{{ it.name || it.asset }}</option>
-        </select>
-      </div>
-      <template v-if="spotOrPlace.kind === 'spot' && resolved?.raw">
-        <div class="grid">
-          <label>Name</label><input type="text" :value="spotOrPlace.name" title="the app and the steps find it by it" @change="A.renameSpot(spotOrPlace.name, $event.target.value.trim())">
-          <label>Pose</label>
-          <select :value="resolved.raw.pose || 'stand'" @change="A.setSpot(spotOrPlace.name, { pose: $event.target.value })">
-            <option v-for="p in POSES" :key="p">{{ p }}</option>
-          </select>
-          <label>From</label>
-          <span class="inline">
-            <select :value="resolved.raw.node || ''" title="the walking point people come to it from (and leave to)" @change="A.setSpot(spotOrPlace.name, { node: $event.target.value })">
-              <option value="">(none: not on the walking network)</option>
-              <option v-for="n in walkable" :key="n" :value="n"><Icon :name="isPlace(n) ? 'map-pin' : 'dot'" /> {{ n }}</option>
-            </select>
-            <button v-if="resolved.raw.node" class="btn small" title="Pick that walking point" @click="select({ kind: isPlace(resolved.raw.node) ? 'place' : 'node', name: resolved.raw.node })"><Icon name="corner-left-up" /></button>
-          </span>
-          <template v-if="resolved.raw.act"><label>Does</label><code>{{ resolved.raw.act }}</code></template>
-          <template v-if="usedBy.length">
-            <label>Steps</label>
-            <span class="inline"><button v-for="u in usedBy" :key="u.label" class="btn small" title="Pick that step" @click="select({ kind: 'route', key: u.key, j: u.j })"><Icon name="pause" /> {{ u.label }}</button></span>
-          </template>
-        </div>
-        <p v-if="!resolved.raw.node" class="hint pad"><Icon name="warning" /> Not on the walking network: nobody walks here from another spot (only by a go step of their own). Give it a walking point.</p>
-      </template>
-      <!-- a place: it can be a point of the walking network too -->
-      <template v-if="placeLinks">
-        <h2>Walking · {{ placeLinks.length ? `linked to ${placeLinks.length}` : "not a walking point" }}</h2>
-        <div v-for="n in placeLinks" :key="n" class="link-row">
-          <button class="name" @click="select({ kind: isPlace(n) ? 'place' : 'node', name: n })"><Icon :name="isPlace(n) ? 'map-pin' : 'dot'" /> {{ n }}</button>
-          <button class="x" title="Unlink" @click="A.unlinkNodes(spotOrPlace.name, n)"><Icon name="x" /></button>
-        </div>
-        <div class="pad row2">
-          <button class="btn small" :class="{ on: state.linking }" title="Then click a walking point (or another place) in the view: people can walk between them" @click="state.linking = spotOrPlace.name"><Icon name="link" /> Link: click one</button>
-          <select @change="linkPlace">
-            <option value="">or pick it…</option>
-            <option v-for="n in walkable.filter((x) => x !== spotOrPlace.name && !placeLinks.includes(x))" :key="n" :value="n"><Icon :name="isPlace(n) ? 'map-pin' : 'dot'" /> {{ n }}</option>
-          </select>
-        </div>
-      </template>
-      <template v-if="pointOwners.length">
-        <h2>Points · {{ pointOwners.reduce((n, o) => n + o.pts.length, 0) }}</h2>
-        <template v-for="o in pointOwners" :key="o.owner ?? 'own'">
-          <div class="room">{{ o.label }}</div>
-          <div v-for="(v, k) in o.pts" :key="k" class="pt" :class="{ on: spotOrPlace.owner === o.owner && spotOrPlace.k === k }" @click="select({ kind: 'place', name: spotOrPlace.name, owner: o.owner, k })">
-            <b>{{ k + 1 }}</b> <span>{{ ptText(v) }}</span>
-            <button title="Another one like it, after it" @click.stop="A.addPlacePoint(spotOrPlace.name, o.owner, k)"><Icon name="plus" /></button>
-            <button title="Take it out (Del)" @click.stop="A.removePlacePoint(spotOrPlace.name, o.owner, k)"><Icon name="x" /></button>
-          </div>
-        </template>
-        <p class="hint pad">Click a point here, on the map or in the view (Places on).{{ pointOwners.some((o) => o.owner !== null) ? " On a thing, its numbers stay the thing's own." : "" }}</p>
-      </template>
-      <div class="actions">
-        <button class="btn danger" :title="`Delete this ${spotOrPlace.kind} (Del)`" @click="spotOrPlace.kind === 'spot' ? A.removeSpot(spotOrPlace.name) : A.removePlace(spotOrPlace.name)"><Icon name="trash" /></button>
-      </div>
-    </template>
 
     <!-- the timeline's track, clip or key -->
     <TimelineProps v-else-if="['track', 'clip', 'tkey', 'marker'].includes(sel?.kind)" />
