@@ -83,3 +83,17 @@ test("walls and stairs go up to a floor: the one above, the one they say, or the
   assert.ok(Math.abs(top - 0) < 0.01, `cellar wall top ${top}`);   // (-2.9 + 2.9: it meets the ground floor)
   s.dispose();
 });
+
+test("a wall up to the floor above stops under its slab, where that floor is over it (not through it)", () => {
+  const two = {
+    format: 1, id: "underFloorTest",
+    levels: [{ id: "ground", y: 0 }, { id: "up", y: 2.8 }],
+    rooms: { hall: { rect: [0, 0, 4, 3], floor: "#D8B48A" }, bed: { rect: [0, 0, 4, 3], floor: "#D8B48A", level: "up" } },
+    walls: [{ a: [0, 0], b: [4, 0], kind: "ext" }, { a: [8, 0], b: [10, 0], kind: "ext" }],
+  };
+  const s = E.loadScene(two);
+  const walls = s.root.children.filter((o) => o.userData.wall !== undefined);
+  const top = (g) => new THREE.Box3().setFromObject(g).max.y - g.position.y;
+  assert.ok(Math.abs(top(walls[0]) - (2.8 - 0.32)) < 0.02, `under the bedroom ${top(walls[0])}`);   // (the slab's underside)
+  assert.ok(Math.abs(top(walls[1]) - 2.8) < 0.02, `nothing over it ${top(walls[1])}`);   // (no floor there: up to the level)
+});

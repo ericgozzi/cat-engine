@@ -10,7 +10,7 @@ import { box, mat, floorTexture, FLOOR_PATTERNS } from "../core/kit.js";
 import { ClippingGroup } from "../core/renderer.js";
 import { findMaterial, standardMaterial, needsUVs, metreUVs } from "../core/materials.js";
 import { LID_LAYER } from "./lighting.js";
-import { levelOf, levelsOf, floorHeight, wallHeight, wallJoins, wallThickness, roomPoints, insidePolygon, fitRoomToWalls } from "./data.js";
+import { levelOf, levelsOf, floorHeight, wallHeight, wallJoins, wallThickness, roomPoints, insidePolygon, fitRoomToWalls, floorOutlines } from "./data.js";
 import { pluginList, usesPlugin } from "../core/plugins.js";
 import { buildRoof, roofGeometry, roofLevel } from "./roofs.js";
 
@@ -116,6 +116,8 @@ function unseen(o) {
 
 /** How a wall is shown (w.show, wallStyle.show): see buildRooms. */
 export const WALL_SHOWS = ["auto", "full", "cutaway", "cut"];
+// a floor's slab: its top 2 cm under the floor's y, 30 cm thick: its underside this far under it
+const SLAB_UNDER = 0.32;
 export const WALL_STYLE = { color: "#F3EEE6", cap: "#4A4440", extH: 2.6, intH: 1.15, rimH: 0.28, doorH: 2.1, slab: "#D2C6B6" };
 
 /** Build the interior in root (scene metres). rooms: resolveScene's. → { floors: { id: { mat, glow } }, catcher, glass, faceCamera(dir, dt) } */
@@ -215,6 +217,15 @@ export function buildRooms(root, json, rooms, center, reuse = null) {
     if (own?.color) return mat(own.color);
     return wallM || mat(S.color);
   };
+  // (a wall that goes up to a floor stops under it, at its slab's underside, where that floor is over it: else its
+  // top would come through the floor above, seen from up there)
+  const floorAt = (y) => levelsOf(json).find((l) => Math.abs((l.y ?? 0) - y) < 0.05 && (l.y ?? 0) > 0.01) || null;
+  const outlinesAt = {}, coveredAt = (lvl, x, z) => (outlinesAt[lvl.id] ??= floorOutlines(json, lvl.id)).some((o) => insidePolygon(o, x, z));
+  const underFloor = (w, y0, H) => {
+    const above = floorAt(y0 + H);
+    if (!above || !coveredAt(above, (w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2)) return H;
+    return Math.max(0.3, (above.y ?? 0) - SLAB_UNDER - y0);
+  };
   const ceilings = new THREE.Group();
   ceilings.name = "ceilings";
   ceilings.visible = false;   // (only with the walls up: showWalls("up"))
@@ -222,7 +233,7 @@ export function buildRooms(root, json, rooms, center, reuse = null) {
   (json.walls || []).forEach((w, index) => {
     const a = new THREE.Vector2(...w.a), b = new THREE.Vector2(...w.b);
     const len = a.distanceTo(b), dir = b.clone().sub(a).normalize();
-    const ext = w.kind === "ext", t = wallThickness(w), L = lv(w.level), H = wallHeight(json, w);   // (its own, up to a floor, or its floor's)
+    const ext = w.kind === "ext", t = wallThickness(w), L = lv(w.level), H = underFloor(w, L.y, wallHeight(json, w));   // (its own, up to a floor, or its floor's)
     // (where each side of it starts and ends, along it: past its ends, or short of them, where it meets the others)
     const J = joins[index], ends = { l0: -J.a.l, r0: -J.a.r, l1: len + J.b.l, r1: len + J.b.r };
     const show = WALL_SHOWS.includes(w.show) ? w.show : WALL_SHOWS.includes(S.show) ? S.show : "auto";
@@ -410,7 +421,8 @@ export function buildRooms(root, json, rooms, center, reuse = null) {
   // ceilings: a room's (true, or its colour), at its walls' top; seen with the walls up
   for (const { r, pts, level } of roomList) {
     if (!r.ceiling) continue;
-    const L = lv(level), c = new THREE.Mesh(slabOf(pts, L.y + L.extH, 0.03, wellsOf(L.y + L.extH)), mat(typeof r.ceiling === "string" ? r.ceiling : "#F7F5F0"));
+    const L = lv(level), top = L.y + L.extH - (floorAt(L.y + L.extH) ? SLAB_UNDER : 0);   // (under the floor above, if there's one)
+    const c = new THREE.Mesh(slabOf(pts, top, 0.03, wellsOf(L.y + L.extH)), mat(typeof r.ceiling === "string" ? r.ceiling : "#F7F5F0"));
     c.material.side = THREE.DoubleSide;
     c.receiveShadow = true;
     ceilings.add(tag(c, level));
