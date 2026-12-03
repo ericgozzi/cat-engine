@@ -29,7 +29,8 @@ app looks for new releases by itself and offers to update.
   editor. (`npm run build` in a project still makes its website from the npm package.)
 - **Versions it can tell apart.** A project made here records `engineVersion` in its `engine.config.json`; open one made
   with another version and the app says so (it still opens, and older scene files are brought up to date when saved).
-- **It keeps itself current.** Installed, it checks the GitHub releases and offers the new one.
+- **It keeps itself current.** Installed, it looks for a new release at start and every 4 hours, fetches it quietly
+  and asks to restart into it (Later: it's put in when you close the app). Help → Check for Updates… looks now.
 
 ### The menus
 
@@ -37,7 +38,7 @@ app looks for new releases by itself and offers to update.
 |---|---|
 | **File** | New Project… (Ctrl Shift N) · Open Project… (Ctrl Shift O) · Open Recent · New Window (Ctrl Shift W) · Start Screen · Reveal in Explorer |
 | **View** | Reload · Developer tools · Zoom · Full screen |
-| **Help** | Docs · Report a problem · which engine version it is |
+| **Help** | Docs · Report a problem · Check for Updates… (Restart to Update, once one is fetched) · the app's and the engine's version |
 
 ## Inside: the editor
 
@@ -78,16 +79,14 @@ npm start            # the app, on the engine as it is on your disk
 
 ### Build an installer
 
-1. Raise `version` in [package.json](package.json) (`0.1.0` → `0.2.0`). The installer is named after it, and installed
-   apps only update to a higher number.
-2. Build:
+1. Build:
 
    ```sh
    cd desktop
    npm run dist
    ```
 
-3. It's in `dist/`:
+2. It's in `dist/`:
    - `Cat-engine-Setup-<version>.exe`: the installer;
    - `win-unpacked/`: the app itself, unpacked, to run without installing.
 
@@ -97,17 +96,15 @@ it's meant for others.
 
 ### Release it
 
-```sh
-# version set in desktop/package.json first
-git tag v0.2.0
-git push --tags
-```
+**Every push to `main` is a release.** The GitHub Action [`.github/workflows/desktop.yml`](../.github/workflows/desktop.yml)
+runs the engine's tests, builds the installer on Windows and puts it on a release of its own, `v0.1.<run number>`;
+installed apps find it within 4 hours (or at their next start) and update. A push to another branch releases nothing;
+Actions → Desktop app → Run workflow makes one from any branch by hand.
 
-The tag starts the GitHub Action [`.github/workflows/desktop.yml`](../.github/workflows/desktop.yml): it builds the
-installer on Windows and puts it on that tag's release, and installed apps update from there.
+The version: the first two numbers of `version` in [package.json](package.json) (raise them for a bigger step:
+`0.1` → `0.2`), the run's number last, so each release is higher than the one before.
 
-`npm run release` does the same build and publish from your own computer; it needs a `GH_TOKEN` with access to the
-repository. Use `npm run dist` unless you mean to ship.
+The releases are on this repository, which is public: the installed apps read them without a login.
 
 ### How it's put together
 

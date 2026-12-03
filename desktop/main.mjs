@@ -194,7 +194,8 @@ function buildMenu() {
       { label: "Docs", click: () => shell.openExternal(DOCS) },
       { label: "Report a problem", click: () => shell.openExternal(ISSUES) },
       { type: "separator" },
-      { label: `Cat engine ${ENGINE_VERSION}`, enabled: false },
+      readyVersion ? { label: `Restart to Update (${readyVersion})`, click: () => checkUpdates(true) } : { label: "Check for Updates…", click: () => checkUpdates(true) },
+      { label: `Cat engine ${app.isPackaged ? app.getVersion() : "(from the repository)"} · engine ${ENGINE_VERSION}`, enabled: false },
     ] },
   ]));
 }
@@ -223,6 +224,50 @@ ipcMain.handle("win:menu", (e, { x, y } = {}) => {
   Menu.getApplicationMenu()?.popup({ window: win, x: Math.round(x) || 0, y: Math.round(y) || 0 });
 });
 
+// ── updates: installed, the app looks for a newer version on the GitHub releases (at start, then every few hours),
+// fetches it quietly and offers to restart into it; "Later": it's put in when the app closes. (.github/workflows/
+// desktop.yml makes a release on every push to main.)
+let updater = null, readyVersion = null;
+const UPDATE_EVERY = 4 * 60 * 60 * 1000;
+async function setUpUpdates() {
+  if (!app.isPackaged) return;
+  try { updater = (await import("electron-updater")).default.autoUpdater; } catch (e) { console.error("No update check:", e.message); return; }
+  updater.autoDownload = true;
+  updater.autoInstallOnAppQuit = true;
+  updater.on("error", (e) => console.log("Update:", e.message));   // (offline, no release yet…: next time)
+  updater.on("update-downloaded", async (info) => {
+    if (readyVersion === info.version) return;   // (asked once a version)
+    readyVersion = info.version;
+    buildMenu();
+    const { response } = await dialog.showMessageBox(focused() || undefined, {
+      type: "info", buttons: ["Restart now", "Later"], defaultId: 0, cancelId: 1, title: "An update",
+      message: `Cat engine ${info.version} is ready.`,
+      detail: "Restart to use it now (save first: every window closes). Later: it's put in when you close the app.",
+    });
+    if (response === 0) updater.quitAndInstall();
+  });
+  checkUpdates();
+  setInterval(checkUpdates, UPDATE_EVERY);
+}
+/** Look for an update; byHand (Help → Check for Updates…): say what came of it. */
+async function checkUpdates(byHand = false) {
+  if (!updater) {
+    if (byHand) dialog.showMessageBox(focused() || undefined, { type: "info", message: "Updates are for the installed app.", detail: "This one runs from the repository: git pull." });
+    return;
+  }
+  if (readyVersion) { if (byHand) updater.quitAndInstall(); return; }
+  try {
+    const r = await updater.checkForUpdates();
+    if (!byHand) return;
+    const v = r?.updateInfo?.version;
+    dialog.showMessageBox(focused() || undefined, r?.isUpdateAvailable
+      ? { type: "info", message: `Cat engine ${v} is on its way.`, detail: "It's being fetched; you'll be asked to restart when it's ready." }
+      : { type: "info", message: "You have the latest version.", detail: `Cat engine ${app.getVersion()}` });
+  } catch (e) {
+    if (byHand) dialog.showMessageBox(focused() || undefined, { type: "warning", message: "Couldn't look for updates.", detail: e.message });
+  }
+}
+
 // ── one app: opening it again (or `cat-engine open <folder>`) uses the one that's running ──
 const folderArg = (argv) => argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith("-") && existsSync(a));
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -232,12 +277,7 @@ else {
     buildMenu();
     const f = folderArg(process.argv);
     if (f) openProject(f); else startWindow();
-    if (app.isPackaged) {
-      try {
-        const { default: updater } = await import("electron-updater");
-        updater.autoUpdater.checkForUpdatesAndNotify().catch((e) => console.log("No update found:", e.message));   // (no release yet, offline…)
-      } catch (e) { console.error("No update check:", e.message); }
-    }
+    setUpUpdates();
   });
   app.on("window-all-closed", () => { if (process.platform !== "darwin") app.quit(); });
   app.on("before-quit", () => { for (const s of servers.values()) s.kill(); });
