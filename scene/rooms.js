@@ -218,12 +218,17 @@ export function buildRooms(root, json, rooms, center, reuse = null) {
     return wallM || mat(S.color);
   };
   // (a wall that goes up to a floor stops under it, at its slab's underside, where that floor is over it: else its
-  // top would come through the floor above, seen from up there)
-  const floorAt = (y) => levelsOf(json).find((l) => Math.abs((l.y ?? 0) - y) < 0.05 && (l.y ?? 0) > 0.01) || null;
+  // top would come through the floor above, seen from up there. The ground floor at y 0 too: over a cellar, it's a
+  // floor like any other, its rooms have their slab. Only a floor some floor is under can be "above": the lowest isn't)
+  const lowest = levelsOf(json)[0];
+  const floorAt = (y) => levelsOf(json).find((l) => l !== lowest && Math.abs((l.y ?? 0) - y) < 0.05) || null;
   const outlinesAt = {}, coveredAt = (lvl, x, z) => (outlinesAt[lvl.id] ??= floorOutlines(json, lvl.id)).some((o) => insidePolygon(o, x, z));
   const underFloor = (w, y0, H) => {
     const above = floorAt(y0 + H);
-    if (!above || !coveredAt(above, (w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2)) return H;
+    // (its middle, a little to each side: a wall along a room's edge is under that room's slab too)
+    const mx = (w.a[0] + w.b[0]) / 2, mz = (w.a[1] + w.b[1]) / 2, len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
+    const nx = -(w.b[1] - w.a[1]) / len * 0.05, nz = (w.b[0] - w.a[0]) / len * 0.05;
+    if (!above || ![[mx, mz], [mx + nx, mz + nz], [mx - nx, mz - nz]].some(([x, z]) => coveredAt(above, x, z))) return H;
     return Math.max(0.3, (above.y ?? 0) - SLAB_UNDER - y0);
   };
   const ceilings = new THREE.Group();
