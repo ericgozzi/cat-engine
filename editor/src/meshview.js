@@ -1,4 +1,4 @@
-// ✏️ Editing a mesh part's shape, in the viewport (the asset workshop's mesh editor, engine/workshops/assets.js, as a
+// :pencil: Editing a mesh part's shape, in the viewport (the asset workshop's mesh editor, engine/workshops/assets.js, as a
 // module). The mesh is shown as it is in the part (stretched, turned): T takes the mesh's own numbers to the world.
 // A poly mesh (points and faces): its points, edges and the selection drawn over it; a click picks a point, an edge
 // or a face (drag: all in a box), and the gizmo on the middle of what's picked moves, turns and stretches it
@@ -240,7 +240,7 @@ export function createMeshView({ scene, cam, renderer, controls, mover, onPick, 
     onPick(withTwins(ids), b.add, true);
   }
 
-  // ── 🖌 sculpting: pull, push, smooth, grab (a ball of cfg.radius, in the mesh's own metres) ──
+  // ── :paintbrush: sculpting: pull, push, smooth, grab (a ball of cfg.radius, in the mesh's own metres) ──
   let stroke = null;
   function strokeStart(e) {
     const hit = rayAt(e).intersectObject(ed.mesh, false)[0];

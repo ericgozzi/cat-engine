@@ -6,11 +6,13 @@
 //   npm test                  the engine's tests on your project (its content and scenes)
 //   npm run build             dist/: your pages with the engine and three.js next to them, for any static host
 //   cat-engine engine         the engine on its own (its editor; `engine workshops`: the workshops), from any folder
+//   cat-engine open [folder]  a project folder in the desktop app
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync, statSync, cpSync, rmSync } from "node:fs";
 import { join, dirname, relative, resolve, sep } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { NAME, threeDir, importsFor, withImportMap } from "./workshops/three.mjs";
+import { upgradeBadge } from "./core/badge.js";
 
 const ENGINE = dirname(fileURLToPath(import.meta.url));
 const HERE = process.cwd();
@@ -20,7 +22,7 @@ process.env.ENGINE_PROJECT ??= HERE;
 // ---- new: what a project starts with
 function start() {
   const park = JSON.parse(readFileSync(join(ENGINE, "content/islands/park.json"), "utf8"));
-  write("scenes/first.json", JSON.stringify({ ...park, id: "first", emoji: "🌳", label: "My first scene" }, null, 2) + "\n");
+  write("scenes/first.json", JSON.stringify(upgradeBadge({ ...park, id: "first", emoji: "🌳", label: "My first scene" }), null, 2) + "\n");
   // (your own assets, materials, moves… go in content/: the dev server and the editor fill this in as they appear)
   write("content/index.js", [
     "// Your project's own content, on top of the starter pack (the same id is yours instead). The engine's server writes",
@@ -110,13 +112,14 @@ function build(out = "dist") {
   for (const top of readdirSync(HERE)) if (!top.startsWith(".") && !top.endsWith(".log") && !skip.has(top)) cpSync(join(HERE, top), join(OUT, top), { recursive: true, filter: copied });
 
   const lib = join(OUT, "lib");
-  for (const part of ["api", "core", "characters", "scene", "content", "fonts", "index.js", "engine.js", "looks.js", "registry.js"]) {
-    cpSync(join(ENGINE, part), join(lib, NAME, part), { recursive: true, filter: (src) => !/README\.md$|TUTORIAL\.md$|update\.mjs$/.test(src) });
+  for (const part of ["api", "core", "scene", "content", "fonts", "index.js", "engine.js", "looks.js", "registry.js", "plugins.js", "plugin-api.js", "characters.js", "packages"]) {
+    // (packages/: the plugins, not catUIX: the editor's controls)
+    cpSync(join(ENGINE, part), join(lib, NAME, part), { recursive: true, filter: (src) => !/README\.md$|TUTORIAL\.md$|update\.mjs$|[\\/](catuix|node_modules)$/.test(src) });
   }
   // three.js: the module and the addons the engine uses, with what they import
   const addons = new Set();
   for (const file of files(join(lib, NAME))) for (const m of readFileSync(file, "utf8").matchAll(/["']three\/addons\/([^"']+)["']/g)) addons.add(m[1]);
-  const wanted = [join(three, "build/three.module.js"), ...[...addons].map((a) => join(three, "examples/jsm", a))], seen = new Set();
+  const wanted = [join(three, "build/three.module.js"), join(three, "build/three.webgpu.js"), join(three, "build/three.tsl.js"), ...[...addons].map((a) => join(three, "examples/jsm", a))], seen = new Set();
   while (wanted.length) {
     const file = wanted.pop();
     if (seen.has(file)) continue;
@@ -158,10 +161,24 @@ async function run(what, ...rest) {
   await engine(...rest);
 }
 
-const commands = { new: start, dev, editor, build, test, engine, run };
+// ---- open: a folder in the desktop app (installed, else the one in this engine's desktop/ folder, after its npm install)
+function openApp(folder = ".") {
+  const where = resolve(HERE, folder), local = process.env.LOCALAPPDATA || "";
+  const installed = ["Cat engine", "cat-engine-desktop"].map((d) => join(local, "Programs", d, "Cat engine.exe")).find((p) => existsSync(p));
+  const dev = join(ENGINE, "desktop", "node_modules", "electron", "dist", process.platform === "win32" ? "electron.exe" : "electron");
+  const [exe, args] = installed ? [installed, [where]] : existsSync(dev) ? [dev, [join(ENGINE, "desktop"), where]] : [];
+  if (!exe) { console.log("  The Cat engine app isn't installed (its installer: the GitHub releases; or npm install in the engine's desktop/ folder)."); process.exit(1); }
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;   // (a terminal in VS Code has it: the app would start as plain Node)
+  spawn(exe, args, { detached: true, stdio: "ignore", env }).unref();
+  console.log(`  Opening ${where} in the Cat engine app`);
+}
+
+const commands = { new: start, dev, editor, build, test, engine, run, open: openApp };
 if (!commands[command]) {
   console.log(`${NAME} new | dev | editor | build | test   (in your project's folder)`);
   console.log(`${NAME} engine [workshops]                  (the engine on its own, from anywhere)`);
+  console.log(`${NAME} open [folder]                       (a project folder in the desktop app)`);
   process.exit(command ? 1 : 0);
 }
 await commands[command](...args);

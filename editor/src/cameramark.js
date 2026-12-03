@@ -1,4 +1,4 @@
-// What a camera looks like in the editor, in 🎬 Scenes and in 🌍 World: a little film camera with a lens, the shape of what
+// What a camera looks like in the editor, in :clapperboard: Scenes and in :earth: World: a little film camera with a lens, the shape of what
 // it sees in front of it (narrowing to the lens in perspective; a straight box in iso, where nothing gets smaller with
 // distance), and a bright arrow out of the lens: where it's pointing. It's built facing +z, so group.lookAt(a point)
 // aims it. Drawn on top of everything, so a camera is never lost behind a wall.

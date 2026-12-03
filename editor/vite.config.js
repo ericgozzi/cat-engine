@@ -42,17 +42,33 @@ function workshopsApi() {
 export default defineConfig({
   root: HERE,
   plugins: [vue(), workshopsApi()],
+  // (where the project is: its own files, pictures, HDRIs, read through Vite's /@fs/)
+  define: { __ENGINE_PROJECT__: JSON.stringify(PROJECT.replace(/\\/g, "/")) },
   resolve: {
     alias: [
       { find: /^three$/, replacement: join(THREE, "build", "three.module.js") },
+      { find: /^three\/(webgpu|tsl)$/, replacement: join(THREE, "build", "three.$1.js") },
       { find: /^three\/addons\/(.*)$/, replacement: join(THREE, "examples", "jsm", "$1") },
       { find: /^@engine\/(.*)$/, replacement: join(ENGINE, "$1") },
+      // the engine by its name (a project's content/index.js imports it): this engine, so a project needs no
+      // node_modules of its own to be edited (the desktop app's projects have none)
+      { find: /^cat-engine$/, replacement: join(ENGINE, "api", "index.js") },
+      { find: /^cat-engine\/(.*)$/, replacement: join(ENGINE, "$1") },
+      // catUIX, the controls' design system (packages/catuix): from this engine too, as its package.json exports it
+      // what a plugin's frontend may use of the editor (packages/editor-api: useEditor)
+      { find: /^@cat-engine\/editor-api$/, replacement: join(ENGINE, "packages", "editor-api", "index.js") },
+      { find: /^catuix$/, replacement: join(ENGINE, "packages", "catuix", "src", "index.js") },
+      { find: /^catuix\/styles\.css$/, replacement: join(ENGINE, "packages", "catuix", "src", "styles", "index.css") },
+      { find: /^catuix\/(icons|color)$/, replacement: join(ENGINE, "packages", "catuix", "src", "$1.js") },
+      { find: /^catuix\/components\/(.*)$/, replacement: join(ENGINE, "packages", "catuix", "src", "components", "$1") },
       { find: /^@setup$/, replacement: config.setup ? join(PROJECT, config.setup) : join(ENGINE, "content", "index.js") },
       // the project's own content (content/index.js: the server writes it); the engine on its own: none
       { find: /^@project$/, replacement: SOLO ? join(ENGINE, "content", "index.js") : join(PROJECT, "content", "index.js") },
     ],
+    // (one Vue, one Lucide: catUIX's own node_modules, for its stories, would be a second copy)
+    dedupe: ["vue", "@lucide/vue"],
   },
-  // (EDITOR_NO_OPEN=1: don't open the browser)
-  server: { port: 5174, open: !process.env.EDITOR_NO_OPEN, fs: { allow: [PROJECT, ENGINE] } },
+  // (EDITOR_NO_OPEN=1: don't open the browser; EDITOR_PORT: on that port and no other, as the desktop app asks)
+  server: { port: Number(process.env.EDITOR_PORT) || 5174, strictPort: !!process.env.EDITOR_PORT, host: process.env.EDITOR_PORT ? "127.0.0.1" : undefined, open: !process.env.EDITOR_NO_OPEN, fs: { allow: [PROJECT, ENGINE] } },
   clearScreen: false,
 });

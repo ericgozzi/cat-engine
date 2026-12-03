@@ -12,6 +12,7 @@
 // The camera's keys are for whoever shows the scene (timelineCamera). No three.js here.
 import { go, stay, SPEED } from "./kit.js";
 import { resolveScene } from "./data.js";
+import { timelineTime, valueAt } from "./keys.js";
 
 /** What a thing's key can change, and how. */
 export const TIMELINE_PROPS = {
@@ -22,33 +23,11 @@ export const TIMELINE_PROPS = {
 };
 const DEG = Math.PI / 180;
 
-/** The timeline's own time at the scene's time t (looping, or held at its end). */
-export function timelineTime(tl, t) {
-  const L = tl?.length || 10;
-  return tl?.loop === false ? Math.min(Math.max(t, 0), L) : ((t % L) + L) % L;
-}
+export { timelineTime, valueAt, EASES, EASE_KINDS, easeOf, eased, isEase, cubicBezier, markersOf, momentOf, markerProblems } from "./keys.js";
 export const trackFor = (tl, target) => (tl?.tracks || []).find((tr) => tr.target === target) || null;
 /** A local's track: by their name, else by their number (local:2). */
 export const localTrack = (tl, l, i) => (l?.name && trackFor(tl, `local:${l.name}`)) || trackFor(tl, `local:${i}`);
 
-// ── values between keys (numbers, or lists / objects of numbers: the camera's) ──
-const smooth = (f) => f * f * (3 - 2 * f);
-function mix(a, b, f) {
-  if (typeof a === "number") return a + (b - a) * f;
-  if (Array.isArray(a)) return a.map((x, i) => mix(x, b?.[i] ?? x, f));
-  if (a && typeof a === "object") return Object.fromEntries(Object.entries(a).map(([k, x]) => [k, mix(x, b?.[k] ?? x, f)]));
-  return f < 0.5 ? a : b;
-}
-/** A key track's value at time t: [[t, v], …] (before the first: the first; after the last: the last). */
-export function valueAt(keys, t) {
-  const ks = [...(keys || [])].sort((a, b) => a[0] - b[0]);
-  if (!ks.length) return undefined;
-  if (t <= ks[0][0]) return ks[0][1];
-  for (let i = 1; i < ks.length; i++) {
-    if (t <= ks[i][0]) { const [t0, v0] = ks[i - 1], [t1, v1] = ks[i]; return mix(v0, v1, t1 > t0 ? smooth((t - t0) / (t1 - t0)) : 1); }
-  }
-  return ks.at(-1)[1];
-}
 /** The timeline's camera at the scene's time t: { at: [x, y, z], look: [x, y, z], fov? }, or null (it has none). */
 export function timelineCamera(tl, t) {
   const tr = trackFor(tl, "camera");
@@ -134,12 +113,12 @@ export function thingTracks(tl, find) {
         const P = TIMELINE_PROPS[tr.prop], v = valueAt(tr.keys, tt);
         if (tr.prop === "scale") o.scale.copy(restOf(o).scale).multiplyScalar(v);
         else if (tr.prop === "show") o.visible = v >= 0.5;
-        else if (tr.prop === "power") { if (o.isLight) o.intensity = Math.max(0, v); }
+        else if (tr.prop === "power") { if (o.isLight || o.userData.probe) o.intensity = Math.max(0, v) * (o.userData.lampPower ?? 1); }   // (times the look's lamps)
         else o[P.path[0]][P.path[1]] = P.deg ? v * DEG : v;
       }
     },
     reset() {
-      for (const { o } of tracks) { const r = restOf(o); o.position.copy(r.position); o.rotation.copy(r.rotation); o.scale.copy(r.scale); o.visible = r.visible; if (o.isLight) o.intensity = r.intensity; }
+      for (const { o } of tracks) { const r = restOf(o); o.position.copy(r.position); o.rotation.copy(r.rotation); o.scale.copy(r.scale); o.visible = r.visible; if (o.isLight || o.userData.probe) o.intensity = r.intensity; }
     },
   };
 }
@@ -150,10 +129,15 @@ export function thingTracks(tl, find) {
  */
 export function timelinePlayer(tl, find) {
   const things = thingTracks(tl, find), L = tl?.length || 10;
-  let t = 0;
+  let t = 0, driven = null;
   function apply() {
+    if (driven) return driven.still() ? things.reset() : things.apply(driven.at());   // (a page's playhead: world.timeline)
     if (tl?.loop === false && tl.end === "still" && t > L) return things.reset();
     things.apply(timelineTime(tl, t));
   }
-  return { tick(dt) { t += dt; apply(); }, get time() { return t; }, count: things.count };
+  return {
+    tick(dt) { t += dt; apply(); }, get time() { return t; }, count: things.count,
+    /** Played by someone else's playhead: at() → the timeline's seconds, still() → back as they were built (null: its own clock again). */
+    drive(at, still = () => false) { driven = at ? { at, still } : null; },
+  };
 }

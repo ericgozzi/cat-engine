@@ -1,19 +1,16 @@
-// Little pictures for the 📂 browser: a scene, an asset, a material, a character, an animation, each built with the
+// Little pictures for the :folder-open: browser: a scene, an asset, a material, a character, an animation, each built with the
 // engine and drawn once by one shared renderer (one at a time, as the browser asks), then kept in the browser
 // (IndexedDB "editor-thumbs") by what it shows: changed, it's drawn again.
 import * as THREE from "three";
 import { loadScene, createLighting, cameraAt, defaultLook } from "@engine/index.js";
+import { createRenderer } from "@engine/core/renderer.js";
 
 const W = 320, H = 240, VERSION = 4;
 let gl = null;
 function setup() {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  renderer.localClippingEnabled = true;   // (the walls' cuts)
+  const renderer = createRenderer({ quality: "high" });   // (each picture is drawn and taken at once: WebGPU keeps no frame)
   renderer.setPixelRatio(1);
   renderer.setSize(W, H, false);
-  renderer.shadowMap.enabled = true;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#FBF6EA");
   const camera = new THREE.PerspectiveCamera(35, W / H, 0.05, 500);
@@ -108,7 +105,7 @@ export function thumb(kind, what, stamp = JSON.stringify(what)) {
     const kept = await ask("readonly", (t) => t.get(key));
     if (kept) return kept;
     // (one at a time, a breath between: the editor stays quick)
-    const url = await (queue = queue.then(() => new Promise((done) => setTimeout(() => { try { done(draw(kind, what)); } catch (e) { console.warn(`no picture of ${kind}`, e); done(null); } }, 16))));
+    const url = await (queue = queue.then(() => { if (!gl) setup(); return gl.renderer.ready; }).then(() => new Promise((done) => setTimeout(() => { try { done(draw(kind, what)); } catch (e) { console.warn(`no picture of ${kind}`, e); done(null); } }, 16))));
     if (url) ask("readwrite", (t) => t.put(url, key));
     return url;
   })();

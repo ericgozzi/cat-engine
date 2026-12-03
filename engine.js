@@ -6,22 +6,31 @@ export * from "./core/stage.js";
 export * from "./core/mesh.js";
 export * from "./core/parts.js";
 export * from "./core/materials.js";
+export * from "./core/nodes.js";
+export { createPost, canFilter } from "./core/post.js";
+export { FILTERS, FILTER_KINDS, FILTER_PROPS, newFilter, filterOf, filtersOf, filterTracks, drawOrder, forQuality, filterKeyed, filterProblems } from "./scene/filters.js";
 export * from "./core/sun.js";
-export * from "./characters/character.js";
-export * from "./characters/walker.js";
+export * from "./core/badge.js";
+// (the Characters plugin's functions aren't here: cat-engine/characters.js has them, so what imports the engine doesn't
+// load the rig unless it needs it; the plugins, and loading the ones a scene needs:)
+import "./plugins.js";
+export { readyFor, loadPlugins, needService, setPluginsOn, isPluginOn } from "./core/plugins.js";
+export { groundProbe, targetPoint } from "./core/probe.js";
 export { createSceneView, createIslandView } from "./scene/view.js";
 export { loadScene } from "./scene/build.js";
 export { createPlayer, withCast } from "./scene/player.js";
 export { createProps } from "./scene/props.js";
 export { animator, animationsOf, defaultAnimation, animationLength, playAnimation, STILL } from "./scene/animations.js";
 export { buildRooms, WALL_STYLE } from "./scene/rooms.js";
-export { LIGHTING, CAMERA_FOV, lightingOf, createLighting, buildLights, camerasOf, mainCamera, cutAt, cameraPose, cameraAt } from "./scene/lighting.js";
-export { TIMELINE_PROPS, restOf, thingTracks, timelineTime, timelineCamera, timelineRoutine, timelinePlayer, personSteps, clipTarget, valueAt, trackFor, localTrack, castStart } from "./scene/timeline.js";
+export { LIGHTING, CAMERA_FOV, CAMERA_SETTINGS, applyCamera, releaseCamera, LIGHT_TYPES, LIGHT_DEFAULTS, lightType, lightingOf, createLighting, buildLights, setLight, shadowedLights, areaLightsReady, camerasOf, mainCamera, cutAt, cameraPose, cameraAt, poseTrack, filtersAt } from "./scene/lighting.js";
+export { reusePool } from "./scene/reuse.js";
+export { WEATHERS, SKY_KINDS, HDRIS, SKY_DEFAULTS, ENVIRONMENT_DEFAULTS, FOG_DEFAULTS, NIGHT_DEFAULTS, SHADOW_DEFAULTS, LAMPS_DEFAULTS, QUALITIES, LOOK_PRESETS, LOOK_PROPS, lookOf, lookAt, lookTracks, lookValue, lampsOf, presetPatch, presetFrom, paintSky, paintedSkyColor, physicalSkyColors } from "./scene/look.js";
+export { createEnvironment, loadHDRI, hdriURL } from "./scene/environment.js";
+export { TIMELINE_PROPS, restOf, thingTracks, timelineTime, timelineCamera, timelineRoutine, timelinePlayer, personSteps, clipTarget, valueAt, trackFor, localTrack, castStart, EASES, EASE_KINDS, easeOf, eased, isEase, cubicBezier, markersOf, momentOf } from "./scene/timeline.js";
 export { SCRIPT_NODES, SCRIPT_GROUPS, boxesFor, nodeSettings, fill, refsOf, inputsOf, inputValues, outsOf, insOf, endingsOf, missingFields, validateScript, runScript, scriptToJs, seededRandom, clothesOf } from "./scene/script.js";
-export { FORMAT as SCENE_FORMAT, resolveScene, validateScene, upgradeScene, walkGraph, roomAt, placer, reframe, splitStays, walkRoute, stayGaps } from "./scene/data.js";
+export { FORMAT as SCENE_FORMAT, resolveScene, validateScene, upgradeScene, walkGraph, roomAt, placer, splitStays, walkRoute, stayGaps } from "./scene/data.js";
 export { outlineOf, heightsOf, groundHeight, buildTerrain, PRESET_SIZE as GROUND_SIZES } from "./scene/ground.js";
 export { buildAsset, buildLayout, buildGround, buildScene, paramsOf, paramsDef, routineOf, tickLocals, motions, npc, toData as stepToData, SPEED } from "./scene/kit.js";
 // the toolkits the content's code gets as `kit` (a wardrobe item's, an island's / asset's)
-export * as wardrobeKit from "./characters/wardrobe-kit.js";
 export * as islandKit from "./scene/kit.js";
 export * as sceneKit from "./scene/kit.js";

@@ -2,6 +2,7 @@
 export default {
   id: "elephant", emoji: "🐘", label: "Elephant", furs: ["#9AA1AB", "#B5AFC0", "#F0B7C8"],
   skull: [1.05, 1, 0.92], // how the round skull is stretched (x, y, z)
+  springs: { ears: { stiffness: 0.6, drag: 0.5 } }, // big ears: heavy, they settle soon
   head({ head, fur, out }, kit) {
     const { PI, cyl, group, ball, chain, shade } = kit;
     const pink = "#E9A9B8";

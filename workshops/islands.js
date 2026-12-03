@@ -4,7 +4,7 @@
 // The islands are the project's (engine.config.json content.islands: an index.js with ISLAND_LIST and ISLANDS, and
 // optionally shownFor(id) → what it's shown for); the two people on them are its cast (engine.config.json cast).
 import * as THREE from "three";
-import { status, showError, hideError, connect, vscode, trackSources, sourceOf, callerIn, esc, config, dirOf, loadEngine, loadFile } from "./common.js";
+import { status, showError, hideError, connect, vscode, trackSources, sourceOf, callerIn, esc, config, dirOf, loadEngine, loadFile, pic } from "./common.js";
 import { createMover, saveProps, createUndo } from "./edit3d.js";
 
 const $ = (s) => document.querySelector(s);
@@ -17,7 +17,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch
 const ISL = dirOf("islands"), IN_ISL = new RegExp(`^${ISL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`);
 const CAST = config.cast, castOf = (kind) => CAST.find((c) => c.id === kind), isCast = (kind) => !!castOf(kind);
 const looksOf = () => Object.fromEntries(CAST.filter((c) => c.look).map((c) => [c.id, c.look]));
-$("#who").innerHTML = CAST.map((c, i) => `<button data-who="${i}">${esc(c.emoji)} ${esc(c.label)}</button>`).join("") + `<button data-who="both">Both</button><button data-who="none">Nobody</button>`;
+$("#who").innerHTML = CAST.map((c, i) => `<button data-who="${i}">${esc(pic(c))} ${esc(c.label)}</button>`).join("") + `<button data-who="both">Both</button><button data-who="none">Nobody</button>`;
 trackSources(THREE, IN_ISL);
 
 let outing = null, list = [], version = 0, cur = null;   // cur = { idx, KIT } of the loaded version
@@ -77,7 +77,7 @@ function time(o = outing) {
 
 // ── the panel ──
 function panel(idx) {
-  $("#island").innerHTML = list.map((x) => `<option value="${x.id}" ${x.id === S.island ? "selected" : ""}>${esc(`${x.emoji} ${x.label}`)}</option>`).join("");
+  $("#island").innerHTML = list.map((x) => `<option value="${x.id}" ${x.id === S.island ? "selected" : ""}>${esc(`${pic(x)} ${x.label}`)}</option>`).join("");
   const acts = idx.shownFor?.(S.island);
   $("#islandInfo").innerHTML = `File: <code>${esc(ISL)}/${esc(S.island)}.json</code> · <a href="${vscode(server.root, `${ISL}/${S.island}.json`, 1)}">open in VS Code</a>`
     + (acts ? `<br>Shown for: ${acts.length ? acts.map(esc).join(", ") : `nothing yet (see ${esc(ISL)}/index.js)`}` : "");
@@ -119,7 +119,7 @@ $("#routes").addEventListener("change", (e) => { S.routes = e.target.checked; sa
 $("#stepNames").addEventListener("change", (e) => { S.stepNames = e.target.checked; save(); routes(); });
 
 // ── routes: each person's routine drawn on the island (lines = where they go, dots = where they stay) ──
-const COLORS = ["#3D6FC4", "#C95C93"], LOCAL = "#2E7D4F", WHO = { ...Object.fromEntries(CAST.map((c) => [c.id, c.emoji])), local: "🙂" };
+const COLORS = ["#3D6FC4", "#C95C93"], LOCAL = "#2E7D4F", WHO = { ...Object.fromEntries(CAST.map((c) => [c.id, pic(c, "user")])), local: ":user:" };
 let overlay = null, labels = [];
 const flat = (color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true });
 const islandGroup = (o) => o.island()?.g || null; // the island's own group g (its 0, 0, 0 = the middle of its ground)
@@ -282,7 +282,7 @@ function showPick(hit) {
 setInterval(() => box?.update(), 100);
 setInterval(() => { if (S.now && outing) time(); }, 30e3);
 
-// ── 🧱 the builder: place assets (the asset library) on an island, move / turn / change them; saved as the island's
+// ── :brick-wall: the builder: place assets (the asset library) on an island, move / turn / change them; saved as the island's
 // `layout` (and `ground`) through engine/server.mjs, then the island rebuilds like after any save ──
 let mover = null, assets = null, placing = null;
 const undoB = createUndo((n) => { $("#buildUndo").disabled = !n; });
@@ -315,7 +315,7 @@ async function builder(kitMod) {
   // the palette, by group
   const groups = {};
   for (const a of assets) (groups[a.group] ||= []).push(a);
-  $("#palette").innerHTML = Object.values(groups).flat().map((a) => `<button data-asset="${a.id}" class="${placing === a.id ? "on" : ""}" title="${esc(a.label)}"><span>${a.emoji}</span><small>${esc(a.label)}</small></button>`).join("");
+  $("#palette").innerHTML = Object.values(groups).flat().map((a) => `<button data-asset="${a.id}" class="${placing === a.id ? "on" : ""}" title="${esc(a.label)}"><span>${pic(a, "box")}</span><small>${esc(a.label)}</small></button>`).join("");
   // the ground (islands made in the builder have one; code islands make their own)
   const def = defNow();
   $("#groundBox").innerHTML = def?.ground ? `<div class="prm"><label>Ground</label>
@@ -347,9 +347,9 @@ function selectItem(i) {
     if (d.type === "select") return `<div class="prm"><label for="${id}">${esc(d.label)}</label><select id="${id}" data-k="${k}">${d.options.map((o) => `<option ${o === v ? "selected" : ""}>${esc(o)}</option>`).join("")}</select><output></output></div>`;
     return `<div class="prm"><label for="${id}">${esc(d.label)}</label><input type="text" id="${id}" data-k="${k}" value="${esc(v)}"><output></output></div>`;
   };
-  $("#itemBox").innerHTML = `<b>${a.emoji} ${esc(a.label)}</b> <span class="hint">· item ${i + 1} · <a href="${vscode(server.root, `${dirOf("assets")}/${a.id}.${a.build ? "js" : "json"}`, 1)}">its asset file</a></span>
+  $("#itemBox").innerHTML = `<b>${pic(a, "box")} ${esc(a.label)}</b> <span class="hint">· item ${i + 1} · <a href="${vscode(server.root, `${dirOf("assets")}/${a.id}.${a.build ? "js" : "json"}`, 1)}">its asset file</a></span>
     ${Object.entries(a.params || {}).map(([k, d]) => row(k, d)).join("")}
-    <div class="row"><button class="btn" id="itemCopy">⧉ Copy</button><button class="btn" id="itemDelete">🗑 Delete <kbd>Del</kbd></button></div>`;
+    <div class="row"><button class="btn" id="itemCopy">⧉ Copy</button><button class="btn" id="itemDelete">:trash: Delete <kbd>Del</kbd></button></div>`;
   $("#itemBox").hidden = false;
 }
 function commitItem(g) {
@@ -408,7 +408,7 @@ $("#palette").addEventListener("click", (e) => {
   for (const x of document.querySelectorAll("#palette button")) x.classList.toggle("on", x.dataset.asset === placing);
   selectItem(S.item);                                 // the gizmo goes while placing, and comes back after
   const a = assets.find((x) => x.id === placing);
-  $("#buildHint").innerHTML = placing ? `Click the island to put the <b>${a.emoji} ${esc(a.label)}</b> there (<kbd>Esc</kbd>: stop).` : "Pick something above, then click the island to put it there.";
+  $("#buildHint").innerHTML = placing ? `Click the island to put the <b>${pic(a, "box")} ${esc(a.label)}</b> there (<kbd>Esc</kbd>: stop).` : "Pick something above, then click the island to put it there.";
 });
 $("#build").addEventListener("change", (e) => { S.build = e.target.checked; save(); $("#buildBox").hidden = !S.build; selectItem(S.build ? S.item : null); });
 $("#buildSnap").addEventListener("change", (e) => { S.snap = e.target.checked; save(); mover?.setSnap(S.snap); });
@@ -466,9 +466,9 @@ $("#newIsland").addEventListener("click", async () => {
   const label = prompt("The new island's name (shown in the workshop), e.g. Picnic:");
   if (!label) return;
   const id = (label.normalize("NFD").replace(/[^\w\s]/g, "").trim().replace(/\s+(\w)/g, (_, c) => c.toUpperCase()).replace(/^\w/, (c) => c.toLowerCase()) || "island").slice(0, 30);
-  const emoji = prompt("An emoji for it:", "🏝️") || "🏝️";
+  const emoji = prompt("An emoji for it (or nothing: the island icon):", "") || "";
   try {
-    const r = await fetch("/__new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "island", id, emoji, label }) });
+    const r = await fetch("/__new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "island", id, ...(emoji ? { badge: { emoji } } : {}), label }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
     S.island = id; S.build = true; S.item = null; save();
@@ -476,7 +476,7 @@ $("#newIsland").addEventListener("click", async () => {
   } catch (e) { showError("Couldn't make the island", e); }
 });
 
-// ── 🚶 our steps, edited in 3D: the island's `steps` (and `steps2` for the second one) as data ──
+// ── :footprints: our steps, edited in 3D: the island's `steps` (and `steps2` for the second one) as data ──
 const GO_ACTS = ["walk", "run", "swim", "bike", "climb"];
 const STAY_ACTS = ["idle", "read", "eat", "dine", "sip", "toast", "type", "movie", "dance", "wave", "present", "play", "throw", "kick", "punch", "curl", "stretch", "yoga", "swim", "lounge", "sleep", "stir", "chop", "pour", "swing", "bikeStop"];
 const POSES = ["stand", "chair", "sofa", "bed"];

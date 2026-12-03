@@ -50,6 +50,10 @@
       "side": { "turn": "z", "mirror": true, "label": "Roll out", "min": -30, "max": 30 }
     } }
   ],
+  "springs": {
+    "tail": { "label": "Tail", "stiffness": 0.3, "drag": 0.25, "weight": 0 },
+    "ears": { "label": "Ears", "stiffness": 0.75, "drag": 0.35, "weight": 0 }
+  },
   "rest": {
     "stand": { "label": "🧍 Standing", "pose": { "body.up": 0.82, "shoulder.out": [3.4, 3.4], "elbow.bend": [6.9, 6.9] } },
     "chair": { "label": "🪑 On a chair", "pose": { "body.up": 0.57, "hip.forward": [90, 90], "knee.bend": [84.3, 84.3] } },

@@ -13,9 +13,10 @@
 // links: world.link's: a and b are spots or points of the paths, road: lay one (true, or a colour).
 // slots: places kept free for a scene that comes and goes (an island, while someone's on it): from → dock is its road,
 // camera: the camera view that looks at it.
-// driveOn: "right" (the default) or "left": which side cars keep to on its roads.
-// roads: [{ name, kind, points: [[x, z, y]…], width, widths, lanes, crossings }]: roads between the scenes (a walkway, a path, a small
-// road, a street: scene/roads.js), loaded as a scene of their own ("roads"); each end joins the nearest walking point.
+// A plugin's things between the scenes (its field's items say world: true; core/plugins.js): the 🛣 Roads plugin's
+// roads: [{ name, kind, points: [[x, z, y]…], width, widths, lanes, crossings }] and driveOn ("right", the default, or
+// "left"), loaded as a scene of their own, named after the plugin ("roads"); each of their loose ends joins the
+// nearest walking point.
 // cameraSpots: camera views, by name (world.camera.goTo). projection "iso": the flat view, that people can still turn and
 // zoom: where it looks, zoom, turn (degrees round from the usual corner), tilt (degrees from straight down: 0 is a plan).
 // "perspective": a fixed view: at (where it stands), where it looks, fov (the lens, in degrees), zoom.
@@ -25,7 +26,11 @@
 // own cameras (made in 🎬 Scenes) go with it when it's loaded: world.camera.goTo("gym:front").
 
 import { runScript, validateScript } from "./script.js";
-import { roadLanes } from "./data.js";
+import { resolveScene, validateScene } from "./data.js";
+import { worldPlugins } from "../core/plugins.js";
+
+/** A plugin's fields in a world file, as a scene of their own (their items' names left out). */
+const betweenScene = (plugin, fields, def) => ({ format: 1, id: plugin.id, ...Object.fromEntries(fields.filter((k) => def[k] !== undefined).map((k) => [k, Array.isArray(def[k]) ? def[k].map(({ name, ...x }) => x) : def[k]])) });
 
 /** Is this file a world, not a scene? */
 export const isWorld = (json) => json?.kind === "world";
@@ -80,13 +85,13 @@ export function validateWorld(def) {
     if (c?.fov != null && !(c.fov > 0 && c.fov < 180)) err(`${where}.fov`, "the lens, in degrees");
   });
   if (def.story != null) for (const p of validateScript(def.story)) err(`story${p.path ? `.${p.path}` : ""}`, p.message);
-  if (def.driveOn != null && !["right", "left"].includes(def.driveOn)) err("driveOn", "right or left: which side cars keep to");
-  // 🛣 roads: a name each, two points or more ([x, z, y])
-  if (def.roads !== undefined && !Array.isArray(def.roads)) err("roads", "a list of roads");
-  else (def.roads || []).forEach((r, k) => {
-    if (typeof r?.name !== "string" || !NAME.test(r.name)) err(`roads[${k}].name`, "letters, numbers, _ and -");
-    if (!Array.isArray(r?.points) || r.points.length < 2 || !r.points.every(point)) err(`roads[${k}].points`, "two points or more: [x, z] or [x, z, y]");
-  });
+  // a plugin's things (🛣 roads…): a name each, then the plugin's own checks of its fields
+  for (const { plugin, fields, field } of worldPlugins()) {
+    if (!fields.some((k) => def[k] !== undefined)) continue;
+    if (def[field] !== undefined && !Array.isArray(def[field])) { err(field, `a list of ${field}`); continue; }
+    (def[field] || []).forEach((x, k) => { if (typeof x?.name !== "string" || !NAME.test(x.name)) err(`${field}[${k}].name`, "letters, numbers, _ and -"); });
+    for (const p of validateScene(betweenScene(plugin, fields, def), {})) if (!p.warn && fields.some((k) => p.path === k || p.path.startsWith(`${k}[`) || p.path.startsWith(`${k}.`))) err(p.path, p.message);
+  }
   return out;
 }
 
@@ -110,8 +115,9 @@ export const worldFiles = (def) => [...new Set([def.base, ...(def.scenes || []).
  */
 export function applyWorld(world, def, files, { only = null } = {}) {
   const fresh = new Set();
-  // 🛣 the roads between the scenes: a scene of their own, its ends joined to what's near them (once the scenes are in)
-  const roads = !only && (def.roads || []).length && !world.names().scenes.includes("roads");
+  // a plugin's things between the scenes (🛣 roads…): a scene of their own each, their loose ends joined to what's near
+  // them (once the scenes are in)
+  const between = only ? [] : worldPlugins().filter(({ plugin, field }) => (def[field] || []).length && !world.names().scenes.includes(plugin.id));
   for (const s of def.scenes || []) {
     if (only && !only.includes(s.name)) continue;
     if (world.names().scenes.includes(s.name)) continue;
@@ -127,30 +133,25 @@ export function applyWorld(world, def, files, { only = null } = {}) {
     if (only && !fresh.has(sceneOf(link.a)) && !fresh.has(sceneOf(link.b))) continue;   // (made already)
     try { world.link(link.a, link.b, { road: link.road || false }); } catch (e) { problems.push({ link, message: e.message }); }
   }
-  if (roads) {
-    world.load("roads", { format: 1, id: "roads", roads: def.roads.map(({ name, ...r }) => r), ...(def.driveOn ? { driveOn: def.driveOn } : {}) }, { at: [0, 0] });
+  const PEOPLE = ["walk", "run", "cycle"];
+  for (const { plugin, fields } of between) {
+    const json = betweenScene(plugin, fields, def), id = plugin.id;
+    world.load(id, json, { at: [0, 0] });
     const nodes = world.paths().nodes, names = Object.keys(nodes);
-    const PEOPLE = ["walk", "run", "cycle"];
-    def.roads.forEach((r, i) => {
-      // each lane's ends ("roads:road0_3", or "roads:road0l1_3" for lane 1), joined to a walking point near it, if people
-      // (or bikes) can go on it: a car's lane goes on along the roads only
-      const lanes = roadLanes(r, def.driveOn);
-      lanes.forEach((lane, j) => {
-        if (!(lane.use || PEOPLE).some((u) => PEOPLE.includes(u))) return;
-        const pre = lanes.length === 1 ? `roads:road${i}_` : `roads:road${i}l${j}_`;
-        const mine = names.filter((n) => n.startsWith(pre)).sort((a, b) => Number(a.split("_").pop()) - Number(b.split("_").pop()));
-        for (const end of mine.length > 1 ? [mine[0], mine.at(-1)] : []) {
-        const [x, z, y = 0] = nodes[end];
-        let best = null, bd = 1.2;
-        for (const n of names) {
-          if (n.startsWith("roads:")) continue;
-          const q = nodes[n], d = Math.hypot(q[0] - x, q[1] - z, (q[2] ?? 0) - y);
-          if (d < bd) { bd = d; best = n; }
-        }
-        if (best) try { world.link(end, best); } catch (e) { problems.push({ link: { a: end, b: best }, message: e.message }); }
-        }
-      });
-    });
+    // each loose end ("roads:road0_3"…) joined to a walking point near it, if people (or bikes) can go there: a car's
+    // lane goes on along the roads only
+    for (const { n, use } of resolveScene(json).ends) {
+      if (!use.some((u) => PEOPLE.includes(u))) continue;
+      const end = `${id}:${n}`, [x, z, y = 0] = nodes[end] || [];
+      if (x === undefined) continue;
+      let best = null, bd = 1.2;
+      for (const m of names) {
+        if (m.startsWith(`${id}:`)) continue;
+        const q = nodes[m], d = Math.hypot(q[0] - x, q[1] - z, (q[2] ?? 0) - y);
+        if (d < bd) { bd = d; best = m; }
+      }
+      if (best) try { world.link(end, best); } catch (e) { problems.push({ link: { a: end, b: best }, message: e.message }); }
+    }
   }
   return problems;
 }

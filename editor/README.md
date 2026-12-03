@@ -63,7 +63,12 @@ a local), a named thing and what of it changes (where, how it's turned, its size
 |---|---|
 | the playhead | click the ruler or an empty lane: the view shows the scene at that moment (still); **▶** plays from there, **⏸** (or **Space**) stops it where it got to, **⏮** back to the start; its length, **Loop** |
 | someone | double-click their lane: a clip there. A clip is going somewhere (a point: drag the red dot in the view; a spot, a place, a walking point; walking, running…) or doing something there (what, how long, the pose, the way they face, what they hold). Its block shows how long it takes, as it will play; drag it in time. With a track, they follow it instead of their own steps; the cast starts at **Starts at** |
-| a thing | double-click its lane: a key there, with what it is in the view now (move it there first, or type the value; **⤓ What it is now**). Between keys it goes smoothly; a key wins over what moves on its own |
+| a thing | double-click its lane: a key there, with what it is in the view now (move it there first, or type the value; **⤓ What it is now**). Between keys it goes as the key before leaves (**Leaves**: ease, linear, in, out, hold, a bezier); a key wins over what moves on its own |
+| several numbers | a thing (a camera, the look) with several tracks has one row, folded: a ◆ for each moment one of them is keyed (bigger: several at once). Drag it: all its keys at that moment go together; **Del** on it: they go; double-click its lane: a key of each number there. **›** unfolds it, a row per number |
+| picking keys | click a key: it; **Shift**-click: in or out; drag a box on the lanes: the keys in it (**Shift**: added, **Ctrl**: taken out; a click without a drag: the playhead goes there; the ruler always moves the playhead). Drag a picked key: all of them; **Alt**-drag one at an end: they stretch from the other end. **Ctrl C**, then **Ctrl V**: at the playhead, on the same tracks. **Del**: they go. **Leaves** sets the ease of all of them |
+| markers | double-click the ruler: a named moment there (a flag); drag it; click it: its name, its moment, and how a page uses it (`await world.timeline.reached("…")`). Keys, clips, the focus range and the playhead snap to markers |
+| focus | the **Focus** key (⇥⇤): ▶ loops a part of the timeline while you work on it (on: the picked keys' span, else from the playhead). On the ruler: drag its band or its ends; **Shift**-drag the ruler: a new one. Kept for the file in this browser, not in the scene |
+| Keys / Graph | **Graph**: the number tracks as curves, each in its colour (click one in the list: hidden or shown; **Each fitted**: each on its own scale); drag a key (Shift: only its value), the picked key's handles (that stretch becomes a bezier); click: the playhead; double-click: a key |
 | the camera | double-click its lane: a key from the view's camera (or **📷 From the view** on a key); **🎥 Its camera**: ▶ through it |
 | take out | **Del**: the picked clip, key or track; the track's panel: **🗑 The whole timeline** |
 
@@ -99,12 +104,12 @@ arrows) and the app's named places (yellow).
 ## 🧩 Assets
 
 **🎬 Scenes / 🧩 Assets** at the top switches between them; the menu next to it picks one, **＋ New asset** makes one
-(a name and an emoji: its own `.json` file in the library, listed in its `index.js`). An asset is shown on its own,
+(a name and a badge: its own `.json` file in the library, listed in its `index.js`). An asset is shown on its own,
 with the 🐱 beside it to see how big it is (0, 0, 0 is where it stands; +z, the blue arrow, its front).
 
 | | |
 |---|---|
-| its settings | click nothing: its name, emoji, shelf (where the library shows it), **Worn** (a hat, an extra: 0, 0, 0 is where it's worn), **Stretch**, and its colour settings |
+| its settings | click nothing: its name, badge, shelf (where the library shows it), **Worn** (a hat, an extra: 0, 0, 0 is where it's worn), **Stretch**, and its colour settings |
 | a shape | the library below: pick one, click the floor or a part (it sits on what you click; with a group picked, it goes in it) |
 | a part | like a scene's own: move, turn (**R**), size (**S**), its numbers, colour, finish, group; **⇋ Mirror** (**M**: the same on the other side, a left leg from a right one), **⤓ Floor** (stands on the floor), **⧉ Copy**, **Del** |
 | ⚙ a colour setting | a part's **⚙ Setting** next to its colour: a name ("Fabric"); every part of that colour joins it, and each copy placed in a scene can have its own. A part's colour menu: its own, or a setting. In the asset's settings: the setting's name and colour, **✕** (its parts keep the colour) |
@@ -144,7 +149,7 @@ Anyone can then do it: its id in a step's or a local's *Does*.
 | the timeline | under the view: its keys (◆) and the playhead. Click it to go there (paused), click a ◆ to pick that key, drag a ◆ to move it in time; **Space** plays / pauses, **¼ × ½ ×** slower, **←** **→** from key to key |
 | a joint | click it on them (an arm, a forearm, a leg, a shin, the head, the body, the hips): a key is made at the playhead if none is picked; drag a ring to bend it (only the ways it bends) |
 | the picked key | on the right: when (s), **⧉ Copy** (to the playhead), **⇋ Mirror** (**M**: right ↔ left), **🗑** (**Del**); every joint with sliders (R / L = their right / left): ticked, this key sets it; not, it follows the keys around it. **K**: a key at the playhead |
-| the animation | its name, emoji, one round's length (the keys stretch with it), what it starts from (standing, a chair, a sofa, a bed: a key only sets the ticked joints, so arms-only works sitting too), who shows it |
+| the animation | its name, badge, one round's length (the keys stretch with it), what it starts from (standing, a chair, a sofa, a bed: a key only sets the ticked joints, so arms-only works sitting too), who shows it |
 | from code | the ones still written in code (`engine/characters/character.js`) are at the bottom: click one, give one round's length: it becomes a file of keys (as many as it takes to stay within a few degrees), which then wins over the code for everyone |
 
 ## What's next
@@ -153,6 +158,23 @@ The workshops are all in the editor now (they're still there: `npm run dev`); sc
 pictures, videos and web pages. Ideas from here: the old workshops retired, a worn asset shown on the cat, shared
 meshes edited in place, an export's video rendered frame by frame (smooth whatever the computer), an MP4.
 
+## Icons and badges
+
+The editor's own buttons, menus and panels use [Lucide](https://lucide.dev)'s icons, never emoji: emoji are what
+people put in their scenes (a badge, words in a speech bubble). In code:
+
+- `<Icon name="trash" />`: one icon, by Lucide's name (any of them; catUIX's `icons.js` also has a few short names
+  of its own, like `stairs` or `warning`).
+- A label with an icon is written `":trash: Delete"`; `<Label :text="…" />` draws it, and `plainLabel()` leaves
+  the icon out where only text can go (a `<select>`'s options, a tooltip). A status message can say
+  `"then :hammer: Bake"` the same way.
+- `<Badge :of="thing" kind="asset" />`: a scene's, an asset's… badge (`engine/core/badge.js`): its emoji, its icon,
+  or its kind's icon. `BadgeField` changes one; the picker (`BadgePicker.vue`) has every emoji and every Lucide
+  icon.
+
+The workshops (`../workshops/`) write labels the same way: `common.js` draws any `:name:` in their pages as the
+icon, from `../workshops/icons.js` (made by `node workshops/make-icons.mjs` when they name a new one).
+
 ## Inside
 
 | File | What |
@@ -160,8 +182,9 @@ meshes edited in place, an export's video rendered frame by frame (smooth whatev
 | `vite.config.js` | the dev server: aliases (`@engine`, `@setup`, three.js) and the workshops' API |
 | `src/store.js` | the scene being edited, the selection, undo / redo, saving (only the settings that changed) |
 | `src/actions.js` | what you can do to a scene (place, move, copy, delete, settings, groups, routes, places' points, the walking network, walls, rooms) |
-| `src/viewport.js` | the 3D view (the engine's `loadScene`, the camera, picking, the gizmo, overlays) |
+| `src/viewport.js` | the 3D view (the engine's `loadScene`, the camera, picking, the gizmo, overlays). After an edit, `edit()` changes what's there when it can (the sun, the sky, the look, a camera, a light's numbers, a thing moved along the floor or turned: no new objects, a frame); anything else is built again with `show()`, taking the old scene's lights and walls' cuts (`reusePool`, the engine's `scene/reuse.js`): the GPU keys its shaders by those objects, so new ones cost a second or more for a house |
 | `src/components/MovesView.vue`, `src/moves.js` | 🕺 an animation: someone playing it, the timeline, the joints' rings (the panel: `MoveProps.vue`) |
 | `src/components/TimelinePanel.vue`, `src/viewapi.js` | 🎬 a scene's timeline: its tracks, clips and keys, the playhead (the panel: `TimelineProps.vue`; the engine: `../scene/timeline.js`) |
 | `src/meshview.js` | ✏️ a mesh's shape in the view: its points and faces, picking them, the gizmo moving them (the tools themselves: `../workshops/meshedit.js`, the outline: `../workshops/outline.js`) |
 | `src/components/` | the panels: `TopBar`, `Outliner` (the list), `Viewport`, `Properties` (with `PlanProps`: a wall, a room; `RouteProps`: a route; `NodeProps`: a walking point), `AssetBrowser` |
+| `../packages/catuix/` | **catUIX**, the controls as a design system of their own: keys, faders, knobs, encoders, the rotary selector, switches, swatches, Nudge, the colour picker, Help, the command menu (`Palette`), icons and labels, the tokens and both themes (Graphite, Storybook). `main.js` installs it (`app.use(CatUIX, …)`) with the editor's hooks: a drag is one undo step (`scrub`), a "?" opens a help page, the colour picker suggests the scene's colours. Its stories: `npm run story:dev` in that folder (Histoire); its own README |

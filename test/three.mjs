@@ -13,6 +13,7 @@ const url = (p) => pathToFileURL(join(three, p)).href;
 registerHooks({
   resolve(spec, ctx, next) {
     if (spec === "three") return { url: url("build/three.module.js"), shortCircuit: true };
+    if (spec === "three/webgpu" || spec === "three/tsl") return { url: url(`build/three.${spec.slice(6)}.js`), shortCircuit: true };
     if (spec.startsWith("three/addons/")) return { url: url("examples/jsm/" + spec.slice(13)), shortCircuit: true };
     return next(spec, ctx);
   },
@@ -31,3 +32,10 @@ const element = (tag) => ({
 globalThis.document ??= { createElement: element, createElementNS: (ns, tag) => element(tag), body: element("body") };
 globalThis.window ??= globalThis;
 globalThis.devicePixelRatio ??= 1;
+
+// (the plugins in use, loaded: a test builds people without asking, as the editor does; a page asks: readyFor)
+// (CAT_LAZY=1: not loaded, as a page has them: test/lazy.test.mjs)
+if (!process.env.CAT_LAZY) {
+  await import("../plugins.js");
+  await (await import("../core/plugins.js")).loadPlugins();
+}

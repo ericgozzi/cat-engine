@@ -4,11 +4,12 @@
 // last good characters on screen. Click a piece → which item made it (userData.part) and a link to its code.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { config, loadEngine, fileIn } from "./common.js";
+import { config, loadEngine, fileIn, pic } from "./common.js";
+import { createRenderer } from "../core/renderer.js";
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-const SRC = `${config.engine}/characters/character.js`;
+const SRC = `${config.engine}/packages/character/lib/character.js`;   // (the Character plugin's, roadmap phase 18)
 
 // ── What you're looking at (remembered between visits) ──
 const KEY = "dev-characters";
@@ -36,11 +37,7 @@ const LINEUPS = { hat: "Hats", top: "Tops", pants: "Trousers", acc: "Extras", an
 
 // ── Three.js: the stage ──
 const canvas = $("#c");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
+const renderer = createRenderer({ canvas, exposure: 1.05, quality: "high" });   // (engine/core/renderer.js: WebGPU, or WebGL)
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#FBF6EA");
 scene.add(new THREE.HemisphereLight("#FFFFFF", "#D9CBB8", 1.6));
@@ -86,7 +83,7 @@ async function load(why) {
     M = { C, L };
     // the animations made in the animation workshop join the poses
     for (const k of Object.keys(POSES)) if (POSES[k].move) delete POSES[k];
-    for (const m of MV.MOVE_LIST) if (!POSES[m.id]) POSES[m.id] = { label: `${m.emoji} ${m.label}`, act: m.id, pose: m.pose || "stand", move: true };
+    for (const m of MV.MOVE_LIST) if (!POSES[m.id]) POSES[m.id] = { label: `${pic(m)} ${m.label}`, act: m.id, pose: m.pose || "stand", move: true };
     if (!S.look) S.look = L.defaultLook("cat");
     S.look = L.normalizeLook(S.look, "cat");
     fields();
@@ -101,7 +98,7 @@ const lookList = () => {
   if (S.view === "poses") return Object.entries(POSES).map(([k, p]) => ({ id: k, label: p.label, look: S.look, pose: k }));
   const list = { hat: L.HATS, top: L.TOPS, pants: L.PANTS, acc: L.ACCS, animal: L.ANIMALS }[S.lineup];
   return list.map((x) => ({
-    id: x.id, label: `${x.emoji} ${x.label}`,
+    id: x.id, label: `${pic(x)} ${x.label}`,
     look: S.lineup === "animal" ? { ...S.look, animal: x.id, fur: undefined } : { ...S.look, [S.lineup]: x.id },
   }));
 };
@@ -142,11 +139,11 @@ function rebuild(why) {
 // ── The side panel ──
 function fields() {
   const L = M.L, l = S.look;
-  const opt = (list, cur) => list.map((x) => `<option value="${x.id}" ${x.id === cur ? "selected" : ""}>${esc(`${x.emoji} ${x.label}`)}</option>`).join("");
-  const sel = (f, label, list) => `<div class="field"><label>${label}</label><button class="step" data-step="${f}" data-d="-1">◀</button>
-    <select data-f="${f}">${opt(list, l[f])}</select><button class="step" data-step="${f}" data-d="1">▶</button></div>`;
-  const col = (f, label) => `<div class="field"><label>${label}</label><button class="step" data-step="${f}" data-d="-1">◀</button>
-    <input type="color" data-f="${f}" value="${l[f]}"><button class="step" data-step="${f}" data-d="1">▶</button></div>`;
+  const opt = (list, cur) => list.map((x) => `<option value="${x.id}" ${x.id === cur ? "selected" : ""}>${esc(`${pic(x)} ${x.label}`)}</option>`).join("");
+  const sel = (f, label, list) => `<div class="field"><label>${label}</label><button class="step" data-step="${f}" data-d="-1">:chevron-left:</button>
+    <select data-f="${f}">${opt(list, l[f])}</select><button class="step" data-step="${f}" data-d="1">:chevron-right:</button></div>`;
+  const col = (f, label) => `<div class="field"><label>${label}</label><button class="step" data-step="${f}" data-d="-1">:chevron-left:</button>
+    <input type="color" data-f="${f}" value="${l[f]}"><button class="step" data-step="${f}" data-d="1">:chevron-right:</button></div>`;
   $("#lookFields").innerHTML = `<legend>Look</legend>
     ${sel("animal", "Animal", L.ANIMALS)}${col("fur", "Fur")}
     ${sel("top", "Top", L.TOPS)}${col("topColor", "Top colour")}
@@ -308,7 +305,7 @@ async function showPick(hit) {
 // ── Errors and status ──
 function showError(title, e) {
   const msg = typeof e === "string" ? e : `${e?.message || e}\n\n${(e?.stack || "").split("\n").filter((l) => /\/__v\d+\/|https?:/.test(l)).slice(0, 8).join("\n").replace(/https?:\/\/[^/]+\/__v\d+\//g, "")}`;
-  $("#error").innerHTML = `<b>⚠️ ${esc(title)}</b>${esc(msg.trim())}\n\n<span style="color:#5B6070">The characters on screen are from the last version that worked. Fix it and save again.</span>`;
+  $("#error").innerHTML = `<b>:warning: ${esc(title)}</b>${esc(msg.trim())}\n\n<span style="color:#5B6070">The characters on screen are from the last version that worked. Fix it and save again.</span>`;
   $("#error").hidden = false;
   status(false, "Error · see below");
 }

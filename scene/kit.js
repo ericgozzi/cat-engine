@@ -3,12 +3,11 @@
 // of a routine (go, stay). Island files never import this: engine/scene/view.js passes it in.
 import * as THREE from "three";
 import { box, cyl, sphere, rod, group, mat, ownMat, floorTexture } from "../core/kit.js";
-import { buildCharacter, poseFor, blendPose, applyPose, showHolds } from "../characters/character.js";
-import { makeWalker, startWalker, stepWalker, addProps } from "../characters/walker.js";
-import { ball, shade, mix, lum } from "../characters/wardrobe-kit.js";
+import { ball, shade, mix, lum } from "../core/kit.js";
+import { service } from "../core/plugins.js";   // (people: the Character plugin's, when it's there)
 import { LIBRARY_BY_ID, LOOKS, CHARACTERS } from "../registry.js";
 import { buildParts } from "../core/parts.js";
-import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
+import { findMaterial, standardMaterial, needsUVs, metreUVs } from "../core/materials.js";
 import { withEmoji } from "../core/emoji.js";
 import { buildTerrain, heightsOf, PRESET_SIZE } from "./ground.js";
 import { timelineRoutine, localTrack, trackFor, castStart } from "./timeline.js";
@@ -49,7 +48,7 @@ export function base(g, shape, top, { size = [3.4, 3.4], tiles = false, planks =
     u.rotation.y = PI / 4;
     u.scale.set(size[0] / Math.max(...size), 1, size[1] / Math.max(...size));
   }
-  if (material && hasPattern(material)) g.traverse((o) => { if (o.material === m) o.geometry = metreUVs(o.geometry, [1, 1, 1], o.position.toArray()); });
+  if (material && needsUVs(material)) g.traverse((o) => { if (o.material === m) o.geometry = metreUVs(o.geometry, [1, 1, 1], o.position.toArray()); });
 }
 export function tree(g, x, z, s = 1, color = "#6BA368") {
   cyl(g, 0.07 * s, 0.09 * s, 0.6 * s, "#7A5A3A", x, 0, z, { seg: 8 });
@@ -145,6 +144,9 @@ const SIT_DROP = 0.08; // our chair pose sits a little higher than the old figur
  * Returns their group (so an island's ctx.tick can still move them by hand).
  */
 export function npc(g, x, z, rot, { shirt, pants, sit = false, i = 0, hair, hat, acc, y = 0, act = null, pose = null, routine = null, props = null, look = null } = {}) {
+  const people = service("people");
+  if (!people) { const p = new THREE.Group(); p.position.set(x, y, z); p.rotation.y = rot; g.add(p); return p; }   // (no Character plugin: an empty place, not drawn)
+  const { buildCharacter, poseFor, applyPose, showHolds, makeWalker, startWalker, addProps } = people;
   const c = buildCharacter(g, "local", look || localLook({ x, z, i, shirt, pants, hat, acc, hair }));
   const p = c.root;
   p.position.set(x, y - (sit ? SIT_DROP : 0), z);
@@ -169,6 +171,9 @@ export function npc(g, x, z, rot, { shirt, pants, sit = false, i = 0, hair, hat,
 }
 /** Every frame, for the island on screen: the locals breathe, blink, wag; act; and follow their routine. */
 export function tickLocals(g, t, dt) {
+  const people = service("people");
+  if (!people) return;
+  const { stepWalker, blendPose, poseFor, applyPose } = people;
   for (const l of g.userData.locals || []) {
     if (l.walker) { stepWalker(l.walker, t, dt, { props: l.props }); continue; }
     if (l.act) blendPose(l.cur, poseFor(l.act, l.pose, t, l.s.seed), Math.min(1, dt * 7));

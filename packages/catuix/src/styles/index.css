@@ -1,0 +1,3 @@
+/* catUIX: import "catuix/styles.css" once (the tokens, then the plain elements). */
+@import "./tokens.css";
+@import "./base.css";

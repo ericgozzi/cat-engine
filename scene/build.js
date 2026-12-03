@@ -7,12 +7,25 @@ import { LIBRARY_BY_ID } from "../registry.js";
 import { KIT, buildGround, buildScene, buildAsset, paramsOf, tickLocals } from "./kit.js";
 import { timelinePlayer } from "./timeline.js";
 import { buildRooms } from "./rooms.js";
-import { buildRoads } from "./roads.js";
-import { buildFences } from "./fences.js";
 import { doorControl } from "./rooms.js";
 import { buildOutdoor, groundOf } from "./outdoor.js";
-import { buildLights } from "./lighting.js";
-import { resolveScene, walkGraph, roomAt, upgradeScene } from "./data.js";
+import { buildLights, poolPointLight } from "./lighting.js";
+import { lampsOf } from "./look.js";
+import { resolveScene, walkGraph, roomAt, upgradeScene, levelY } from "./data.js";
+import { pluginList, usesPlugin } from "../core/plugins.js";
+import { box, mat, railingAlong, floorTexture } from "../core/kit.js";
+import { groundHeight } from "./ground.js";
+import { findMaterial, standardMaterial } from "../core/materials.js";
+import "../plugins.js";   // (the plugins the engine comes with: registered)
+
+/** What a plugin's build gets of the engine (core/plugins.js: the only thing it may use). */
+function buildApi(json) {
+  const ground = json.ground ? groundOf(json) : null;
+  // (material(name, tint): the scene's or the library's material by its name ("@oak" or "oak"), ready to draw; none: null)
+  const material = (v, tint) => { const m = typeof v === "string" && v ? findMaterial(v.replace(/^@/, ""), json.materials) : null; return m ? standardMaterial(m, { tint: tint || m.color }) : null; };
+  return Object.freeze({ THREE, kit: Object.freeze({ box, mat, railingAlong, floorTexture, material }), floorY: (level) => levelY(json, level), groundAt: (x, z) => (ground ? groundHeight(ground, x, z) : null),
+    own: (g, kind, i) => { g.userData.owned = { kind, i }; return g; } });
+}
 
 /**
  * loadScene(json, { lights, assets }) → { root, data, find, rooms, spots, places, roomAt, route, lights, glows,
@@ -20,20 +33,25 @@ import { resolveScene, walkGraph, roomAt, upgradeScene } from "./data.js";
  * lights: "night" (default: the scene's lamps are off by day, on at night: light(night) sets them) or "on" (the
  *   layout's lamps are plain lights, left on; the app switches them by name, as the apartment does).
  * assets: { id: asset } found before the scene's own and the library.
+ * reuse: reusePool(the root of the scene before) (scene/reuse.js): its lights and walls' cuts used again (built again
+ *   after an edit: the GPU keeps its shaders).
  */
-export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
+export function loadScene(input, { lights: mode = "night", assets = {}, reuse = null } = {}) {
   const json = upgradeScene(input);
-  const data = resolveScene(json);
+  let data = resolveScene(json);
   const root = new THREE.Group();
   root.name = json.id || "";
   const lamps = [], glows = [], ticks = [];
+  // (the look's lamps: every lamp's power times it, its colour halfway to it)
+  const LP = lampsOf(json), tint = LP.color ? new THREE.Color(LP.color) : null;
+  const tinted = (c) => (tint ? new THREE.Color(c).lerp(tint, 0.5) : c);
   const ctx = {
     materials: json.materials,   // (its own materials: found before the library's)
     tick: (fn) => ticks.push(fn),
     light(x, y, z, color, intensity, distance, part) {
-      const l = new THREE.PointLight(color, 0, distance, part?.decay ?? 1.4);
+      const l = poolPointLight(reuse, false, tinted(color), 0, distance, part?.decay ?? 1.4);
       l.position.set(x, y, z);
-      l.userData = { max: intensity, flicker: 1 };
+      l.userData = { max: intensity * LP.power, flicker: 1 };
       root.add(l);
       lamps.push(l);
       return l;
@@ -43,12 +61,13 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
 
   // what's there: the ground or the rooms, its own code (a code island), its own things, then the layout
   if (json.ground) buildGround(root, groundOf(json), json.materials);   // (🌄 flattened under what's built on it)
-  const interior = json.rooms || json.walls || json.roofs || json.stairs ? buildRooms(root, json, data.rooms, data.center) : null;
-  buildRoads(root, json);   // (🛣 its roads, on the ground or their floor)
-  const fences = buildFences(root, json);
-  buildOutdoor(root, json);   // (🏗 columns, beams, terraces, pools, garden beds)   // (🚧 its railings, fences, hedges, garden walls; their gates)
-  const allDoors = [...(interior?.doors || []), ...fences.doors];
-  const stageLights = buildLights(root, json.lights);   // (its own lights: on, by their names)
+  const interior = json.rooms || json.walls || json.roofs ? buildRooms(root, json, data.rooms, data.center, reuse) : null;
+  // the plugins' parts (🛣 roads, 🚧 fences…: core/plugins.js), each only if the file has one of its fields
+  const api = buildApi(json);
+  const parts = pluginList().filter((p) => p.build && usesPlugin(json, p)).map((p) => p.build(root, json, api) || {});
+  buildOutdoor(root, json);   // (🏗 columns, beams, terraces, pools, garden beds)
+  const allDoors = [...(interior?.doors || []), ...parts.flatMap((x) => x.doors || [])];
+  const stageLights = buildLights(root, json.lights, LP, reuse);   // (its own lights: on, by their names)
   json.build?.({ g: root, ctx }, KIT);
   buildScene(root, ctx, json);
   const assetOf = (id) => assets[id] || json.assets?.[id] || LIBRARY_BY_ID[id];
@@ -66,10 +85,11 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
       // a lamp of the scene, on; whoever shows it switches it (by its name)
       actx = {
         light: (x, y, z, color, power, reach, part) => {
-          const l = new THREE.PointLight(color, power, reach, part?.decay ?? 2);
+          const l = poolPointLight(reuse, false, tinted(color), power * LP.power, reach, part?.decay ?? 2);
           l.position.set(x, y, z);
           l.name = part?.name || "";
           l.userData.lampOf = i;   // (whose lamp: the editor lists it by it)
+          l.userData.lampPower = LP.power;
           a.add(l);
           return l;
         },
@@ -83,7 +103,7 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
     buildAsset(a, actx, asset, paramsOf(asset, item), { anim: item.anim });
   });
 
-  const graph = walkGraph(data.nodes, data.edges);
+  let graph = walkGraph(data.nodes, data.edges);
   /** A thing by name: "sofa" (a layout item, else anything called that), "tv/screen" (the part screen of the item tv). */
   function find(path) {
     const [first, ...rest] = path.split("/");
@@ -94,7 +114,7 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
   // the timeline's things (doors that open, a lamp that comes on…): from when the scene was built
   const timeline = json.timeline?.tracks?.length ? timelinePlayer(json.timeline, find) : null;
 
-  return {
+  const out = {
     root, data, find,
     /** its timeline's things (their keys, played from when it was built), or null */
     timeline,
@@ -125,8 +145,18 @@ export function loadScene(input, { lights: mode = "night", assets = {} } = {}) {
     /** 🚪 its doors (and windows' shutters) that open: [{ name, kind, at, auto, … }]; door(name) → open(), close()…; tickDoors(dt) */
     doors: allDoors,
     door: (name) => { const d = allDoors.find((x) => x.name === name); return d ? doorControl(d) : null; },
-    tickDoors: (dt) => { interior?.tickDoors(dt); fences.tickDoors(dt); },
+    tickDoors: (dt) => { interior?.tickDoors(dt); for (const x of parts) x.tickDoors?.(dt); },
     floors: interior?.floors || {}, catcher: interior?.catcher || null, glass: interior?.glass || null,
+    /**
+     * The file again, after an edit done to the 3D in place (the editor's: a thing moved): its spots, places and walking
+     * network as it has them now (nothing built again).
+     */
+    restate(json2) {
+      data = resolveScene(upgradeScene(json2));
+      graph = walkGraph(data.nodes, data.edges);
+      Object.assign(out, { data, graph, rooms: data.rooms, spots: data.spots, places: data.places, nodes: data.nodes });
+    },
     dispose() { root.parent?.remove(root); disposeTree(root); },
   };
+  return out;
 }

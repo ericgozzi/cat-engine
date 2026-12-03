@@ -12,7 +12,7 @@ npm run dev      # then 🧩 Assets at the top (or http://localhost:5173/engine/
 
 ## Make one with the mouse
 
-1. **＋ New asset**: give it a name and an emoji. It gets its own file here (`engine/content/assets/<name>.json`) and a line in
+1. **＋ New asset**: give it a name and a badge (an emoji or an icon; or none). It gets its own file here (`engine/content/assets/<name>.json`) and a line in
    [index.js](index.js).
 2. **Add a shape**: pick one (box, plank, cylinder, stick, cone, hexagon, ball, dome, ring, wedge) and click the floor,
    or click a part that's already there: the new one sits on the face you clicked. Hold **Shift** to put down several.
@@ -178,7 +178,7 @@ the same way every time: a setting per line, a part per line.
 ```json
 {
   "id": "armchair",
-  "emoji": "🛋️",
+  "badge": { "emoji": "🛋️" },
   "label": "Armchair",
   "params": { "fabric": { "label": "Fabric", "type": "color", "default": "#C95C93" } },
   "parts": [
@@ -220,7 +220,7 @@ JSON is strict: names in `"quotes"`, no comma after the last item, no comments (
   `"lamp"`) is what tapping it opens in the app. See [scenes/README.md](../../../scenes/README.md), "Hooks".
 - **`wear`** (optional): where a character wears it (above). `color: "topColor"`, `"pantsColor"` or `"fur"` then
   take the wearer's colours.
-- A **new asset by hand**: copy a file, change `id` (letters and numbers, the same as the file's name), `emoji`,
+- A **new asset by hand**: copy a file, change `id` (letters and numbers, the same as the file's name), `badge`,
   `label`, and add it to [index.js](index.js): one line `import stool from "./stool.json" with { type: "json" };` and
   one in `LIBRARY`.
 

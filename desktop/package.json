@@ -1,0 +1,102 @@
+{
+  "name": "cat-engine-desktop",
+  "productName": "Cat engine",
+  "version": "0.1.0",
+  "description": "The Cat engine's editor as an app: open a folder of scenes like a 3D tool opens a project.",
+  "private": true,
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win",
+    "release": "electron-builder --win --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.12"
+  },
+  "devDependencies": {
+    "electron": "45.2.3",
+    "electron-builder": "26.18.1"
+  },
+  "build": {
+    "appId": "dev.catengine.editor",
+    "productName": "Cat engine",
+    "artifactName": "Cat-engine-Setup-${version}.${ext}",
+    "asar": false,
+    "afterPack": "./after-pack.cjs",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.mjs",
+      "!after-pack.cjs",
+      "preload.cjs",
+      "start.html",
+      "start.css",
+      "start.js",
+      "loading.html",
+      "package.json",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "extraResources": [
+      {
+        "from": "..",
+        "to": "engine",
+        "filter": [
+          "package.json",
+          "cli.mjs",
+          "server.mjs",
+          "index.js",
+          "engine.js",
+          "looks.js",
+          "registry.js",
+          "plugins.js",
+          "plugin-api.js",
+          "characters.js",
+          "README.md",
+          "api/**",
+          "core/**",
+          "scene/**",
+          "content/**",
+          "fonts/**",
+          "docs/**",
+          "workshops/**",
+          "editor/**",
+          "!editor/dist/**",
+          "!editor/node_modules/**",
+          "packages/**",
+          "!packages/*/node_modules/**",
+          "!packages/*/test/**",
+          "!packages/catuix/stories/**",
+          "!packages/catuix/histoire.*",
+          "!packages/catuix/vite.config.js",
+          "!packages/catuix/package-lock.json"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "icons/icon.ico"
+    },
+    "nsis": {
+      "installerIcon": "icons/icon.ico",
+      "uninstallerIcon": "icons/icon.ico",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Cat engine"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "ericgozzi",
+        "repo": "cat-engine",
+        "releaseType": "release"
+      }
+    ]
+  }
+}

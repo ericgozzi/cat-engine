@@ -4,39 +4,48 @@
 import * as THREE from "three";
 import { loadScene } from "../scene/build.js";
 import { walkGraph } from "../scene/data.js";
+import { service, providerOf } from "../core/plugins.js";
 import { makeCast } from "../scene/cast.js";
 import { lightingOf, camerasOf } from "../scene/lighting.js";
+import { lookOf } from "../scene/look.js";
 import { buildAsset, paramsOf } from "../scene/kit.js";
 import { group } from "../core/kit.js";
-import { sunAt } from "../core/sun.js";
+import { sunAt, sunDirection, placeOf } from "../core/sun.js";
 import { LIBRARY, LIBRARY_BY_ID, MOVE_LIST } from "../registry.js";
 import { createClock } from "./clock.js";
-import { makeCharacter } from "./character.js";
+import { createPlayhead } from "./playhead.js";
+import { makeCharacter, needPeople } from "./character.js";
 import { makeLamp } from "./lamp.js";
 import { makeThing } from "./thing.js";
 import { notFound } from "./names.js";
 import { makeCamera, snapshot } from "./camera.js";
+import { groundProbe } from "../core/probe.js";
 
 const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
 const GLOWS = /shade|bulb|glow|flame/i;   // a lamp's parts that light up with it
 const D2R = Math.PI / 180;
 
 /**
- * createWorld(scene, { latitude, sun, sky }) → the world (see engine/api/README.md).
+ * createWorld(scene, { latitude, sun, sky }) → the world (see engine/api/README.md). Its sun goes as at the scene's place
+ * (lighting.place: latitude, longitude, which way north is); latitude: the page's, for a scene that doesn't say.
  * sun, sky: the stage's DirectionalLight and HemisphereLight (none: its own, in world.scene).
  * loaded: the scene, already built by loadScene(json, { lights: "on" }) and on show (an app that draws it itself):
  * the world lives in it as it is, and the app goes on ticking and disposing it.
  * lighting: { sun: { power, color }, sky: { power, color, ground } } instead of the scene's own (what the editor says).
  * camera, controls: the app's camera and its OrbitControls: world.camera moves them (focus, home, turn, zoom), and has
  * shots (the scene's cameras, someone's close-up): the app draws through world.camera.view.
- * renderer: the app's WebGLRenderer, for world.snapshot (pictures of someone).
+ * renderer: the app's renderer (engine/core/renderer.js createRenderer, or a WebGLRenderer), for world.snapshot (pictures of someone).
  */
-export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting, camera, controls, renderer } = {}) {
+export function createWorld(json, { latitude, sun, sky, loaded, lighting, camera, controls, renderer } = {}) {
   const scene = new THREE.Scene();
   const s = loaded || loadScene(json, { lights: "on" });   // (its lamps: ours to switch)
   const root = s.root, center = s.data.center || { x: 0, z: 0 };
   if (!loaded) { root.position.set(-center.x, 0, -center.z); scene.add(root); }
   const clock = createClock();
+  // the scene's timeline, played (api/playhead.js): its things follow it (an app that ticks the scene itself: its own)
+  const timeline = createPlayhead(json.timeline);
+  if (!loaded) s.timeline?.drive(() => timeline.sceneTime, () => json.timeline?.end === "still" && timeline.ended && timeline.time >= timeline.length);
+  const ground = groundProbe(root);   // (the floor under someone's feet, under what's dropped: phase 10)
 
   // the sun and the sky: the scene's, until world.time(…) says what time it is
   if (!sun) { sun = new THREE.DirectionalLight(); scene.add(sun, sun.target); }
@@ -73,7 +82,7 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
   }
   for (const l of s.stageLights) if (l.name) lampSources.set(l.name, [[l], []]);
 
-  let night = 0, follow = null, clouds = 0;
+  let night = lookOf(json).dark ?? 0, follow = null, clouds = 0;   // (the look's dark: how dark it opens; world.time after)
   const light = { sun: sun.intensity, sky: sky.intensity };   // (the sun's and the sky's, before the clouds)
 
   // the windows: they glow warm in the evening, when the lights are on inside
@@ -93,6 +102,8 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
 
   const world = {
     clock,
+    /** The scene's timeline: play({ from, to, loop, bounce }), pause(), resume(), seek(at), reached(marker), time, markers (api/playhead.js) */
+    timeline,
     get root() { return root; },
     /** 0 by day … 1 at night (world.time sets it) */
     get night() { return night; },
@@ -100,7 +111,7 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
     /** Someone: world.character("cat"), world.character("Mimi", { animal: "fox", hat: "cowboy", at: "door" }).
      *  The first call brings them in (at: where; else by the door), the next ones give the same one. */
     character(name, opts = {}) {
-      if (!people.has(name)) people.set(name, makeCharacter(world, name, opts));
+      if (!people.has(name)) { needPeople(); people.set(name, makeCharacter(world, name, opts)); }
       return people.get(name);
     },
     get characters() { return [...people.values()]; },
@@ -204,8 +215,27 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
       if (o) { const v = root.worldToLocal(o.getWorldPosition(new THREE.Vector3())); return { x: v.x, z: v.z, thing: true }; }
       const n = net.nodes[target];
       if (n) return { x: n[0], z: n[1], y: n[2], node: target };
+      if (!service("walking") && typeof target === "string") throw new Error(`nothing called ${target}: spots and places need the ${providerOf("walking")?.label || "Walking network"} plugin, off in this project`);
       throw notFound("spot, place, room or thing", target, [...Object.keys(s.spots), ...Object.keys(s.places), ...Object.keys(s.rooms), ...items.map((i) => i.name)]);
     },
+    /**
+     * What someone can look at, reach for, a thing aim at (phase 10): someone (their face), a thing, "camera" (the one
+     * the page draws through), a spot, place or room (a metre over its floor), [x, z, y] (y: none, 1 m) → an Object3D, a
+     * THREE.Vector3 (world) or a function giving one (it follows them). null for nothing.
+     */
+    targetOf(target) {
+      if (target == null || target === "") return null;
+      if (target.isObject3D || target.isVector3 || typeof target === "function") return target;
+      if (target === "camera") return () => { const cam = world.camera?.view ?? camera; return cam ? cam.getWorldPosition(new THREE.Vector3()) : null; };
+      if (typeof target === "object" && target.three) { const x = target; return x.three.root?.isObject3D ? () => x.three.root : x.three; }   // (someone: their body now, after wear())
+      if (Array.isArray(target)) return root.localToWorld(new THREE.Vector3(target[0], target[2] ?? 1, target[1]));
+      if (typeof target === "string" && people.has(target)) { const p = people.get(target); return () => p.three.root; }
+      if (typeof target === "string" && !s.spots[target] && !s.places[target] && !s.rooms[target]) { const o = itemNamed(target) || s.find(target); if (o) return o; }
+      const p = world.pointOf(target);
+      return root.localToWorld(new THREE.Vector3(p.x, (p.y ?? 0) + 1, p.z));
+    },
+    /** The floor under a point (world): world.ground.at(x, y, z, below) → its height, or null */
+    get ground() { return ground; },
     /** The walking network of everything that's here: { nodes: { name: [x, z, y?] }, edges: [[a, b]] } */
     paths() { return { nodes: { ...net.nodes }, edges: net.edges.map((e) => [...e]) }; },
     /** The way from one spot or point of the paths to another, through the edges: [node names], or null if they don't join. */
@@ -378,6 +408,8 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
 
     /** One frame: everything moves on by dt seconds. */
     tick(dt) {
+      ground.tick(dt);
+      timeline.tick(dt);   // (first: what waits for a marker goes on in this frame)
       clock.tick(dt);
       sun.intensity = light.sun * (1 - clouds * 0.6);
       sky.intensity = light.sky * (1 - clouds * 0.12);
@@ -471,10 +503,9 @@ export function createWorld(json, { latitude = 47.4, sun, sky, loaded, lighting,
   const C = { sunLow: new THREE.Color("#FF9F5A"), sunHigh: new THREE.Color(L.sun.color), moon: new THREE.Color("#A9BCFF"),
     skyNight: new THREE.Color("#56618F"), skyDay: new THREE.Color(L.sky.color), gndNight: new THREE.Color("#25232E"), gndDay: new THREE.Color(L.sky.ground) };
   function setSky(date, over) {
-    const { el, az } = sunAt(date, latitude);
-    const dir = el > -0.03 ? new THREE.Vector3(-Math.sin(az) * Math.cos(el), Math.max(0.12, Math.sin(el)), Math.cos(az) * Math.cos(el))
-      : new THREE.Vector3(Math.sin(az) * 0.5, 0.85, -Math.cos(az) * 0.5);
-    dir.normalize().multiplyScalar(25);
+    const place = placeOf(json), lat = json.lighting?.place?.lat ?? latitude ?? place.lat;
+    const { el, az } = sunAt(date, lat, place.lon);
+    const dir = new THREE.Vector3(...sunDirection(el, az, place.north)).multiplyScalar(25);
     const sunI = L.sun.power * smooth(-0.02, 0.22, el), moonI = L.sun.power * 0.2 * (1 - smooth(-0.2, -0.03, el)), day = smooth(-0.15, 0.25, el);
     const to = {
       at: dir, power: Math.max(sunI, moonI), sky: L.sky.power * (0.57 + 0.43 * day), night: 1 - day,

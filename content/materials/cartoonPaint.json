@@ -1,0 +1,8 @@
+{
+  "id": "cartoonPaint",
+  "badge": { "icon": "paintbrush" },
+  "label": "Cartoon paint",
+  "group": "paint",
+  "color": "#E8743B",
+  "finish": "toon"
+}

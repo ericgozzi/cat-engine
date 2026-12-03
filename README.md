@@ -8,6 +8,12 @@ no build step.
 This folder doesn't import anything outside itself, and it's an npm package (`cat-engine`): its own `package.json`
 brings three.js (and the editor's Vite and Vue) along.
 
+## The app
+
+`desktop/`: the editor as an app on your computer (Windows): a start screen, **New project…**, **Open folder…**, a
+window per project, the engine inside it (a project needs no `node_modules` to be edited). Its installer comes with
+the GitHub releases; `cat-engine open <folder>` opens a folder in it. See [desktop/README.md](desktop/README.md).
+
 ## Start a new project
 
 ```sh
@@ -108,7 +114,8 @@ three.js comes from an import map (the engine is tested with 0.186.1):
 </script>
 <div id="stage" style="height: 400px"></div>
 <script type="module">
-  import { createStage, buildCharacter, poseFor, blendPose, applyPose } from "./engine/index.js";
+  import { createStage } from "./engine/index.js";
+  import { buildCharacter, poseFor, blendPose, applyPose } from "./engine/characters.js";   // (the Characters plugin: its own entry)
 
   const stage = createStage(document.querySelector("#stage"), { fit: [2.5, 2.5], target: [0, 0.9, 0] });
   const fox = buildCharacter(stage.scene, "someone", { animal: "fox", top: "hawaiian", hat: "cowboy" });
@@ -135,13 +142,14 @@ buttons, examples and a script of your own to run and keep.
 | `registry.js` | what the engine knows about: wardrobe, animations, assets, meshes, the cast. `register(…)` adds to it |
 | `looks.js` | a look `{ animal, fur, top, topColor, pants, pantsColor, hat, acc }`: `normalizeLook`, `randomLook`, `lookKey`… (no three.js) |
 | `core/kit.js` | shapes: `box`, `cyl`, `sphere`, `rod`, `group`, shared materials (`mat`) and geometries (`sharedGeometry`: the same shape and size, the same geometry; `userData.shared`: never change one in place, copy it), `disposeTree(root)` (frees what is only that tree's) |
-| `core/stage.js` | `createStage(el, { fit, target })`: renderer, an isometric camera, a gentle orbit, taps (`userData.tap`), a frame loop |
+| `core/renderer.js` | `createRenderer({ canvas, quality })`: the one renderer (WebGPU, else WebGL), `picture()`, quality levels |
+| `core/stage.js` | `createStage(el, { fit, target, quality })`: renderer, an isometric camera, a gentle orbit, taps (`userData.tap`), a frame loop |
 | `core/parts.js`, `core/mesh.js` | an asset's parts (shapes, meshes, text, pictures, lights, someone) → 3D |
 | `core/sun.js` | `sunAt(date, latitude)`: where the sun is (no three.js) |
-| `characters/character.js` | `buildCharacter(parent, kind, look)`, the body on the skeleton's bones (`c.bones`), poses (`basePose`, `poseFor`, `walkPose`, `blendPose`, `applyPose`), animations (`playMove`: keys + waves), `showHolds` |
+| `packages/character/lib/character.js` (the Character plugin) | `buildCharacter(parent, kind, look)`, the body on the skeleton's bones (`c.bones`), poses (`basePose`, `poseFor`, `walkPose`, `blendPose`, `applyPose`), animations (`playMove`: keys + waves), `showHolds` |
 | `characters/skeleton.js` | a skeleton as data → its channels (`channelsOf`) and rest poses (`restPose`); no three.js |
-| `characters/walker.js` | someone following a routine of steps (`makeWalker`, `startWalker`, `stepWalker`), and the things they carry (`addProps`) |
-| `characters/wardrobe-kit.js` | the toolkit a wardrobe item's code gets |
+| `packages/character/lib/walker.js` | someone following a routine of steps (`makeWalker`, `startWalker`, `stepWalker`), and the things they carry (`addProps`) |
+| `packages/character/lib/wardrobe-kit.js` | the toolkit a wardrobe item's code gets |
 | `scene/data.js` | a scene file as data (no three.js): `resolveScene` (rooms, spots, places, paths), `walkGraph`, `validateScene` |
 | `scene/build.js` | `loadScene(json)`: a scene file → 3D, with `find(name)`, `route()`, day and night |
 | `scene/rooms.js` | an interior's floors and walls (they fold down when they face the camera) |
@@ -253,9 +261,9 @@ What's where in your project goes in **`engine.config.json`**, next to `engine/`
 {
   "setup": "js/my-setup.js",
   "content": { "islands": "scenes/islands", "characters": "characters" },
-  "workshops": [{ "emoji": "🏠", "label": "House", "page": "dev/house.html", "edits": ["js/house"] }],
+  "workshops": [{ "badge": { "emoji": "🏠" }, "label": "House", "page": "dev/house.html", "edits": ["js/house"] }],
   "watch": ["engine", "js", "dev"],
-  "cast": [{ "id": "hero", "emoji": "🐼", "label": "The hero" }, { "id": "friend", "emoji": "🦊", "label": "The friend", "look": { "animal": "fox" } }]
+  "cast": [{ "id": "hero", "badge": { "emoji": "🐼" }, "label": "The hero" }, { "id": "friend", "badge": { "icon": "rabbit" }, "label": "The friend", "look": { "animal": "fox" } }]
 }
 ```
 

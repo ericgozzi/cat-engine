@@ -56,7 +56,7 @@ online, `npm run build` makes a `dist/` folder that any static host can serve as
 - **what**: a scene file's URL (`"scenes/first.json"`), the scene's JSON if you already have it, or the name of a
   starter scene (`"park"`).
 - **options** (optional): `{ time: "21:30" }` to start at that time of day, `{ latitude: 47.4 }` for where the sun
-  should be.
+  should be (a scene whose Sun key says where it is, `lighting.place`, keeps its own).
 
 Everything else in this guide is something you do with `world`.
 
@@ -222,19 +222,64 @@ await cat.say("Hello!");             // a speech bubble; waits until it's gone
 await cat.say("Hmm…", { for: 4 });   // keep it up 4 seconds
 await cat.face("fridge");            // turn towards something
 await cat.turnTo(90);                // or a direction, in degrees
+cat.lookAt("bunny");                 // keep their eyes on someone (or a thing, "camera", a spot)
+cat.lookAt(null);                    // look ahead again
 ```
+
+`face` turns the whole cat; `lookAt` only moves the head and the eyes, and keeps doing it while the bunny walks about,
+whatever the cat is doing (dancing, reading, walking). Something right behind them, they don't turn round for.
+
+### Picking things up
+
+```js
+await cat.walkTo("kitchen");
+await cat.hold("mug");               // reach for it, take it; the arm goes back to what it was doing
+await cat.walkTo("sofa0");           // the mug comes along, in the paw
+await cat.letGo();                   // it falls to the floor under it (or the table)
+await cat.reach("lamp");             // just a hand out to it, kept there until letGo()
+```
+
+They don't walk over to reach something: walk there first. `{ hand: "left" }` picks the paw (none: the nearer one).
+
+### Things that stick to someone
+
+```js
+world.thing("lantern").attachTo("cat", { bone: "left hand" });   // it goes where the paw goes
+world.thing("crown").attachTo("cat", { bone: "head", at: [0, 0.35, 0] });
+world.thing("sunflower").aimAt("cat");                          // keeps turning to face them
+world.thing("puppy").keepNear("cat", { max: 1.2 });              // follows them about
+world.thing("lantern").detach();                                // off again
+```
+
+Tails, ears, ties, scarves and balloons swing by themselves as everyone moves, and feet stand on the steps under them:
+nothing to write for that.
 
 ### Clothes, appearing and disappearing
 
 ```js
 cat.wear({ hat: "party" });          // only the hat changes
-cat.wear({ animal: "fox" });         // a whole new animal, same clothes
+cat.wear({ animal: "fox" });         // a whole new animal, same clothes (what they hold stays in the paw)
 
 await cat.hide();                    // pop out
 await cat.show();                    // pop back in
 cat.visible = false;                 // the same, when you don't need to wait
 cat.remove();                        // gone for good
 ```
+
+### Someone from another program
+
+A character made in Blender (or found on Mixamo) comes in as a glTF file, with its skin and animations:
+
+```js
+const robot = world.character("robot", { model: "content/models/robot.glb", height: 1.6 });
+await robot.ready;                   // (its file has loaded)
+await robot.walkTo("door");          // plays its Walk animation on the way
+robot.do("dance");                   // its Dance (any animation with "dance" in its name)
+robot.do("Backflip");                // or one of its own, by name
+robot.lookAt("cat");                 // its head bone follows
+```
+
+It wears what it came in, and doesn't pick things up yet.
 
 ### Asking what they're up to
 
@@ -243,6 +288,7 @@ cat.position    // { x, y, z }
 cat.doing       // "walk", "run", "read", "idle"…
 cat.look        // what they're wearing
 cat.visible     // shown or not
+cat.holding     // what's in their paw, or null
 ```
 
 ---
@@ -282,7 +328,8 @@ world.time("now");                        // the real time, and it keeps followi
 ```
 
 The sun moves across the sky, turns orange, sets, and the moon comes up. `world.night` tells you how dark it is, from 0
-(day) to 1 (night).
+(day) to 1 (night). A scene with a look (its sky, fog, HDRI: [scene-format.md](scene-format.md#the-look)) follows it:
+the sky darkens, stars, the moon and fireflies come out. `open()` waits for its HDRI and sky before it returns.
 
 ### Weather and windows
 
@@ -429,6 +476,10 @@ await world.camera.moveTo({ at: [1, 1.6, 3], look: [1, 0.8, 0], fov: 40 });   //
 await world.camera.home();                       // back to the flat view
 ```
 
+Such a camera shows all it sees, as in the editor. (A shot of someone takes out what stands in front of them.) Its lens
+is set from top to bottom, so a tall phone sees much less to the sides than a wide screen: make a camera for the phone
+too, and choose by the shape of your view. In the editor, *Screen* (under the camera's lens) shows what each one sees.
+
 **A shot of someone**, worked out from their size and the way they face, so it works wherever they are:
 
 ```js
@@ -454,6 +505,17 @@ await cat.walkTo("stove", { do: "stir" });
 world.camera.stop();
 ```
 
+**Filters.** A scene's camera can have filters (set in the editor, on the camera: glow, focus, lines, colour…; see
+[scene-format.md](scene-format.md), *Camera filters*). A shot from that camera (`cut`, `moveTo`) is drawn through them,
+keys and all. A page can set its own for any view, and take them off again:
+
+```js
+world.camera.filters = [{ kind: "focus", focus: "cat", range: 1.5 }, { kind: "vignette", power: 0.6 }];
+world.camera.filters = null;                     // the scene's again
+```
+
+They need WebGPU (a phone draws the scene without them).
+
 ### A picture of someone
 
 `world.snapshot` takes a picture from a camera of its own, so the view doesn't move. It's good for profile pictures:
@@ -468,6 +530,13 @@ img.src = url;   // a PNG, see-through around them
 
 An app that draws the scene itself gives `createWorld` its renderer (`{ renderer }`) for snapshots, and draws through
 `world.camera.view` (the flat camera, or a shot's): `renderer.render(scene, world.camera.view)`.
+
+The engine draws with three's `WebGPURenderer` (WebGPU, or WebGL 2 where there's none) when the page's import map
+has `"three/webgpu"`, else with the `WebGLRenderer`. An app's own renderer can be the engine's, with its colours,
+shadows and quality: `createRenderer({ canvas, quality: "auto" })` from `cat-engine/core/renderer.js`; wait for
+`renderer.ready` before the first picture. A picture of a view is drawn and taken at once (WebGPU keeps no frame to
+read later): `await picture(renderer, scene, camera)` → a PNG Blob. `?renderer=webgl` in the page's address draws
+with the WebGLRenderer, to compare.
 
 ---
 

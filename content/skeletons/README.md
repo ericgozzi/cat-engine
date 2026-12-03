@@ -47,6 +47,9 @@ body (the hips: up / forward / side, lie, turn, tilt)
   shortest arc from one key to the next, and its twist (round itself) on its own, the short way; each number on its
   own would bend the path (20–50° off for a cheer). The numbers in the files stay the same (at a key: exactly those).
   In the editor, picking it shows a yellow ball at the bone it carries: drag it, it points there.
+- **springs** (phase 10): how the soft parts swing as the character moves, on top of the pose: `tail` and `ears`, each
+  `{ stiffness, drag, weight }` (0 … 1: floppy … stiff; swings long … settles at once; − … + : floats up … hangs).
+  An animal can change them (its `springs`), a wardrobe item can make its own (`kit.spring`: a tie, a scarf, a balloon).
 - **rest**: the poses an animation starts from. `stand` is the start for everyone; the others only say what's different.
 - In degrees, + = the friendly way (raise, bend, forward, to their left); a move in metres.
 

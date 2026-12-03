@@ -2,16 +2,22 @@
 // All helpers take the BOTTOM y of the object, which makes stacking furniture easy.
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { makeMaterial } from "./materials.js";
 
 const mats = new Map();
-export function mat(color, opts = {}) {
-  const key = color + JSON.stringify(opts);
-  if (!mats.has(key)) mats.set(key, shared(new THREE.MeshStandardMaterial({ color, roughness: 0.82, metalness: 0, ...opts })));
+// (a key for settings with textures and colours in them: a texture by its id)
+const plain = (v) => (v?.isTexture ? `tex:${v.uuid}` : v?.isColor ? v.getHex() : Array.isArray(v) ? v.map(plain) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)])) : v);
+const keyOf = (o) => JSON.stringify(plain(o));
+/** A shared material: type "standard" (the usual), "physical" or "toon" (core/materials.js finishLook). */
+export function mat(color, opts = {}, type = "standard") {
+  const key = color + type + keyOf(opts);
+  if (!mats.has(key)) mats.set(key, shared(makeMaterial(type, { color, roughness: 0.82, metalness: 0, ...opts })));
   return mats.get(key);
 }
 // A material that is not shared (for things that glow / change at runtime).
-export const ownMat = (color, opts = {}) =>
-  new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0, ...opts });
+export const ownMat = (color, opts = {}, type = "standard") =>
+  makeMaterial(type, { color, roughness: 0.8, metalness: 0, ...opts });
+export { keyOf as materialKey };
 
 // Geometries are shared too: the same shape and size, the same geometry (a house has hundreds of the same legs and
 // shelves). userData.shared: never change one in place (copy it), and disposeTree leaves it for the next scene.
@@ -26,6 +32,9 @@ export function sharedGeometry(key, make) {
 export function disposeTree(root) {
   const done = new Set();
   root.traverse((o) => {
+    // (what the renderer keeps for drawing it goes too: a shared material and geometry never say "dispose", so its
+    // render objects, and their shaders, stayed for good: a scene built again 100 times kept 100 of each)
+    o.dispatchEvent({ type: "dispose" });
     if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose();
     for (const m of [].concat(o.material || [])) {
       if (m.userData.shared || done.has(m)) continue;
@@ -147,4 +156,48 @@ export function floorTexture(color, tiles) {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.anisotropy = 4;
   return tex;
+}
+
+// (stairs, terraces and the fences plugin draw their railings with it: a building block, not one feature's)
+/** A railing along a line of points (Vector3s, at its feet): posts, a handrail on top, thin bars between. The bars and the
+ *  posts are drawn as one each (instanced: a long railing is still cheap to draw). */
+export function railingAlong(group, pts, { height = 1, color = "#5C5F66" } = {}) {
+  const m = mat(color), bars = [], posts = [];
+  for (let k = 1; k < pts.length; k++) {
+    const a = pts[k - 1], b = pts[k], len = a.distanceTo(b);
+    if (len < 0.01) continue;
+    const dir = b.clone().sub(a).normalize(), mid = a.clone().add(b).multiplyScalar(0.5);
+    // the handrail: a bar from post to post, as steep as the line
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, len, 8), m);
+    rail.position.copy(mid).add(new THREE.Vector3(0, height, 0));
+    rail.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    rail.castShadow = true;
+    group.add(rail);
+    // bars: one every 12 cm, upright; a post at each end
+    const n = Math.max(1, Math.round(len / 0.12));
+    for (let q = 0; q <= n; q++) (q === 0 || q === n ? posts : bars).push(a.clone().lerp(b, q / n));
+  }
+  const many = (list, r) => {
+    if (!list.length) return;
+    const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(r, r, height, 6), m, list.length), o = new THREE.Object3D();
+    list.forEach((p, k) => { o.position.set(p.x, p.y + height / 2, p.z); o.updateMatrix(); im.setMatrixAt(k, o.matrix); });
+    im.castShadow = r > 0.02;
+    group.add(im);
+  };
+  many(bars, 0.01);
+  many(posts, 0.03);
+}
+
+// ── Colours, and a ball (from the characters' wardrobe kit: asset building and the Character plugin use them) ──
+// shade(c, 0.8) = darker, mix(a, b, 0.3) = a with 30 % of b, lum(c) = how light (0 … 1).
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const hex = (a) => "#" + a.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
+export const shade = (h, k) => hex(rgb(h).map((v) => v * k));
+export const mix = (a, b, k) => { const x = rgb(a), y = rgb(b); return hex(x.map((v, i) => v + (y[i] - v) * k)); };
+export const lum = (h) => { const [r, g, b] = rgb(h); return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255; };
+// A sphere placed by its CENTRE (sphere takes the bottom), squashed by sx, sy, sz.
+export function ball(parent, r, color, cx, cy, cz, sx = 1, sy = 1, sz = 1, o = {}) {
+  const b = sphere(parent, r, color, cx, cy - r, cz, { seg: 14, ...o });
+  b.scale.set(sx, sy, sz);
+  return b;
 }

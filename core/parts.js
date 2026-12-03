@@ -14,30 +14,31 @@
 // Guide: engine/content/assets/README.md
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { mat, ownMat, sharedGeometry } from "./kit.js";
+import { mat, ownMat as plainMat, sharedGeometry, materialKey } from "./kit.js";
+import { hasNodes, nodeMaterial } from "./nodes.js";
 import { meshGeometry } from "./mesh.js";
-import { materialOf, finishOf, hasPattern, patternTexture, metreUVs } from "./materials.js";
+import { materialOf, finishOf, finishLook, materialLook, needsUVs, seeThrough, metreUVs, FINISH_KEYS } from "./materials.js";
 import { MESHES, SETTINGS } from "../registry.js";
 import { withEmoji, emojiReady } from "./emoji.js";
 export { MESHES };
+export { FINISHES } from "./materials.js";   // (the asset workshop reads them here)
 
 // What the workshop's palette offers: a shape and how a new one starts.
 export const SHAPES = [
-  { id: "box", emoji: "🟫", label: "Box", part: { shape: "box", size: [0.3, 0.3, 0.3], round: 0.02 } },
-  { id: "plank", emoji: "➖", label: "Plank", part: { shape: "box", size: [0.6, 0.04, 0.3], round: 0.01 } },
-  { id: "cylinder", emoji: "🛢️", label: "Cylinder", part: { shape: "cylinder", size: [0.3, 0.3, 0.3] } },
-  { id: "stick", emoji: "🥢", label: "Stick", part: { shape: "cylinder", size: [0.04, 0.45, 0.04], sides: 10 } },
-  { id: "cone", emoji: "🔺", label: "Cone", part: { shape: "cylinder", size: [0.3, 0.3, 0.3], top: 0 } },
-  { id: "hex", emoji: "⬢", label: "Hexagon", part: { shape: "cylinder", size: [0.3, 0.1, 0.3], sides: 6 } },
-  { id: "ball", emoji: "⚪", label: "Ball", part: { shape: "ball", size: [0.3, 0.3, 0.3] } },
-  { id: "dome", emoji: "◓", label: "Dome", part: { shape: "dome", size: [0.3, 0.15, 0.3] } },
-  { id: "ring", emoji: "⭕", label: "Ring", part: { shape: "ring", size: [0.3, 0.05, 0.3] } },
-  { id: "wedge", emoji: "📐", label: "Wedge", part: { shape: "wedge", size: [0.3, 0.3, 0.3] } },
-  { id: "light", emoji: "💡", label: "Light", part: { shape: "light", size: [0.08, 0.08, 0.08], color: "#FFD9A0", power: 2, reach: 3.5 } },
-  { id: "text", emoji: "🔤", label: "Text", part: { shape: "text", size: [0.5, 0.18, 0.01], text: "Hello!", color: "#3D7DCA", fg: "#FFFFFF" } },
-  { id: "character", emoji: "🙂", label: "Someone", part: { shape: "character", size: [0.5, 1.1, 0.4], look: 1, act: "idle", pose: "stand" } },
+  { id: "box", icon: "box", label: "Box", part: { shape: "box", size: [0.3, 0.3, 0.3], round: 0.02 } },
+  { id: "plank", icon: "minus", label: "Plank", part: { shape: "box", size: [0.6, 0.04, 0.3], round: 0.01 } },
+  { id: "cylinder", icon: "cylinder", label: "Cylinder", part: { shape: "cylinder", size: [0.3, 0.3, 0.3] } },
+  { id: "stick", icon: "slash", label: "Stick", part: { shape: "cylinder", size: [0.04, 0.45, 0.04], sides: 10 } },
+  { id: "cone", icon: "cone", label: "Cone", part: { shape: "cylinder", size: [0.3, 0.3, 0.3], top: 0 } },
+  { id: "hex", icon: "hexagon", label: "Hexagon", part: { shape: "cylinder", size: [0.3, 0.1, 0.3], sides: 6 } },
+  { id: "ball", icon: "circle", label: "Ball", part: { shape: "ball", size: [0.3, 0.3, 0.3] } },
+  { id: "dome", icon: "circle-dashed", label: "Dome", part: { shape: "dome", size: [0.3, 0.15, 0.3] } },
+  { id: "ring", icon: "torus", label: "Ring", part: { shape: "ring", size: [0.3, 0.05, 0.3] } },
+  { id: "wedge", icon: "triangle-right", label: "Wedge", part: { shape: "wedge", size: [0.3, 0.3, 0.3] } },
+  { id: "light", icon: "lightbulb", label: "Light", part: { shape: "light", size: [0.08, 0.08, 0.08], color: "#FFD9A0", power: 2, reach: 3.5 } },
+  { id: "text", icon: "type", label: "Text", part: { shape: "text", size: [0.5, 0.18, 0.01], text: "Hello!", color: "#3D7DCA", fg: "#FFFFFF" } },
+  { id: "character", icon: "user", label: "Someone", part: { shape: "character", size: [0.5, 1.1, 0.4], look: 1, act: "idle", pose: "stand" } },
 ];
-export const FINISHES = ["matte", "shiny", "metal", "glass", "glow"];
 
 const D = THREE.MathUtils.degToRad;
 // the shape, as a geometry that fills -0.5 … 0.5 on each side (stretched to `size` by the mesh's scale; shared)
@@ -59,7 +60,7 @@ function makeUnit(p) {
 /** A mesh part's mesh: one of the asset's (model.meshes) or a shared one ("@name"; shared: newer copies, the workshop's). */
 export const meshOf = (model, name, shared) =>
   typeof name !== "string" ? null : name.startsWith("@") ? shared?.[name.slice(1)] ?? MESHES[name.slice(1)] ?? null : model.meshes?.[name] ?? null;
-const FINISH_KEYS = ["finish", "rough", "metal", "opacity", "emissive"];   // (a material's win; bright: the part's, unless the material says)
+// (a material's finish keys win, core/materials.js FINISH_KEYS; bright: the part's, unless the material says)
 const patterned = new Map();   // (shared materials with a pattern: by colour, finish and pattern)
 /**
  * One part → a mesh. color: the colour to use (already worked out); glow(m): a glowing material to switch at night.
@@ -69,36 +70,38 @@ export function partMesh(p, color, glow, mesh, material = null) {
   if (material) { p = { ...p }; for (const k of FINISH_KEYS) delete p[k]; Object.assign(p, finishOf(material)); }
   const [w, h, d] = p.size || [0.3, 0.3, 0.3];
   const f = p.finish || "matte";
-  // the finish, unless the part says exactly how rough / metal / see-through it is (assets turned from code do)
-  const o = { shiny: { roughness: 0.35 }, metal: { roughness: 0.3, metalness: 0.7 }, glass: { roughness: 0.1, transparent: true, opacity: 0.45 } }[f] || {};
-  if (p.rough != null) o.roughness = p.rough;
-  if (p.metal != null) o.metalness = p.metal;
-  if (p.opacity != null) Object.assign(o, { transparent: true, opacity: p.opacity });
+  // the finish (core/materials.js), unless the part says exactly how rough / metal / see-through it is (assets turned
+  // from code do); a material's pattern (drawn in the colour, on a white material), relief and pictures
+  const L = material ? materialLook(material, color, p) : { ...finishLook(p, color), tint: color };
+  const { o, tint, type } = L;
+  delete o.emissive; delete o.emissiveIntensity;   // (a glow's: set below)
   if (p.opacity === 0) o.depthWrite = false;   // (an invisible target, to make something easy to tap)
   if (p.shape === "mesh" && mesh?.double) Object.assign(o, { side: THREE.DoubleSide, shadowSide: THREE.BackSide });   // (an open vase: its inside shows; no stripes of its own shadow)
-  // a pattern (wood grain, tiles…): drawn in the colour, on a white material
-  const pat = hasPattern(material) ? material.pattern : null, tint = pat ? "#FFFFFF" : color;
-  if (pat) o.map = patternTexture(pat, color);
+  // (a material with a graph: a node material, where they can be drawn; core/nodes.js)
+  const graph = hasNodes(material);
+  const ownMat = (c, opts, t) => (graph && nodeMaterial(material, t, { color: c, roughness: 0.8, metalness: 0, ...opts })) || plainMat(c, opts, t);
+  const textured = !!(o.map || o.normalMap || o.roughnessMap) || graph;
   const shared = () => {
-    if (!pat) return mat(color, o);
-    const key = JSON.stringify([color, pat, { ...o, map: undefined }]);
-    if (!patterned.has(key)) patterned.set(key, ownMat(tint, { roughness: 0.82, ...o }));
+    if (!textured) return mat(color, o, type);
+    const key = materialKey([color, type, o, graph ? material.nodes : null]);
+    if (!patterned.has(key)) patterned.set(key, ownMat(tint, { roughness: 0.82, ...o }, type));
     return patterned.get(key);
   };
   // a named part gets its own material: code may change it (the TV screen lights up, a lamp shade glows)
-  const m = f === "glow" ? ownMat(tint, { emissive: p.emissive || color, emissiveIntensity: 0.6, ...o }) : p.name ? ownMat(tint, { roughness: 0.82, ...o }) : shared();
+  const m = f === "glow" ? ownMat(tint, { emissive: p.emissive || color, emissiveIntensity: 0.6, ...o }, type) : p.name ? ownMat(tint, { roughness: 0.82, ...o }, type) : shared();
   if (f === "glow") glow?.(m, p);   // (p.bright: [by day, at night], how much it glows)
   const r = p.shape === "box" ? Math.min(p.round || 0, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001) : 0;
   let geo = p.shape === "mesh" ? meshGeometry(mesh, !!p.flip)
     : r > 0.004 ? sharedGeometry(`rbox ${w} ${h} ${d} ${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r)) : unitGeometry(p);
-  // (the pattern in metres; parts side by side line up, unless they're turned)
-  if (pat) geo = metreUVs(geo, r > 0.004 ? [1, 1, 1] : [w, h, d], p.rot && p.rot.some(Boolean) ? [0, 0, 0] : p.at || [0, 0, 0]);
+  // (the pattern, the pictures in metres; parts side by side line up, unless they're turned. A mesh without UVs gets
+  // them too when its finish needs them: brushed steel's long highlights)
+  if (needsUVs(material) || (!geo.attributes.uv && (o.anisotropy || o.map || o.normalMap))) geo = metreUVs(geo, r > 0.004 ? [1, 1, 1] : [w, h, d], p.rot && p.rot.some(Boolean) ? [0, 0, 0] : p.at || [0, 0, 0]);
   const out = new THREE.Mesh(geo, m);
   if (!(r > 0.004)) out.scale.set(w, h, d);
   if (p.shape === "mesh") out.userData.fit = geo.userData.fit;   // (where the mesh's own box was: the editor needs it)
   out.position.set(...(p.at || [0, h / 2, 0]));
   if (p.rot) out.rotation.set(D(p.rot[0]), D(p.rot[1]), D(p.rot[2]));
-  out.castShadow = p.shadow ?? (f !== "glass" && f !== "glow");
+  out.castShadow = p.shadow ?? (!seeThrough(f) && f !== "glow");
   out.receiveShadow = true;
   if (p.name) out.name = p.name;
   if (p.tap) out.userData[p.tap] = true;   // what a tap on it opens in the app (fridge, tv, lamp…)
@@ -106,8 +109,8 @@ export function partMesh(p, color, glow, mesh, material = null) {
 }
 // ── Worn by a character: wear says where (0, 0, 0 of the asset = that point; +z = their front) ──
 export const WEAR = {
-  head: "🎩 On the head (a hat)", face: "👓 On the face", chest: "👔 On the chest", back: "🎒 On the back",
-  hand: "✋ In the hand", waist: "👖 At the waist",
+  head: ":crown: On the head (a hat)", face: ":glasses: On the face", chest: ":shirt: On the chest", back: ":backpack: On the back",
+  hand: ":hand-grab: In the hand", waist: ":shirt: At the waist",
 };
 /** A group on character c where an asset worn there goes (head: on top of the skull, like the hats). */
 export function wearGroup(c, wear) {
@@ -122,7 +125,7 @@ export function wearGroup(c, wear) {
 }
 /** The colours a worn asset can take from the look: color: "topColor" | "pantsColor" | "fur". */
 export const lookColors = (L) => ({ topColor: L.topColor, pantsColor: L.pantsColor, fur: L.fur });
-export const LOOK_COLORS = { topColor: "👕 Their top's colour", pantsColor: "👖 Their trousers' colour", fur: "🐾 Their fur" };
+export const LOOK_COLORS = { topColor: ":shirt: Their top's colour", pantsColor: ":shirt: Their trousers' colour", fur: ":paw-print: Their fur" };
 
 /** A part's colour: a colour (#…) or the name of one of the asset's colour settings (p, else its default). */
 export const colorOf = (model, part, p = {}, key = "color") => (typeof part[key] !== "string" ? "#C8B8A0" : part[key].startsWith("#") ? part[key] : p[part[key]] ?? model.params?.[part[key]]?.default ?? "#C8B8A0");
@@ -155,7 +158,9 @@ function textMesh(part, text, bg, fg, glow, sx = 1, sy = 1) {
 // a picture (a .png in the project: src from its root, engine/registry.js SETTINGS) on a board; it glows a little in the evening, like a sign.
 // src "engine/…": one of the engine's own (the starter pack's pictures), wherever the engine is.
 const pictures = new Map();
-const ENGINE_ROOT = new URL("../", import.meta.url);
+// (import.meta.url through a name: Vite would take new URL("../", import.meta.url) for an asset, and find the package's entry)
+const HERE = import.meta.url;
+const ENGINE_ROOT = new URL("../", HERE);
 const pictureURL = (src) => (src.startsWith("engine/") ? new URL(src.slice(7), ENGINE_ROOT) : new URL(src, SETTINGS.root)).href;
 function pictureMesh(part, glow) {
   const [w, h] = part.size || [0.5, 0.5];

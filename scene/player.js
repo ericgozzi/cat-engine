@@ -5,11 +5,15 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { loadScene } from "./build.js";
+import { createRenderer, atMost, NO_3D_MESSAGE } from "../core/renderer.js";
+import { lookOf } from "./look.js";
 import { resolveScene, splitStays, walkRoute } from "./data.js";
 import { toData } from "./kit.js";
 import { trackFor, personSteps, castStart, timelineTime } from "./timeline.js";
 import { normalizeLook } from "../looks.js";
-import { createLighting, cameraAt, camerasOf, CAMERA_FOV } from "./lighting.js";
+import { createLighting, cameraAt, camerasOf, mainCamera, applyCamera, filtersAt } from "./lighting.js";
+import { createEnvironment } from "./environment.js";
+import { createPost } from "../core/post.js";
 
 /**
  * The scene with the cast in it, as locals (a copy): cast = [{ id, look }] (the first two). Each follows their
@@ -41,25 +45,27 @@ export function withCast(json, cast = []) {
 
 /**
  * createPlayer(container, json, { cast, size, view, follow, background }) → { canvas, renderer, camera, controls,
- *   play(), pause(), seek(t), time, playing, setSize(w, h), setView({ at, look }), view(), render(), dispose() }
+ *   play(), pause(), seek(t), time, playing, setSize(w, h), setView({ at, look }), view(), render(), picture(type), dispose() }
+ * picture(type = "image/png"): what it shows now, drawn and taken at once → a Blob (WebGPU keeps no frame to read later).
  * cast: [{ id, look }] (who's there); size: [w, h] pixels (else the container's, following it); view: where the camera
  * starts ({ at, look, fov }; else the scene's camera, else it looks at all of it); follow: the timeline's camera, if it
- * has one, while it plays. The sun and the sky: the scene's lighting.
+ * has one, while it plays. The sun and the sky: the scene's lighting; its look (sky, HDRI, fog, night: scene/look.js) over
+ * the background. night: 0 (day) … 1, for its look (stars, a moon, fireflies); an interior's lamps are on anyway.
  */
-export function createPlayer(container, json, { cast = [], size = null, view = null, follow = true, background = "#FBF6EA", lights = null } = {}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-  renderer.localClippingEnabled = true;   // (the walls' cuts)
-  renderer.setPixelRatio(size ? 1 : Math.min(devicePixelRatio, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+export function createPlayer(container, json, { cast = [], size = null, view = null, follow = true, background = "#FBF6EA", lights = null, night = lookOf(json).dark ?? 0 } = {}) {
+  const renderer = createRenderer({ quality: size ? "high" : atMost("auto", lookOf(json).quality) });   // (core/renderer.js: WebGPU, or WebGL; the look's quality the most)
+  if (size) renderer.setPixelRatio(1);
   container.appendChild(renderer.domElement);
   const canvas = renderer.domElement;
   canvas.style.display = "block";
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(background);
-  createLighting(scene).set(json);   // (the scene's sun and sky)
+  const lighting = createLighting(scene);
+  lighting.set(json, night);   // (the scene's sun and sky, towards a moonlit night as dark as it is)
+  const env = createEnvironment(scene, { renderer });   // (its look: the sky, the HDRI, fog, the night's things)
+  env.set(json);
+  const post = createPost(renderer, scene);   // (the camera's filters: core/post.js)
   const camera = new THREE.PerspectiveCamera(35, 1, 0.05, 500);   // (as the editor's: the timeline's camera keys are its)
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
@@ -70,8 +76,9 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
   function build() {
     if (current) current.dispose();
     current = loadScene(shown, { lights: lights || (interior ? "on" : "night") });
-    if (!interior && !lights) current.light(0);   // an island by day
+    if (!interior && !lights) current.light(night);   // an island by day (its look's dark: at night)
     scene.add(current.root);
+    env.setArea(current.root);
     current.tick(0, 0, {});
   }
   // the camera on all of it (the soft shadow under an interior isn't counted)
@@ -86,15 +93,15 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
     controls.update();
   }
   function setView(v) {
-    camera.position.set(...v.at); controls.target.set(...v.look); camera.lookAt(controls.target);
-    if ((v.fov ?? CAMERA_FOV) !== camera.fov) { camera.fov = v.fov ?? CAMERA_FOV; camera.updateProjectionMatrix(); }
+    viewCam = v?.name && camerasOf(json).some((c) => c.name === v.name) ? v.name : null;   // (a scene's camera: its filters too)
+    applyCamera(camera, v, { t, renderer, target: controls.target });
     controls.update();
   }
   // (the timeline moves the cameras, or cuts between them: ▶ goes through the one that's live)
   const names = new Set(["camera", "cuts", ...camerasOf(json).map((c) => c.name)]), moves = !!tl?.tracks?.some((tr) => names.has(tr.target) && tr.keys?.length);
   function following(at) {
     const cam = follow && moves && cameraAt(json, at);
-    if (cam) { camera.position.set(...cam.at); controls.target.set(...cam.look); camera.lookAt(controls.target); if ((cam.fov ?? CAMERA_FOV) !== camera.fov) { camera.fov = cam.fov ?? CAMERA_FOV; camera.updateProjectionMatrix(); } }
+    if (cam) applyCamera(camera, cam, { t: at, renderer, target: controls.target });   // (its zoom, roll, shift, exposure, shake…)
     controls.enabled = !cam;
   }
 
@@ -108,11 +115,22 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
   else { ro.observe(container); setSize(container.clientWidth || 1, container.clientHeight || 1); }
 
   const dir = new THREE.Vector3();
+  let lastT = 0;
   function render() {
+    env.update(camera, { t, dt: Math.max(0, t - lastT), night, sun: lighting.sun });
+    lastT = t;
     camera.getWorldDirection(dir);
     current.faceCamera(dir, 1);   // (an interior: the walls facing you fold down)
-    renderer.render(scene, camera);
+    post.render(camera, filtersNow(), { where });   // (through the filters of the camera it's seen through)
   }
+  // the filters of the camera seen through now: the one live on the timeline, else the one a view was set from, else the main one
+  let viewCam = null;
+  const filtersNow = () => {
+    const cs = camerasOf(json), live = follow && moves ? cameraAt(json, t) : null, name = live?.name ?? viewCam ?? mainCamera(json)?.name;
+    const cam = cs.find((c) => c.name === name);
+    return cam?.filters ? filtersAt(json, cam, t) : [];
+  };
+  const where = (name) => current?.find?.(name)?.getWorldPosition(new THREE.Vector3()) ?? null;
   const timer = new THREE.Timer();
   renderer.setAnimationLoop(() => {
     timer.update();
@@ -129,6 +147,14 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
 
   return {
     canvas, renderer, camera, controls, scene,
+    async picture(type = "image/png") {
+      await renderer.ready;
+      await env.ready;   // (its HDRI, three's Sky)
+      await post.ready;   // (its camera's filters, if it has some)
+      if (renderer.isNoRenderer) throw new Error(NO_3D_MESSAGE);
+      render();
+      return new Promise((ok, no) => canvas.toBlob((b) => (b ? ok(b) : no(new Error("no picture"))), type));
+    },
     get time() { return t; },
     get playing() { return playing; },
     /** The timeline's length (s), or null (it has none). */
@@ -149,6 +175,14 @@ export function createPlayer(container, json, { cast = [], size = null, view = n
     view: () => ({ at: camera.position.toArray(), look: controls.target.toArray() }),
     /** The timeline's own time now (looping, or held at its end). */
     timelineTime: () => (tl ? timelineTime(tl, t) : t),
-    dispose() { renderer.setAnimationLoop(null); ro?.disconnect(); controls.dispose(); current?.dispose(); renderer.dispose(); canvas.remove(); },
+    /** How dark it is: 0 (day) … 1 (stars, a moon, fireflies; the sun and the sky dim to moonlight, an island's lamps come on). */
+    setNight(n) {
+      night = Math.min(1, Math.max(0, n));
+      lighting.set(json, night);   // (the sun and the sky dim with it)
+      if (current && !interior && !lights) current.light(night);   // (an island's lamps come on)
+    },
+    /** A promise: its look's HDRI and sky are in (pictures wait for it). */
+    get ready() { return Promise.all([renderer.ready, env.ready]); },
+    dispose() { renderer.setAnimationLoop(null); ro?.disconnect(); controls.dispose(); current?.dispose(); env.dispose(); post.dispose(); renderer.dispose(); canvas.remove(); },
   };
 }

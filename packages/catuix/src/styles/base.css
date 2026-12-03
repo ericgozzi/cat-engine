@@ -1,0 +1,55 @@
+/* catUIX: what plain elements look like (keys, fields, sliders, menus, tab strips) and the page's ground. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 11.5px/1.35 Inter, "Segoe UI", Roboto, Arial, "Noto Color Emoji", sans-serif; }
+button, input, select, textarea { font: inherit; color: inherit; }
+/* a module of the device: an app's areas */
+.module { background: var(--module); box-shadow: var(--module-shadow); border-radius: var(--radius); }
+/* keys */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 0; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow);
+  border-radius: 8px; padding: 4px 10px; font-weight: 600; cursor: pointer; line-height: 14px; }
+.btn:hover:not(:disabled) { filter: brightness(1.08); }
+.btn:active:not(:disabled) { background: var(--key-down); box-shadow: var(--key-down-shadow); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn.on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
+.btn.danger { color: var(--red); }
+/* fields: OLED screens */
+input[type=text], input[type=number], input[type=search], select, textarea { width: 100%; height: 24px; border: 0; border-radius: 7px; padding: 2px 8px; background: var(--screen); color: var(--screen-ink); box-shadow: var(--screen-shadow); min-width: 0; }
+select { padding-right: 4px; }
+textarea { height: auto; }
+input[type=number] { font-family: var(--mono); font-size: 11.5px; }
+input::placeholder, textarea::placeholder { color: var(--ink-3); }
+input:focus, select:focus, textarea:focus { outline: 1.5px solid var(--active); outline-offset: 1px; }
+input[type=color] { width: 100%; height: 24px; border: 0; border-radius: 7px; padding: 2px; background: var(--screen); box-shadow: var(--screen-shadow); }
+input[type=checkbox] { accent-color: var(--active); }
+/* sliders: a groove and a light cap (TP-7) */
+input[type=range] { -webkit-appearance: none; appearance: none; height: 22px; background: none; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--groove); box-shadow: var(--groove-shadow); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 24px; height: 14px; margin-top: -4px; border-radius: 4px; background: var(--cap); box-shadow: var(--cap-shadow); }
+input[type=range]::-moz-range-track { height: 6px; border-radius: 3px; background: var(--groove); box-shadow: var(--groove-shadow); }
+input[type=range]::-moz-range-thumb { width: 24px; height: 14px; border: 0; border-radius: 4px; background: var(--cap); box-shadow: var(--cap-shadow); }
+.hint { color: var(--ink-2); font-size: 11.5px; }
+kbd { font: 10.5px var(--mono); border: 0; border-radius: 4px; padding: 0 5px; background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow); }
+code { font: 11.5px var(--mono); background: var(--screen); color: var(--screen-ink-2); padding: 1px 6px; border-radius: 4px; }
+/* a panel's tab strip (Outliner, Library | Timeline…): keys in a groove */
+.ptabs { display: flex; align-items: center; gap: 2px; flex: none; min-height: 34px; padding: 4px 6px; background: none; }
+.ptabs > button, .ptabs > .ptab { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; border: 0; border-radius: 8px; background: none; color: var(--ink-2);
+  font-weight: 600; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.ptabs > button:hover { color: var(--ink); }
+.ptabs > button.on, .ptabs > .ptab.on { background: var(--key-down); box-shadow: var(--key-down-shadow); color: var(--ink); }
+/* a small menu that drops down */
+.dropmenu { position: absolute; z-index: 20; display: grid; min-width: 220px; padding: 6px; background: var(--float); border: 0; border-radius: 12px; box-shadow: var(--module-shadow), var(--shadow); }
+.dropmenu button, .dropmenu label { display: flex; align-items: center; gap: 8px; text-align: left; border: 0; background: none; padding: 6px 9px; border-radius: 8px; color: var(--ink); cursor: pointer; font-weight: 500; }
+.dropmenu button:hover, .dropmenu label:hover { background: var(--panel-2); }
+.dropmenu .on { background: var(--on); color: var(--on-ink); box-shadow: var(--on-shadow); }
+.dropmenu small { color: var(--ink-2); font-weight: 400; }
+.dropmenu .on small { color: inherit; opacity: .7; }
+.dropmenu .mh { font-size: 10.5px; font-weight: 600; color: var(--ink-3); padding: 6px 9px 2px; }
+.dropmenu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; width: 100%; }
+.dropmenu kbd { margin-left: auto; }
+/* number fields: drag left / right to change them (scrub.js), click to type; no spinner arrows */
+input[type=number]:not(:focus):not(:disabled) { cursor: ew-resize; }
+input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type=number] { -moz-appearance: textfield; }
+html.scrubbing, html.scrubbing * { cursor: ew-resize !important; user-select: none; }
+/* scrollbars: thin, out of the way */
+* { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }

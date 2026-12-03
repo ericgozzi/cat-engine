@@ -34,7 +34,7 @@ test("the sun and the sky: the scene's, else as usual", () => {
 });
 
 test("a wrong camera or light is told", () => {
-  const bad = E.validateScene({ ...scene, camera: { at: [0, 1], look: [0, 0, 0], fov: 400 }, lights: [{ at: [0, 1, 2], type: "area" }] }).map((p) => p.path);
+  const bad = E.validateScene({ ...scene, camera: { at: [0, 1], look: [0, 0, 0], fov: 400 }, lights: [{ at: [0, 1, 2], type: "lamp" }] }).map((p) => p.path);
   assert.ok(bad.includes("camera") && bad.includes("camera.fov") && bad.includes("lights[0].type"));
 });
 

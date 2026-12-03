@@ -5,9 +5,11 @@
 import { readFile, writeFile, unlink, cp, rm, mkdir, readdir } from "node:fs/promises";
 import { watch, existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
 import { execFile } from "node:child_process";
-import { basename, join, normalize, relative, sep } from "node:path";
+import { basename, isAbsolute, join, normalize, relative, sep } from "node:path";
 import { setJson, writeJson } from "./jsonfile.mjs";
 import { validateScene } from "../scene/data.js";
+import { lookProblems } from "../scene/look.js";
+import { badgeOf, badgeFrom, badgeText } from "../core/badge.js";
 import { isWorld, validateWorld } from "../scene/worldfile.js";
 import { validateScript } from "../scene/script.js";
 import { engineDir, NAME } from "./three.mjs";
@@ -34,8 +36,9 @@ const inPackage = (d) => !SOLO && (d === ENGINE || d.startsWith(`${ENGINE}/`) ||
  *   content: { moves, assets, meshes, materials, characters, islands, scripts }: the project's folders, if not the usual ones (OWN),
  *   workshops: [{ emoji, label, page, edits: [folders] }]: the project's own workshops (in the menu; they can edit those),
  *   watch: [folders]: saving there rebuilds the workshops (default: the engine; the content folders always),
- *   cast: [{ id, emoji, label, look? }]: the two people the island workshop puts on an island,
- *   scenes: [folders]: where scene files are, subfolders too (checked on every save; default: scenes/) }
+ *   cast: [{ id, badge, label, look? }]: the two people the island workshop puts on an island,
+ *   scenes: [folders]: where scene files are, subfolders too (checked on every save; default: scenes/),
+ *   plugins: [ids]: the plugins the project uses (docs/plugins.md; none said: all of them) }
  */
 export const CONFIG = (() => {
   let c = {};
@@ -47,13 +50,13 @@ export const CONFIG = (() => {
   }));
   const content = SOLO ? { ...STARTER, ...own } : { ...OWN, wardrobe: STARTER.wardrobe, ...own };
   const workshops = c.workshops || [];
-  const edits = [...Object.values(content), ...workshops.flatMap((w) => w.edits || [])].filter((d) => !inPackage(d));
+  const edits = [...Object.values(content), ...(c.scenes || (SOLO ? [] : ["scenes"])), ...workshops.flatMap((w) => w.edits || [])].filter((d) => !inPackage(d));   // (a project's scenes/ too: `cat-engine new` puts its first scene there)
   const watch = [...new Set([...(c.watch || [ENGINE]), ...edits, ...(SOLO ? [] : ["content", "scenes"])])];
   // the island workshop's two people (an island's steps and steps2): who they are, and their look if their kind has none
-  const cast = c.cast || [{ id: "one", emoji: "🔵", label: "The first one" }, { id: "two", emoji: "🩷", label: "The second one", look: { animal: "fox", topColor: "#D2453A" } }];
+  const cast = c.cast || [{ id: "one", badge: { icon: "circle" }, label: "The first one" }, { id: "two", badge: { icon: "heart" }, label: "The second one", look: { animal: "fox", topColor: "#D2453A" } }];
   const scenes = c.scenes || [...new Set([content.islands, ...(SOLO ? [] : ["scenes"])])];
   return { engine: ENGINE, solo: SOLO, name: basename(ROOT), setup: c.setup || null, project: SOLO ? null : PROJECT_INDEX,
-    content, starter: SOLO ? null : STARTER, workshops, edits, watch, cast, scenes };
+    content, starter: SOLO ? null : STARTER, workshops, edits, watch, cast, scenes, plugins: Array.isArray(c.plugins) ? c.plugins : null };
 })();
 // pages (a save there reloads the page): the engine's workshops and the project's own
 const PAGES = [inEngine("workshops/"), ...CONFIG.workshops.map((w) => w.page)];
@@ -127,6 +130,16 @@ async function own(rel) {
   }
   return rel;
 }
+/**
+ * A starter pack's data file, by its path from the project: its folder (a key of STARTER), or null. The path may climb
+ * out of the project (../…) when the engine isn't in it (the desktop app's, in its install folder): what counts is
+ * that it ends up inside one of the starter pack's folders, nowhere else.
+ */
+function starterOf(rel) {
+  if (SOLO || typeof rel !== "string" || !rel.endsWith(".json")) return null;
+  const file = normalize(join(ROOT, rel));
+  return Object.keys(STARTER).find((k) => { const dir = normalize(join(ROOT, STARTER[k])); return file.startsWith(dir + sep) && !relative(dir, file).includes(".."); }) || null;
+}
 const STARTER_ONLY = "That's the starter pack's, read-only in a project: change it in the engine (cat run engine)";
 
 const clients = new Set();
@@ -146,6 +159,7 @@ export async function handle(req, res) {
     return true;
   }
   if (path === "/__config") { answer(res, 200, CONFIG); return true; }
+  if (path === "/__plugins" && req.method === "POST") { await setPlugins(req, res); return true; }
   if (path === "/__scenes") { answer(res, 200, await sceneList()); return true; }
   if (path === "/__worlds") { answer(res, 200, await sceneList({ worlds: true })); return true; }
   if (path === "/__assets") { answer(res, 200, assetFiles()); return true; }
@@ -153,6 +167,11 @@ export async function handle(req, res) {
   if (path === "/__characters") { answer(res, 200, characterFiles()); return true; }
   if (path === "/__materials") { answer(res, 200, materialFiles()); return true; }
   if (path === "/__scripts") { answer(res, 200, await scriptFiles()); return true; }
+  if (path === "/__hdri") { answer(res, 200, hdriFiles()); return true; }
+  if (path === "/__textures") { answer(res, 200, textureFiles()); return true; }
+  if (path === "/__models") { answer(res, 200, modelFiles()); return true; }
+  if (path === "/__looks") { answer(res, 200, lookFiles()); return true; }
+  if (path === "/__look" && req.method === "POST") { await saveLook(req, res); return true; }
   if (path === "/__script-code" && req.method === "POST") { await saveScriptCode(req, res); return true; }
   if (path === "/__file") { await readProjectFile(req, res); return true; }
   if (path === "/__set" && req.method === "POST") { await setProps(req, res); return true; }
@@ -166,7 +185,7 @@ export async function handle(req, res) {
 }
 
 // GET /__scenes: every scene file (engine.config.json "scenes", their subfolders too; in a project, the starter pack's
-// islands as well, unless you have your own of one) → [{ file, id, emoji, label, layer: "yours" | "starter" }]
+// islands as well, unless you have your own of one) → [{ file, id, badge, label, layer: "yours" | "starter" }]
 // GET /__worlds: the world files among them (engine/scene/worldfile.js), which aren't scenes.
 async function sceneList({ worlds = false } = {}) {
   const out = new Map();
@@ -180,7 +199,7 @@ async function sceneList({ worlds = false } = {}) {
       if (!SOLO && layer === "starter" && existsSync(join(ROOT, CONFIG.content.islands, e.name))) continue;   // (yours of it instead)
       try {
         const j = JSON.parse(await readFile(join(ROOT, file), "utf8"));
-        if (j && j.format && isWorld(j) === worlds) out.set(file, { file, id: j.id, emoji: j.emoji || "", label: j.label || j.id, layer });
+        if (j && j.format && isWorld(j) === worlds) out.set(file, { file, id: j.id, badge: badgeOf(j), label: j.label || j.id, layer });
       } catch { /* not readable: the watcher says so */ }
     }
   }
@@ -192,14 +211,14 @@ async function sceneList({ worlds = false } = {}) {
 async function readProjectFile(req, res) {
   const rel = new URL(req.url, "http://x").searchParams.get("path") || "";
   const file = normalize(join(ROOT, rel));
-  // (only scenes and content, the starter pack's too: never the project's other files)
-  const starter = !SOLO && /\.json$/.test(rel) && Object.values(STARTER).some((d) => rel.startsWith(`${d}/`));
-  if (!file.startsWith(ROOT) || rel.includes("..") || !(isScene(rel) || editable(rel) || starter)) return answer(res, 403, { error: "not a scene or content file" });
+  // (only scenes and content, the starter pack's too, wherever the engine is: never the project's other files)
+  const ours = file.startsWith(ROOT) && !rel.includes("..") && (isScene(rel) || editable(rel));
+  if (!ours && !starterOf(rel)) return answer(res, 403, { error: "not a scene or content file" });
   try { const body = await readFile(file); res.writeHead(200, { "content-type": "application/json", "cache-control": "no-store" }); res.end(body); }
   catch { answer(res, 404, { error: "no such file" }); }
 }
 
-// ▶ A scene's rehearsals (the editor's Play): scripts that tell its world what to do (`world` is the scene), one file
+// :play: A scene's rehearsals (the editor's Play): scripts that tell its world what to do (`world` is the scene), one file
 // each in <scene>.play/ next to the scene (house.json → house.play/coming-home.js). A starter pack's island, in a
 // project: in your islands folder (nothing of yours goes in the engine).
 function playDir(scene) {
@@ -297,12 +316,30 @@ const answer = (res, code, data) => { res.writeHead(code, { "content-type": "app
 // node_modules, in a project: those are the starter pack's)
 const editable = (rel) => /^[\w./-]+\.(js|json)$/.test(rel) && !rel.includes("..") && !inPackage(rel) && CONFIG.edits.some((d) => rel.startsWith(`${d}/`));
 
+// POST /__plugins { plugins: [ids] | null }: the plugins the project uses, in its engine.config.json (null: all of them,
+// the setting taken out). The engine on its own (no project) has no engine.config.json of its own to write: all of them.
+async function setPlugins(req, res) {
+  let body;
+  try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
+  const list = body?.plugins;
+  if (list !== null && !(Array.isArray(list) && list.every((x) => typeof x === "string" && /^[a-z][a-z0-9-]*$/.test(x)))) return answer(res, 400, { error: "plugins: a list of ids, or null" });
+  if (SOLO) return answer(res, 400, { error: "The engine on its own uses all its plugins: open a project to choose" });
+  const file = join(ROOT, "engine.config.json");
+  let c = {};
+  try { c = JSON.parse(await readFile(file, "utf8")); } catch (e) { if (e.code !== "ENOENT") return answer(res, 400, { error: `engine.config.json: ${e.message}` }); }
+  if (list === null) delete c.plugins; else c.plugins = [...new Set(list)];
+  await writeFile(file, `${JSON.stringify(c, null, 2)}\n`);
+  CONFIG.plugins = list === null ? null : c.plugins;
+  console.log(`✎ engine.config.json: plugins ${list === null ? "(all)" : JSON.stringify(c.plugins)}`);
+  answer(res, 200, { ok: true, plugins: CONFIG.plugins });
+}
+
 async function setProps(req, res) {
   let body;
   try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
   // header: a new first comment line; atEnd: new settings go last (not after the id line)
   const { file: asked, props, header, atEnd } = body || {};
-  if (typeof asked !== "string" || asked.includes("..") || !props || typeof props !== "object") return answer(res, 400, { error: "bad file or props" });
+  if (typeof asked !== "string" || (asked.includes("..") && !starterOf(asked)) || !props || typeof props !== "object") return answer(res, 400, { error: "bad file or props" });
   // (a starter pack's thing: yours from now on, a copy in the project; what's saved and where says so: file)
   let rel;
   try { rel = await own(asked); } catch (e) { return answer(res, e.status || 400, { error: e.message }); }
@@ -368,23 +405,23 @@ async function setProps(req, res) {
   answer(res, 200, { ok: true, file: rel });
 }
 
-// POST /__new { kind, id: "picnic", emoji: "🧺", label: "Picnic" }: a new file from a workshop, added to its folder's
+// POST /__new { kind, id: "picnic", badge: { emoji: ":shopping-basket:" }, label: "Picnic" } (or { icon: "tent" }; none: its kind's icon): a new file from a workshop, added to its folder's
 // index.js (an import + a line in its list). It shows in the workshop at once. Each is a .json file.
 // island: a ground and an empty layout · scene: the same, in scenes/ (no list: a page opens it by its file) · asset:
 // no parts yet · move: no keys yet · mesh: a shared mesh, its shape saved right after (/__set) · material: plain, a
 // colour. Each in the project's folder for it (the engine on its own: the starter pack's).
 const ISLAND = { format: 1, ground: { shape: "disc", color: "#8FBF6A" }, layout: [] };
 const KINDS = {
-  island: { key: "islands", a: "an island", emoji: "🏝️", json: ISLAND },
-  scene: SOLO ? { key: "islands", a: "a scene", emoji: "🎬", json: ISLAND } : { dir: "scenes", a: "a scene", emoji: "🎬", json: ISLAND },
-  asset: { key: "assets", a: "an asset", emoji: "🧩", json: { params: {}, parts: [] } },
-  mesh: { key: "meshes", a: "a shared mesh", emoji: "🔷", json: { kind: "poly", verts: [], faces: [] } },
-  material: { key: "materials", a: "a material", emoji: "🎨", json: { color: "#C8B8A0" } },
-  move: { key: "moves", a: "an animation", emoji: "🕺", suffix: "Move", json: { pose: "stand", loop: 2, keys: [] } },   // (throw, …: not names JS allows)
+  island: { key: "islands", a: "an island", json: ISLAND },
+  scene: SOLO ? { key: "islands", a: "a scene", json: ISLAND } : { dir: "scenes", a: "a scene", json: ISLAND },
+  asset: { key: "assets", a: "an asset", json: { params: {}, parts: [] } },
+  mesh: { key: "meshes", a: "a shared mesh", json: { kind: "poly", verts: [], faces: [] } },
+  material: { key: "materials", a: "a material", json: { color: "#C8B8A0" } },
+  move: { key: "moves", a: "an animation", suffix: "Move", json: { pose: "stand", loop: 2, keys: [] } },   // (throw, …: not names JS allows)
   // (a script: boxes and arrows, engine/scene/script.js; no list, a world plays it by its file)
-  script: { dir: CONFIG.content.scripts, a: "a script", emoji: "🧩", json: { nodes: [], links: [] } },
+  script: { dir: CONFIG.content.scripts, a: "a script", json: { nodes: [], links: [] } },
   // (characters: a project's, in its own folder)
-  ...(CONFIG.content.characters ? { character: { key: "characters", a: "a character", emoji: "🙂", json: { look: { animal: "dog" } } } } : {}),
+  ...(CONFIG.content.characters ? { character: { key: "characters", a: "a character", json: { look: { animal: "dog" } } } } : {}),
 };
 for (const K of Object.values(KINDS)) if (K.key) Object.assign(K, { dir: CONFIG.content[K.key], list: LISTS[K.key][0] });
 const exists = (f) => readFile(f).then(() => true, () => false);
@@ -406,7 +443,8 @@ async function addToIndex(K, id, ext) {
 async function newItem(req, res) {
   let body;
   try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
-  const K = KINDS[body?.kind], { kind, id, emoji = K?.emoji, label = id } = body || {};
+  const K = KINDS[body?.kind], { kind, id, label = id } = body || {};
+  const badge = badgeFrom(body?.badge ?? body?.emoji);
   if (!K || typeof id !== "string" || !/^[a-z][A-Za-z0-9]{1,30}$/.test(id)) return answer(res, 400, { error: "the name: letters and numbers, starting with a small letter" });
   const file = join(ROOT, K.dir, `${id}.json`);
   if (await exists(join(ROOT, K.dir, `${id}.js`)) || await exists(file)) return answer(res, 409, { error: `there's already ${K.a} called ${id}` });
@@ -416,7 +454,7 @@ async function newItem(req, res) {
   if (K.list) await ensureFolder(K.key);
   else { await mkdir(join(ROOT, K.dir), { recursive: true }); watchDir(K.dir); }
   const one = (s) => String(s).replace(/[\r\n]/g, " ").slice(0, 60);
-  await writeJson(file, { ...(K.json.format ? { format: K.json.format } : {}), id, emoji: one(emoji), label: one(label), ...K.json });
+  await writeJson(file, { ...(K.json.format ? { format: K.json.format } : {}), id, ...(badge ? { badge: badge.emoji ? { emoji: one(badge.emoji) } : badge } : {}), label: one(label), ...K.json });
   if (K.list) await addToIndex(K, id, "json");
   console.log(`✚ new ${kind} ${id}`);
   answer(res, 200, { ok: true, file: `${K.dir}/${id}.json` });
@@ -506,7 +544,15 @@ async function toJson(req, res) {
 // POST /__export { file: "scenes/islands/pottery.json" }: a web page that plays the scene, in exports/<its id>/: the
 // engine (not its editor, workshops or docs), the project's setup and content, the pictures the scene shows, the scene
 // (scene.json), a page (index.html, play.js: engine/scene/player.js). Open it with any static server, or put it online.
-const SKIP = new Set(["editor", "workshops", "docs", "node_modules", "server.mjs", "exports", ".git", "test"]);
+// (nor the desktop app: it's the editor too, and its installer is 130 MB; nor packages/catuix: the editor's controls.
+// packages/' plugins go: the engine builds scenes with them, plugins.js)
+const SKIP = new Set(["editor", "workshops", "docs", "node_modules", "server.mjs", "exports", ".git", ".github", "test", "desktop", "catuix"]);
+// Where the engine goes in an export: where it is in the project (node_modules/cat-engine, or a folder of it), else
+// (an engine outside the project: the desktop app's own, one linked from elsewhere) node_modules/cat-engine. Never out
+// of the export: its path from the project would climb out of it (../../…).
+const OUTSIDE = ENGINE === ".." || ENGINE.startsWith("../") || isAbsolute(ENGINE);
+const EXPORTED_ENGINE = SOLO ? "." : OUTSIDE ? `node_modules/${NAME}` : ENGINE;
+const inExport = (p) => (SOLO ? p : `${EXPORTED_ENGINE}/${p}`);
 async function exportScene(req, res) {
   let body;
   try { body = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "bad request" }); }
@@ -520,25 +566,34 @@ async function exportScene(req, res) {
     // (the last export goes; a folder that's in use, say a server shows it: what's in it goes)
     await rm(out, { recursive: true, force: true }).catch(async () => { for (const f of await readdir(out)) await rm(join(out, f), { recursive: true, force: true }); });
     await mkdir(out, { recursive: true });
-    const copy = (from) => cp(join(ROOT, from), join(out, from), { recursive: true, filter: (src) => !SKIP.has(src.split(/[\\/]/).pop()) });
-    await copy(ENGINE);
+    const keep = { recursive: true, filter: (src) => !SKIP.has(src.split(/[\\/]/).pop()) };
+    // (a project's own folder, by its path in it: nothing from outside it, nowhere outside the export)
+    const copy = (from) => (from.split(/[\\/]/).includes("..") || isAbsolute(from) ? Promise.resolve() : cp(join(ROOT, from), join(out, from), keep));
+    await cp(engineDir(ROOT), join(out, EXPORTED_ENGINE), keep);
     if (CONFIG.setup) await copy(CONFIG.setup);
     if (CONFIG.project) await copy(CONFIG.project);
     for (const d of new Set(Object.values(CONFIG.content))) if (!inPackage(d) && !SOLO && existsSync(join(ROOT, d)) && !isScene(`${d}/x`)) await copy(d);
     // the pictures it shows (a "picture" part's src)
     const srcs = new Set(JSON.stringify(json).match(/"src":"[^"]+"/g)?.map((m) => m.slice(7, -1)) || []);
     for (const src of srcs) if (!src.includes("..") && existsSync(join(ROOT, src))) { await mkdir(join(out, src, ".."), { recursive: true }); await cp(join(ROOT, src), join(out, src)); }
+    // its HDRI, if it's a file of the project's (the engine's own came with the engine)
+    const hdri = json.look?.environment?.hdri;
+    if (typeof hdri === "string" && /[./]/.test(hdri) && !hdri.startsWith("engine/") && !hdri.includes("..") && existsSync(join(ROOT, hdri))) { await mkdir(join(out, hdri, ".."), { recursive: true }); await cp(join(ROOT, hdri), join(out, hdri)); }
+    // the pictures materials are made of (content/textures/): all of them, a material may come from the library
+    if (!SOLO && existsSync(join(ROOT, "content", "textures"))) await copy("content/textures");
+    // the glTF characters (content/models/): all of them, a script or a page may bring one in
+    if (!SOLO && existsSync(join(ROOT, "content", "models"))) await copy("content/models");
     await writeFile(join(out, "scene.json"), JSON.stringify(json, null, 1));
     const three = (() => { try { return readFileSync(join(ROOT, "index.html"), "utf8").match(/three@([\d.]+)/)?.[1]; } catch { return null; } })() || "0.186.1";
     const esc = (x) => String(x ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-    const title = `${json.emoji || ""} ${json.label || id}`.trim();
+    const title = `${badgeText(json)} ${json.label || id}`.trim();
     await writeFile(join(out, "index.html"), [
       "<!doctype html>",
       '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">',
       `<title>${esc(title)}</title>`,
       '<link rel="icon" href="data:,">',
-      `<script type="importmap">${JSON.stringify({ imports: { three: `https://cdn.jsdelivr.net/npm/three@${three}/build/three.module.js`, "three/addons/": `https://cdn.jsdelivr.net/npm/three@${three}/examples/jsm/`,
-        [NAME]: `./${inEngine("api/index.js")}`, [`${NAME}/`]: `./${inEngine("")}` } })}</script>`,
+      `<script type="importmap">${JSON.stringify({ imports: { three: `https://cdn.jsdelivr.net/npm/three@${three}/build/three.module.js`, "three/webgpu": `https://cdn.jsdelivr.net/npm/three@${three}/build/three.webgpu.js`, "three/tsl": `https://cdn.jsdelivr.net/npm/three@${three}/build/three.tsl.js`, "three/addons/": `https://cdn.jsdelivr.net/npm/three@${three}/examples/jsm/`,
+        [NAME]: `./${inExport("api/index.js")}`, [`${NAME}/`]: `./${inExport("")}` } })}</script>`,
       "<style>html,body{margin:0;height:100%;background:#FBF6EA;font:14px system-ui,sans-serif;color:#1F2433}#view{position:fixed;inset:0}",
       ".bar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:flex;gap:12px;align-items:center;background:#FFFFFFEE;border-radius:999px;padding:6px 16px;box-shadow:0 1px 6px #0002}",
       ".bar button{border:0;background:none;font-size:18px;cursor:pointer}.bar code{color:#6B6F7B}</style>",
@@ -547,12 +602,13 @@ async function exportScene(req, res) {
     ].join("\n"));
     await writeFile(join(out, "play.js"), [
       `// ${title}: the scene (scene.json) played by the engine (engine/scene/player.js). Exported by the scene editor.`,
-      CONFIG.setup ? `import "./${CONFIG.setup}";   // the project's own cast and more` : `import "./${inEngine("content/index.js")}";`,
+      CONFIG.setup ? `import "./${CONFIG.setup}";   // the project's own cast and more` : `import "./${inExport("content/index.js")}";`,
       ...(CONFIG.project ? [`import "./${CONFIG.project}";   // the project's own content`] : []),
-      `import { createPlayer, defaultLook } from "./${inEngine("index.js")}";`,
+      `import { createPlayer, defaultLook, readyFor } from "./${inExport("index.js")}";`,
       "",
       'const json = await fetch("./scene.json").then((r) => r.json());',
       `const cast = ${JSON.stringify((CONFIG.cast || []).map((c) => c.id))}.map((id) => ({ id, look: defaultLook(id) }));`,
+      'await readyFor(json, { cast: cast.length });   // (the Characters plugin, when someone is there)',
       'const player = createPlayer(document.getElementById("view"), json, { cast });',
       "player.play();",
       'const play = document.getElementById("play"), time = document.getElementById("time");',
@@ -563,6 +619,57 @@ async function exportScene(req, res) {
   } catch (e) { return answer(res, 500, { error: e.message }); }
   console.log(`⤓ ${rel} → ${dir}/`);
   answer(res, 200, { ok: true, dir, page: `${dir}/index.html` });
+}
+
+// GET /__hdri: the project's own HDRIs ([{ id, file }]: content/hdri/*.hdr | *.exr; the engine's own are listed by
+// scene/look.js HDRIS, and found wherever the engine is)
+function hdriFiles() {
+  if (SOLO) return [];
+  try { return readdirSync(join(ROOT, "content", "hdri")).filter((f) => /\.(hdr|exr)$/i.test(f)).map((f) => ({ id: f.replace(/\.\w+$/, ""), file: `content/hdri/${f}` })); }
+  catch { return []; }
+}
+
+// GET /__models: the project's glTF characters ([{ id, file }]: content/models/*.glb | .gltf; phase 10)
+function modelFiles() {
+  try { return readdirSync(join(ROOT, "content", "models")).filter((f) => /\.(glb|gltf)$/i.test(f)).sort().map((f) => ({ id: f.replace(/\.\w+$/, ""), file: `content/models/${f}` })); }
+  catch { return []; }
+}
+
+// GET /__textures: the project's pictures for materials ([{ id, file }]: content/textures/*.png | .jpg | .webp)
+function textureFiles() {
+  try { return readdirSync(join(ROOT, "content", "textures")).filter((f) => /.(png|jpe?g|webp)$/i.test(f)).sort().map((f) => ({ id: f.replace(/.w+$/, ""), file: `content/textures/${f}` })); }
+  catch { return []; }
+}
+
+// GET /__looks: the project's own looks to start from ([{ id, file, label, icon, look, lighting }]: content/looks/*.json;
+// the engine's own are scene/look.js LOOK_PRESETS)
+const LOOKS_DIR = "content/looks";
+function lookFiles() {
+  let names = [];
+  try { names = readdirSync(join(ROOT, LOOKS_DIR)).filter((f) => f.endsWith(".json")).sort(); } catch { return []; }
+  return names.flatMap((f) => {
+    try { const d = JSON.parse(readFileSync(join(ROOT, LOOKS_DIR, f), "utf8")); return [{ id: f.slice(0, -5), file: `${LOOKS_DIR}/${f}`, label: d.label || f.slice(0, -5), icon: d.icon, look: d.look || {}, lighting: d.lighting }]; }
+    catch (e) { console.warn(`⚠ ${LOOKS_DIR}/${f}: ${e.message}`); return []; }
+  });
+}
+// POST /__look { id, data: { label, icon, look, lighting } } → { id, file }: a look saved as the project's (content/looks/<id>.json)
+async function saveLook(req, res) {
+  let b;
+  try { b = JSON.parse(await readBody(req)); } catch { return answer(res, 400, { error: "not JSON" }); }
+  if (typeof b?.id !== "string" || !/^[a-z0-9][a-z0-9-]{0,40}$/.test(b.id)) return answer(res, 400, { error: "the name: small letters, numbers and dashes" });
+  const d = b.data;
+  if (!d || typeof d !== "object" || typeof d.look !== "object") return answer(res, 400, { error: "no look" });
+  const errs = [];
+  lookProblems(d.look, (path, message) => errs.push(`${path}: ${message}`));
+  if (errs.length) return answer(res, 400, { error: errs.join("; ") });
+  const file = `${LOOKS_DIR}/${b.id}.json`;
+  if (inPackage(file)) return answer(res, 403, { error: STARTER_ONLY });
+  try {
+    await mkdir(join(ROOT, LOOKS_DIR), { recursive: true });
+    await writeJson(join(ROOT, file), { label: String(d.label || b.id).slice(0, 60), ...(d.icon ? { icon: String(d.icon) } : {}), look: d.look, ...(d.lighting ? { lighting: d.lighting } : {}) });
+    console.log(`🎨 ${file}`);
+    answer(res, 200, { ok: true, id: b.id, file });
+  } catch (e) { answer(res, 500, { error: e.message }); }
 }
 
 // A scene file (engine.config.json "scenes"; the starter pack's islands): its problems → an error for the page (null if none; warnings: here only)
@@ -578,7 +685,7 @@ function filesOf(kind, test = (f) => f.endsWith(".json")) {
   if (CONFIG.content[kind]) read(CONFIG.content[kind], SOLO ? "starter" : "yours");
   return [...out.values()];
 }
-// GET /__scripts: [{ id, file, layer, emoji, label, code }] the scripts (scripts/): a graph (.json: the editor's 🧩) or
+// GET /__scripts: [{ id, file, layer, badge, label, code }] the scripts (scripts/): a graph (.json: the editor's :puzzle:) or
 // code (.js: one written by hand, or a graph's ⤓ As code). Both can have the same name: greet.json and greet.js.
 async function scriptFiles() {
   const out = [];
@@ -587,13 +694,13 @@ async function scriptFiles() {
     try { names = readdirSync(join(ROOT, dir)).filter((f) => /\.(json|js)$/.test(f) && f !== "index.js").sort(); } catch { return; }
     for (const f of names) {
       const code = f.endsWith(".js"), file = `${dir}/${f}`, id = f.replace(/\.\w+$/, "");
-      let emoji = code ? "📜" : "🧩", label = id;
+      let badge = null, label = id;
       try {
         const text = await readFile(join(ROOT, file), "utf8");
-        if (code) label = text.match(/^\/\/ \S+ (.+?)(?: ·|$)/m)?.[1] || id;
-        else { const j = JSON.parse(text); emoji = j.emoji || emoji; label = j.label || id; }
+        if (code) { const m = text.match(/^\/\/ (?:(\p{Extended_Pictographic}\S*) )?(.+?)(?: ·|$)/mu); label = m?.[2] || id; badge = m?.[1] ? { emoji: m[1] } : null; }
+        else { const j = JSON.parse(text); badge = badgeOf(j); label = j.label || id; }
       } catch { /* not readable: the watcher says so */ }
-      out.push({ id, file, layer, emoji, label, code });
+      out.push({ id, file, layer, badge, label, code });
     }
   };
   if (!SOLO && STARTER.scripts) await read(STARTER.scripts, "starter");

@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Asset workshop</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E🎭%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233A3226' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 11h.01'/%3E%3Cpath d='M14 6h.01'/%3E%3Cpath d='M18 6h.01'/%3E%3Cpath d='M6.5 13.1h.01'/%3E%3Cpath d='M22 5c0 9-4 12-6 12s-6-3-6-12c0-2 2-3 6-3s6 1 6 3'/%3E%3Cpath d='M17.4 9.9c-.8.8-2 .8-2.8 0'/%3E%3Cpath d='M10.1 7.1C9 7.2 7.7 7.7 6 8.6c-3.5 2-4.7 3.9-3.7 5.6 4.5 7.8 9.5 8.4 11.2 7.4.9-.5 1.9-2.1 1.9-4.7'/%3E%3Cpath d='M9.1 16.5c.3-1.1 1.4-1.7 2.4-1.4'/%3E%3C/svg%3E">
 <script type="importmap">
 {
   "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/webgpu": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.webgpu.js",
+    "three/tsl": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.tsl.js",
     "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
   }
 }
@@ -39,11 +41,11 @@
 <body>
 <aside>
   <nav></nav>
-  <h1>🧩 Asset workshop <small>Make things out of shapes and meshes with the mouse. Each one is a file in <code data-dir="assets"></code>, saved as you go, and shows in the island builder. Guide: <code data-dir="assets" data-file="README.md"></code></small></h1>
+  <h1>:puzzle: Asset workshop <small>Make things out of shapes and meshes with the mouse. Each one is a file in <code data-dir="assets"></code>, saved as you go, and shows in the island builder. Guide: <code data-dir="assets" data-file="README.md"></code></small></h1>
   <fieldset>
     <legend>Asset</legend>
     <div class="field" style="grid-template-columns: 26px 1fr 26px">
-      <button class="step" data-step="-1">◀</button><select id="asset"></select><button class="step" data-step="1">▶</button>
+      <button class="step" data-step="-1">:chevron-left: </button><select id="asset"></select><button class="step" data-step="1">:chevron-right: </button>
     </div>
     <div class="name"><input id="emoji" title="Its emoji" maxlength="8"><input id="label" title="Its name"></div>
     <select id="wear" title="Placed on the islands, or worn by the characters (then it's in the wardrobe)"></select>
@@ -54,23 +56,23 @@
     <legend>＋ Add a shape</legend>
     <div id="palette" style="display:grid;grid-template-columns:repeat(5,1fr);gap:4px"></div>
     <p class="hint" id="addHint">Pick a shape, then click the floor or another part to put it there. After the light: words, someone, and meshes (<kbd>Tab</kbd> edits a mesh's shape).</p>
-    <div class="row"><button class="btn" id="importBtn" title="A model made in Blender (or anywhere): .glb, .gltf in one file, or .obj. A part per colour.">📥 Import a model…</button><input type="file" id="importFile" accept=".glb,.gltf,.obj" hidden></div>
+    <div class="row"><button class="btn" id="importBtn" title="A model made in Blender (or anywhere): .glb, .gltf in one file, or .obj. A part per colour.">:download: Import a model…</button><input type="file" id="importFile" accept=".glb,.gltf,.obj" hidden></div>
   </fieldset>
   <fieldset>
     <legend>The part you clicked</legend>
-    <div class="seg" id="mode"><button data-mode="translate">↔ Move <kbd>W</kbd></button><button data-mode="rotate">⟳ Turn <kbd>R</kbd></button><button data-mode="scale">⤢ Size <kbd>S</kbd></button></div>
+    <div class="seg" id="mode"><button data-mode="translate">:move: Move <kbd>W</kbd></button><button data-mode="rotate">:rotate-cw: Turn <kbd>R</kbd></button><button data-mode="scale">:scaling: Size <kbd>S</kbd></button></div>
     <div id="partBox"></div>
   </fieldset>
   <fieldset>
-    <legend>🎨 Colours you can change where it's placed</legend>
+    <legend>:palette: Colours you can change where it's placed</legend>
     <div id="paramsBox"></div>
   </fieldset>
   <fieldset>
     <legend>View</legend>
     <label class="check"><input type="checkbox" id="snap"> Snap to 1 cm and 15° (<kbd>Shift</kbd> = free)</label>
-    <label class="check"><input type="checkbox" id="person"> 🐱 Someone next to it, for size</label>
+    <label class="check"><input type="checkbox" id="person"> :cat: Someone next to it, for size</label>
     <label class="check"><input type="checkbox" id="grid"> Grid (10 cm squares) and axes (blue = its front)</label>
-    <div class="row"><button class="btn" id="undo" disabled>↶ Undo <kbd>Ctrl Z</kbd></button><button class="btn" id="resetCam">↺ Camera</button></div>
+    <div class="row"><button class="btn" id="undo" disabled>:undo: Undo <kbd>Ctrl Z</kbd></button><button class="btn" id="resetCam">:rotate-ccw: Camera</button></div>
   </fieldset>
   <p class="hint"><kbd>Del</kbd> deletes the part, <kbd>Ctrl D</kbd> copies it, <kbd>M</kbd> makes a mirror copy (the
     other side), <kbd>Esc</kbd> lets go, <kbd>F</kbd> looks at it, <kbd>Tab</kbd> edits a mesh's shape. Drag to turn the view, wheel to zoom,

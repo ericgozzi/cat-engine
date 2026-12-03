@@ -20,7 +20,7 @@ export function engineDir(root) {
 /** { three, engine }: where they are, as URLs (ending in /; no three: the page says) → the imports of an import map */
 export function importsFor({ three, engine }) {
   return {
-    ...(three ? { three: `${three}build/three.module.js`, "three/addons/": `${three}examples/jsm/` } : {}),
+    ...(three ? { three: `${three}build/three.module.js`, "three/webgpu": `${three}build/three.webgpu.js`, "three/tsl": `${three}build/three.tsl.js`, "three/addons/": `${three}examples/jsm/` } : {}),
     [NAME]: `${engine}api/index.js`, [`${NAME}/`]: engine,
   };
 }
@@ -31,6 +31,13 @@ export function withImportMap(html, imports) {
     let map;
     try { map = JSON.parse(own[2]); } catch { return html; }   // (not ours to fix)
     const all = { ...imports, ...map.imports };
+    // a page with three of its own (a CDN's): three/webgpu and three/tsl from the same place, or not at all (one
+    // three.core.js for both: engine/core/renderer.js falls back to the WebGLRenderer without them)
+    if (map.imports?.three) for (const k of ["three/webgpu", "three/tsl"]) {
+      if (map.imports[k]) continue;
+      all[k] = /three\.module(\.min)?\.js$/.test(map.imports.three) ? map.imports.three.replace(/three\.module(\.min)?\.js$/, `three.${k.slice(6)}$1.js`) : undefined;
+      if (!all[k]) delete all[k];
+    }
     if (Object.keys(all).length === Object.keys(map.imports || {}).length) return html;
     return html.slice(0, own.index) + own[1] + JSON.stringify({ ...map, imports: all }) + own[3] + html.slice(own.index + own[0].length);
   }

@@ -1,6 +1,9 @@
 // A thing in the world: a piece of the layout (world.thing("sofa")), a part of one ("tv/screen"), or one added
 // (world.add("lamp", …)). It moves, turns, changes colour, pops in and out, plays its animations, and can be tapped.
+// Constraints (phase 10): it can be attached to someone's bone (a hat on the head, a lantern in the hand), aim at
+// something (a sunflower at the sun, a camera on a tripod at someone), keep its distance (a pet, a balloon, a drone).
 import * as THREE from "three";
+import { targetPoint } from "../core/probe.js";
 import { playAnimation, animationsOf } from "../scene/animations.js";
 import { notFound } from "./names.js";
 import { pop } from "./clock.js";
@@ -11,6 +14,11 @@ export function makeThing(world, name, o, asset = null) {
   const clock = world.clock, key = (what) => `thing("${name}").${what} #${o.id}`;
   const size = o.scale.clone();
   let shown = o.visible, wanted = shown;   // (shown: there now; wanted: popping in, or there)
+  let home = o.parent, aiming = null, keeping = null;   // (home: where it belongs when it's not attached; the constraints' stops)
+  const _p = new THREE.Vector3(), _o = new THREE.Vector3();
+  // where a target is, in the thing's parent's own frame (null: nowhere)
+  const near = (tg) => { const p = targetPoint(tg, _p); return p && o.parent ? o.parent.worldToLocal(p) : null; };
+  const turnTo = (from, to, k) => from + ((((to - from) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * k;
 
   // a colour change needs the thing's own materials (the library's are shared by everything made of them)
   function ownMaterials(part) {
@@ -79,7 +87,60 @@ export function makeThing(world, name, o, asset = null) {
     },
     /** thing.on("tap", fn) → off() */
     on(event, fn) { return world.listen(event, fn, (e) => e.thing === thing || inside(e.object, o)); },
-    remove() { world.forget(thing); o.parent?.remove(o); },
+
+    // ── constraints (phase 10) ──
+    /** Attach it to someone (a bone: { bone: "hand" | "left hand" | "head" | "back"…, see person.bone) or to another
+     *  thing: it goes where they go. Where it is now, unless { at: [x, y, z] } (from the bone). → the thing */
+    attachTo(target, { bone, at } = {}) {
+      const who = typeof target === "string" ? world.characters.find((p) => p.name === target) : target?.bone ? target : null;
+      const host = who ? who.bone(bone ?? "hips") : typeof target === "string" ? world.thing(target).three : target?.three?.isObject3D ? target.three : target?.isObject3D ? target : null;
+      if (!host) throw new Error(`${name}.attachTo: someone or a thing, not ${JSON.stringify(target)}`);
+      if (!o.userData.attached) home = o.parent;
+      o.userData.attached = true;
+      if (at) { host.add(o); o.position.set(...at); } else host.attach(o);
+      return thing;
+    },
+    /** Off whoever it was attached to: it stays where it is now, in the scene. → the thing */
+    detach() {
+      if (o.userData.attached) { delete o.userData.attached; (home || world.root).attach(o); }
+      return thing;
+    },
+    /** Keep turning to face someone, a thing, "camera", a spot ({ tilt: true }: up and down too; { speed }: how fast,
+     *  turns a second). null: stop. → the thing */
+    aimAt(target, { tilt = false, speed = 4 } = {}) {
+      aiming?.();
+      aiming = null;
+      const tg = world.targetOf(target);
+      if (!tg) return thing;
+      aiming = clock.every((dt) => {
+        const p = near(tg);
+        if (!p) return;
+        const dx = p.x - o.position.x, dy = p.y - o.position.y, dz = p.z - o.position.z, k = Math.min(1, dt * speed);
+        if (dx || dz) o.rotation.y = turnTo(o.rotation.y, Math.atan2(dx, dz), k);
+        if (tilt) o.rotation.x += (-Math.atan2(dy, Math.hypot(dx, dz)) - o.rotation.x) * k;
+      });
+      return thing;
+    },
+    /** Keep near someone or something: no farther than max (m), no nearer than min, moving over the floor at speed
+     *  (m/s), facing the way it goes ({ face: false }: not). null: stop. → the thing */
+    keepNear(target, { min = 0.8, max = 1.5, speed = 1.2, face = true } = {}) {
+      keeping?.();
+      keeping = null;
+      const tg = world.targetOf(target);
+      if (!tg) return thing;
+      keeping = clock.every((dt) => {
+        const p = near(tg);
+        if (!p) return;
+        const d = _o.set(p.x - o.position.x, 0, p.z - o.position.z), len = d.length();
+        const want = len > max ? len - max : len < min ? len - min : 0;
+        if (!want || !len) return;
+        const step = Math.sign(want) * Math.min(Math.abs(want), speed * dt);
+        o.position.addScaledVector(d.normalize(), step);
+        if (face) o.rotation.y = turnTo(o.rotation.y, Math.atan2(d.x, d.z) + (step < 0 ? Math.PI : 0), Math.min(1, dt * 6));
+      });
+      return thing;
+    },
+    remove() { aiming?.(); keeping?.(); world.forget(thing); o.parent?.remove(o); },
     three: o,
   };
   return thing;

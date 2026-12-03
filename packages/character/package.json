@@ -1,0 +1,38 @@
+{
+  "name": "@cat-engine/character",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Characters for the Cat engine: people and animals, their rig (bones, springs, IK), poses and moves, walking their routes, 3D models, the wardrobe. A plugin: it imports three.js and nothing else of the engine.",
+  "type": "module",
+  "catEngine": {
+    "label": "Characters",
+    "icon": "cat",
+    "about": "People and animals: their rig, poses and moves, walking their routes, models and the wardrobe. Off: the people in a scene stay in its file, not drawn; world.character says it needs it.",
+    "engine": "./index.js",
+    "editor": "./editor/index.js"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./lib/*": "./lib/*"
+  },
+  "files": [
+    "index.js",
+    "lib",
+    "editor",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "peerDependencies": {
+    "three": ">=0.180.0",
+    "vue": "^3.5.0",
+    "@cat-engine/editor-api": "^0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    },
+    "@cat-engine/editor-api": {
+      "optional": true
+    }
+  }
+}

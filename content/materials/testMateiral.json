@@ -1,0 +1,15 @@
+{
+  "id": "testMateiral",
+  "badge": { "emoji": "💧" },
+  "label": "Test Mateiral",
+  "color": "#D68D1F",
+  "nodes": {
+    "boxes": [
+      { "id": "out", "kind": "output", "at": [430, -50] },
+      { "id": "normal1", "kind": "normal", "at": [-250, 110] },
+      { "id": "checker1", "kind": "checker", "at": [80, 70] }
+    ],
+    "links": []
+  },
+  "finish": "bubble"
+}

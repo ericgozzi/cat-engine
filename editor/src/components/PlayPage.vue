@@ -1,16 +1,18 @@
 <script setup>
-// ▶ Play: the open scene alive, as an app has it (the engine's easy API: engine/api/), to rehearse in. On the left the
+// :play: Play: the open scene alive, as an app has it (the engine's easy API: engine/api/), to rehearse in. On the left the
 // world, on the right what to tell it: buttons for what's there (someone does a move, goes somewhere, says something;
 // the camera's shots; the time of day), each one written down as a line of code if you like, examples made from this
-// scene's names, and a script of your own (world is the scene; log(…) prints here): ▶ Run (Ctrl Enter) plays it from
-// the start, ⏹ Stop, ↺ Reset. 💾 keeps it as a rehearsal of the scene, a file next to it (<scene>.play/<name>.js,
-// engine/workshops/api.mjs) to run again, and to copy into the app. 🎞 Timeline: the scene's own timeline, played as
+// scene's names, and a script of your own (world is the scene; log(…) prints here): :play: Run (Ctrl Enter) plays it from
+// the start, :square: Stop, ↺ Reset. :save: keeps it as a rehearsal of the scene, a file next to it (<scene>.play/<name>.js,
+// engine/workshops/api.mjs) to run again, and to copy into the app. :film: Timeline: the scene's own timeline, played as
 // Export plays it (engine/scene/player.js). It's the working copy that plays: what you haven't saved too.
+import { hasPeople } from "../plugins.js";
 import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { state, clone, status } from "../store.js";
 import * as api from "../api.js";
 import { open } from "@engine/api/index.js";
 import { createPlayer, defaultLook } from "@engine/index.js";
+import { badgeText } from "@engine/core/badge.js";
 
 const box = ref(null), code = ref(null);
 const mode = ref("live");   // "live": the world (scripts, buttons) | "timeline": the scene's timeline
@@ -18,7 +20,7 @@ const out = ref([]), running = ref(false), names = ref(null);
 const plays = ref([]), current = ref(null), saved = ref("");   // the rehearsals on disk; the one open (its name), as it was saved
 const writeDown = ref(true), fromStart = ref(true);
 const outBox = ref(null);
-let world = null, player = null, epoch = 0, script = 0;   // epoch: the world's (a new one: what ran on the old says no more); script: the one ▶ Run started
+let world = null, player = null, epoch = 0, script = 0;   // epoch: the world's (a new one: what ran on the old says no more); script: the one :play: Run started
 
 // what you were writing, kept while the editor is open (per scene), and the page closed and opened again
 const drafts = globalThis.__playDrafts ??= new Map();
@@ -48,7 +50,7 @@ async function build() {
     world = w;
     window.world = world;   // (in the browser's console too)
     names.value = world.names();
-  } catch (e) { say(`✗ ${e.message}`, "bad"); }
+  } catch (e) { say(`:x: ${e.message}`, "bad"); }
 }
 const say = (text, kind = "") => { out.value = [...out.value, { text, kind }].slice(-60); nextTick(() => { if (outBox.value) outBox.value.scrollTop = outBox.value.scrollHeight; }); };
 const shown = (v) => (typeof v === "string" ? v : (() => { try { return JSON.stringify(v, null, 1).replace(/\n\s*/g, " "); } catch { return String(v); } })());
@@ -66,12 +68,12 @@ function compile(src) {
   }
   return new AsyncFunction("world", "log", src);
 }
-// (main: ▶ Run's script, what ⏹ stops; else a button's line, on top of whatever is going on)
+// (main: :play: Run's script, what :square: stops; else a button's line, on top of whatever is going on)
 async function exec(src, { label = "", quiet = false, main = false } = {}) {
   if (mode.value !== "live") await setMode("live");
   if (!world) return;
   let fn;
-  try { fn = compile(src); } catch (e) { say(`✗ ${e.message}`, "bad"); return; }
+  try { fn = compile(src); } catch (e) { say(`:x: ${e.message}`, "bad"); return; }
   const mine = epoch, w = world, id = main ? ++script : 0;
   const live = () => mine === epoch;
   if (main) running.value = true;
@@ -79,21 +81,21 @@ async function exec(src, { label = "", quiet = false, main = false } = {}) {
   try {
     const v = await fn(w, (...a) => { if (live()) say(a.map(shown).join(" "), "log"); });
     if (!live()) return;
-    if (!quiet || (v !== undefined && typeof v !== "boolean")) say(v === undefined || typeof v === "boolean" ? "✓ done" : `✓ ${shown(v)}`, "good");
+    if (!quiet || (v !== undefined && typeof v !== "boolean")) say(v === undefined || typeof v === "boolean" ? ":check: done" : `:check: ${shown(v)}`, "good");
     if (v && typeof v === "object") console.log(v);
   } catch (e) {
     if (!live()) return;
-    if (e.name === "Interrupted") say(`⏹ ${e.message}`);
-    else { say(`✗ ${e.message}`, "bad"); console.error(e); }
+    if (e.name === "Interrupted") say(`:square: ${e.message}`);
+    else { say(`:x: ${e.message}`, "bad"); console.error(e); }
   } finally { if (main && id === script && live()) running.value = false; }
 }
 async function runScript() {
   if (mode.value !== "live") await setMode("live");
   else if (fromStart.value || !world) await build();
-  exec(source.value, { label: `▶ ${current.value || "the script"}`, main: true });
+  exec(source.value, { label: `:play: ${current.value || "the script"}`, main: true });
 }
 async function setMode(m) { mode.value = m; await build(); }
-async function stop() { await build(); say("⏹ Stopped: the scene from the start"); }
+async function stop() { await build(); say(":square: Stopped: the scene from the start"); }
 async function reset() { out.value = []; await build(); }
 
 // ── the buttons: someone, the camera, the time ──
@@ -122,7 +124,7 @@ const ACTIONS = {
   home: () => "await world.camera.home();",
   wait: () => "await world.wait(1);",
 };
-const TIMES = [["🌅", "07:00"], ["☀️", "12:00"], ["🌇", "18:30"], ["🌙", "22:00"]];
+const TIMES = [["sunrise", "07:00"], ["sun", "12:00"], ["sunrise", "18:30"], ["moon", "22:00"]];
 function act(what, arg) {
   const line = what === "time" ? `await world.time(${S(arg)}, { over: 2 });` : ACTIONS[what]();
   if (writeDown.value) source.value = source.value.trimEnd() ? `${source.value.trimEnd()}\n${line}` : line;
@@ -135,14 +137,14 @@ function act(what, arg) {
 const examples = computed(() => {
   const n = names.value;
   if (!n) return [];
-  const [a, b] = people.value, sp = spots.value, mv = moves.value;
+  const [a, b] = hasPeople() ? people.value : [], sp = spots.value, mv = moves.value;   // (no one to draw them: no people's examples)
   const pickMove = (...want) => want.find((m) => mv.includes(m)) || mv[0];
   const list = [];
   if (a) {
-    list.push(["👋 Hello", `const a = world.character(${S(a)});
+    list.push([":hand: Hello", `const a = world.character(${S(a)});
 ${sp[0] ? `await a.walkTo(${S(sp[0])});\n` : ""}await a.do(${S(pickMove("wave", "cheer"))}, { for: 2 });
 a.say("Hello!");`]);
-    if (b && sp.length > 1) list.push(["🚶 Together", `const a = world.character(${S(a)});
+    if (b && sp.length > 1) list.push([":footprints: Together", `const a = world.character(${S(a)});
 const b = world.character(${S(b)});
 
 b.walkTo(${S(sp[1])});          // no await: off they go, together
@@ -150,7 +152,7 @@ await a.walkTo(${S(sp[0])});    // await: wait until they're there
 a.say("Here we are!");
 await world.wait(1.5);
 b.say("At last!");`]);
-    list.push(["🎥 Shots", `const a = world.character(${S(a)});
+    list.push([":video: Shots", `const a = world.character(${S(a)});
 
 for (const [shot, from] of [["portrait", "front"], ["closeup", "left"], ["full", "right"], ["wide", "back"]]) {
   log(shot, "from the", from);
@@ -158,7 +160,7 @@ for (const [shot, from] of [["portrait", "front"], ["closeup", "left"], ["full",
   await world.wait(1.5);
 }
 await world.camera.home();`]);
-    if (mv.length) list.push(["🕺 Every move", `const a = world.character(${S(a)});
+    if (mv.length) list.push([":music: Every move", `const a = world.character(${S(a)});
 await world.camera.focus(a, { shot: "full", from: "front" });
 
 for (const move of ${S(mv.slice(0, 8))}) {
@@ -167,21 +169,21 @@ for (const move of ${S(mv.slice(0, 8))}) {
 }
 await world.camera.home();`]);
   }
-  list.push(["🌙 Evening", `await world.time("21:30", { over: 3 });
+  list.push([":moon: Evening", `await world.time("21:30", { over: 3 });
 ${n.lamps.slice(0, 4).map((l) => `world.lamp(${S(l)}).on();`).join("\n")}`.trimEnd()]);
-  if (n.cameras.length) list.push(["📷 Its cameras", `for (const name of ${S(n.cameras)}) {
+  if (n.cameras.length) list.push([":camera: Its cameras", `for (const name of ${S(n.cameras)}) {
   log(name);
   await world.camera.moveTo(name);
   await world.wait(1.5);
 }
 await world.camera.home();`]);
-  list.push(["👆 Taps", `world.on("tap", ({ thing, character, room }) => {
+  list.push([":pointer: Taps", `world.on("tap", ({ thing, character, room }) => {
   if (character) character.say("Hi!");
   else if (thing) log("That's the", thing.name);
   else if (room) log("The", room);
 });
 "Now tap something in the scene"`]);
-  list.push(["📋 Names", "// everything you can call by name\nworld.names()"]);
+  list.push([":clipboard: Names", "// everything you can call by name\nworld.names()"]);
   return list;
 });
 function example([, src]) {
@@ -191,10 +193,10 @@ function example([, src]) {
   runScript();
 }
 
-// ── 💾 the rehearsals: files next to the scene ──
+// ── :save: the rehearsals: files next to the scene ──
 async function loadPlays() {
   try { plays.value = (await api.getPlays(state.file)).plays; }
-  catch (e) { plays.value = []; say(`✗ The rehearsals: ${e.message}`, "bad"); }
+  catch (e) { plays.value = []; say(`:x: The rehearsals: ${e.message}`, "bad"); }
 }
 function openPlay(p) {
   if (dirty.value && current.value !== p.name && !confirm(`"${current.value}" has changes that aren't saved. Leave them?`)) return;
@@ -210,19 +212,19 @@ async function save(as = false) {
   try {
     const r = await api.savePlay(state.file, name, source.value);
     current.value = r.name; saved.value = source.value;
-    status(`💾 ${r.file}`);
-    say(`💾 Saved: ${r.file}`, "good");
+    status(`:save: ${r.file}`);
+    say(`:save: Saved: ${r.file}`, "good");
     await loadPlays();
-  } catch (e) { say(`✗ Not saved: ${e.message}`, "bad"); }
+  } catch (e) { say(`:x: Not saved: ${e.message}`, "bad"); }
 }
 async function remove() {
   if (!current.value || !confirm(`Delete the rehearsal "${current.value}"? (its file)`)) return;
   try {
     const r = await api.savePlay(state.file, current.value, null);
-    say(`🗑 ${r.file}`);
+    say(`:trash: ${r.file}`);
     current.value = null; saved.value = "";
     await loadPlays();
-  } catch (e) { say(`✗ ${e.message}`, "bad"); }
+  } catch (e) { say(`:x: ${e.message}`, "bad"); }
 }
 
 // ── keys: Ctrl Enter runs, Ctrl S keeps it, Tab indents (in the script) ──
@@ -249,95 +251,95 @@ onBeforeUnmount(() => { epoch++; removeEventListener("keydown", keys, true); wor
 <template>
   <section class="play">
     <div class="ptabs">
-      <span class="ptab on">▶ Play {{ state.scene?.emoji }} {{ state.scene?.label || state.scene?.id }}</span>
-      <button :class="{ on: mode === 'live' }" title="The scene alive: tell it what to do (the buttons, a script)" @click="setMode('live')">🧪 Live</button>
-      <button v-if="hasTimeline" :class="{ on: mode === 'timeline' }" title="The scene's timeline, played as Export plays it" @click="setMode('timeline')">🎞 Timeline</button>
+      <span class="ptab on"><Icon name="play" /> Play <Badge :of="state.scene" kind="scene" /> {{ state.scene?.label || state.scene?.id }}</span>
+      <button :class="{ on: mode === 'live' }" title="The scene alive: tell it what to do (the buttons, a script)" @click="setMode('live')"><Icon name="flask" /> Live</button>
+      <button v-if="hasTimeline" :class="{ on: mode === 'timeline' }" title="The scene's timeline, played as Export plays it" @click="setMode('timeline')"><Icon name="film" /> Timeline</button>
       <span style="flex: 1" />
       <span class="note">the working copy plays: what isn't saved too</span>
-      <button class="close" title="Back to the work (Esc)" @click="close">✕ Close</button>
+      <button class="close" title="Back to the work (Esc)" @click="close"><Icon name="x" /> Close</button>
     </div>
     <div class="body">
       <div class="stagebox">
         <div ref="box" class="stage" />
         <div v-if="mode === 'timeline'" class="tbar">
-          <button class="btn" @click="player?.playing ? player.pause() : player?.play()">⏯</button>
-          <button class="btn" @click="player?.seek(0); player?.play()">⏮ From the start</button>
+          <button class="btn" @click="player?.playing ? player.pause() : player?.play()"><Icon name="play" /></button>
+          <button class="btn" @click="player?.seek(0); player?.play()"><Icon name="skip-back" /> From the start</button>
           <span class="hint">{{ state.scene.timeline.length || 10 }} s{{ state.scene.timeline.loop !== false ? ", looping" : "" }}</span>
         </div>
       </div>
 
       <aside>
         <template v-if="mode === 'live'">
-          <!-- 🎛 the buttons: each one plays at once (and goes in the script, if "write it down" is on) -->
+          <!-- :sliders: the buttons: each one plays at once (and goes in the script, if "write it down" is on) -->
           <div class="block">
-            <h2>🎛 Try</h2>
+            <h2><Icon name="sliders" /> Try</h2>
             <div class="row">
-              <select v-model="q.who" title="Who"><option v-for="p in people" :key="p" :value="p">{{ cast.find((c) => c.id === p)?.emoji || "🙂" }} {{ p }}</option></select>
+              <select v-model="q.who" title="Who"><option v-for="p in people" :key="p" :value="p">{{ badgeText(cast.find((c) => c.id === p)) }} {{ p }}</option></select>
             </div>
             <div class="row">
               <select v-model="q.move" title="A move"><option v-for="m in moves" :key="m">{{ m }}</option></select>
-              <button class="btn" :disabled="!q.who || !q.move" title="They do it (and keep at it)" @click="act('do')">🕺 Do</button>
-              <button class="btn" :disabled="!q.who" title="They stop and stand" @click="act('stand')">🧍</button>
+              <button class="btn" :disabled="!q.who || !q.move" title="They do it (and keep at it)" @click="act('do')"><Icon name="music" /> Do</button>
+              <button class="btn" :disabled="!q.who" title="They stop and stand" @click="act('stand')"><Icon name="person" /></button>
             </div>
             <div v-if="spots.length" class="row">
               <select v-model="q.spot" title="A spot of the scene"><option v-for="s in spots" :key="s">{{ s }}</option></select>
-              <button class="btn" :disabled="!q.who" @click="act('go')">🚶 Go</button>
-              <button class="btn" :disabled="!q.who" @click="act('run')">🏃</button>
+              <button class="btn" :disabled="!q.who" @click="act('go')"><Icon name="footprints" /> Go</button>
+              <button class="btn" :disabled="!q.who" @click="act('run')"><Icon name="rabbit" /></button>
             </div>
             <div class="row">
               <input v-model="q.text" type="text" title="What they say" @keydown.enter.stop="act('say')">
-              <button class="btn" :disabled="!q.who" @click="act('say')">💬 Say</button>
+              <button class="btn" :disabled="!q.who" @click="act('say')"><Icon name="message" /> Say</button>
             </div>
             <div class="row">
               <select v-model="q.shot" title="The shot"><option value="closeup">close-up</option><option value="portrait">portrait</option><option value="full">full</option><option value="wide">wide</option></select>
               <select v-model="q.from" title="From"><option v-for="f in ['front', 'left', 'right', 'back', 'view']" :key="f">{{ f }}</option></select>
-              <button class="btn" :disabled="!q.who" title="A shot of them" @click="act('shot')">🎥 Shot</button>
-              <button class="btn" :disabled="!q.who" title="The camera goes along with them" @click="act('follow')">🎯</button>
-              <button class="btn" title="Everything in view again" @click="act('home')">🏠</button>
+              <button class="btn" :disabled="!q.who" title="A shot of them" @click="act('shot')"><Icon name="video" /> Shot</button>
+              <button class="btn" :disabled="!q.who" title="The camera goes along with them" @click="act('follow')"><Icon name="target" /></button>
+              <button class="btn" title="Everything in view again" @click="act('home')"><Icon name="house" /></button>
             </div>
             <div class="row">
               <template v-if="names?.cameras.length">
                 <select v-model="q.camera" title="The scene's cameras"><option v-for="c in names.cameras" :key="c">{{ c }}</option></select>
-                <button class="btn" @click="act('cut')">📷</button>
+                <button class="btn" @click="act('cut')"><Icon name="camera" /></button>
               </template>
               <button v-for="[e, t] in TIMES" :key="t" class="btn" :title="`The time: ${t}`" @click="act('time', t)">{{ e }}</button>
-              <button class="btn" title="A pause in the script (1 s)" :disabled="!writeDown" @click="act('wait')">⏱</button>
+              <button class="btn" title="A pause in the script (1 s)" :disabled="!writeDown" @click="act('wait')"><Icon name="timer" /></button>
             </div>
-            <label class="check"><input v-model="writeDown" type="checkbox"> ✍ Write each one down in the script</label>
+            <label class="check"><input v-model="writeDown" type="checkbox"> <Icon name="pen-line" /> Write each one down in the script</label>
           </div>
 
           <div class="block">
-            <h2>💡 Examples</h2>
+            <h2><Icon name="lightbulb" /> Examples</h2>
             <div class="chips"><button v-for="x in examples" :key="x[0]" class="chip" @click="example(x)">{{ x[0] }}</button></div>
-            <h2>💾 This scene's rehearsals</h2>
+            <h2><Icon name="save" /> This scene's rehearsals</h2>
             <div class="chips">
-              <button v-for="p in plays" :key="p.name" class="chip" :class="{ on: current === p.name }" :title="p.file" @click="openPlay(p)">▶ {{ p.name }}</button>
-              <span v-if="!plays.length" class="hint">None yet: 💾 keeps the script as one.</span>
+              <button v-for="p in plays" :key="p.name" class="chip" :class="{ on: current === p.name }" :title="p.file" @click="openPlay(p)"><Icon name="play" /> {{ p.name }}</button>
+              <span v-if="!plays.length" class="hint">None yet: <Icon name="save" /> keeps the script as one.</span>
             </div>
           </div>
 
           <div class="script">
             <div class="shead">
-              <b>{{ current ? `▶ ${current}` : "Script" }}<i v-if="dirty"> •</i></b>
+              <b><Label :text="current ? `:play: ${current}` : 'Script'" /><i v-if="dirty"> <Icon name="dot" /></i></b>
               <span class="hint"><code>world</code> is the scene, <code>log(…)</code> prints below</span>
             </div>
             <textarea ref="code" v-model="source" spellcheck="false" />
             <div class="sbar">
-              <button class="btn go" title="Ctrl Enter" @click="runScript">▶ Run</button>
-              <button class="btn" :disabled="!running" title="Stop it: the scene from the start" @click="stop">⏹</button>
-              <button class="btn" title="The scene from the start" @click="reset">↺</button>
+              <button class="btn go" title="Ctrl Enter" @click="runScript"><Icon name="play" /> Run</button>
+              <button class="btn" :disabled="!running" title="Stop it: the scene from the start" @click="stop"><Icon name="square" /></button>
+              <button class="btn" title="The scene from the start" @click="reset"><Icon name="rotate-ccw" /></button>
               <label class="check" title="Off: it plays on from where the scene is now"><input v-model="fromStart" type="checkbox"> from the start</label>
               <span style="flex: 1" />
-              <button class="btn" title="Keep it as a rehearsal (Ctrl S)" @click="save()">💾 {{ current ? "Save" : "Keep…" }}</button>
+              <button class="btn" title="Keep it as a rehearsal (Ctrl S)" @click="save()"><Icon name="save" /> {{ current ? "Save" : "Keep…" }}</button>
               <button v-if="current" class="btn" title="Keep it under another name (Ctrl Shift S)" @click="save(true)">as…</button>
-              <button v-if="current" class="btn danger" title="Delete this rehearsal" @click="remove">🗑</button>
+              <button v-if="current" class="btn danger" title="Delete this rehearsal" @click="remove"><Icon name="trash" /></button>
             </div>
           </div>
-          <div ref="outBox" class="out"><div v-for="(o, i) in out" :key="i" :class="o.kind">{{ o.text }}</div></div>
+          <div ref="outBox" class="out"><div v-for="(o, i) in out" :key="i" :class="o.kind"><Label :text="o.text" :size="12" /></div></div>
         </template>
         <div v-else class="block">
-          <h2>🎞 The timeline</h2>
-          <p class="hint">The scene's timeline, played by the engine as an exported page plays it: the cast following their tracks, the timeline's camera if it has one (drag the view to look round). Change it in the editor's 🎬 Timeline; back to 🧪 Live to rehearse with the world.</p>
+          <h2><Icon name="film" /> The timeline</h2>
+          <p class="hint">The scene's timeline, played by the engine as an exported page plays it: the cast following their tracks, the timeline's camera if it has one (drag the view to look round). Change it in the editor's <Icon name="clapperboard" /> Timeline; back to <Icon name="flask" /> Live to rehearse with the world.</p>
         </div>
       </aside>
     </div>

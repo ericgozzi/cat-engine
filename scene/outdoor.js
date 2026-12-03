@@ -8,7 +8,7 @@ import { mat } from "../core/kit.js";
 import { levelY, floorHeight, roomPoints, insidePolygon } from "./data.js";
 import { groundHeight } from "./ground.js";
 import { offsetPolygon } from "./roofs.js";
-import { railingAlong } from "./fences.js";
+import { railingAlong } from "../core/kit.js";
 
 /** An outline lying flat at height y, thick, its top at y (its uvs: metres). */
 function flatSolid(pts, y, thick, holes = []) {

@@ -2,6 +2,12 @@
 // spots and places (gathered from the scene and from every layout item, moved and turned with it), the walking
 // network and a way to walk it, and a check that a file makes sense. No three.js here: an app can read a scene
 // before the 3D has loaded, and the dev server checks the files with it.
+import { lookProblems, LOOK_PROPS } from "./look.js";
+import { filterProblems, FILTER_PROPS } from "./filters.js";
+import { isEase, EASES, markerProblems } from "./keys.js";
+import { pluginList, fieldOwner, knownOwner, service, providerOf, usesPlugin, provideFloors } from "../core/plugins.js";
+import "../plugins.js";   // (the plugins the engine comes with: their fields are scene settings)
+import { nodesProblems } from "../core/nodes.js";
 
 export const FORMAT = 1;
 
@@ -10,147 +16,12 @@ export function placer(item) {
   const t = item.turn || 0, c = Math.cos(t), s = Math.sin(t);
   return { turn: t, lift: item.y || 0, at: (x, z) => [item.x + x * c + z * s, item.z - x * s + z * c] };
 }
-const NONE = { turn: 0, lift: 0, at: (x, z) => [x, z] };
 // the scene's numbers → a layout item's own (placer's reverse)
 const r3 = (v) => { const r = Math.round(v * 1000) / 1000; return Object.is(r, -0) ? 0 : r; };
-function unplace(item, x, z) {
-  const t = item.turn || 0, c = Math.cos(t), s = Math.sin(t), dx = x - item.x, dz = z - item.z;
-  return [r3(dx * c - dz * s), r3(dx * s + dz * c)];
-}
-const xz = (from, to, x, z) => { const [wx, wz] = from ? placer(from).at(x, z) : [x, z]; return to ? unplace(to, wx, wz) : [r3(wx), r3(wz)]; };
-const turnOf = (it) => it?.turn || 0;
-// a place's point ([x, z] | [x, y, z] | { at, … }) from one frame to another
-function reframePoint(v, from, to) {
-  const o = Array.isArray(v) ? { at: v } : v || {}, at = o.at || [0, 0];
-  const [x, z] = xz(from, to, at[0], at[at.length - 1]), y = r3((at.length === 3 ? at[1] : 0) + (from?.y || 0) - (to?.y || 0));
-  const next = !y ? [x, z] : [x, y, z];
-  return Array.isArray(v) ? next : { ...o, at: next };
-}
-const REFRAME = {
-  // (a spot's y is the scene's, on a thing too: see spot())
-  spots: (v, from, to) => {
-    const sp = { ...v, at: xz(from, to, ...(v.at || [0, 0])) };
-    if (v.face !== undefined && v.face !== null) sp.face = r3(v.face + turnOf(from) - turnOf(to));
-    return sp;
-  },
-  nodes: (v, from, to) => xz(from, to, v[0], v[1]),
-  places: (v, from, to) => {
-    // (a plain [x, z] keeps its plain form unless it would turn: then { at, turn }, so it faces the way it did)
-    const turn = r3(turnOf(from) - turnOf(to));
-    if (Array.isArray(v)) return turn ? { at: reframePoint(v, from, to), turn } : reframePoint(v, from, to);
-    const out = { ...v };
-    if (v.at || !v.points) out.at = reframePoint(v.at || [0, 0], from, to);
-    if (v.points) out.points = v.points.map((p) => reframePoint(p, from, to));
-    const t = r3((v.turn || 0) + turnOf(from) - turnOf(to));
-    if (t) out.turn = t; else delete out.turn;
-    return Object.keys(out).length === 1 && out.at ? out.at : out;   // (just where: plain again)
-  },
-};
-/**
- * A spot, a walking point or a place (key: "spots" | "nodes" | "places", v: its value) moved from one frame to another
- * (from, to: a layout item, or null: the scene's own), staying where it is in the scene: a layout item's own carry
- * them in its numbers, so they move and turn with it (the editor's Ctrl P / Alt P).
- */
-export const reframe = (key, v, from, to) => REFRAME[key](v, from || null, to || null);
 
-// a place's point, in a frame: [x, z] | [x, y, z] | { at, ...extra } → { x, y, z, ...extra }
-function point(v, P) {
-  const o = Array.isArray(v) ? { at: v } : v || {};
-  const at = o.at || [0, 0];
-  const [x, z] = P.at(at[0], at[at.length - 1]);
-  const { at: _, ...extra } = o;
-  return { ...extra, x, y: (at.length === 3 ? at[1] : 0) + P.lift, z };
-}
-// a place: [x, z] | [x, y, z] | { at?, turn?, points?: [point…], ...extra } → { x, y, z, turn, points, ...extra }
-function place(v, P) {
-  const o = Array.isArray(v) ? { at: v } : v || {};
-  const { points, turn = 0, ...rest } = o;
-  return { ...point(rest, P), turn: turn + P.turn, points: (points || []).map((p) => point(p, P)) };
-}
-// a spot: { at: [x, z], face, y, pose, act, node… } (the scene's own, or on a thing: in its numbers) → { x, z, y, rot,
-// face (null: none given, they keep the way they came), pose, … }
-function spot(v, P) {
-  const { at = [0, 0], face = null, y = 0, pose = "stand", ...extra } = v;
-  const [x, z] = P.at(at[0], at[1]);
-  return { ...extra, x, z, y, rot: (face || 0) + P.turn, face: face === null ? null : face + P.turn, pose };
-}
-function addPlace(places, name, p) {
-  const old = places[name];
-  if (old) old.points.push(...p.points);   // the same name on several things: their points add up (candles everywhere)
-  else places[name] = p;
-}
-
-// ── Roads ─────────────────────────────────────────────────────────────────────
-// roads: [{ kind, points: [[x, z] or [x, z, y]], width, widths: [one a point], level }]: a line of points, its corners
-// rounded, as wide as it says at each point (from a walkway to a small road: wider bit by bit). Its middle is a walking
-// line (resolveScene: points "road0_3"…), and each end joins the nearest walking point within 0.8 m.
-export const ROAD_KINDS = {
-  walkway: { emoji: "🚶", label: "Walkway", width: 1, color: "#D9D4CC" },
-  path: { emoji: "🌿", label: "Path", width: 1.3, color: "#C8B48C" },
-  road: { emoji: "🛣", label: "Small road", width: 3.2, color: "#5A5E66" },
-  street: { emoji: "🏙", label: "Street", width: 5, color: "#4F535A" },
-};
-export const roadKind = (r) => ROAD_KINDS[r?.kind] || ROAD_KINDS.walkway;
-/** A road's line, its corners rounded: [{ x, z, y (or undefined: on the ground), w (its width there) }]. */
-export function roadLine(r) {
-  const base = roadKind(r).width;
-  let pts = (r.points || []).map((p, k) => ({ x: p[0], z: p[1], y: p[2], w: r.widths?.[k] ?? r.width ?? base }));
-  if (pts.length < 2) return pts;
-  const mix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, y: a.y == null || b.y == null ? undefined : a.y + (b.y - a.y) * t, w: a.w + (b.w - a.w) * t });
-  for (let it = 0; it < 2; it++) {   // (Chaikin, twice: a corner gets round, the ends stay where they are)
-    const out = [pts[0]];
-    for (let k = 0; k < pts.length - 1; k++) {
-      if (k > 0) out.push(mix(pts[k], pts[k + 1], 0.25));
-      if (k < pts.length - 2) out.push(mix(pts[k], pts[k + 1], 0.75));
-    }
-    out.push(pts.at(-1));
-    pts = out;
-  }
-  return pts;
-}
-
-// 🛣 Lanes: the walking lines along a road, each with who uses it and how (walk, run, cycle, drive) and, a car's
-// lane, which way (way: "on" along its points, "back" against them). at: where across it is, -1 (its left edge) … 1
-// (its right), from the middle; kerb: on the kerb, just past that edge. With no lanes of its own, a road has its kind's:
-// a walkway or a path one in the middle; a small road two, one each way; a street those two and a sidewalk on each kerb.
-// Which side cars keep to: the scene's (or the world's) driveOn, "right" or "left".
+// Who goes along the walking network's edges (an edge's meta.use; none: people): the core's words for how someone goes
+// (character's how), shared with the plugins that add to it (a road's lanes).
 export const LANE_USES = ["walk", "run", "cycle", "drive"];
-const PEOPLE = ["walk", "run", "cycle"], CARS = ["drive", "cycle"], FEET = ["walk", "run"];
-export function roadLanes(r, driveOn = "right") {
-  if (Array.isArray(r?.lanes) && r.lanes.length) return r.lanes;
-  const s = driveOn === "left" ? -1 : 1;
-  if (r?.kind === "road") return [{ at: -0.5 * s, use: CARS, way: "back" }, { at: 0.5 * s, use: CARS, way: "on" }];
-  if (r?.kind === "street") return [{ at: -1, kerb: true, use: FEET }, { at: -0.5 * s, use: CARS, way: "back" }, { at: 0.5 * s, use: CARS, way: "on" }, { at: 1, kerb: true, use: FEET }];
-  return [{ at: 0, use: PEOPLE }];
-}
-const KERB_W = 0.22, KERB_H = 0.12;
-/** Each lane's line: [[{ x, z, y }]] (y undefined: on the ground), one a lane, its points every other one of the road's. */
-export function laneLines(r, driveOn) {
-  const line = roadLine(r), n = line.length;
-  const normals = line.map((p, k) => {
-    const a = line[Math.max(0, k - 1)], b = line[Math.min(n - 1, k + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
-    return [-dz / l, dx / l];
-  });
-  const keep = line.map((_, k) => k).filter((k) => k === 0 || k === n - 1 || k % 2 === 0);
-  return roadLanes(r, driveOn).map((lane) => keep.map((k) => {
-    const p = line[k], [nx, nz] = normals[k], at = lane.at ?? 0;
-    const off = lane.kerb ? Math.sign(at || 1) * (p.w / 2 + KERB_W / 2) : at * (p.w / 2);
-    return { x: p.x + nx * off, z: p.z + nz * off, y: p.y == null ? undefined : p.y + (lane.kerb ? KERB_H : 0) };
-  }));
-}
-/** How long a road is (m, along its rounded line). */
-export function roadLength(r) {
-  const line = roadLine(r);
-  let n = 0;
-  for (let k = 1; k < line.length; k++) n += Math.hypot(line[k].x - line[k - 1].x, line[k].z - line[k - 1].z);
-  return n;
-}
-const walksOn = (lane) => (lane.use || PEOPLE).includes("walk");
-/** Where people cross it (m along it): its own (crossings), else, with sidewalks either side, one at each end. */
-export function roadCrossings(r, driveOn) {
-  if (Array.isArray(r?.crossings)) return r.crossings;
-  return roadLanes(r, driveOn).filter(walksOn).length >= 2 ? [0, Math.round(roadLength(r) * 100) / 100] : [];
-}
 
 // ── 🧱 Walls that join, rooms of any shape ──────────────────────────────────────────────────────────────
 /** How thick a wall is: its own (t), else an outside one 20 cm, an inside one 12. */
@@ -209,6 +80,48 @@ export function wallJoins(json) {
   });
 }
 
+/**
+ * A room's outline fitted to its walls (as it's built: its floor flush with them, whatever its own numbers say): each
+ * edge that runs along a wall of its floor (parallel, within near metres, beside it for a good part) is moved onto
+ * that wall's middle line; the corners are where the edges meet again. → { pts (the floor's outline: under the walls to
+ * their middle), slab (the outline out to the walls' outer faces: what the floor stands on), fitted (any edge moved) }.
+ * An outline it would spoil (half as big, or twice) stays as it was.
+ */
+export function fitRoomToWalls(pts, walls = [], level = null, near = 0.6) {
+  const n = pts.length, here = walls.filter((w) => (w.level ?? null) === (level ?? null) && w.a && w.b);
+  if (n < 3 || !here.length) return { pts, slab: pts, fitted: false };
+  const ccw = signedArea(pts) > 0;
+  // each edge: a line (a point on it, its way) and how far its slab goes past it (the wall's half thickness, or 0)
+  const lines = pts.map((p, i) => {
+    const q = pts[(i + 1) % n], u = unit(v2(p, q)), len = Math.hypot(q[0] - p[0], q[1] - p[1]), mid = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    let best = null;
+    for (const w of here) {
+      const f = unit(v2(w.a, w.b)), wl = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      if (Math.abs(cross(u, f)) > 0.087 || wl < 0.05) continue;   // (more than 5° apart: not along it)
+      const d = cross(f, v2(w.a, mid));
+      if (Math.abs(d) > near) continue;
+      // (beside each other for a good part: the edge's ends along the wall)
+      const t0 = (p[0] - w.a[0]) * f[0] + (p[1] - w.a[1]) * f[1], t1 = (q[0] - w.a[0]) * f[0] + (q[1] - w.a[1]) * f[1];
+      const overlap = Math.min(Math.max(t0, t1), wl) - Math.max(Math.min(t0, t1), 0);
+      if (overlap < 0.3 * len) continue;   // (beside a good part of the edge: a short bit of wall doesn't pull it)
+      if (!best || Math.abs(d) < Math.abs(best.d)) best = { d, w, f };
+    }
+    if (!best) return { at: p, u, face: 0 };
+    const same = best.f[0] * u[0] + best.f[1] * u[1] >= 0, fu = same ? best.f : [-best.f[0], -best.f[1]];   // (the wall's way, as the edge goes)
+    return { at: best.w.a, u: fu, face: wallThickness(best.w) / 2, moved: Math.abs(best.d) > 1e-4 };
+  });
+  // a line moved out (away from the room) by its face: the outer side of an edge (the room's inside: left when ccw)
+  const outward = (L) => { const nl = leftOf(L.u), sg = ccw ? -1 : 1; return { at: [L.at[0] + sg * nl[0] * L.face, L.at[1] + sg * nl[1] * L.face], u: L.u }; };
+  const meet = (A, B, fallback) => { const k = cross(A.u, B.u); if (Math.abs(k) < 1e-6) return fallback; const t = cross(v2(A.at, B.at), B.u) / k; return [A.at[0] + A.u[0] * t, A.at[1] + A.u[1] * t]; };
+  const corners = (ls) => ls.map((L, i) => meet(ls[(i - 1 + n) % n], L, pts[i]));
+  const fitted = lines.some((L) => L.face > 0);
+  if (!fitted) return { pts, slab: pts, fitted: false };
+  const P = corners(lines), Q = corners(lines.map(outward));
+  const a0 = Math.abs(signedArea(pts)), a1 = Math.abs(signedArea(P));
+  if (!(a1 > a0 * 0.5 && a1 < a0 * 2) || P.some((c) => !Number.isFinite(c[0]) || !Number.isFinite(c[1]))) return { pts, slab: pts, fitted: false };
+  const r3 = (v) => Math.round(v * 1000) / 1000;
+  return { pts: P.map(([x, z]) => [r3(x), r3(z)]), slab: Q.map(([x, z]) => [r3(x), r3(z)]), fitted: true };
+}
 /** A room's outline: its points ([[x, z]…]), or its rect's four corners. */
 export function roomPoints(r) {
   if (Array.isArray(r?.points) && r.points.length >= 3) return r.points;
@@ -328,85 +241,13 @@ export function wallHeight(json, w) {
   if (to) return Math.max(0.3, (to.y ?? 0) - levelY(json, w.level));
   return floorHeight(json, w.level);
 }
-/** How high stairs go: their own rise, else up to the floor they say (to), else to the floor above (or a floor's height). */
-export function stairsRise(json, st) {
-  if (st.rise > 0) return st.rise;
-  const to = st.to != null && levelsOf(json).find((l) => l.id === st.to);
-  if (to) return Math.max(0.3, (to.y ?? 0) - levelY(json, st.level));
-  return floorHeight(json, st.level);
+/** The floors of a floor (level id) as outlines in the scene's x, z: its rooms' (fitted to their walls: out to their outer faces) and its slabs'. */
+export function floorOutlines(json, level) {
+  const here = (x) => (x.level ?? null) === (level ?? null) || (level != null && x.level == null && levelOf(json, null).id === level);
+  const rooms = Object.values(json.rooms || {}).filter((r) => r && (r.rect || r.points) && here(r)).map((r) => fitRoomToWalls(roomPoints(r), json.walls || [], r.level ?? null).slab);
+  const slabs = (json.slabs || []).filter((x) => Array.isArray(x.rect) && here(x)).map((x) => roomPoints(x));
+  return [...rooms, ...slabs];
 }
-/**
- * 🪜 Stairs, as they're built, in their own numbers (their foot at 0, 0 going up along z; turned and placed by turn and
- * at): { treads: [{ x0, x1, z0, z1, top }] (each a block up from the floor: a step, a landing), wedges: [{ a0, a1, r0,
- * r1, top }] (a spiral's, round 0, 0: angles round from +z), path: [[x, z, y]] (up the middle, a little before the foot
- * to a little past the top: where people walk), edges: [[[x, z, y]…]] (along their sides, at the steps' tops: railings),
- * pole: { r, h } (a spiral's) }. shape: "straight" (length long), "L" (a run, a landing, a run turning to its side:
- * "left" or "right", length2 long), "U" (a run, a landing, a run coming back beside it, gap apart), "spiral" (round a
- * pole, angle degrees, width wide).
- */
-export function stairsLayout(json, st) {
-  const H = stairsRise(json, st), n = Math.max(2, stairsSteps(json, st)), h = H / n, W = st.width || 0.9;
-  const L1 = st.length || 3, L2 = st.length2 || st.length || 2, side = st.side === "left" ? 1 : -1;   // (right, going up: −x)
-  const out = { treads: [], wedges: [], path: [], edges: [], pole: null };
-  const shape = ["L", "U", "spiral"].includes(st.shape) ? st.shape : "straight";
-  if (shape === "spiral") {
-    const R = W + 0.12, r0 = 0.12, A = ((st.angle ?? 300) * Math.PI) / 180, s2 = side > 0 ? 1 : -1, rm = (R + r0) / 2;
-    const at = (a, r) => [Math.sin(s2 * a) * r, Math.cos(s2 * a) * r];
-    for (let k = 0; k < n; k++) out.wedges.push({ a0: (A * k) / n, a1: (A * (k + 1)) / n, r0, r1: R, top: h * (k + 1) });
-    out.path.push([...at(-0.35 / rm, rm), 0]);
-    for (let k = 0; k < n; k++) out.path.push([...at((A * (k + 0.5)) / n, rm), h * (k + 1)]);
-    out.path.push([...at(A + 0.4 / rm, rm), H]);
-    out.edges.push(Array.from({ length: n + 1 }, (_, k) => [...at((A * k) / n, R), h * Math.max(1, k)]));
-    out.pole = { r: r0 * 0.8, h: H + 1 };
-    out.foot = out.path[0]; out.top = out.path.at(-1);
-    return out;
-  }
-  if (shape === "straight") {
-    for (let k = 0; k < n; k++) out.treads.push({ x0: -W / 2, x1: W / 2, z0: (L1 * k) / n, z1: (L1 * (k + 1)) / n, top: h * (k + 1) });
-    out.path = [[0, -0.3, 0], [0, 0, h], [0, L1, H], [0, L1 + 0.4, H]];
-    out.edges = [[[W / 2, 0, h], [W / 2, L1, H]], [[-W / 2, 0, h], [-W / 2, L1, H]]];
-  } else {
-    // a run, a landing (a step of its own), a run: the steps shared as the runs' lengths are
-    const n1 = Math.max(1, Math.min(n - 2, Math.round(((n - 1) * L1) / (L1 + L2)))), n2 = n - 1 - n1, yL = h * (n1 + 1);
-    for (let k = 0; k < n1; k++) out.treads.push({ x0: -W / 2, x1: W / 2, z0: (L1 * k) / n1, z1: (L1 * (k + 1)) / n1, top: h * (k + 1) });
-    if (shape === "L") {
-      out.treads.push({ x0: -W / 2, x1: W / 2, z0: L1, z1: L1 + W, top: yL });
-      const xs = (side * W) / 2;   // (the second run, from the landing's side, along x)
-      for (let j = 0; j < n2; j++) {
-        const a = xs + (side * L2 * j) / n2, b = xs + (side * L2 * (j + 1)) / n2;
-        out.treads.push({ x0: Math.min(a, b), x1: Math.max(a, b), z0: L1, z1: L1 + W, top: h * (n1 + 2 + j) });
-      }
-      const zc = L1 + W / 2, xe = xs + side * L2;
-      out.path = [[0, -0.3, 0], [0, 0, h], [0, L1, h * n1], [0, zc, yL], [xs, zc, yL], [xe, zc, H], [xe + side * 0.4, zc, H]];
-      out.edges = [
-        [[-side * W / 2, 0, h], [-side * W / 2, L1, h * n1], [-side * W / 2, L1 + W, yL], [xe, L1 + W, H]],   // (outside the turn)
-        [[side * W / 2, 0, h], [side * W / 2, L1, yL], [xe, L1, H]],                                         // (inside it)
-      ];
-    } else {
-      const gap = st.gap ?? 0.1, x2 = side * (W + gap), xa = Math.min(-W / 2, x2 - W / 2), xb = Math.max(W / 2, x2 + W / 2);
-      out.treads.push({ x0: xa, x1: xb, z0: L1, z1: L1 + W, top: yL });
-      for (let j = 0; j < n2; j++) out.treads.push({ x0: x2 - W / 2, x1: x2 + W / 2, z0: L1 - (L2 * (j + 1)) / n2, z1: L1 - (L2 * j) / n2, top: h * (n1 + 2 + j) });
-      const zc = L1 + W / 2;
-      out.path = [[0, -0.3, 0], [0, 0, h], [0, L1, h * n1], [0, zc, yL], [x2, zc, yL], [x2, L1, h * (n1 + 1)], [x2, L1 - L2, H], [x2, L1 - L2 - 0.4, H]];
-      out.edges = [
-        [[-side * W / 2, 0, h], [-side * W / 2, L1, h * n1], [-side * W / 2, L1 + W, yL], [x2 + side * W / 2, L1 + W, yL], [x2 + side * W / 2, L1 - L2, H]],
-        [[side * W / 2, 0, h], [side * W / 2, L1, yL]],
-        [[x2 - side * W / 2, L1, yL], [x2 - side * W / 2, L1 - L2, H]],
-      ];
-    }
-  }
-  out.foot = out.path[0]; out.top = out.path.at(-1);
-  return out;
-}
-/** A point of the stairs (in their own numbers) where it is in the scene: [x, z, y]. */
-export function stairsToScene(json, st, [x, z, y]) {
-  const t = st.turn || 0, c = Math.cos(t), sn = Math.sin(t);
-  return [st.at[0] + x * c + z * sn, st.at[1] - x * sn + z * c, levelY(json, st.level) + y];
-}
-
-/** How many steps: their own, else about 18 cm each. */
-export const stairsSteps = (json, st) => (st.steps > 0 ? Math.round(st.steps) : Math.max(3, Math.round(stairsRise(json, st) / 0.18)));
-
 /**
  * Everything a scene says is where, in the scene's numbers:
  * { rooms: { id: { id, label, x, z, w, d, floor, tiles, material } }, spots: { name: { x, z, y, rot, face, pose, node, … } },
@@ -415,6 +256,7 @@ export const stairsSteps = (json, st) => (st.steps > 0 ? Math.round(st.steps) : 
  * A place can be a point of the walking network too: linked (an edge names it) or a spot's node, it's in nodes
  * (placeNodes says which).
  */
+const NO_WALKING = Object.freeze({ spots: {}, nodes: {}, edges: [], places: {}, placeNodes: [], ends: [] });
 export function resolveScene(json) {
   const rooms = {};
   for (const [id, r] of Object.entries(json.rooms || {})) {
@@ -422,208 +264,30 @@ export function resolveScene(json) {
     const [x, z, w, d] = Array.isArray(r.points) && r.points.length >= 3 ? (() => { const xs = r.points.map((p) => p[0]), zs = r.points.map((p) => p[1]), x0 = Math.min(...xs), z0 = Math.min(...zs); return [x0, z0, Math.max(...xs) - x0, Math.max(...zs) - z0]; })() : r.rect;
     rooms[id] = { id, label: r.label || id, x, z, w, d, floor: r.floor, tiles: !!r.tiles, material: r.material, level: r.level ?? null, y: levelY(json, r.level), ...(r.points ? { points: r.points } : {}) };
   }
-  const spots = {}, nodes = { ...json.paths?.nodes }, places = {};
-  for (const [k, v] of Object.entries(json.spots || {})) spots[k] = spot(v, NONE);
-  for (const [k, v] of Object.entries(json.places || {})) addPlace(places, k, place(v, NONE));
-  for (const item of json.layout || []) {
-    const P = placer(item);
-    for (const [k, v] of Object.entries(item.spots || {})) spots[k] = spot(v, P);
-    for (const [k, v] of Object.entries(item.nodes || {})) nodes[k] = P.at(...v);
-    for (const [k, v] of Object.entries(item.places || {})) addPlace(places, k, place(v, P));
-  }
-  const edges = [...(json.paths?.edges || [])], placeNodes = [];
-  // 🛣 roads: each lane a walking line ("road0_3" for a road with one, "road2l1_3": lane 1 of road 2), its edges saying
-  // who uses it ([a, b, { use, oneWay }]: a car's lane one way); people cross a street where it says; each lane's ends
-  // join what they meet (a lane others can use too, or a walking point, for people) within 1.2 m
-  const driveOn = json.driveOn === "left" ? "left" : "right", uses = {}, ends = [];
-  (json.roads || []).forEach((r, i) => {
-    if ((r.points || []).length < 2) return;
-    const lanes = roadLanes(r, driveOn), lines = laneLines(r, driveOn), name = (j, k) => (lanes.length === 1 ? `road${i}_${k}` : `road${i}l${j}_${k}`);
-    lines.forEach((pts, j) => {
-      const lane = lanes[j], use = lane.use || PEOPLE, meta = { use, ...(lane.way ? { oneWay: true } : {}) };
-      pts.forEach((p, k) => {
-        const n = name(j, k);
-        nodes[n] = p.y == null ? [p.x, p.z] : [p.x, p.z, p.y];
-        uses[n] = use;
-        if (k) edges.push(lane.way === "back" ? [n, name(j, k - 1), meta] : [name(j, k - 1), n, meta]);
-      });
-      ends.push({ i, n: name(j, 0) }, { i, n: name(j, pts.length - 1) });
-    });
-    // at each end, a car (or a bike) can turn round: from where a lane ends onto the lane going back
-    const last = lines[0].length - 1;
-    lanes.forEach((a, j) => lanes.forEach((b, q) => {
-      if (j === q || !a.way || !b.way || a.way === b.way) return;
-      const both = (a.use || PEOPLE).filter((u) => (b.use || PEOPLE).includes(u));
-      if (!both.length) return;
-      const end = a.way === "on" ? last : 0;   // (where a's way ends: b starts there, going back)
-      edges.push([name(j, end), name(q, end), { use: both, oneWay: true, turn: true }]);
-    }));
-    // the crossings: from the leftmost lane people walk on to the rightmost, at the point nearest each
-    const walk = lanes.map((_, j) => j).filter((j) => walksOn(lanes[j])).sort((a, b) => (lanes[a].at ?? 0) - (lanes[b].at ?? 0));
-    if (walk.length >= 2) {
-      const mid = lines[walk[0]], along = [0];
-      for (let k = 1; k < mid.length; k++) along.push(along[k - 1] + Math.hypot(mid[k].x - mid[k - 1].x, mid[k].z - mid[k - 1].z));
-      for (const d of roadCrossings(r, driveOn)) {
-        const k = along.reduce((b, v, q) => (Math.abs(v - d) < Math.abs(along[b] - d) ? q : b), 0);
-        edges.push([name(walk[0], k), name(walk.at(-1), k), { use: FEET, crossing: true }]);
-      }
-    }
-  });
-  // 🪜 stairs: a walking line up their middle ("stairs0_3"), its foot and its top joined to the nearest walking point on
-  // the floor there (within 1.2 m, about that height); walk: false: none (the paths you drew are enough)
-  (json.stairs || []).forEach((st, i) => {
-    if (st.walk === false || !Array.isArray(st.at)) return;
-    const pts = stairsLayout(json, st).path.map((p) => stairsToScene(json, st, p));
-    const mine = pts.map((p, k) => { const n = `stairs${i}_${k}`; nodes[n] = [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000, Math.round(p[2] * 1000) / 1000]; if (k) edges.push([`stairs${i}_${k - 1}`, n]); return n; });
-    for (const me of [mine[0], mine.at(-1)]) {
-      const [x, z, y] = nodes[me];
-      let best = null, bd = 1.2;
-      for (const [name, q] of Object.entries(nodes)) {
-        if (name.startsWith(`stairs${i}_`) || Math.abs((q[2] ?? 0) - y) > 0.45) continue;
-        const d = Math.hypot(q[0] - x, q[1] - z);
-        if (d < bd) { bd = d; best = name; }
-      }
-      if (best) edges.push([me, best]);
-    }
-  });
-  const ofRoad = (n, i) => n.startsWith(`road${i}_`) || n.startsWith(`road${i}l`);
-  for (const { i, n: me } of ends) {
-    const [x, z, y = 0] = nodes[me], mine = uses[me];
-    let best = null, bd = 1.2, both = null;
-    for (const [name, q] of Object.entries(nodes)) {
-      if (ofRoad(name, i)) continue;
-      const theirs = uses[name] || PEOPLE, common = mine.filter((u) => theirs.includes(u));   // (a walking point: for people)
-      if (!common.length) continue;
-      const d = Math.hypot(q[0] - x, q[1] - z, (q[2] ?? 0) - y);
-      if (d < bd) { bd = d; best = name; both = common; }
-    }
-    if (best && !edges.some(([a, b]) => (a === me && b === best) || (a === best && b === me))) edges.push([me, best, { use: both }]);
-  }
-  for (const n of new Set([...edges.flat(), ...Object.values(spots).map((sp) => sp.node)])) {
-    if (typeof n === "string" && !nodes[n] && places[n]) { nodes[n] = [places[n].x, places[n].z]; placeNodes.push(n); }
-  }
+  // 🚶 spots, places, the walking network: the Walking network plugin's (packages/walking), with what the others add
+  // (their paths hooks: 🛣 roads' lanes, 🪜 the stairs' lines…); off: none
+  const walking = service("walking");
+  const walk = walking ? walking.resolve(json, { placer, paths: (j) => pluginList().filter((p) => p.paths && usesPlugin(j, p)).map((p) => p.paths(j) || {}) }) : NO_WALKING;
   const [cx, cz] = json.view?.center || [0, 0], [w, d] = json.view?.size || [0, 0];
-  return { rooms, spots, nodes, edges, places, placeNodes, center: { x: cx, z: cz }, size: { w, d } };
+  return { rooms, ...walk, center: { x: cx, z: cz }, size: { w, d } };
 }
 
-/**
- * Steps written out (a stay with its own at, face, pose, y: kit.js toData's, a timeline's, the island workshop's) →
- * { list: steps that name their spots, spots: the scene's own spots with theirs in }. A stay that names one of those
- * spots moves it; the same point, way and pose is the same spot; else a new one, called after what they do there
- * ("sip", "sip2"…; with a prefix: "baristaSip"…). One that names a spot that isn't the scene's own (a thing's) keeps it as it is.
- */
-export function splitStays(list, spots = {}, prefix = "") {
-  const out = { ...spots }, taken = new Set(Object.keys(out));
-  const fresh = (act) => { const base = prefix ? prefix + act[0].toUpperCase() + act.slice(1) : act; let k = base, n = 2; while (taken.has(k)) k = `${base}${n++}`; taken.add(k); return k; };
-  const steps = (list || []).map((st) => {
-    if (st.stay === undefined || !st.at) return st;   // a go, or one that names its spot already
-    const { at, face, pose, y, spot: name, ...rest } = st;
-    const sp = { at: [at[0], at[1]] };
-    if (face !== undefined && face !== null) sp.face = face;
-    if (pose && pose !== "stand") sp.pose = pose;
-    if (y) sp.y = y;
-    let k = name;
-    if (name && out[name]) {
-      const { at: _a, face: _f, pose: _p, y: _y, ...keep } = out[name];   // (its node, act… stay)
-      out[name] = { ...sp, ...keep };
-    } else if (!name) {
-      k = Object.keys(out).find((n) => JSON.stringify(out[n]) === JSON.stringify(sp)) || fresh(st.act || "stand");
-      out[k] ??= sp;
-    }
-    return { ...rest, spot: k };
-  });
-  return { list: steps, spots: out };
-}
-
-/**
- * Where a route moves someone from one spot to another with nothing of its own between (two stays in a row, at two
- * different points): [{ i, from, to, path }], i = the second stay's index, path: the walking points from the one
- * spot's node to the other's, or null if the network doesn't link them (or one has no node): they can't go there.
- */
-export function stayGaps(list, data) {
-  const out = [];
-  if (!list?.length || list.length < 2) return out;
-  const graph = walkGraph(data.nodes, data.edges);
-  list.forEach((st, i) => {
-    const prev = list[(i - 1 + list.length) % list.length];
-    if (st.stay === undefined || prev.stay === undefined || prev === st) return;
-    const a = data.spots[prev.spot], b = data.spots[st.spot];
-    if (!a || !b || Math.hypot(a.x - b.x, a.z - b.z) <= 0.01) return;
-    const linked = data.nodes[a.node] && data.nodes[b.node] ? graph.route(a.node, b.node, { strict: true }) : null;
-    out.push({ i, from: prev.spot, to: st.spot, path: linked });
-  });
-  return out;
-}
-
-/**
- * A route, walked along the walking network (data: resolveScene's): between two stays in a row (nothing of their own
- * between them), they go from point to point, from the one spot's node to the next one's, as in the house; the stay
- * then takes them onto the spot. The steps put in are { go, via: true }. Two spots the network doesn't link: they
- * can't go there (that stay is left out; validateScene says so). A go of their own (a climb, a swim, a run): as it is.
- */
-export function walkRoute(list, data) {
-  const gaps = stayGaps(list, data);
-  if (!gaps.length) return list;
-  const at = new Map(gaps.map((g) => [g.i, g])), out = [];
-  const far = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.01;
-  list.forEach((st, i) => {
-    const g = at.get(i);
-    if (g && !g.path) return;
-    if (g) {
-      const a = data.spots[g.from];
-      let pos = [a.x, a.z];
-      for (const p of g.path.map((n) => data.nodes[n])) if (far(p, pos)) { out.push({ go: [p[0], p[1]], via: true }); pos = p; }
-    }
-    out.push(st);
-  });
-  return out.length ? out : list;
-}
+// 🚶 Stays and routes along the walking network: the Walking network plugin's (packages/walking). Off: nobody walks a
+// route (they stand where they are), a stay keeps its spot's name.
+/** Steps written out → { list: steps that name their spots, spots } (the plugin's splitStays; off: as they are). */
+export const splitStays = (list, spots = {}, prefix = "") => service("walking")?.splitStays(list, spots, prefix) ?? { list: list || [], spots: { ...spots } };
+/** Where a route moves someone from one spot to another with nothing between: [{ i, from, to, path }] (off: none). */
+export const stayGaps = (list, data) => service("walking")?.stayGaps(list, data) ?? [];
+/** A route walked along the walking network (off: as it is). */
+export const walkRoute = (list, data) => service("walking")?.walkRoute(list, data) ?? list;
 
 /** Which room a point is in (rooms from resolveScene), or null. */
 export const roomAt = (rooms, x, z) => Object.values(rooms).find((r) => (r.points ? insidePolygon(r.points, x, z) : x >= r.x && x <= r.x + r.w && z >= r.z && z <= r.z + r.d))?.id ?? null;
 
-/**
- * The walking network (nodes, edges from resolveScene) → { route(from, to): [node names] (from, to if they aren't
- * linked: route(…, { strict: true }) gives null then), nearest(x, z): node name }
- */
-export function walkGraph(nodes, edges) {
-  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  // (who goes where: an edge that says who uses it, for them; one that doesn't, for people, not cars; one way where it says)
-  const ways = {};
-  const nextFor = (by) => (ways[by] ??= (() => {
-    const next = {};
-    for (const [a, b, meta] of edges) {
-      if (meta?.use ? !meta.use.includes(by) : by === "drive") continue;
-      (next[a] ??= []).push(b);
-      if (!meta?.oneWay) (next[b] ??= []).push(a);
-    }
-    return next;
-  })());
-  /** by: how they go: "walk" (the default), "run", "cycle", "drive" */
-  function route(from, to, { strict = false, by = "walk" } = {}) { // Dijkstra on the little graph
-    const next = nextFor(by);
-    const d = { [from]: 0 }, prev = {}, open = new Set([from]);
-    while (open.size) {
-      let u = null;
-      for (const n of open) if (u === null || d[n] < d[u]) u = n;
-      open.delete(u);
-      if (u === to) break;
-      for (const v of next[u] || []) {
-        const nd = d[u] + dist(nodes[u], nodes[v]);
-        if (nd < (d[v] ?? Infinity)) { d[v] = nd; prev[v] = u; open.add(v); }
-      }
-    }
-    const path = [to];
-    while (path[0] !== from && prev[path[0]]) path.unshift(prev[path[0]]);
-    return path[0] === from ? path : strict ? null : [from, to];
-  }
-  /** The point nearest x, z (by: one that way of going can use, if there's any). */
-  const nearest = (x, z, by = null) => {
-    const ok = by && Object.keys(nextFor(by)).length ? Object.keys(nodes).filter((n) => nextFor(by)[n]) : Object.keys(nodes);
-    return ok.reduce((best, n) => (dist(nodes[n], [x, z]) < dist(nodes[best], [x, z]) ? n : best));
-  };
-  return { route, nearest };
-}
+/** The walking network (nodes, edges from resolveScene) → { route(from, to, { strict, by }), nearest(x, z, by) } (the
+ *  plugin's; off: no way anywhere: route gives null strict, [] else; nearest null). */
+export const walkGraph = (nodes, edges) => service("walking")?.walkGraph(nodes, edges) ?? NO_GRAPH;
+const NO_GRAPH = Object.freeze({ route: (a, b, { strict = false } = {}) => (strict ? null : []), nearest: () => null });
 
 /** An older scene file brought up to this format (format 1 is the first: nothing to do yet). */
 export function upgradeScene(json) {
@@ -631,8 +295,8 @@ export function upgradeScene(json) {
 }
 
 // ── Checking a file ─────────────────────────────────────────────────────────
-const KNOWN = new Set(["format", "id", "emoji", "label", "about", "view", "ground", "levels", "roads", "fences", "columns", "beams", "terraces", "pools", "beds", "driveOn", "dims", "rooms", "slabs", "walls", "wallStyle", "roofs", "stairs", "camera", "cameras", "lighting", "lights", "layout",
-  "groups", "parts", "meshes", "assets", "materials", "locals", "steps", "steps2", "solo", "props", "paths", "spots", "places", "motions", "timeline",
+const KNOWN = new Set(["format", "id", "emoji", "badge", "label", "about", "view", "ground", "levels", "columns", "beams", "terraces", "pools", "beds", "dims", "rooms", "slabs", "walls", "wallStyle", "roofs", "camera", "cameras", "lighting", "lights", "look", "layout",
+  "groups", "parts", "meshes", "assets", "materials", "locals", "steps", "steps2", "solo", "props", "motions", "timeline",
   "build", "routine"]);
 const isNum = (v) => typeof v === "number" && Number.isFinite(v);
 const isPt = (v, n = [2]) => Array.isArray(v) && n.includes(v.length) && v.every(isNum);
@@ -648,7 +312,12 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   if (!json || typeof json !== "object" || Array.isArray(json)) return [{ path: "", message: "a scene is a { … } object" }];
   if (json.format !== FORMAT) err("format", `should be ${FORMAT}`);
   if (typeof json.id !== "string" || !json.id) err("id", "missing");
-  for (const k of Object.keys(json)) if (!KNOWN.has(k)) warn(k, "not a scene setting (left over?)");
+  for (const k of Object.keys(json)) {
+    if (KNOWN.has(k) || fieldOwner(k)) continue;
+    const p = knownOwner(k);   // (a plugin's that's off in this project: said, and kept as it is)
+    if (p) warn(k, `needs the ${p.label || p.id} plugin, off in this project (engine.config.json "plugins"): kept as it is, not shown`);
+    else warn(k, "not a scene setting (left over?)");
+  }
   // the floors: each with its own id and a height; what's on one names it
   const levelIds = new Set();
   if (json.levels !== undefined) {
@@ -663,47 +332,15 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   }
   const onLevel = (path, x) => { if (x?.level != null && !levelIds.has(x.level)) err(`${path}.level`, `no floor called "${x.level}" (levels)`); };
   for (const [id, r] of Object.entries(json.rooms || {})) onLevel(`rooms.${id}`, r);
-  // a wall or stairs up to a floor: one that's there
-  for (const [k, list] of [["walls", json.walls], ["stairs", json.stairs]]) (list || []).forEach((x, i) => {
-    if (x?.to != null && !levelIds.has(x.to)) err(`${k}[${i}].to`, `no floor called "${x.to}" (levels)`);
-  });
+  // a wall up to a floor: one that's there
+  (json.walls || []).forEach((x, i) => { if (x?.to != null && !levelIds.has(x.to)) err(`walls[${i}].to`, `no floor called "${x.to}" (levels)`); });
   (json.walls || []).forEach((w, i) => { if (w?.t !== undefined && !(isNum(w.t) && w.t > 0.01)) err(`walls[${i}].t`, "how thick it is (m)"); });
   (json.walls || []).forEach((w, i) => { if (w?.h !== undefined && !(isNum(w.h) && w.h > 0)) err(`walls[${i}].h`, "should be a number above 0: how high it is (m)"); });
-  // 🛣 roads: two points at least, a kind there is, a width for each point if any
-  if (json.roads !== undefined && !Array.isArray(json.roads)) err("roads", "should be a list of roads");
-  else (json.roads || []).forEach((r, i) => {
-    if (!Array.isArray(r?.points) || r.points.length < 2 || !r.points.every((p) => isPt(p, [2, 3]))) err(`roads[${i}].points`, "should be two points or more: [x, z] or [x, z, y]");
-    if (r?.kind !== undefined && !ROAD_KINDS[r.kind]) err(`roads[${i}].kind`, Object.keys(ROAD_KINDS).join(", "));
-    if (r?.width !== undefined && !(isNum(r.width) && r.width > 0)) err(`roads[${i}].width`, "should be a number above 0 (m)");
-    if (r?.widths !== undefined && (!Array.isArray(r.widths) || r.widths.length !== (r.points || []).length || !r.widths.every((w) => isNum(w) && w > 0))) err(`roads[${i}].widths`, "one width (m) for each point");
-    onLevel(`roads[${i}]`, r);
-    if (r?.lanes !== undefined) {
-      if (!Array.isArray(r.lanes)) err(`roads[${i}].lanes`, "a list of lanes: [{ at, use, way }]");
-      else r.lanes.forEach((l, j) => {
-        if (l?.at !== undefined && !(isNum(l.at) && Math.abs(l.at) <= 1)) err(`roads[${i}].lanes[${j}].at`, "from -1 (its left edge) to 1 (its right one)");
-        if (!Array.isArray(l?.use) || !l.use.length || !l.use.every((u) => LANE_USES.includes(u))) err(`roads[${i}].lanes[${j}].use`, `who uses it: ${LANE_USES.join(", ")}`);
-        if (l?.way !== undefined && !["on", "back"].includes(l.way)) err(`roads[${i}].lanes[${j}].way`, "on (along its points) or back");
-      });
-    }
-    if (r?.crossings !== undefined && (!Array.isArray(r.crossings) || !r.crossings.every((d) => isNum(d) && d >= 0))) err(`roads[${i}].crossings`, "where people cross it: metres along it");
-  });
-  if (json.driveOn !== undefined && !["right", "left"].includes(json.driveOn)) err("driveOn", "right or left: which side cars keep to");
-  // 🚧 fences: two points or more, a kind there is; their gates somewhere along them
-  if (json.fences !== undefined && !Array.isArray(json.fences)) err("fences", "a list of fences");
-  else (json.fences || []).forEach((f, i) => {
-    const p = `fences[${i}]`;
-    if (!Array.isArray(f?.points) || f.points.length < 2 || !f.points.every((q) => isPt(q, [2, 3]))) err(`${p}.points`, "two points or more: [x, z] or [x, z, y]");
-    if (f?.kind !== undefined && !["railing", "fence", "hedge", "wall"].includes(f.kind)) err(`${p}.kind`, "railing, fence, hedge or wall");
-    if (f?.height !== undefined && !(isNum(f.height) && f.height > 0)) err(`${p}.height`, "how high it is (m)");
-    onLevel(p, f);
-    (f?.gates || []).forEach((g, j) => {
-      if (!isNum(g?.at) || g.at < 0) err(`${p}.gates[${j}].at`, "where it is: m along the fence");
-      if (g?.width !== undefined && !(isNum(g.width) && g.width > 0.2)) err(`${p}.gates[${j}].width`, "how wide (m)");
-      if (g?.open !== undefined && !(isNum(g.open) && g.open >= 0 && g.open <= 1)) err(`${p}.gates[${j}].open`, "0 (shut) … 1 (open)");
-      if (g?.auto !== undefined && typeof g.auto !== "boolean") err(`${p}.gates[${j}].auto`, "true: it opens when someone comes by");
-      if (g?.name !== undefined && (typeof g.name !== "string" || !/^[\w-]+$/.test(g.name))) err(`${p}.gates[${j}].name`, "letters, numbers, _ and -");
-    });
-  });
+  // people with nobody to draw them (the Character plugin off): said, kept in the file
+  if ((json.locals?.length || json.steps?.length) && !service("people")) { const p = providerOf("people"); warn(json.locals?.length ? "locals" : "steps", `people: they need the ${p?.label || "Character"} plugin${p ? ", off in this project (engine.config.json \"plugins\")" : ""}: kept as they are, not shown`); }
+  // the plugins' fields (🛣 roads, 🚧 fences…): each plugin checks its own
+  const helpers = { err, warn, isNum, isPt, onLevel };
+  for (const p of pluginList()) for (const [k, f] of Object.entries(p.fields)) if (json[k] !== undefined) f.check(json[k], json, helpers);
   // 🏗 columns (where), beams (from a to b), terraces, pools, beds (an outline each)
   (json.columns || []).forEach((c, i) => { if (!isPt(c?.at)) err(`columns[${i}].at`, "where it is: [x, z]"); if (c?.shape !== undefined && !["round", "square"].includes(c.shape)) err(`columns[${i}].shape`, "round or square"); onLevel(`columns[${i}]`, c); });
   (json.beams || []).forEach((b, i) => { if (!isPt(b?.a) || !isPt(b?.b)) err(`beams[${i}]`, "a and b: [x, z]"); onLevel(`beams[${i}]`, b); });
@@ -715,7 +352,7 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   if (json.ground?.flatten !== undefined && typeof json.ground.flatten !== "boolean") err("ground.flatten", "false: the ground as drawn, not flattened under what's built");
   // 📏 measurements kept on the plan: from a to b ([x, z]), on a floor
   if (json.dims !== undefined && (!Array.isArray(json.dims) || !json.dims.every((d) => isPt(d?.a) && isPt(d?.b)))) err("dims", "measurements: [{ a: [x, z], b: [x, z] }]");
-  for (const [k, list] of [["slabs", json.slabs], ["walls", json.walls], ["roofs", json.roofs], ["stairs", json.stairs]]) (list || []).forEach((x, i) => onLevel(`${k}[${i}]`, x));
+  for (const [k, list] of [["slabs", json.slabs], ["walls", json.walls], ["roofs", json.roofs]]) (list || []).forEach((x, i) => onLevel(`${k}[${i}]`, x));
   for (const [id, r] of Object.entries(json.rooms || {})) {
     // its walls' colour or material (the sides of the walls that look into it), skirting, a ceiling, its floor's pattern
     if (r.wall !== undefined && (typeof r.wall !== "object" || r.wall === null)) err(`rooms.${id}.wall`, "its walls: { color, material }");
@@ -730,6 +367,11 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   const camProblems = (c, p) => {
     if (!is3(c.at) || !is3(c.look)) err(p, "at and look should be [x, y, z]");
     if (c.fov !== undefined && !(isNum(c.fov) && c.fov > 1 && c.fov < 170)) err(`${p}.fov`, "degrees, between 1 and 170");
+    // (its other settings: scene/lighting.js CAMERA_SETTINGS)
+    for (const [k, lo, hi] of [["zoom", 0.01, 100], ["roll", -180, 180], ["shiftX", -2, 2], ["shiftY", -2, 2], ["exposure", 0, 20], ["shake", 0, 1], ["shakeSpeed", 0, 20], ["near", 0.001, 100], ["far", 1, 100000]])
+      if (c[k] !== undefined && !(isNum(c[k]) && c[k] >= lo && c[k] <= hi)) err(`${p}.${k}`, `a number, ${lo} … ${hi}`);
+    if (c.near !== undefined && c.far !== undefined && c.near >= c.far) err(`${p}.near`, "nearer than far");
+    filterProblems(c.filters, err, `${p}.filters`);   // (scene/filters.js)
   };
   if (json.camera) camProblems(json.camera, "camera");
   const camNames = new Set();
@@ -741,10 +383,19 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   });
   if (json.camera && json.cameras) warn("camera", "an older file's camera, besides cameras: left out");
   for (const k of ["at", "look"]) if (json.lighting?.sun?.[k] !== undefined && !is3(json.lighting.sun[k])) err(`lighting.sun.${k}`, "should be [x, y, z]");
+  const place = json.lighting?.place;
+  if (place !== undefined) {
+    if (!place || typeof place !== "object") err("lighting.place", "{ lat, lon, north }");
+    else for (const [k, lim] of [["lat", 90], ["lon", 180], ["north", 360]]) if (place[k] !== undefined && !(isNum(place[k]) && Math.abs(place[k]) <= lim)) err(`lighting.place.${k}`, `degrees, −${lim} … ${lim}`);
+  }
   (json.lights || []).forEach((l, i) => {
     if (!is3(l.at)) err(`lights[${i}].at`, "should be [x, y, z]");
-    if (l.type !== undefined && l.type !== "point" && l.type !== "spot") err(`lights[${i}].type`, "point or spot");
+    if (l.type !== undefined && !["point", "spot", "area", "probe"].includes(l.type)) err(`lights[${i}].type`, "point, spot, area or probe");
     if (l.look !== undefined && !is3(l.look)) err(`lights[${i}].look`, "should be [x, y, z]");
+    for (const k of ["width", "height"]) if (l[k] !== undefined && !(isNum(l[k]) && l[k] > 0)) err(`lights[${i}].${k}`, "metres, more than 0");
+    if (l.size !== undefined && !(is3(l.size) && l.size.every((x) => x > 0))) err(`lights[${i}].size`, "the room it lights: [width, height, depth] in metres");
+    if (l.power !== undefined && !(isNum(l.power) && l.power >= 0)) err(`lights[${i}].power`, "a number, 0 or more");
+    if (l.shadow && l.type === "probe") warn(`lights[${i}].shadow`, "a probe casts no shadows");
   });
   (json.roofs || []).forEach((r, i) => {
     if (r.points !== undefined) { if (!Array.isArray(r.points) || r.points.length < 3 || !r.points.every((p) => isPt(p))) err(`roofs[${i}].points`, "its outline: three points or more, [x, z]"); }
@@ -752,13 +403,6 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
     if (r.style !== undefined && !["gable", "hip", "flat", "shed"].includes(r.style)) err(`roofs[${i}].style`, "gable, hip, flat or shed");
     if (r.pitch !== undefined && !(isNum(r.pitch) && r.pitch > 0 && r.pitch < 80)) err(`roofs[${i}].pitch`, "how steep, in degrees (1 … 79)");
     for (const k of ["windows", "dormers", "chimneys"]) (r[k] || []).forEach((x, j) => { if (!isPt(x?.at)) err(`roofs[${i}].${k}[${j}].at`, "where it is: [x, z]"); });
-  });
-  (json.stairs || []).forEach((st, i) => {
-    if (!isPt(st.at)) err(`stairs[${i}].at`, "should be [x, z]: the foot of the stairs");
-    for (const k of ["width", "length", "length2", "rise", "steps", "angle"]) if (st[k] !== undefined && !(isNum(st[k]) && st[k] > 0)) err(`stairs[${i}].${k}`, "should be a number above 0");
-    if (st.shape !== undefined && !["straight", "L", "U", "spiral"].includes(st.shape)) err(`stairs[${i}].shape`, "straight, L, U or spiral");
-    if (st.side !== undefined && !["left", "right"].includes(st.side)) err(`stairs[${i}].side`, "left or right: the way they turn");
-    if (st.railing !== undefined && !["both", "outside", "none"].includes(st.railing)) err(`stairs[${i}].railing`, "both, outside or none");
   });
   (json.walls || []).forEach((w, i) => {
     if (!isPt(w.a) || !isPt(w.b)) return err(`walls[${i}]`, "a and b should be [x, z]");
@@ -800,10 +444,13 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
   const held = (json.locals || []).flatMap((l) => [...Object.keys(l.groups || {}), ...(l.parts || []).map((p) => p.name)]);
   const known = new Set([...Object.keys(groups), ...(json.parts || []).map((p) => p.name), ...(json.locals || []).map((l) => l.name), ...held, ...(json.layout || []).map((it) => it.name)].filter(Boolean));
   (json.motions || []).forEach((m, i) => { for (const n of [].concat(m.what ?? [])) if (!known.has(n)) warn(`motions[${i}].what`, `nothing called ${n}`); });
-  // routes: { go: [x, z] } or { stay: seconds, spot: "<a spot's name>" }
+  // routes: { go: [x, z] } or { stay: seconds, spot: "<a spot's name>" } (spots: the walking network's; off, they stand
+  // where they are: said once, kept)
+  const walks = !!service("walking");
+  if (!walks && ["steps", "steps2", "solo"].some((k) => json[k]?.length) || !walks && (json.locals || []).some((l) => l.steps?.length)) { const p = providerOf("walking"); warn("locals", `their routes need the ${p?.label || "Walking network"} plugin${p ? ", off in this project (engine.config.json \"plugins\")" : ""}: they stand where they are`); }
   const checkSteps = (list, path) => (Array.isArray(list) ? list : []).forEach((st, j) => {
     if (st.go !== undefined ? !isPt(st.go) : !isNum(st.stay) || typeof st.spot !== "string") return err(`${path}[${j}]`, "a step is { go: [x, z] } or { stay: seconds, spot: \"<a spot>\" }");
-    if (st.stay !== undefined && data && !data.spots[st.spot]) err(`${path}[${j}].spot`, `no spot called ${st.spot}`);
+    if (st.stay !== undefined && data && walks && !data.spots[st.spot]) err(`${path}[${j}].spot`, `no spot called ${st.spot}`);
   });
   // (from one spot to the next: along the walking network, or a go of their own)
   const checkWays = (list, path) => data && Array.isArray(list) && stayGaps(list, data).forEach((g) => {
@@ -816,28 +463,15 @@ export function validateScene(json, { assetIds = null, characterIds = null } = {
     checkSteps(l.steps, `locals[${i}].steps`);
     if (typeof l.look === "string" && (!l.look.startsWith("@") || (characterIds && !characterIds.has(l.look.slice(1))))) err(`locals[${i}].look`, `no character called ${l.look.replace(/^@/, "")} (a look is "@name", a number or { animal, … })`);
   });
+  lookProblems(json.look, err);
+  for (const [id, m] of Object.entries(json.materials || {})) if (m?.nodes !== undefined) nodesProblems(m.nodes, err, `materials.${id}.nodes`);   // (its own materials' graphs)
   timelineProblems(json.timeline, err, new Set([...(json.cameras || []).map((c) => c.name), ...(json.camera ? ["camera"] : [])]));
+  markerProblems(json.timeline, err);
   const names = (json.layout || []).map((it) => it.name).filter(Boolean);
   names.forEach((n, i) => { if (names.indexOf(n) !== i) warn(`layout`, `two things called ${n}`); });
-  if (data) {
-    for (const [a, b] of data.edges) for (const n of [a, b]) if (!data.nodes[n]) err("paths.edges", `no node called ${n}`);
-    // an edge's third part: { oneWay: true } (only from a to b), { use: [...] } (who goes along it)
-    (json.paths?.edges || []).forEach((e, i) => {
-      const m = e?.[2];
-      if (m === undefined) return;
-      if (typeof m !== "object" || m === null || Array.isArray(m)) err(`paths.edges[${i}]`, "a third part is { oneWay: true }: only from the first point to the second");
-      else {
-        if (m.oneWay !== undefined && typeof m.oneWay !== "boolean") err(`paths.edges[${i}].oneWay`, "true (only from the first point to the second) or false");
-        if (m.use !== undefined && (!Array.isArray(m.use) || !m.use.every((u) => LANE_USES.includes(u)))) err(`paths.edges[${i}].use`, `who goes along it: ${LANE_USES.join(", ")}`);
-      }
-    });
-    for (const [k, s] of Object.entries(data.spots)) {
-      if (!isNum(s.x) || !isNum(s.z)) err(`spots.${k}`, "no position");
-      if (s.node && !data.nodes[s.node]) err(`spots.${k}.node`, `no node called ${s.node}`);
-    }
-    for (const n of Object.keys(json.paths?.nodes || {})) if (data.places[n]) warn(`paths.nodes.${n}`, `a place is called ${n} too (the walking point wins)`);
-    if (json.paths?.spots) err("paths.spots", "spots are the scene's own `spots` now ({ at: [x, z], face, … })");
-  }
+  // a plugin's look at the whole scene (🚶 the walking network's: its spots and points, from the placed things too)
+  const whole = { err, warn, isNum, isPt, onLevel, data };
+  for (const p of pluginList()) p.check?.(json, whole);
   return out;
 }
 
@@ -853,8 +487,16 @@ function timelineProblems(tl, err, cameras = new Set()) {
     if (typeof tr.target !== "string") return err(`${p}.target`, "missing");
     const person = /^(cast|local):/.test(tr.target);
     if (person) (tr.clips || []).forEach((k, j) => { if (typeof k.at !== "number" || (k.go === undefined && k.act === undefined)) err(`${p}.clips[${j}]`, "a clip is { at, go } or { at, act, for }"); });
+    else if (tr.target === "look") { if (!LOOK_PROPS[tr.prop]) err(`${p}.prop`, `one of ${Object.keys(LOOK_PROPS).join(", ")}`); }
     else if (tr.target === "cuts") (tr.keys || []).forEach((k, j) => { if (!cameras.has(k?.[1])) err(`${p}.keys[${j}]`, `a cut is [seconds, a camera's name] (${[...cameras].join(", ") || "no cameras"})`); });
+    else if (cameras.has(tr.target) && tr.prop !== undefined) { if (!FILTER_PROPS[tr.prop]) err(`${p}.prop`, `a camera's track keys where it is (no prop), or one of its filters' numbers: ${Object.keys(FILTER_PROPS).slice(0, 3).join(", ")}…`); }
     else if (tr.target !== "camera" && !cameras.has(tr.target) && !TL_PROPS.includes(tr.prop)) err(`${p}.prop`, `one of ${TL_PROPS.join(", ")}`);
-    if (!person) (tr.keys || []).forEach((k, j) => { if (!Array.isArray(k) || typeof k[0] !== "number") err(`${p}.keys[${j}]`, "a key is [seconds, value]"); });
+    if (!person) (tr.keys || []).forEach((k, j) => {
+      if (!Array.isArray(k) || typeof k[0] !== "number") err(`${p}.keys[${j}]`, "a key is [seconds, value] or [seconds, value, ease]");
+      else if (!isEase(k[2])) err(`${p}.keys[${j}][2]`, `an ease is one of ${Object.keys(EASES).join(", ")}, or a bezier [x1, y1, x2, y2]`);
+    });
   });
 }
+
+// (the floors, for plugins: plugin-api.js's floors area, core/plugins.js)
+provideFloors({ levelsOf, levelOf, levelY, floorHeight, floorOutlines, insidePolygon });

@@ -97,6 +97,7 @@ Shapes (all return the mesh, so you can then `.rotation.x = …` or `.scale.set(
 | `strap(torso, x, yFront, yBack, color)` | a strap over the shoulder, from the front to the back |
 | `necklace(torso, n, r, colors, { droop })` | beads round the neck |
 | `snoutTip(head, eyeY)` | the tip of this animal's snout (for things on the nose) |
+| `spring(group, { stiffness, drag, weight, tip })` | what's in the group **swings** and settles as they move (a tie, a scarf's end, a balloon): its 0, 0, 0 is where it hangs from, `tip` [x, y, z] its far end (none: the middle of what's in it). `stiffness` 0 floppy … 1 stiff, `drag` 0 swings long … 1 settles at once, `weight` −1 … 1 (− floats up: a balloon). Returns the group |
 | `THREE` | three.js itself, for anything else (`new THREE.TorusGeometry(…)`…) |
 
 Options: `{ shadow: false }` for small things that don't need a shadow. `{ m: someMaterial }` uses that material
@@ -137,6 +138,7 @@ Only for some kinds:
 | animal head | `out.eyes = [x, y, z]` | where the eyes go: [x, y, z] of one eye (the other is mirrored at −x) |
 | animal head | `out.hatY` | how high hats sit (taller heads → higher) |
 | animal tail | `W.speed`, `W.amp` | how fast and how far it wags |
+| animal | `springs: { tail, ears }` | how its tail and ears swing (`{ stiffness, drag, weight }`, see `spring` above; `false`: they don't); what it leaves out is the skeleton's (`springs` in [../skeletons/body.json](../skeletons/body.json)) |
 | top | `sleeves` | `"long"`, `"short"` or `"none"` |
 | top | `collar: [r, thickness]` | the collar ring (the hoodie's is thicker) |
 | top | `hem: false` | no band at the bottom |

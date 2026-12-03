@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { E } from "./project.mjs";
-import { stairsLayout, resolveScene, walkGraph } from "../scene/data.js";
+import { resolveScene, walkGraph } from "../scene/data.js";
+import { stairsLayout } from "../packages/stairs/index.js";
 
 const house = (stairs) => ({
   format: 1, id: "twoFloors",
@@ -27,7 +28,7 @@ for (const [shape, extra] of [["straight", {}], ["L", { length: 2, length2: 1.5,
     if (shape === "L" || shape === "U") assert.ok(L.treads.some((t) => Math.abs(t.top - L.treads[0].top) > 0 && t.x1 - t.x0 >= 0.9 - 1e-9 && t.z1 - t.z0 >= 0.9 - 1e-9), "a landing");
     if (shape === "spiral") assert.ok(L.pole && L.wedges.length > 10);
     const s = E.loadScene(json);
-    let g; s.root.traverse((o) => { if (o.userData.stairs === 0) g = o; });
+    let g; s.root.traverse((o) => { if (o.userData.owned?.kind === "stairs" && o.userData.owned.i === 0) g = o; });
     assert.ok(g.children.some((c) => c.geometry?.type === "CylinderGeometry"), "its railings");
     s.dispose();
   });
@@ -44,7 +45,7 @@ test("their walking line: from the floor at their foot up to the floor above, jo
   assert.ok(!Object.keys(resolveScene(house({ at: [4, 0], to: "up", walk: false })).nodes).some((n) => n.startsWith("stairs")));
   // railing: none
   const s = E.loadScene(house({ at: [4, 0], to: "up", railing: "none" }));
-  let st; s.root.traverse((o) => { if (o.userData.stairs === 0) st = o; });
+  let st; s.root.traverse((o) => { if (o.userData.owned?.kind === "stairs" && o.userData.owned.i === 0) st = o; });
   assert.ok(!st.children.some((c) => c.geometry?.type === "CylinderGeometry"));
   s.dispose();
   const bad = E.validateScene(house({ at: [4, 0], shape: "zigzag", side: "up", railing: "sometimes" }));

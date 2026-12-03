@@ -7,15 +7,15 @@ const json = async (r) => {
   return d;
 };
 export const getConfig = () => fetch("/__config").then(json);
-/** [{ file, id, emoji, label }] */
+/** [{ file, id, badge, label }] */
 export const getScenes = () => fetch("/__scenes").then(json);
-/** The world files (engine/scene/worldfile.js): [{ file, id, emoji, label }] */
+/** The world files (engine/scene/worldfile.js): [{ file, id, badge, label }] */
 export const getWorlds = () => fetch("/__worlds", { cache: "no-store" }).then(json);
 /** [{ id, file, data }] the asset library's files (data: a .json the editor can change; else code). */
 export const getAssets = () => fetch("/__assets", { cache: "no-store" }).then(json);
 /** A new content file (and its line in its folder's index.js) → { file }. kind: "asset" | "mesh" (a shared mesh) | "material" | "move" | "character" | "script". */
-export const newItem = (kind, id, emoji, label) => fetch("/__new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, id, emoji, label }) }).then(json);
-export const newAsset = (id, emoji, label) => newItem("asset", id, emoji, label);
+export const newItem = (kind, id, badge, label) => fetch("/__new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, id, badge, label }) }).then(json);
+export const newAsset = (id, badge, label) => newItem("asset", id, badge, label);
 /** An animation's file deleted (and its lines in index.js): deleteItem("move", "cheer"). */
 export const deleteItem = (kind, id) => fetch("/__delete", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind, id }) }).then(json);
 /** A scene's file deleted (yours; an island: its line in index.js too). */
@@ -28,7 +28,7 @@ export const getMoves = () => fetch("/__moves", { cache: "no-store" }).then(json
 export const getMaterials = () => fetch("/__materials", { cache: "no-store" }).then(json);
 /** [{ id, file }] the characters' files (the project's: engine.config.json content.characters). */
 export const getCharacters = () => fetch("/__characters", { cache: "no-store" }).then(json);
-/** [{ id, file, layer, emoji, label, code }] the scripts (scripts/): a graph (.json), or code (.js: code true). */
+/** [{ id, file, layer, badge, label, code }] the scripts (scripts/): a graph (.json), or code (.js: code true). */
 export const getScripts = () => fetch("/__scripts", { cache: "no-store" }).then(json);
 /** A script as code: scripts/<id>.js → { file }. */
 export const saveScriptCode = (id, code) => fetch("/__script-code", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, code }) }).then(json);
@@ -40,7 +40,7 @@ export const readFile = (file) => fetch(`/__file?path=${encodeURIComponent(file)
  *  pack's, in a project: your copy). */
 export const save = (file, props) => fetch("/__set", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ file, props }) }).then(json);
 
-/** ▶ A scene's rehearsals (scripts for its world, in <scene>.play/) → { dir, plays: [{ name, file, code }] }. */
+/** :play: A scene's rehearsals (scripts for its world, in <scene>.play/) → { dir, plays: [{ name, file, code }] }. */
 export const getPlays = (scene) => fetch(`/__plays?scene=${encodeURIComponent(scene)}`, { cache: "no-store" }).then(json);
 /** A rehearsal saved (code: null takes it out) → { name, file }: its name as a file's (lower case, dashes). */
 export const savePlay = (scene, name, code) => fetch("/__play", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ scene, name, code }) }).then(json);
@@ -53,3 +53,12 @@ export function listen({ onChange, onHello, onDown }) {
   es.onerror = () => onDown?.();
   return () => es.close();
 }
+export const getHdris = () => fetch("/__hdri", { cache: "no-store" }).then(json);
+/** The project's own looks to start from (content/looks/*.json): [{ id, file, label, icon, look, lighting }]. */
+export const getLooks = () => fetch("/__looks", { cache: "no-store" }).then(json);
+/** A look saved as one of the project's (content/looks/<id>.json: { label, icon, look, lighting }) → { id, file }. */
+export const saveLook = (id, data) => fetch("/__look", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, data }) }).then(json);
+/** The project's pictures for materials (content/textures/): [{ id, file }]. */
+export const getTextures = () => fetch("/__textures", { cache: "no-store" }).then(json);
+/** The project's glTF characters (content/models/): [{ id, file }] */
+export const getModels = () => fetch("/__models", { cache: "no-store" }).then(json);

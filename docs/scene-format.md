@@ -31,7 +31,7 @@ angles: `turn` / `face` in radians around the vertical (0 faces +z), a part's `r
 ```json
 {
   "format": 1,
-  "id": "pottery", "emoji": "🏺", "label": "Pottery", "about": "a clay studio…",
+  "id": "pottery", "badge": { "emoji": "🏺" }, "label": "Pottery", "about": "a clay studio…",
 
   "view":    { "fit": [5.8, 6.2], "target": [0, 0.45, 0], "center": [0, 0], "float": true },
 
@@ -70,24 +70,26 @@ angles: `turn` / `face` in radians around the vertical (0 faces +z), a part's `r
 | Field | What | Today |
 |---|---|---|
 | `format` | the format's version (1). `upgradeScene()` brings an older file up to date when the format changes | new |
-| `id`, `emoji`, `label`, `about` | its name | islands: same |
+| `id`, `badge`, `label`, `about` | its name. `badge`: its little picture in the editor's lists and tabs, `{ "emoji": "🏺" }` or a [Lucide](https://lucide.dev) icon `{ "icon": "flame" }` (none: a scene's icon). An older file's `"emoji": "🏺"` reads as the badge; the editor writes it as `badge` the next time it saves the file (`engine/core/badge.js`). Assets, materials, characters, animations, meshes and scripts have one the same way | islands: same |
 | `view` | how it's shown by default: `fit` [w, d] (what must fit on screen), `target` [x, y, z], `center` [x, z] (the point the camera turns round: the house's isn't the middle of its rectangle), `float: true` (an island bobs, with a soft shadow under it) | islands: in outings.js; house: `CENTER` in plan.js, camera in scene.js |
 | `ground` | the ground (none: the scene has none): `shape` disc / hex / blob / square / long / outline (`outline: [[x, z], …]`, drawn), `size: [w, d]` (any shape but outline), `color`, `tiles` / `planks`, `material` (`"@grass"`: `color` tints it), `under` "rock" (an island's, the default) / "flat", `paint: [{ points: [[x, z], …], material, color }]` (areas of another material, on top), `relief: { step: 0.25, h: { "i,j": metres } }` (the height at x = i·step, z = j·step, blended between). `engine/scene/ground.js`; the editor's 🌍 Ground tab draws, paints and sculpts it | islands: same |
-| `roads` | `[{ kind: "walkway" \| "path" \| "road" \| "street", points: [[x, z] or [x, z, y]], width, widths: [one a point], level }]`: a line of points, its corners rounded, as wide as it says at each point (a walkway can widen into a small road); paved, gravel, asphalt with a dashed middle, a street with kerbs; on the ground (an island's hills) or its floor (scene/roads.js). Its middle is a walking line (`road0_3`…), each end joined to the nearest walking point within 0.8 m. A world file's `roads` (with a `name` each) join its scenes. `lanes: [{ at (-1 its left edge … 1 its right), kerb, use: ["walk", "run", "cycle", "drive"], way: "on" | "back" }]`: its walking lines and who uses each, one way where it says (else its kind's: a walkway one, a small road a lane each way, a street those and a sidewalk on each kerb); `crossings`: where people cross (m along it; else one at each end with sidewalks either side). A car turns round at a road's end. `driveOn` (scene or world): "right" or "left". Characters: `walkTo(target, { by: "cycle" })` | new |
+| `roads` | `[{ kind: "walkway" \| "path" \| "road" \| "street", points: [[x, z] or [x, z, y]], width, widths: [one a point], level }]`: a line of points, its corners rounded, as wide as it says at each point (a walkway can widen into a small road); paved, gravel, asphalt with a dashed middle, a street with kerbs; on the ground (an island's hills) or its floor (the Roads plugin: packages/roads). Its middle is a walking line (`road0_3`…), each end joined to the nearest walking point within 1.2 m. A world file's `roads` (with a `name` each) join its scenes. `lanes: [{ at (-1 its left edge … 1 its right), kerb, use: ["walk", "run", "cycle", "drive"], way: "on" | "back" }]`: its walking lines and who uses each, one way where it says (else its kind's: a walkway one, a small road a lane each way, a street those and a sidewalk on each kerb); `crossings`: where people cross (m along it; else one at each end with sidewalks either side). A car turns round at a road's end. `driveOn` (scene or world): "right" or "left". Characters: `walkTo(target, { by: "cycle" })` | new |
 | `fences` | `[{ kind: "railing" \| "fence" \| "hedge" \| "wall", points: [[x, z] or [x, z, y]], height, color, level, gates: [{ at (m along it), width, name, open, auto, swing }] }]`: a railing (posts, a handrail, bars), a picket fence, a hedge or a garden wall along a line, on the ground or its floor (scene/fences.js; `railingAlong` for any line); a gate is a gap with a leaf that opens like a door (`world.door(name)`, by itself with `auto`) | new |
 | `columns`, `beams` | `[{ at: [x, z], shape: "round" \| "square", size, h, color, level }]`, `[{ a: [x, z], b: [x, z], size: [w, d], y, color, level }]`: up to the floor above (or their own height), a beam just under it (scene/outdoor.js) | new |
 | `terraces`, `pools`, `beds` | `[{ points: [[x, z]…], level, … }]`: a raised terrace (`height`, `color`, `steps`: the side they go down from, `railing: false`), a pool (`color` its water, `edge`, `ladder: false`), a garden bed (`height`, `color` its frame, `plants: false`). On hilly ground the ground is flattened under them and the rooms, easing back over 1.5 m (`groundOf`; `ground.flatten: false`: as drawn) | new |
 | `dims` | `[{ a: [x, z], b: [x, z], level }]`: measurements kept on the plan (the editor's 📏), drawn in its Architecture mode | new |
 | `levels` | the floors, one above the other: `[{ id, label, y, h }]` (`y`: where its floor is, m; `h`: how high its walls are, else `wallStyle`'s). Rooms, slabs, walls, roofs, stairs and roads say which floor they're on (`level: id`); a floor's walls go up to the floor above unless it says `h`; a wall can say its own `h` or `to` (a floor: up to it), stairs `to` (a floor) or their own `rise` (`wallHeight`, `stairsRise`, `stairsSteps`: about 18 cm a step); without one they're on the ground floor (y 0). No `levels`: just the ground floor. `levelsOf`, `levelOf`, `levelY` (scene/data.js). The editor's 🏢 picker: what's drawn goes on that floor, what's above it is cut away | new |
-| `rooms` | `{ id: { label, rect: [x, z, w, d] or points: [[x, z]…] (any shape: its outline), floor: colour, tiles, material, pattern: "planks" | "herringbone" | "tiles" | "bigTiles" | "carpet", wall: { color, material } (the sides of the walls that look into it), skirting: true | colour, ceiling: true | colour (seen with the walls up) } }` (`material: "@woodFloor"`: `floor` tints it): a floor each, and what a tap / `roomAt(x, z)` finds | plan.js `ROOMS` (x, z, w, d as separate keys) |
+| `rooms` | `{ id: { label, rect: [x, z, w, d] or points: [[x, z]…] (any shape: its outline), floor: colour, tiles, material, pattern: "planks" As it's built, its floor is fitted to its walls (`fitRoomToWalls`, scene/data.js): an edge running along a wall of its floor (parallel, within 60 cm, beside 30 % of it or more) goes onto that wall's middle line, so the floor is flush with the walls whatever its own numbers say; what it stands on reaches their outer faces. The file keeps its own numbers | "herringbone" | "tiles" | "bigTiles" | "carpet", wall: { color, material } (the sides of the walls that look into it), skirting: true | colour, ceiling: true | colour (seen with the walls up) } }` (`material: "@woodFloor"`: `floor` tints it): a floor each, and what a tap / `roomAt(x, z)` finds | plan.js `ROOMS` (x, z, w, d as separate keys) |
 | `slabs` | floors that aren't rooms (the stair landing): `{ rect, color }` | plan.js `LANDING` |
 | `walls` | `{ a, b, kind: "ext" \| "int", t, openings: [{ from, to, type: "door" \| "window" \| "arch", sill, top }], show, cutH }` (an arch: open to the floor, its round top up to `top`). A door: `style: "single" | "double" | "sliding" | "garage"` (none: just a gap), `hinge: "a" | "b"` (the end it's hinged on), `swing: "left" | "right"` (the side it opens to), `open` (0 … 1), `auto` (it opens by itself while someone's by it), `name`, `color`, `frame`. A window: `style: "plain" | "french" | "round"`, `frame`, `shutters: true | colour` (outside; `open` 0 … 1, open unless it says), `name`. `world.door(name)`: `open()`, `close()`, `toggle()`; `world.doors()` (`t`: how thick, else 20 cm outside, 12 inside). Walls join: two at a corner are mitred, one ending against another's side stops at its face, three or more at a point overlap (`wallJoins`); `roomAround(json, x, z, level)` is the room the walls close off round a point. Each wall is built whole, full height, and cut by a plane of its own (what's above isn't drawn, a dark cap rides on the cut). `show`: `"auto"` (default: an outside wall lowers to its rim when it's in the way, an inside one is cut at `intH`), `"full"` (always up), `"cutaway"` (lowers to `cutH` when it stands between the camera and what it looks at), `"cut"` (always at `cutH`). `kind` is its thickness (and what auto means). Exterior walls go round clockwise (outside on the left of a → b). The viewer's `showWalls("up" \| "cutaway" \| "down")`: every wall up, each as it says, every wall cut | plan.js `WALLS`, built in scene.js |
 | `wallStyle` | the walls' colours and heights; `material` (`"@brick"`): what they're made of; `show`, `cutH`: every wall's, unless it says | constants in scene.js |
 | `roofs` | `[{ rect: [x, z, w, d] or points: [[x, z]…] or auto: true (over the top floor's outside walls), style: "gable" \| "hip" \| "flat" \| "shed", h, pitch (an outline's, degrees: 30), dir (a shed's: the way it goes up, degrees), over, ridge: "x" \| "z", color, material, windows: [{ at: [x, z], w, d }], dormers: [{ at, w, h, d }], chimneys: [{ at, w, d, h }] }]` (scene/roofs.js: hip and gable over a right-angled outline, made of the rectangles that cover it at one pitch; any other shape: flat or shed): on the outside walls' tops (`wallStyle.extH`); `h` the ridge's height (default a third of the width), `over` the overhang (0.3), `ridge` along the longer side by default. `showRoofs(false)` hides them (to look in) | new |
-| `cameras` | `[{ name, at: [x, y, z], look: [x, y, z], fov, main }]`: where the scene is seen from. The one seen through is the `main` one (else the first), unless the timeline's cuts say another: a track `{ target: "cuts", keys: [[t, name], …] }` (from t on, that camera). Each camera's own track (`target`: its name) keys `{ at, look, fov? }`. The player starts through it. An older file's one `camera: { at, look, fov }` is a camera named `camera` (its track: `"camera"`) | new |
-| `lighting` | `{ sun: { at, look, color, power }, sky: { color, ground, power } }`: what's left out is as usual (`LIGHTING`: the sun at [-6, 14, 8] shining at 0, 0, 0). The editor and the player light the scene with it | new |
-| `lights` | `[{ name, type: "point" \| "spot", at: [x, y, z], look (a spot's), color, power, reach, angle (°), soft (0 … 1), shadow }]`: the scene's own lights, always on; a timeline moves them by name (`x`, `y`, `z`) and keys their `power` | new |
-| `stairs` | `[{ at: [x, z], turn, width, length, rise, steps, color, material, shape: "straight" \| "L" \| "U" \| "spiral", side: "left" \| "right", length2, gap, angle, railing: "both" \| "outside" \| "none", walk }]` (L and U: a landing at the turn; spiral: round a pole, `at` its middle; `stairsLayout`; a walking line up their middle, joined to the floors at each end, unless `walk: false`): a straight flight, solid steps from the floor, going up along its own z from its foot `at` (defaults 0.9 wide, 3 m long, `extH` up, 13 steps) | new |
+| `cameras` | `[{ name, at: [x, y, z], look: [x, y, z], fov, main, projection, zoom, roll, shiftX, shiftY, exposure, shake, shakeSpeed, near, far }]`: where the scene is seen from. Besides where it is and looks: `fov` (degrees, 35), `zoom` (2: twice as close), `roll` (degrees: the picture tilted), `shiftX`, `shiftY` (the picture moved without turning, as an architect's lens: a part of its width / height), `exposure` (× how bright), `shake` (0 … 1: held by hand) and `shakeSpeed`, `near`, `far` (metres drawn): `CAMERA_SETTINGS`, `applyCamera` (scene/lighting.js); its track's keys can have any of them. The one seen through is the `main` one (else the first), unless the timeline's cuts say another: a track `{ target: "cuts", keys: [[t, name], …] }` (from t on, that camera). Each camera's own track (`target`: its name) keys `{ at, look, fov? }`. The player starts through it. An older file's one `camera: { at, look, fov }` is a camera named `camera` (its track: `"camera"`) | new |
+| `lighting` | `{ sun: { at, look, color, power }, sky: { color, ground, power }, place: { lat, lon, north } }`: what's left out is as usual (`LIGHTING`: the sun at [-6, 14, 8] shining at 0, 0, 0). The editor and the player light the scene with it. `place`: where the scene is on the Earth (degrees; `lat` default 47.4, `lon`: when its sun is highest, none: Central Europe's) and which way north is (`north`: degrees from −z towards +x; 0: north is −z): the editor's time of day and a page's `world.time` put the sun as it is there | new |
+| `look` | `{ sky, environment, fog, night }`: how the scene looks round it (see [The look](#the-look)): a sky (one colour, painted, or physical), the light all round it from an HDRI, fog, and its night's stars, moon and fireflies. None: as before (the page's own background) | new |
+| `lights` | `[{ name, type: "point" \| "spot" \| "area" \| "probe", at: [x, y, z], look (a spot's, an area's), color, power, reach, angle (°), soft (0 … 1), shadow, width, height (an area's, m), size ([w, h, d] m: a probe's) }]`: the scene's own lights, always on; point lights and spots cast shadows (walls and floors stop their light) unless `shadow: false`, the 4 strongest of each kind (`LIGHT_SHADOWS`, `shadowedLights`: the others shine through); their shadows also see what the view hides: an invisible copy of each wall at full height, each slab and roof (hidden or `invisible`), so a lamp's light stays in its room with the walls cut, the roofs or a floor hidden (`LID_LAYER`; the sun's shadows don't see them). Only what's there stops it: a room with no roof or floor over it is open above, and a lamp higher up lights it (until 2026-12-01 each room also had a lid, an invisible ceiling at its walls' top; `lid` is ignored now) a timeline moves them by name (`x`, `y`, `z`) and keys their `power`. `"area"`: a soft panel (a window, a screen, a soft box) facing its `look`, `width` × `height` (three's `RectAreaLight`; its tables, 300 KB, load when a scene has one; `shadow: true`: a soft spot light on the panel carries 60 % of its light and casts the shadows). `"probe"`: a room's bounce light, a box `size` round `at` (three's `LightProbeGrid`, a probe every metre or so), baked by the view when the scene opens, again by itself when the scene is rebuilt or the light round it changes, and on the editor's *Bake again*; it fades out past its box; none on `low` quality | new |
+| `invisible` | on a wall, a roof or a slab: `true`: not drawn and not clicked, its shadows kept (the sun's and the lamps'): a roof hidden over a house still shades it (the editor's *Seen* switch; the renderer leaves `userData.unseen` meshes out of the camera's pass, `core/renderer.js`) | new |
+| `stairs` | `[{ at: [x, z], turn, width, length, rise, steps, color, material, shape: "straight" \| "L" \| "U" \| "spiral", side: "left" \| "right", length2, gap, angle, railing: "both" \| "outside" \| "none", walk, landing }]` (their top meets the floor they reach: a landing on to it if the last step ends short of it, within 1.5 m, unless `landing: false`; the floors, slabs and ceilings they go up through are left open, a stairwell: `stairwellsAt`; the editor's magnet puts their top edge on a floor's edge when dragged, within 35 cm, Alt: not; L and U: a landing at the turn; spiral: round a pole, `at` its middle; `stairsLayout`; a walking line up their middle, joined to the floors at each end, unless `walk: false`): a straight flight, solid steps from the floor, going up along its own z from its foot `at` (defaults 0.9 wide, 3 m long, `extH` up, 13 steps) | new |
 | `layout` | things from the asset library, placed: `asset`, `name`, `x, y, z`, `turn`, `p` (settings), `room`, `anim` (which of its animations it plays: a name, or `"still"`; none: its default); and what comes with the thing, in its own numbers so it moves with it: `spots`, `nodes`, `places` | house layout.json; islands `layout` (same) |
 | `groups`, `parts`, `meshes` | the scene's own things, made of shapes, exactly like an asset's | islands: same |
 | `assets` | asset definitions only this scene uses (`{ id: asset }`), found before the library: makes a scene file self-contained | new |
@@ -219,6 +221,14 @@ editor (a scene's **🎬 Timeline**, under the view); played by the engine (`eng
 - **A thing's track** (any named thing: a layout item, a group, a part): `prop` = `x`, `y`, `z` (metres, in its
   group's numbers), `turnX`, `turnY`, `turnZ` (degrees), `scale` (×), `show` (1 / 0), and `keys` `[[seconds, value]…]`,
   eased between them (before the first and after the last: they hold). A key wins over what moves on its own.
+- **Markers** (`markers: [{ at, name }]`, beside `tracks`): named moments, each name once, `at` within the length.
+  The editor shows them on its ruler and snaps to them; a page plays from, to and waits for them by name
+  (`world.timeline`: `play({ from: "door opens" })`, `await reached("inside")`). `markersOf`, `momentOf` (scene/keys.js).
+- **Eases** (every key track: things, cameras, the look, filters): a key can say how it leaves for the next one,
+  `[seconds, value, ease]`: `"smooth"` (slows to a stop at both keys: the default, and what a key without one does),
+  `"linear"`, `"in"` (starts slow), `"out"` (ends slow), `"hold"` (stays, then jumps at the next key), or a bezier
+  `[x1, y1, x2, y2]` as CSS's `cubic-bezier()` (y past 0 … 1 overshoots). `engine/scene/keys.js` (`valueAt`, `eased`,
+  `EASES`); no format bump: older files have no eases and play as before. E.g. `[[0, 0, "out"], [1.2, 80]]`.
 - **The camera** (`camera`): keys of `{ at, look }`, for whoever shows the scene: `timelineCamera(timeline, t)`.
 
 `loadScene` plays the things' tracks (its `timeline`, from when it was built); people's tracks become their routines
@@ -232,7 +242,7 @@ arrows, read top to bottom:
 
 ```json
 {
-  "id": "greet", "emoji": "👋", "label": "Greet",
+  "id": "greet", "badge": { "emoji": "👋" }, "label": "Greet",
   "nodes": [
     { "id": "start1", "type": "start", "at": [0, 0] },
     { "id": "walk1", "type": "walk", "who": "fox", "to": "bench", "at": [0, 90] },
@@ -246,8 +256,12 @@ arrows, read top to bottom:
 
 - **When** boxes start a chain: `start` (when it's played), `tap` (`on`: a thing's or someone's name; none: any
   tap), `every` (`seconds`).
-- **Someone**: `appear`, `walk` (ways out: `next` once they're there, `off` as they set off), `do`, `say`, `face`.
-  **The world**: `show`, `play`, `lamp`, `time`. **The camera**: `camera`.
+- **Someone**: `appear` (`model`: a glTF character, phase 10), `walk` (ways out: `next` once they're there, `off` as
+  they set off), `do`, `say`, `face` (turn to face); phase 10: `look` (keep looking at `to`; none: ahead again), `reach`
+  (`to`, `hand`), `hold` (pick up a `thing`), `letgo`.
+  **The world**: `show`, `play`, `lamp`, `time`; phase 10: `attach` (a `thing` `to` someone's `bone`; no `to`: off),
+  `aim` (a `thing` keeps facing `to`), `near` (a `thing` keeps near `to`, no farther than `distance`).
+  **The camera**: `camera`.
 - **Wait / choose**: `wait`; `chance` (`percent`) and `night`, ways out `yes` / `no`; `all` (wait for all: `count`
   ways in, `in1`, `in2`…: on once something's come in by each); `end` (`as`: how it ended).
 - A link: `out` (which way out; else the box's first), `in` (which way in; else its first). A box starts once the
@@ -264,11 +278,102 @@ arrows, read top to bottom:
   "world")`). `playStory(world, worldFile, { scripts })`: `scripts(file)` gives the script.
 - `validateScript(script)`; `SCRIPT_NODES`: what each box is and its settings (the editor builds its boxes from it).
 
+## The look
+
+How the scene looks round it (docs/roadmap.md phase 6; `engine/scene/look.js` reads it, `engine/scene/environment.js`
+draws it in every view: the editor's **Look** workspace and its inspector's Look key, the player, `open()`'s stage).
+Every part is optional; what a part leaves out is as usual (`lookOf(json)` fills it in).
+
+```json
+"look": {
+  "sky": { "kind": "painted", "top": "#7FB2E5", "horizon": "#DCEBF2", "ground": "#9DBBD6", "clouds": 0.4 },
+  "environment": { "hdri": "park", "power": 1, "background": false, "blur": 0 },
+  "fog": { "near": 20, "far": 80, "color": "#DCEBF2" },
+  "night": { "stars": 0.6, "moon": true, "fireflies": 20 },
+  "shadows": { "soft": 0.3, "contact": 0.5, "wide": "auto" },
+  "lamps": { "power": 1.4, "color": "#FFB25C" },
+  "dark": 0,
+  "quality": "auto",
+  "preset": "golden-hour"
+}
+```
+
+- **`sky`**: `kind` `"color"` (`color`: one colour), `"painted"` (a gradient from the `horizon` up to the `top`, on down
+  to `ground` under it, with round cartoon `clouds`, 0 … 1; a cartoon sun where the scene's sun is) or `"physical"`
+  (three's `Sky`, its sun where the scene's sun is, so sky and shadows agree; `haze` and `clouds`, 0 … 1). Drawn so
+  the colours come out as written (through the tone mapping's inverse). A flat (iso) camera sees a flat picture of it
+  behind the scene, a backdrop.
+- **`environment`**: the light all round from an HDRI: one of the engine's (`studio`, `park`, `sunset`, `overcast`,
+  `night`: small ones, painted by `content/hdri/make.mjs`) or a project's file (`"content/hdri/beach.hdr"`, `.hdr` or
+  `.exr`, from the project's folder; Export takes it along). `power`; `background: true` shows it behind the scene
+  instead of the sky, `blur` 0 … 1. It lights the things always, in the editor too.
+- **`fog`**: `{ near, far }` (metres: from, and hidden at) or `{ density }` (everywhere, thicker with distance);
+  `color`, else the sky's horizon. A flat camera counts from the scene's near edge, not from where it stands.
+- **`night`**: how the night looks when it's dark (the API's `world.time`, the editor's night preview, the player's
+  `night`): `stars` 0 … 1, a `moon` (true / false), `fireflies` (how many). There's a night when there's a sky or an
+  HDRI; darker as it gets dark, the HDRI's light too.
+- **`shadows`** (phase 7): with it, the sun's shadow map is fitted round the scene, and `soft` (0 … 1, default 0.25)
+  widens its edges (a penumbra up to 30 cm); `contact` (0 … 1) puts a soft dark spot under each character, where
+  they stand, even out of the sun; `wide` (`"auto"`: for a scene 40 m across or more, `true`, `false`) draws the
+  sun's shadows in two cascades (three's `SunLight`), sharp near the camera across a big island (never on `low`).
+  Without it: the sun's shadows as before.
+- **`lamps`**: every lamp of the scene (its own `lights`, its things' lamps): `power` times each one's own,
+  `color` each one's halfway to it.
+- **`dark`**: how dark it is when its page opens, 0 (day) … 1 (night): the player's and `open()`'s night until
+  `world.time` says, and the editor's night preview when it opens.
+- **`quality`**: `"auto" | "low" | "medium" | "high"`: the most its page (the player, `open()`) draws it at.
+- **`preset`**: the look it was started from. The engine's (`LOOK_PRESETS`: `golden-hour`, `rainy-day`,
+  `party-night`, `candle-dinner`, `studio`) and a project's (`content/looks/<id>.json`:
+  `{ label, icon, look, lighting }`) are applied by writing their parts (sky, environment, fog, night, shadows, lamps,
+  dark) and the sun and sky's `lighting` into the scene (`presetPatch`), so a file always says its whole look and opens
+  the same without the preset; `presetFrom(json)` makes one from a scene (the editor's *Save as a look…*).
+
+Its numbers can be keyed on the timeline: a track `{ target: "look", prop: "fog.far", keys: [[t, value], …] }`
+(`LOOK_PROPS`: `sky.clouds`, `sky.haze`, `environment.power`, `environment.blur`, `fog.near`, `fog.far`, `fog.density`,
+`night.stars`, `night.fireflies`, `shadows.soft`, `shadows.contact`, `lamps.power`, `dark`); only what the look has is keyed (a painted sky has no haze). No `format` change: a
+file without `look` is as it was.
+
+### Camera filters
+
+A camera's `filters` (phase 8; `engine/scene/filters.js`, drawn by `engine/core/post.js`): what its picture goes
+through after the scene is drawn, one of each kind, each `on` unless it says `on: false` (kept, not drawn):
+
+```json
+"cameras": [{ "name": "main", "at": [8, 6, 8], "look": [0, 0, 0],
+              "filters": [{ "kind": "focus", "focus": "fox", "range": 2 }, { "kind": "bloom", "power": 0.8 }, { "kind": "grade", "warmth": 0.3 }] }]
+```
+
+| kind | what | its numbers (default) |
+|---|---|---|
+| `shade` | ambient occlusion (three's GTAO): corners and creases shaded | `power` (1), `reach` (0.4 m) |
+| `focus` | depth of field: sharp at a distance, or on a thing (`focus`: its name) | `distance` (6 m), `range` (2 m sharp), `blur` (1) |
+| `tiltShift` | a sharp band across the picture, the rest blurred (a little model); `focus`: the band follows a thing | `at` (0.5: 0 the bottom … 1 the top), `band` (0.15), `blur` (0.6) |
+| `bloom` | glow round bright things | `power` (0.8), `reach` (0.4), `from` (0.85: how bright before it glows) |
+| `lines` | cartoon outlines (where the depth bends or the surface turns; none past 150 m) | `width` (1 px), `power` (0.85), `color` |
+| `grade` | colour grading | `contrast`, `vivid`, `warmth`, `tint`, `light` (all −1 … 1, 0) |
+| `vignette` | darker edges | `power` (0.45), `size` (0.55), `color` |
+| `grain` | moving film grain | `power` (0.25) |
+| `pixels` | pixelate | `size` (6 px) |
+| `halftone` | printed dots, as a comic | `size` (8 px), `angle` (45°), `power` (1) |
+
+They're drawn in two stages, whatever the list's order: `shade`, `focus`, `tiltShift`, `bloom` (in that order) on the
+scene's light, before tone mapping; then the rest on the picture, in the list's order. Quality: `shade`, `focus` and
+`tiltShift` at half size on `medium`, off on `low`. Only WebGPURenderer draws them (its WebGL 2 backend too); the old
+WebGLRenderer (phones, `?renderer=webgl`) draws the scene without them.
+
+Every number can be keyed: a track `{ target: "<the camera's name>", prop: "filter.bloom.power", keys: [[t, v], …] }`
+(`FILTER_PROPS`); the camera's own track of where it is has no `prop` (`poseTrack`). `filtersAt(json, cam, t)`
+(`scene/lighting.js`) is a camera's filters at a moment. Seen through: the player's camera (the one live on the
+timeline, else the one its view was set from, else the main one), `open()`'s shots from a scene camera
+(`world.camera.filters`), and the editor's **Look** view (the camera looked through, else the main one). No `format`
+change: a camera without `filters` is as it was.
+
 ## Playing one: `createPlayer()`
 
-`createPlayer(el, json, { cast: [{ id, look }], size, view, follow })` (`engine/scene/player.js`): a scene on a stage
+`createPlayer(el, json, { cast: [{ id, look }], size, view, follow, night })` (`engine/scene/player.js`): a scene on a stage
 of its own, with the cast in it (their timeline track, else its steps: `withCast`), its timeline playing (`follow`:
-through its camera), `play()`, `pause()`, `seek(t)`. What an exported page shows (the editor's ⤓ Export → 🌐), and
+through its camera), `play()`, `pause()`, `seek(t)`; its look over it (`night` 0 … 1, `setNight(n)`: its night's
+stars, moon and fireflies; `ready`: its HDRI and sky are in). What an exported page shows (the editor's ⤓ Export → 🌐), and
 what the editor takes pictures and videos with.
 
 ## Validation

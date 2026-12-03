@@ -5,19 +5,14 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { disposeTree } from "./kit.js";
 import { withEmoji } from "./emoji.js";
+import { createRenderer } from "./renderer.js";
+import { createEnvironment } from "../scene/environment.js";
+import { createPost } from "./post.js";
 
 const POLAR = 0.96; // same view angle as the apartment
 
-export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], azRange = 0.75 } = {}) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.localClippingEnabled = true;   // (an interior's walls are cut by planes of their own)
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
-  renderer.localClippingEnabled = true;
+export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], azRange = 0.75, quality = "auto" } = {}) {
+  const renderer = createRenderer({ alpha: true, exposure: 1.05, quality });   // (core/renderer.js: WebGPU, or WebGL)
   container.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -44,7 +39,7 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
   const sun = new THREE.DirectionalLight("#FFF1DC", 2.4);
   sun.position.set(-8, 18, 10);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.setScalar(renderer.quality.shadowSize);
   Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 1, far: 60 });
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.02;
@@ -76,7 +71,11 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
   });
 
   const frames = [];
+  // a scene's look (scene/look.js: its sky, HDRI, fog, night), made the first time one is set
+  let env = null, night = 0;
+  let post = null, filtersOf = null, where = null;   // (setFilters)
   let viewOf = () => camera;   // the camera it's seen through (setView: another one, now and then)
+  let keyTime = null;           // () → the timeline's seconds for the look's keys (setKeyTime: a page's playhead), else its own clock
   const timer = new THREE.Timer();
   let visible = true, paused = false;
   const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; }, { threshold: 0 });
@@ -87,7 +86,9 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
     if (paused || !visible || document.hidden) return;
     controls.update();
     for (const fn of frames) fn(t, dt);
-    renderer.render(scene, viewOf());
+    env?.update(viewOf(), { t, dt, night, sun, keyT: keyTime?.() ?? null });
+    if (filtersOf) (post ??= createPost(renderer, scene)).render(viewOf(), filtersOf(), { where });   // (a camera's filters: core/post.js)
+    else renderer.render(scene, viewOf());
   });
 
   return {
@@ -96,10 +97,27 @@ export function createStage(container, { fit = [9, 12], target = [0, 0.6, 0], az
     /** fn() → the camera to draw through, every frame (default: the stage's own) */
     setView(fn) { viewOf = fn || (() => camera); },
     setPaused(p) { paused = p; },
+    /** fn() → the timeline's seconds the look's keys are at (world.timeline's), every frame (null: the stage's clock) */
+    setKeyTime(fn) { keyTime = fn || null; },
+    /** fn() → the filters to draw through, every frame (scene/filters.js's, whole; null: none); at(name) → where a thing is (a Vector3). */
+    setFilters(fn, at = null) { filtersOf = fn; where = at; },
+    /** A scene file's look (its sky, HDRI, fog, night's things; null: none) → a promise, when it's in. area: where fireflies fly. */
+    setLook(json, area = null) {
+      if (!json?.look && !json?.lights?.some((l) => l.type === "probe") && !env) return Promise.resolve();   // (a probe: baked by the look)
+      env ??= createEnvironment(scene, { renderer });
+      if (area) env.setArea(area);
+      return env.set(json);
+    },
+    /** The look drawn (scene/environment.js), or null: no scene with a look yet. */
+    get environment() { return env; },
+    /** How dark it is for the look: 0 (day) … 1 (night: stars, a moon, fireflies). */
+    setNight(n) { night = n; },
     reset() { controls.reset(); },
     /** stop drawing, free the GPU and remove the canvas */
     dispose() {
       renderer.setAnimationLoop(null);
+      env?.dispose();
+      post?.dispose();
       ro.disconnect(); io.disconnect(); controls.dispose();
       disposeTree(scene);   // (not the shared geometries: other stages still draw them)
       renderer.dispose(); renderer.forceContextLoss();

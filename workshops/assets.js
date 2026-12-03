@@ -3,11 +3,13 @@
 // R to turn it, S to stretch it. Every change is saved in the asset's file at once (engine/server.mjs, POST /__set)
 // and the page shows the working copy until the saved file comes back. engine/core/parts.js turns parts into 3D.
 // An asset is a .json file (engine/content/assets/<id>.json); the few still written as code are .js (their build()).
-// Mesh parts (shape: "mesh") have a shape of their own: ✏️ Edit shape (Tab) is the mesh editor: an outline for a
+// Mesh parts (shape: "mesh") have a shape of their own: :pencil: Edit shape (Tab) is the mesh editor: an outline for a
 // turned or cut-out one (engine/workshops/outline.js), points and faces to model or sculpt for a poly one (engine/workshops/meshedit.js).
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { status, showError, hideError, connect, esc, vscode, dirOf, loadEngine } from "./common.js";
+import { createRenderer } from "../core/renderer.js";
+import { status, showError, hideError, connect, esc, vscode, dirOf, loadEngine, pic } from "./common.js";
+import { badgeOf } from "../core/badge.js";
 import { createMover, saveProps } from "./edit3d.js";
 import { toParts } from "./convert.js";
 import * as ME from "./meshedit.js";
@@ -25,11 +27,7 @@ const idOf = (label, max = 30, or = "asset") => (label.normalize("NFD").replace(
 
 // ── Three.js: the stage ──
 const canvas = $("#c");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
+const renderer = createRenderer({ canvas, exposure: 1.05, quality: "high" });   // (engine/core/renderer.js: WebGPU, or WebGL)
 const scene = new THREE.Scene();
 scene.background = new THREE.Color("#FBF6EA");
 scene.add(new THREE.HemisphereLight("#FFFFFF", "#D9CBB8", 1.6));
@@ -159,7 +157,7 @@ async function doUndo() {
 // ── Meshes: the asset's own (meshes: { name: … }, a part's mesh: "name") and shared ones (mesh: "@name") ──
 const MESH_FILE = (id) => `${dirOf("meshes")}/${id}.json`;
 const pendingShared = {};                        // shared meshes saved here but not back from the file yet
-const shapeOnly = (m) => { const { id, emoji, label, ...rest } = m || {}; return rest; };
+const shapeOnly = (m) => { const { id, emoji, badge, label, ...rest } = m || {}; return rest; };
 const sorted = (x) => JSON.stringify(x, (k, v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort()) : v));
 function sharedMesh(id) {
   const file = P?.MESHES?.[id], mine = pendingShared[id];
@@ -181,7 +179,7 @@ function meshProps(old, now) {
   return out;
 }
 const fitData = (m, flip) => { const g = rawGeometry(m, flip), f = fitOf(g); g.dispose(); return f; };
-const KINDS = { lathe: "🏺 Turned", extrude: "💗 Cut-out", poly: "🧊 Points and faces" };
+const KINDS = { lathe: ":spline: Turned", extrude: ":heart: Cut-out", poly: ":cuboid: Points and faces" };
 /**
  * The mesh of a part changed from fit a to fit b (where its own box was: { c, e }): the part keeps how much it's
  * stretched and where its shape is, so it doesn't jump (it grows on the side that grew).
@@ -255,7 +253,7 @@ function showCode(def) {
       : `<p class="hint">Make it editable here: its ${r.parts.length} shapes become parts you can move, stretch and colour${nMesh ? ` (${nMesh} of them meshes: their points and faces, for the mesh editor)` : ""}, saved in its file instead of the code.${r.dropped.length
         ? ` Its settings <b>${esc(r.dropped.join(", "))}</b> can't stay as they are: where it's placed it gets <b>Size</b>${r.stretch ? " and <b>Wider / Taller / Deeper</b>" : ""} instead.` : ""}
         Its colours stay settings. It becomes <code>${esc(def.id)}.json</code>. (Changed your mind? <code>git checkout ${dirOf("assets")}/${esc(def.id)}.js ${dirOf("assets")}/index.js</code> and delete the .json: the code is back.)</p>
-        <div class="row"><button class="btn" id="makeEditable">✏️ Make it editable here</button></div>`}</div>`;
+        <div class="row"><button class="btn" id="makeEditable">:pencil: Make it editable here</button></div>`}</div>`;
   paramsPanel();
   assetInfo();
 }
@@ -320,12 +318,12 @@ function commitPart(m) {
 // ── The side panel ──
 // the palette: the plain shapes, then the mesh ones (made with the mesh editor), then the shared meshes
 function shapes() {
-  const shared = Object.values(P?.MESHES || {}).map((m) => ({ id: `@${m.id}`, emoji: m.emoji || "🔷", label: m.label || m.id, shared: m.id }));
+  const shared = Object.values(P?.MESHES || {}).map((m) => ({ id: `@${m.id}`, badge: badgeOf(m) || { icon: "shapes" }, label: m.label || m.id, shared: m.id }));
   return [...(P?.SHAPES || []), ...ME.MESH_SHAPES, ...shared];
 }
 function panel() {
-  $("#asset").innerHTML = (L?.LIBRARY || []).map((a) => `<option value="${a.id}" ${a.id === S.asset ? "selected" : ""}>${a.emoji} ${esc(a.label)}</option>`).join("");
-  $("#palette").innerHTML = shapes().map((s) => `<button data-shape="${esc(s.id)}" class="${placing === s.id ? "on" : ""}" title="${esc(s.shared ? `${s.label}: a shared mesh (${dirOf("meshes")}/${s.shared}.json)` : s.hint ? `${s.label}: ${s.hint}` : s.label)}"><span>${s.emoji}</span><small>${esc(s.label)}</small></button>`).join("");
+  $("#asset").innerHTML = (L?.LIBRARY || []).map((a) => `<option value="${a.id}" ${a.id === S.asset ? "selected" : ""}>${pic(a)} ${esc(a.label)}</option>`).join("");
+  $("#palette").innerHTML = shapes().map((s) => `<button data-shape="${esc(s.id)}" class="${placing === s.id ? "on" : ""}" title="${esc(s.shared ? `${s.label}: a shared mesh (${dirOf("meshes")}/${s.shared}.json)` : s.hint ? `${s.label}: ${s.hint}` : s.label)}"><span>${pic(s, "box")}</span><small>${esc(s.label)}</small></button>`).join("");
   for (const id of ["snap", "person", "grid"]) $(`#${id}`).checked = S[id];
   helpers.visible = S.grid;
   mover.setSnap(S.snap && !ed);
@@ -333,17 +331,17 @@ function panel() {
 }
 function assetInfo() {
   const def = defNow();
-  $("#emoji").value = def?.emoji || "";
+  $("#emoji").value = badgeOf(def)?.emoji || "";
   $("#label").value = def?.label || "";
-  $("#wear").innerHTML = `<option value="">🏝️ Not worn: placed on the islands</option>` + Object.entries(P?.WEAR || {}).map(([k, t]) => `<option value="${k}" ${def?.wear === k ? "selected" : ""}>${t}</option>`).join("");
+  $("#wear").innerHTML = `<option value="">:tree-palm: Not worn: placed on the islands</option>` + Object.entries(P?.WEAR || {}).map(([k, t]) => `<option value="${k}" ${def?.wear === k ? "selected" : ""}>${t}</option>`).join("");
   $("#assetInfo").innerHTML = def
     ? `${def.parts ? `${data().parts.length} parts` : "Code"} · <a href="${vscode(server.root, fileOf(def.id), 1)}">open ${esc(nameOf(def.id))}</a>. ${def.wear
-      ? `In the wardrobe: <b>${esc(def.emoji)} ${esc(def.label)}</b> with the ${def.wear === "head" ? "hats" : "extras"}. 0, 0, 0 is where it's worn; the cat wears it here as you make it.`
-      : `Place it in the house (🏠 build mode) or on an island (🧱 the island builder).`}`
+      ? `In the wardrobe: <b>${esc(pic(def))} ${esc(def.label)}</b> with the ${def.wear === "head" ? "hats" : "extras"}. 0, 0, 0 is where it's worn; the cat wears it here as you make it.`
+      : `Place it in the house (:house: build mode) or on an island (:brick-wall: the island builder).`}`
     : "No assets yet: make one with ＋ New asset.";
 }
 const SHAPE_NAMES = { box: "Box", cylinder: "Cylinder", ball: "Ball", dome: "Dome", ring: "Ring", wedge: "Wedge", light: "Light", text: "Text", character: "Someone" };
-// what a text or a someone part has that can be a setting where it's placed (⚙: { param: name } in the file)
+// what a text or a someone part has that can be a setting where it's placed (:settings:: { param: name } in the file)
 const FIELDS = {
   text: { label: "Text", type: "text" },
   look: { label: "Look", type: "number", min: 0, max: 99, step: 1 },
@@ -358,7 +356,7 @@ const hexOf = (d, part, k, or = "#C8B8A0") => (typeof part[k] !== "string" ? or 
 // the panel lines of a text or a someone part
 function wordsPanel(d, part) {
   const val = (k) => (isRef(part[k]) ? d.params[part[k].param]?.default : part[k]);
-  const row = (k, input) => `<div class="prm"><label>${FIELDS[k].label}${isRef(part[k]) ? ` <span class="hint">(⚙ ${esc(d.params[part[k].param]?.label || "")})</span>` : ""}</label>${input}<label class="check" title="⚙ A setting: it can be changed where it's placed (island builder, house)"><input type="checkbox" data-f="param" data-k2="${k}" ${isRef(part[k]) ? "checked" : ""}>⚙</label></div>`;
+  const row = (k, input) => `<div class="prm"><label>${FIELDS[k].label}${isRef(part[k]) ? ` <span class="hint">(:settings: ${esc(d.params[part[k].param]?.label || "")})</span>` : ""}</label>${input}<label class="check" title="A setting: it can be changed where it's placed (island builder, house)"><input type="checkbox" data-f="param" data-k2="${k}" ${isRef(part[k]) ? "checked" : ""}>:settings:</label></div>`;
   const select = (k, list) => `<select data-f="${k}">${list.map((o) => `<option ${o === val(k) ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
   if (part.shape === "text") {
     return row("text", `<input type="text" data-f="text" value="${esc(val("text") ?? "")}">`)
@@ -370,7 +368,7 @@ function wordsPanel(d, part) {
     + `<div class="prm"><label>Shirt</label><input type="color" data-f="shirt" value="${hexOf(d, part, "shirt", "#3D7DCA")}"><label class="check" title="Off: their own"><input type="checkbox" data-f="shirtOn" ${part.shirt ? "checked" : ""}>on</label></div>
     <p class="hint">A local (the look: try numbers). <b>Middle at</b> is where their feet are. They move in the island workshop.</p>`;
 }
-/** ⚙ on: that thing of the part becomes a setting (a new one, named after it); off: back to its value. */
+/** :settings: on: that thing of the part becomes a setting (a new one, named after it); off: back to its value. */
 function toggleParam(d, part, k, on) {
   if (on) {
     let name = k, n = 2;
@@ -415,21 +413,21 @@ function partPanel() {
     ${part.shape === "text" || part.shape === "character" ? wordsPanel(d, part) : ""}
     ${part.shape === "light" ? range("power", "Power", 0, 6, 0.1, part.power ?? 2) + range("reach", "Reach (m)", 0.5, 10, 0.1, part.reach ?? 3.5) + `<p class="hint">The light comes on in the evening on the islands. Elsewhere (a project's own scenes), its code can switch the named ones.</p>` : ""}
     ${part.shape === "character" ? "" : `<div class="prm"><label>${linked ? `Colour: ${esc(d.params[part.color].label)}` : "Colour"}</label><input type="color" data-f="color" value="${color}"><output></output></div>
-    <div class="prm"><label>Colour setting</label><select data-f="link">${opts([["", "— its own colour"], ...Object.entries(d.params).map(([k, p]) => [k, p.label]), ...(worn() ? Object.entries(P.LOOK_COLORS) : []), ["+new", "＋ Make this a setting…"]], linked ? part.color : "")}</select><output></output></div>
+    <div class="prm"><label>Colour setting</label><select data-f="link">${opts([["", "— its own colour"], ...Object.entries(d.params).map(([k, p]) => [k, p.label]), ...(worn() ? Object.entries(P.LOOK_COLORS) : []), ["+new", ":plus: Make this a setting…"]], linked ? part.color : "")}</select><output></output></div>
     <div class="prm"><label>Finish</label><select data-f="finish">${opts((P?.FINISHES || []).map((f) => [f, f]), part.finish || "matte")}</select><output></output></div>`}
-    <div class="row"><button class="btn" data-op="copy">⧉ Copy</button><button class="btn" data-op="mirror">⇋ Mirror copy</button>${worn() ? "" : `<button class="btn" data-op="floor">⤓ On the floor</button>`}<button class="btn" data-op="del">🗑 Delete</button>${!["mesh", "light", "text", "character"].includes(part.shape) ? `<button class="btn" data-op="toMesh" title="Its points and faces, to model or sculpt">🔨 Turn into a mesh</button>` : ""}</div>
+    <div class="row"><button class="btn" data-op="copy">⧉ Copy</button><button class="btn" data-op="mirror">⇋ Mirror copy</button>${worn() ? "" : `<button class="btn" data-op="floor">⤓ On the floor</button>`}<button class="btn" data-op="del">:trash: Delete</button>${!["mesh", "light", "text", "character"].includes(part.shape) ? `<button class="btn" data-op="toMesh" title="Its points and faces, to model or sculpt">:hammer: Turn into a mesh</button>` : ""}</div>
   </div>`;
 }
 // a mesh part: which mesh, who else uses it, and the way into the mesh editor
 function meshCard(d, part) {
   const md = meshData(d, part.mesh), shared = part.mesh?.startsWith("@"), n = usersOf(d, part.mesh);
-  if (!md) return `<p class="hint">⚠️ Its mesh <b>${esc(part.mesh)}</b> isn't there (a box stands in for it).</p>`;
+  if (!md) return `<p class="hint">:warning: Its mesh <b>${esc(part.mesh)}</b> isn't there (a box stands in for it).</p>`;
   const size = md.kind === "poly" ? ` · ${md.verts.length / 3} points, ${md.faces.length} faces` : ` · ${md.points.length} points in its outline`;
   return `<div class="mesh">
     <p class="hint"><b>${KINDS[md.kind] || md.kind}</b> mesh ${shared
       ? `<b>${esc(md.label || part.mesh)}</b>, shared: <a href="${vscode(server.root, MESH_FILE(part.mesh.slice(1)), 1)}">meshes/${esc(part.mesh.slice(1))}.json</a> (changing it changes it in every asset)`
       : `<code>${esc(part.mesh)}</code>`}${size}${n > 1 ? ` · ${n} parts here are this mesh (copies): they change together` : ""}${part.flip ? " · this one mirrored" : ""}</p>
-    <div class="row"><button class="btn on" data-op="edit">✏️ Edit shape <kbd>Tab</kbd></button>${n > 1 || shared ? `<button class="btn" data-op="own" title="A copy of the mesh just for this part">⧉ Its own mesh</button>` : ""}${shared ? "" : `<button class="btn" data-op="share" title="Put it in ${esc(dirOf("meshes"))}/, for any asset (it shows in the palette)">📤 Share</button>`}</div>
+    <div class="row"><button class="btn on" data-op="edit">:pencil: Edit shape <kbd>Tab</kbd></button>${n > 1 || shared ? `<button class="btn" data-op="own" title="A copy of the mesh just for this part">⧉ Its own mesh</button>` : ""}${shared ? "" : `<button class="btn" data-op="share" title="Put it in ${esc(dirOf("meshes"))}/, for any asset (it shows in the palette)">:upload: Share</button>`}</div>
   </div>`;
 }
 // how many parts use a setting (a colour by its name; anything else as { param })
@@ -445,7 +443,7 @@ function paramsPanel() {
     : `<input type="text" data-f="default" value="${esc(p.default ?? "")}">`;
   $("#paramsBox").innerHTML = Object.entries(d.params).map(([k, p]) => `<div class="param" data-param="${esc(k)}">
       <input type="text" data-f="label" value="${esc(p.label || k)}" title="Its name in the island builder">${input(p)}<button class="step" data-op="unparam" title="Remove (its parts keep what it is now)">✕</button>
-    </div>`).join("") + `<p class="hint">${Object.keys(d.params).length ? `Each one shows in the island builder's (and the house's) settings. ${Object.keys(d.params).map((k) => `${esc(d.params[k].label)}: ${usedBy(d, k)} part${usedBy(d, k) === 1 ? "" : "s"}`).join(" · ")}.` : "None yet. Click a part, then \"Colour setting → ＋ Make this a setting\": every part of that colour then changes together. A text or someone part: ⚙ next to what should change."}</p>`;
+    </div>`).join("") + `<p class="hint">${Object.keys(d.params).length ? `Each one shows in the island builder's (and the house's) settings. ${Object.keys(d.params).map((k) => `${esc(d.params[k].label)}: ${usedBy(d, k)} part${usedBy(d, k) === 1 ? "" : "s"}`).join(" · ")}.` : "None yet. Click a part, then \"Colour setting → ＋ Make this a setting\": every part of that colour then changes together. A text or someone part: :settings: next to what should change."}</p>`;
 }
 
 // panel events
@@ -463,15 +461,15 @@ for (const b of document.querySelectorAll("[data-step]")) b.addEventListener("cl
 for (const f of ["emoji", "label"]) $(`#${f}`).addEventListener("change", async (e) => {
   const v = e.target.value.trim();
   if (!v || !defNow()) return;
-  try { await saveProps(fileOf(S.asset), { [f]: v }); status(true, `Saved ${nameOf(S.asset)} · its ${f === "emoji" ? "emoji" : "name"}`); } catch (err) { showError("Couldn't save", err); }
+  try { await saveProps(fileOf(S.asset), f === "emoji" ? { emoji: null, badge: v ? { emoji: v } : null } : { [f]: v }); status(true, `Saved ${nameOf(S.asset)} · its ${f === "emoji" ? "badge" : "name"}`); } catch (err) { showError("Couldn't save", err); }
 });
 $("#newAsset").addEventListener("click", async () => {
   const label = prompt("The new asset's name, e.g. Armchair:");
   if (!label) return;
   const id = idOf(label);
-  const emoji = prompt("An emoji for it:", "🧩") || "🧩";
+  const emoji = prompt("An emoji for it (or nothing: the asset icon):", "") || "";
   try {
-    const r = await fetch("/__new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "asset", id, emoji, label }) });
+    const r = await fetch("/__new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "asset", id, ...(emoji ? { badge: { emoji } } : {}), label }) });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error);
     S.asset = id; S.sel = null; S.edit = false; save();
@@ -751,17 +749,17 @@ async function shareMesh() {
   const id = idOf(label, 30, "mesh");
   if (P.MESHES[id]) return alert(`There's already a shared mesh called ${id}.`);
   try {
-    const r = await fetch("/__new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "mesh", id, emoji: "🔷", label }) });
+    const r = await fetch("/__new", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ kind: "mesh", id, label }) });
     const res = await r.json();
     if (!r.ok) throw new Error(res.error);
-    pendingShared[id] = { id, emoji: "🔷", label, ...md };
+    pendingShared[id] = { id, label, ...md };
     await saveProps(MESH_FILE(id), meshProps({ kind: "poly", verts: [], faces: [] }, md));
   } catch (e) { return showError("Couldn't share the mesh", e); }
   const was = part.mesh;
   for (const p of d.parts) if (p.mesh === was) p.mesh = `@${id}`;
   saveData(d, `shared its mesh: meshes/${id}.json`);
 }
-// 📥 a model from another program (Blender…): .glb / .gltf (one file) or .obj; a part per colour
+// :download: a model from another program (Blender…): .glb / .gltf (one file) or .obj; a part per colour
 $("#importBtn").addEventListener("click", () => { if (!defNow() || isCode(defNow())) return showError("No asset to put it in", "Pick (or make) an asset made of shapes first."); $("#importFile").click(); });
 $("#importFile").addEventListener("change", async (e) => {
   const file = e.target.files[0];
@@ -813,7 +811,7 @@ async function importModel(file) {
   saveData(d, `imported ${file.name} (${groups.size} part${groups.size > 1 ? "s" : ""}, ${faces} faces)`);
 }
 
-// ── ✏️ Edit shape: the mesh editor, on the selected mesh part ──
+// ── :pencil: Edit shape: the mesh editor, on the selected mesh part ──
 // While editing, the mesh is shown as it is in the part (stretched, turned): ed.T takes the mesh's own numbers to
 // the world. A poly mesh: its points and faces; a turned or cut-out one: its outline (in a panel over the view).
 // Each change saves (and undoes) like any other; the parts using the mesh keep their stretch (refit).
@@ -895,7 +893,7 @@ function live(md = polyNow()) {
 function commitMesh(md, what) {
   const d = data(), name = ed.name, before = ed.data;
   for (const part of d.parts) if (part.shape === "mesh" && part.mesh === name) refit(part, fitData(before, !!part.flip), fitData(md, !!part.flip));
-  if (name.startsWith("@")) return saveData(d, `${what} (shared mesh)`, { id: name.slice(1), mesh: { id: before.id, emoji: before.emoji, label: before.label, ...shapeOnly(md) } });
+  if (name.startsWith("@")) return saveData(d, `${what} (shared mesh)`, { id: name.slice(1), mesh: { id: before.id, ...(badgeOf(before) ? { badge: badgeOf(before) } : {}), label: before.label, ...shapeOnly(md) } });
   d.meshes[name] = shapeOnly(md);
   saveData(d, what);
 }
@@ -1046,7 +1044,7 @@ function boxEnd(e) {
   partPanel();
 }
 
-// 🖌 sculpting: pull, push, smooth, grab (the brush is a ball of S.radius, in the mesh's own metres)
+// :paintbrush: sculpting: pull, push, smooth, grab (the brush is a ball of S.radius, in the mesh's own metres)
 let stroke = null;
 const fall = (t) => (1 - t * t) ** 2;
 function strokeStart(e) {
@@ -1224,20 +1222,20 @@ function editPanel(d, part) {
   const range = (f, label, min, max, step, val) => `<div class="prm"><label>${label}</label><input type="range" data-ef="${f}" min="${min}" max="${max}" step="${step}" value="${val}"><output>${val}</output></div>`;
   const check = (f, label, on, title = "") => `<label class="check" title="${esc(title)}"><input type="checkbox" data-ef="${f}" ${on ? "checked" : ""}> ${label}</label>`;
   const btn = (op, label, title, on = true) => `<button class="btn" data-eop="${op}" title="${esc(title)}" ${on ? "" : "disabled"}>${label}</button>`;
-  const head = `<p class="hint"><b>✏️ Editing the shape</b> of part ${S.sel + 1}: ${KINDS[md.kind]} mesh ${shared ? `<b>${esc(md.label || ed.name)}</b> (shared: every asset with it changes)` : `<code>${esc(ed.name)}</code>`}${n > 1 ? ` · ${n} parts here are it` : ""}.</p>`;
+  const head = `<p class="hint"><b>:pencil: Editing the shape</b> of part ${S.sel + 1}: ${KINDS[md.kind]} mesh ${shared ? `<b>${esc(md.label || ed.name)}</b> (shared: every asset with it changes)` : `<code>${esc(ed.name)}</code>`}${n > 1 ? ` · ${n} parts here are it` : ""}.</p>`;
   const looks = `${check("flat", "Faceted (no smoothing)", md.flat, "Every face flat, like cut gems: a low-poly look")}${check("double", "Both sides show", md.double, "For open shapes (a vase's inside, a leaf)")}`;
   let body;
   if (md.kind !== "poly") {
     body = `<p class="hint">Draw its outline in the panel on the right: drag a point; click the line to add one; double-click a point: a corner (with Smooth curve); right-click: delete it. <kbd>Shift</kbd>: no snapping.</p>
       ${md.kind === "lathe" ? range("sides", "Sides", 3, 48, 1, md.sides || 24) : range("depth", "Thickness (m)", 0.002, 0.3, 0.001, md.depth ?? 0.04) + range("bevel", "Round edge (m)", 0, 0.03, 0.001, md.bevel || 0)}
       ${check("curve", "Smooth curve through the points", md.curve)}${looks}
-      <div class="row">${btn("bake", "🔨 Bake into points and faces", "To sculpt it or model it further. Its outline can't be edited afterwards (Ctrl Z can).")}${btn("done", "✓ Done <kbd>Tab</kbd>", "")}</div>`;
+      <div class="row">${btn("bake", ":hammer: Bake into points and faces", "To sculpt it or model it further. Its outline can't be edited afterwards (Ctrl Z can).")}${btn("done", ":check: Done <kbd>Tab</kbd>", "")}</div>`;
   } else {
-    const modes = [["point", "• Points", 1], ["edge", "─ Edges", 2], ["face", "▢ Faces", 3], ["sculpt", "🖌 Sculpt", 4]];
+    const modes = [["point", ":dot: Points", 1], ["edge", "─ Edges", 2], ["face", ":square: Faces", 3], ["sculpt", ":paintbrush: Sculpt", 4]];
     const sel = esel.size ? `${esel.size} ${{ point: "point", edge: "edge", face: "face" }[S.emode]}${esel.size > 1 ? "s" : ""} selected` : "nothing selected";
     body = `<div class="seg">${modes.map(([m, t, k]) => `<button data-emode="${m}" class="${S.emode === m ? "on" : ""}" title="key ${k}">${t}</button>`).join("")}</div>
       ${S.emode === "sculpt"
-        ? `<div class="seg">${[["pull", "⬆ Pull"], ["push", "⬇ Push"], ["smooth", "〰 Smooth"], ["grab", "✋ Grab"]].map(([b, t]) => `<button data-brush="${b}" class="${S.brush === b ? "on" : ""}">${t}</button>`).join("")}</div>
+        ? `<div class="seg">${[["pull", ":arrow-up: Pull"], ["push", ":arrow-down: Push"], ["smooth", ":audio-waveform: Smooth"], ["grab", ":hand-grab: Grab"]].map(([b, t]) => `<button data-brush="${b}" class="${S.brush === b ? "on" : ""}">${t}</button>`).join("")}</div>
           ${range("radius", "Brush size (m)", 0.005, 0.3, 0.005, S.radius)}${range("strength", "Strength", 0.05, 1, 0.05, S.strength)}
           <p class="hint">Drag on the mesh to sculpt (off the mesh: turn the view). Few points? <b>Subdivide</b> or <b>Smooth all</b> first: the brush moves points.</p>`
         : `<p class="hint">${ed.P.v.length} points, ${ed.P.f.length} faces · ${sel}. Click to select (<kbd>Shift</kbd>: more, <kbd>Ctrl</kbd>-drag: a box); then drag the arrows: <kbd>W</kbd> move, <kbd>R</kbd> turn, <kbd>S</kbd> size. <kbd>F</kbd>: look at it.</p>`}
@@ -1245,14 +1243,14 @@ function editPanel(d, part) {
         ${btn("extrude", "⇡ Extrude <kbd>E</kbd>", "Pull the selected faces out (new sides round them)", S.emode === "face" && esel.size)}
         ${btn("inset", "⧈ Inset <kbd>I</kbd>", "A smaller face inside each selected one", S.emode === "face" && esel.size)}
         ${btn("merge", "⊕ Merge <kbd>M</kbd>", "The selected points become one", S.emode !== "face" && S.emode !== "sculpt" && esel.size)}
-        ${btn("delete", "🗑 Delete <kbd>X</kbd>", "The selected faces (points, edges: the faces they're in)", S.emode !== "sculpt" && esel.size)}
-        ${btn("subdivide", "✂ Subdivide", "Cut the selected faces (or all) into four")}
-        ${btn("smooth", "🫧 Smooth all", "Subdivide and round it all off (a cube becomes a pebble)")}
-        ${btn("flip", "⇄ Flip", "Turn the selected faces (or all) inside out: for faces you only see from behind")}
-        ${btn("all", "☐ All <kbd>A</kbd>", "Select all / nothing", S.emode !== "sculpt")}
+        ${btn("delete", ":trash: Delete <kbd>X</kbd>", "The selected faces (points, edges: the faces they're in)", S.emode !== "sculpt" && esel.size)}
+        ${btn("subdivide", ":scissors: Subdivide", "Cut the selected faces (or all) into four")}
+        ${btn("smooth", ":egg: Smooth all", "Subdivide and round it all off (a cube becomes a pebble)")}
+        ${btn("flip", ":arrow-right-left: Flip", "Turn the selected faces (or all) inside out: for faces you only see from behind")}
+        ${btn("all", ":square-dashed: All <kbd>A</kbd>", "Select all / nothing", S.emode !== "sculpt")}
       </div>
-      ${check("sym", "⇋ Symmetry: left = right", S.sym, "What you do on one side happens mirrored on the other (x = 0 is the middle)")}${check("xray", "👁 X-ray (see and select through it)", S.xray)}${looks}
-      <div class="row">${btn("done", "✓ Done <kbd>Tab</kbd>", "")}</div>`;
+      ${check("sym", ":move-horizontal: Symmetry: left = right", S.sym, "What you do on one side happens mirrored on the other (x = 0 is the middle)")}${check("xray", ":eye: X-ray (see and select through it)", S.xray)}${looks}
+      <div class="row">${btn("done", ":check: Done <kbd>Tab</kbd>", "")}</div>`;
   }
   $("#partBox").innerHTML = `<div class="card editing">${head}${body}</div>`;
 }
@@ -1261,7 +1259,7 @@ function editPanel(d, part) {
 let outline = null, outlineKind = null;
 function showOutline(md) {
   $("#shapeEd").hidden = false;
-  $("#shapeEdTitle").textContent = md.kind === "lathe" ? "🏺 Its outline: spun round the dashed line" : "💗 Its outline, seen from the front";
+  $("#shapeEdTitle").textContent = md.kind === "lathe" ? ":spline: Its outline: spun round the dashed line" : ":heart: Its outline, seen from the front";
   if (!outline || outlineKind !== md.kind) {
     const old = $("#shapeEd canvas"), c = old.cloneNode();
     old.replaceWith(c);

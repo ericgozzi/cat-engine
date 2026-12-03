@@ -1,6 +1,6 @@
 // The editor's 3D view: the scene as the engine builds it (loadScene), a camera that goes like Blender's (middle-drag
 // to turn round, Shift + middle-drag or right-drag to pan, wheel to zoom; Alt + left-drag stands in for the middle
-// button; the numpad's 1 3 7 look from the front, the side, the top (Ctrl: the other side), 5 flat ↔ in perspective,
+// button; the numpad's 1 3 7 look from the front, the side, the top (Ctrl: the other side), 5 flat :arrow-left-right: in perspective,
 // 2 4 6 8 turn it, . frames what's picked, Home all of it; or click the axes in the corner, drag them to turn), a grid,
 // and on top: the walking network, the spots and the places. Click something to pick it: a placed thing, one of the
 // scene's own parts, a local, a spot or a place; Shift-click or drag a box for more (Ctrl + a box: fewer). Picked: G
@@ -12,7 +12,7 @@
 // its sun and its lights, drawn and picked like things (each moves with the gizmo or G; a camera and a spot light have
 // a second handle: where they look). The scene's sun and sky light the view; Numpad 0 looks through the camera that's
 // live (the main one, or the cuts', at the playhead, as keyed), or through one of them.
-// The scene stands still while you edit; ▶ Play runs it (locals, what moves on its own).
+// The scene stands still while you edit; :play: Play runs it (locals, what moves on its own).
 // A route picked: its steps joined in order, a dot each (a stay: a ring, with the way they face); drag the picked one.
 // Walls mode: the plan instead (walls stand up, a wall or a room's floor can be picked, a wall's ends dragged; the
 // drawing tools: a wall click by click, a room corner to corner; snaps to 5 cm and to the walls' ends).
@@ -25,15 +25,24 @@
 // and which lights are off.
 import { groundOf } from "@engine/scene/outdoor.js";
 import { roofOutline } from "@engine/scene/roofs.js";
-import { roomPoints, polygonArea, polygonMiddle } from "@engine/scene/data.js";
+import { roomPoints, polygonArea, polygonMiddle, insidePolygon, levelY, levelsOf, floorOutlines } from "@engine/scene/data.js";
 import * as THREE from "three";
 import { cameraShape } from "./cameramark.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { loadScene, buildGround, groundHeight, placer, defaultLook, TIMELINE_PROPS, restOf, animationLength, walkRoute, createLighting, lightingOf, CAMERA_FOV, camerasOf, cameraPose, cameraAt } from "@engine/index.js";
+import { loadScene, buildGround, groundHeight, placer, defaultLook, TIMELINE_PROPS, restOf, animationLength, walkRoute, createLighting, reusePool, setLight, shadowedLights, lampsOf as lookLamps, lightingOf, CAMERA_FOV, camerasOf, mainCamera, filtersAt, cameraPose, cameraAt, applyCamera, releaseCamera, lightType } from "@engine/index.js";
+import { RectAreaLightHelper } from "three/addons/helpers/RectAreaLightHelper.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { createMeshView } from "./meshview.js";
+import { iconSvg } from "./icons.js";
+import { createRenderer } from "@engine/core/renderer.js";
+import { createEnvironment } from "@engine/scene/environment.js";
+import { lookValue } from "@engine/scene/look.js";
+import { createPost } from "@engine/core/post.js";
+import { FILTER_PROPS } from "@engine/scene/filters.js";
+import { ownedKind } from "@engine/core/plugins.js";
+import { toolEntry, slotEntries, viewEntryFor } from "./plugins.js";
 
-const ARCH_KINDS = ["column", "beam", "terrace", "pool", "bed"];   // (🏗 engine/scene/outdoor.js)
+const ARCH_KINDS = ["column", "beam", "terrace", "pool", "bed"];   // (:construction: engine/scene/outdoor.js)
 const NAVY = "#24459A", GREEN = "#2E7D4F", YELLOW = "#F0BE1E", RED = "#D33A2C", BLUE = "#3D7DCA";
 // the routes, in paths mode: the cast's first one, the second, alone; the locals'
 const ROUTE_COLORS = { steps: RED, steps2: BLUE, solo: "#B0407A", local: GREEN };
@@ -44,7 +53,7 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
 /**
  * createViewport(el, { onPick(sel | null), onMoved(sel, change), onPlace({ x, y, z }), onDraw([x, z]) }) →
  * { show(json, { keepCamera, doc, pose }), select(sel), setShow({ paths, spots, places, grid }), setPlacing(on | "floor"), setPlaying(on),
- *   setMode("things" | "walls" | "paths"), setTool(null | "wall" | "room" | "node" | "link", draft), frame(), dispose() }
+ *   setMode("things" | "walls" | "paths"), setTool(null | "wall" | "room" | a plugin's…, draft), redraw(), frame(), dispose() }
  * sel: { kind: "item", i } | { kind: "part", i } | { kind: "local", i } | { kind: "place" | "spot" | "group", name }
  * change (when a drag ends): item / local: { x, y, z, turn } · part: { at, rot, size } · group: { at, rot, scale } (in the
  *   group it's in) · place / spot: { x, y, z, turn } (scene numbers)
@@ -60,12 +69,7 @@ const degrees = (o) => [o.rotation.x, o.rotation.y, o.rotation.z].map((v) => Mat
  * clicked on a wall, so far along it (m from a).
  */
 export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPick, onMeshMoved, onBox, onBatch, onModal, onMenu, onOpening, onSculpt }) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.localClippingEnabled = true;   // (the walls' cuts)
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  const renderer = createRenderer({ alpha: true, quality: "high" });   // (engine/core/renderer.js: WebGPU, or WebGL)
   el.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
@@ -85,13 +89,24 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   renderer.domElement.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });   // (not the browser's scrolling)
 
   const lighting = createLighting(scene);   // (the scene's sun and sky: set when it's shown)
-  const grid = new THREE.GridHelper(40, 40, "#C9BBA3", "#E3D9C6");
+  // the scene's look (engine/scene/look.js): its HDRI lights it always; its sky, fog and night's things only in Look (setShow)
+  const env = createEnvironment(scene, { renderer });
+  const post = createPost(renderer, scene);   // (a camera's filters: in the Look view only, engine/core/post.js)
+  env.show({ sky: false, fog: false, night: false });
+  // (its colours: the theme's, --grid and --grid-2; again when the theme changes)
+  const themed = (k, d) => getComputedStyle(document.documentElement).getPropertyValue(k).trim() || d;
+  const gridGeometry = () => new THREE.GridHelper(40, 40, themed("--grid", "#C9BBA3"), themed("--grid-2", "#E3D9C6")).geometry;
+  const grid = new THREE.GridHelper(40, 40);
+  grid.geometry.dispose();
+  grid.geometry = gridGeometry();
+  const themeWatch = new MutationObserver(() => { grid.geometry.dispose(); grid.geometry = gridGeometry(); });
+  themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   grid.position.y = -0.005;
   grid.userData.overlay = true;
   scene.add(grid);
-  // 🏢 the floor being worked on (setFloor): its height, where what's above it is cut away, its id and the ground floor's
-  const planSnap = { grid: 0.05, angle: 15 };   // (🧲 drawing the plan: setPlanSnap)
-  let wallsShown = "cutaway";   // (🧱 the walls: setWalls)
+  // :building: the floor being worked on (setFloor): its height, where what's above it is cut away, its id and the ground floor's
+  const planSnap = { grid: 0.05, angle: 15 };   // (:magnet: drawing the plan: setPlanSnap)
+  let wallsShown = "cutaway";   // (:brick-wall: the walls: setWalls)
   const floor = { y: 0, cut: null, level: null, ground: null, levels: [] }, cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
 
   const world = new THREE.Group();      // the scene being edited (loadScene's root) and the overlays
@@ -101,6 +116,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   world.add(overlay);
   let current = null, sel = null, placing = false, playing = false, show = { paths: true, spots: true, places: false, grid: true };
   let mode = "things", tool = null, draft = null, isAsset = false;
+  let followCam = false;   // (looking through a camera: its name, or true for the live one: lookThrough)
+  let camAspect = null;    // (the screen it's seen on: its width / height; null: the view's: camshapes.js)
   const marks = new THREE.Group();      // walls mode: the picked wall's ends, an opening, what's being drawn
   marks.userData.overlay = true;
   world.add(marks);
@@ -140,12 +157,11 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (s.end || s.opening !== undefined) return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
       return onMoved(s, { dx: r3(o.position.x - w.a[0]), dz: r3(o.position.z - w.a[1]) });
     }
-    if (s.kind === "road" && s.k !== undefined) return onMoved(s, { x: r3(o.position.x), y: r3(o.position.y - 0.08), z: r3(o.position.z) });   // (its dot: 8 cm over it)
-    if (s.kind === "fence" && s.k !== undefined) return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
+    if (ownedKind(s.kind)?.points && s.k !== undefined) return onMoved(s, ownedKind(s.kind).lift ? { x: r3(o.position.x), y: r3(o.position.y - 0.08), z: r3(o.position.z) } : { x: r3(o.position.x), z: r3(o.position.z) });   // (a plugin's thing's point; lift: its height too, its dot 8 cm over it)
     if (ARCH_KINDS.includes(s.kind)) return onMoved(s, s.k !== undefined ? { k: s.k, x: r3(o.position.x), z: r3(o.position.z) } : { dx: r3(o.position.x), dz: r3(o.position.z) });
-    if (s.kind === "fence") return onMoved(s, { dx: r3(o.position.x), dz: r3(o.position.z) });
+    if (ownedKind(s.kind)?.points) return onMoved(s, { dx: r3(o.position.x), dz: r3(o.position.z) });   // (all of it)
+    if (ownedKind(s.kind)?.at) return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z), turn: r3(yaw(o)) });   // (a plugin's placed thing: where, which way)
     if (s.kind === "room" || s.kind === "slab") return onMoved(s, { x: r3(o.position.x), z: r3(o.position.z) });
-    if (s.kind === "road") return onMoved(s, { dx: r3(o.position.x), dz: r3(o.position.z) });   // (its group: at 0, 0 till it's moved)
     if (s.kind === "group") return onMoved(s, { at: o.position.toArray().map(r3), rot: degrees(o), scale: o.scale.toArray().map(r3) });
     if (s.kind === "part") {
       const b = bases.get(o);
@@ -159,7 +175,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     (onBatch || ((_, fn) => fn()))(`moved ${list.length} things`, () => list.forEach(([s, o]) => commitOne(s, o)));
   }
 
-  // ✏️ a mesh part's shape being edited (meshview.js): meshCfg = { part, emode, sel, sym, xray } or null
+  // :pencil: a mesh part's shape being edited (meshview.js): meshCfg = { part, emode, sel, sym, xray } or null
   let meshCfg = null;
   const meshView = createMeshView({ scene, cam: () => camera, renderer, controls, mover, onPick: (ids, add, box) => onMeshPick?.(ids, add, box), onMoved: (pts, what) => onMeshMoved?.(pts, what) });
 
@@ -169,23 +185,37 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
    * its own (as a scene of its parts) with the cat beside it, to see how big it is, playing anim (one of its
    * animations; null: still); "character": someone, on their own, in a pose (pose: { act, pose, walk }).
    */
-  function showScene(json, { keepCamera = false, doc = "scene", pose = null, anim = null, ref = null } = {}) {
+  function showScene(json, { keepCamera = false, doc = "scene", asScene = null, anim = null, ref = null } = {}) {
     mover.detach();
-    if (current) { unshowFloors(); ghost(false); current.dispose(); }   // (its own materials back first: dispose frees those)
-    current = null;
+    // (its own materials back first: dispose frees those; whatever fails there, the old one is let go, so the view
+    // never stays stuck on it: a material's preview kept showing after a scene was opened)
+    // (the new one takes the old one's lights, and the old one is let go once the new one has been drawn: the GPU's
+    // shaders are made for the lights and kept while something uses them, so the same scene again is drawn at once)
+    let reuse = null;
+    if (current) {
+      const old = current;
+      try { unshowFloors(); ghost(false); } catch (e) { console.warn("viewport: putting back the old one's materials", e); }
+      current = null;
+      old.root?.parent?.remove(old.root);
+      if (doc === "scene" && !isAsset) reuse = reusePool(old.root);
+      const let_go = () => { try { old.dispose(); } catch (e) { console.warn("viewport: disposing the old one", e); } };
+      requestAnimationFrame(() => requestAnimationFrame(let_go));
+    }
     isAsset = doc !== "scene";
     if (doc === "asset") json = assetScene(json, anim, ref || {});
-    if (doc === "character") json = characterScene(json, pose || {});
+    if (asScene) json = asScene(json);   // (a plugin's kind of file, shown here: the scene it makes of it)
     if (doc === "material") json = materialScene(json);
     try {
       const interior = !!(json.rooms || json.walls);
-      current = loadScene(json, { lights: interior ? "on" : "night" });
+      current = loadScene(json, { lights: interior ? "on" : "night", reuse });
       current.showWalls?.(wallsShown);
       current.json = json;
       current.interior = interior;
       world.add(current.root);
       current.tick(0, 0, {});            // (everyone in their first pose)
     } finally {
+      env.set(!current || (isAsset && doc !== "material") ? null : current.json);   // (a material's preview: its HDRI)
+      if (current) env.setArea(current.root);
       applyHidden();
       applyLit();   // (the sun and the sky as the file has them, then the preview: night, what's off)
       drawStage();
@@ -199,6 +229,71 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (!keepCamera) frame(undefined, true);
       select(sel);
     }
+  }
+  // ── an edit, in place when it can be: the sun, the sky, the look, the cameras, a light, a thing moved or turned ──
+  // (nothing built again, nothing new for the GPU: the same objects set as the file says now, in a frame; anything
+  // else: showScene, the scene built again)
+  const SAME = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const NOT_3D = new Set(["label", "about", "badge", "emoji"]);   // (what the view doesn't show)
+  // the lights as they were and are: the same ones (kind, shadow, name), only their numbers and colours changed
+  function lightsInPlace(was = [], now = [], keyed) {
+    if (was.length !== now.length || !current.stageLights || current.stageLights.length !== now.length) return false;
+    if (!SAME([...shadowedLights(was)], [...shadowedLights(now)])) return false;   // (who casts shadows: other shaders)
+    return now.every((l, i) => {
+      const w = was[i];
+      if ((l.type || "point") !== (w.type || "point") || l.name !== w.name || !!l.shadow !== !!w.shadow || !Array.isArray(l.at)) return false;
+      return SAME(l, w) || !keyed.has(l.name);   // (one the timeline moves: its keys start from it, built again)
+    });
+  }
+  // the things placed as they were and are: the same ones, only moved along the floor or turned
+  const MOVES = ["x", "z", "turn"];
+  function layoutInPlace(was = [], now = [], keyed) {
+    if (was.length !== now.length) return null;
+    const moved = [];
+    for (let i = 0; i < now.length; i++) {
+      const a = was[i], b = now[i];
+      if (SAME(a, b)) continue;
+      const rest = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => !MOVES.includes(k)));
+      if (!SAME(rest(a), rest(b)) || keyed.has(b.name)) return null;
+      const g = current.root.children.find((c) => c.userData.item === i);
+      if (!g) return null;
+      // (an island's lamps are the scene's, where the thing was: built again)
+      if (current.root.children.some((c) => c.isLight && c.userData.lampOf === i)) return null;
+      moved.push({ g, item: b });
+    }
+    return moved;
+  }
+  /** json (the scene's file after an edit) shown by changing what's there: true; false: it can't be (show it). */
+  function editScene(json, { doc = "scene" } = {}) {
+    if (!current || isAsset || doc !== "scene" || !current.json) return false;
+    const was = current.json;
+    const changed = [...new Set([...Object.keys(was), ...Object.keys(json)])].filter((k) => !SAME(was[k], json[k]));
+    if (!changed.length) return true;
+    const keyed = new Set((json.timeline?.tracks || []).map((tr) => tr.target));
+    let moved = [];
+    for (const k of changed) {
+      if (NOT_3D.has(k) || k === "lighting" || k === "cameras") continue;
+      if (k === "look" && SAME(lookLamps(was), lookLamps(json))) continue;   // (the lamps' power: each lamp's, built)
+      if (k === "lights" && lightsInPlace(was.lights, json.lights, keyed)) continue;
+      if (k === "layout" && (moved = layoutInPlace(was.layout, json.layout, keyed))) continue;
+      return false;
+    }
+    if (changed.includes("lights")) {
+      const lamps = lookLamps(json);
+      json.lights.forEach((l, i) => { if (!SAME(l, was.lights[i])) setLight(current.stageLights[i], l, lamps); });
+    }
+    for (const { g, item } of moved) { g.position.x = item.x || 0; g.position.z = item.z || 0; g.rotation.y = item.turn || 0; g.updateMatrix(); }
+    current.json = json;
+    if (moved.length) { current.restate?.(json); env.setArea(current.root); }
+    if (changed.some((k) => k === "look" || k === "lighting")) env.set(json);
+    applyLit();
+    drawStage();
+    drawHelpers();
+    if (followCam) lookThrough(t);
+    drawLabels();
+    drawOverlay();
+    select(sel);
+    return true;
   }
   // an asset as a scene: its parts (their colour settings at their defaults), and the cat to its left (inside: in
   // its middle, facing its front: on the seat, in the bed), in a pose ({ act, pose, walk }); one of its animations
@@ -214,27 +309,44 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       locals: [cat] };
   }
   // a character as a scene: them, in the middle (walking: a little loop), on a round of floor
-  function characterScene(c, { act = "idle", pose = "stand", walk = false, props = null }) {
-    const local = { look: c.look || {}, at: [0, 0], turn: 0.35, act, pose, ...(props ? { props } : {}) };
-    if (walk) local.steps = [{ go: [0.6, 0] }, { go: [0.6, 0.6] }, { go: [0, 0.6] }, { go: [0, 0] }];
-    return { format: 1, id: c.id, ground: { shape: "disc", color: "#E9DFC9", size: [2.4, 2.4] }, locals: [local] };
-  }
   // a material as a scene: shapes made of it (round, flat, upright: how its pattern lies), on a round of floor
+  // a material on a wall, a ball, a cube, a pot, a board, a heap of cloth and a cat, under an HDRI's light (previewLight)
+  let previewLight = "studio";
   function materialScene(m) {
     const of = (p) => ({ ...p, material: `@${m.id}` });
-    return { format: 1, id: m.id, materials: { [m.id]: m }, ground: { shape: "disc", color: "#E9DFC9" }, parts: [
-      of({ shape: "box", size: [2.6, 1.5, 0.08], at: [0, 0.75, -1.2] }),
-      of({ shape: "ball", size: [0.9, 0.9, 0.9], at: [-0.8, 0.45, -0.1] }),
-      of({ shape: "box", size: [0.7, 0.7, 0.7], at: [0.35, 0.35, -0.35], round: 0.05 }),
-      of({ shape: "cylinder", size: [0.45, 0.75, 0.45], at: [1.15, 0.375, 0.35], top: 0.8 }),
-      of({ shape: "box", size: [1.4, 0.05, 0.6], at: [-0.1, 0.025, 0.95], round: 0.01 }),
-    ] };
+    return { format: 1, id: m.id, materials: { [m.id]: m }, ground: { shape: "disc", color: "#E9DFC9" },
+      look: { environment: { hdri: previewLight, power: 0.8 }, shadows: { soft: 0.4 } },
+      meshes: { cloth: CLOTH },
+      parts: [
+        of({ shape: "box", size: [2.6, 1.5, 0.08], at: [0, 0.75, -1.2] }),
+        of({ shape: "ball", size: [0.9, 0.9, 0.9], at: [-0.8, 0.45, -0.1] }),
+        of({ shape: "box", size: [0.7, 0.7, 0.7], at: [0.35, 0.35, -0.35], round: 0.05 }),
+        of({ shape: "cylinder", size: [0.45, 0.75, 0.45], at: [1.15, 0.375, 0.35], top: 0.8 }),
+        of({ shape: "box", size: [1.4, 0.05, 0.6], at: [-0.1, 0.025, 0.95], round: 0.01 }),
+        of({ shape: "mesh", mesh: "cloth", size: [0.8, 0.16, 0.7], at: [0.85, 0.08, 1.05] }),
+        // a little cat, sitting
+        of({ shape: "ball", size: [0.34, 0.36, 0.42], at: [-1.3, 0.18, 0.75] }),
+        of({ shape: "ball", size: [0.26, 0.24, 0.24], at: [-1.3, 0.44, 0.88] }),
+        of({ shape: "cylinder", size: [0.08, 0.1, 0.08], at: [-1.37, 0.58, 0.88], top: 0 }),
+        of({ shape: "cylinder", size: [0.08, 0.1, 0.08], at: [-1.23, 0.58, 0.88], top: 0 }),
+        of({ shape: "cylinder", size: [0.05, 0.36, 0.05], at: [-1.12, 0.12, 0.55], rot: [70, 30, 0] }),
+      ] };
   }
+  // a heap of cloth: a square, rumpled, its corners down (a poly mesh, both sides showing)
+  const CLOTH = (() => {
+    const N = 10, verts = [], faces = [];
+    for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
+      const x = i / N - 0.5, z = j / N - 0.5, r = Math.hypot(x, z);
+      verts.push(x, Math.max(0, 0.5 - r * 1.1) * (0.8 + 0.35 * Math.sin(i * 1.7) * Math.cos(j * 1.3)) + 0.02 * Math.sin(i * 2.9 + j), z);
+    }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * (N + 1) + i; faces.push([a, a + N + 1, a + N + 2, a + 1]); }
+    return { kind: "poly", verts, faces, double: true };
+  })();
   // paths mode: what stands on the floor is ghosted (see-through, its own materials kept to put back); the floors and
   // the ground stay as they are, to see where one walks
   const ghosts = new Map();   // a material → its see-through copy
   // (paths mode: all but the floors faded; walls mode: the furniture, not the plan: walls, floors, roofs, stairs)
-  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "stairs", "slab", "road", "fence", "arch"].some((k) => x.userData[k] !== undefined)) return true; return false; };
+  const isPlan = (o) => { for (let x = o; x && x !== current.root; x = x.parent) if (["wall", "room", "roof", "slab", "arch"].some((k) => x.userData[k] !== undefined) || ownedKind(x.userData.owned?.kind)?.plan) return true; return false; };
   function ghost(on = mode === "paths" || mode === "walls") {
     if (!current) return;
     const b = new THREE.Box3();
@@ -276,8 +388,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     controls.update();
   }
 
-  // ── the camera: in perspective ↔ flat, the views along the axes (the numpad), turning by steps ──
+  // ── the camera: in perspective :arrow-left-right: flat, the views along the axes (the numpad), turning by steps ──
   const HALF = THREE.MathUtils.degToRad(persp.fov / 2);
+  // (the lens as it is now: a camera looked through can be long, an iso one very long; helpers sized by it stay the same on the screen)
+  const lensHalf = () => THREE.MathUtils.degToRad(persp.fov / 2);
   const eyeDir = () => { const v = camera.position.clone().sub(controls.target); return v.lengthSq() > 1e-12 ? v.normalize() : new THREE.Vector3(0.62, 0.72, 0.62).normalize(); };
   /** How far the eye is (flat: as far as the perspective one would be to see as much). */
   const eyeDist = () => (camera === ortho ? ortho.top / ortho.zoom / Math.tan(HALF) : camera.position.distanceTo(controls.target));
@@ -360,7 +474,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     const cs = camerasOf(j), cam = typeof i === "string" ? cs.find((c) => c.name === i) : cs[i];
     return cam ? cameraPose(j, cam, t) : null;
   }
-  // a camera: the same one as in 🌍 World (cameramark.js), pointing along +z
+  // a camera: the same one as in :earth: World (cameramark.js), pointing along +z
   function cameraMark(fov, i, color, projection) {
     const g = cameraShape({ fov, projection, color, size: mode === "cameras" ? 1.7 : 0.7 });
     for (const m of g.userData.solids) m.userData.pick = { kind: "camera", i };
@@ -395,7 +509,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       ring.renderOrder = 12;
       g.add(ring);
       const m = { g, ring, look: null, line: null };
-      if (l.type === "spot") {
+      if (lightType(l).aims) {
         m.look = mark(new THREE.SphereGeometry(0.05, 10, 8), "#3A3226", { kind: "light", i, look: true });
         m.line = lineOf([new THREE.Vector3(), new THREE.Vector3(0, 0, 1)], "#3A3226", true);
         stage.add(m.look, m.line);
@@ -419,7 +533,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       m.line.geometry.setFromPoints([vA.set(...cam.at), vB.set(...cam.look)]);
       m.line.computeLineDistances();
     }
-    // (📷 cameras mode: only the cameras)
+    // (:camera: cameras mode: only the cameras)
     const others = mode !== "cameras";
     if (marks3.sun) marks3.sun.visible = marks3.sunLine.visible = others;
     for (const m of marks3.lights) { m.g.visible = others; if (m.look) m.look.visible = m.line.visible = others; }
@@ -444,7 +558,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     return l && (s.look ? l.look : l.at);
   }
 
-  // ── 💡 the lights: a preview (night, which are off; never saved) and three.js's helpers ──
+  // ── :lightbulb: the lights: a preview (night, which are off; never saved) and three.js's helpers ──
   let lit = { night: 0, off: [] };
   const litOff = (key) => lit.off.includes(key);
   const MOON = { sun: new THREE.Color("#9DB4FF"), sky: new THREE.Color("#3A4A80"), ground: new THREE.Color("#22222E"), bg: new THREE.Color("#1B2340"), day: new THREE.Color("#D9E2EC") };
@@ -452,7 +566,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   function lampsOf() {
     const out = [];
     current?.root.traverse((o) => {
-      if (!o.isLight) return;
+      if (!o.isLight && !o.userData.probe) return;
       const u = o.userData, key = u.light !== undefined ? `light:${u.light}` : u.lampOf !== undefined ? `item:${u.lampOf}` : typeof u.part === "number" ? `part:${u.part}` : null;
       if (key) out.push({ key, o });
     });
@@ -460,12 +574,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   }
   // the sun and the sky as the file has them, towards a moonlit night (night), the lamps on with it; what's off, off
   function applyLit() {
-    lighting.set(isAsset || !current ? null : current.json);
     const n = isAsset ? 0 : lit.night;
-    lighting.sun.color.lerp(MOON.sun, n); lighting.sun.intensity *= 1 - 0.8 * n;
-    lighting.sky.color.lerp(MOON.sky, n); lighting.sky.groundColor.lerp(MOON.ground, n); lighting.sky.intensity *= 1 - 0.45 * n;
+    lighting.set(isAsset || !current ? null : current.json, n);   // (towards a moonlit night: engine/scene/lighting.js)
     lighting.sun.visible = !litOff("sun"); lighting.sky.visible = !litOff("sky");
-    scene.background = n > 0 ? MOON.day.clone().lerp(MOON.bg, n) : null;
+    if (!env.drawsBackground) scene.background = n > 0 ? MOON.day.clone().lerp(MOON.bg, n) : null;   // (a look with a sky: its own)
     grid.material.transparent = true; grid.material.opacity = 1 - 0.8 * n;   // (not glaring in the dark)
     if (!current) return;
     // (an island's lamps and glows go with the evening; an interior's lamps are on, its own light parts with the night)
@@ -502,10 +614,26 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     }
     for (const { key, o } of lampsOf()) {
       const [kind, i] = key.split(":");
-      if (kind === "light") add(o.isSpotLight ? new THREE.SpotLightHelper(o) : new THREE.PointLightHelper(o, 0.25), key);
+      if (kind === "light") add(o.isSpotLight ? new THREE.SpotLightHelper(o) : o.isRectAreaLight ? areaHelper(o) : o.userData.probe ? probeHelper(o) : new THREE.PointLightHelper(o, 0.25), key);
       else if (mode === "lights") add(new THREE.PointLightHelper(o, 0.12), key, kind === "item" ? { kind: "item", i: Number(i) } : { kind: "part", i: Number(i) });
     }
     updateHelpers();
+  }
+  // an area light: three's helper (its panel, its face lit), with an update() as the others have
+  function areaHelper(o) {
+    const h = new RectAreaLightHelper(o);
+    h.update = () => {};   // (it follows its light by itself)
+    return h;
+  }
+  // a probe: the box of the room it lights, dashed
+  function probeHelper(o) {
+    const [w, hh, d] = o.userData.probe.size;
+    const h = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w, hh, d)), new THREE.LineDashedMaterial({ color: "#C99A10", dashSize: 0.15, gapSize: 0.1 }));
+    h.computeLineDistances();
+    h.update = () => { o.getWorldPosition(h.position); h.material.color.set(h.color || "#C99A10"); };
+    h.dispose = () => { h.geometry.dispose(); h.material.dispose(); };
+    h.update();
+    return h;
   }
   // every frame: where they are, their colour (grey: off), how far the picked point light reaches
   function updateHelpers() {
@@ -515,7 +643,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       x.h.update();
     }
     const l = helpers.visible && sel?.kind === "light" ? current?.stageLights?.[sel.i] : null;
-    reach.visible = !!l && !l.isSpotLight && l.distance > 0;
+    reach.visible = !!l && !!l.isPointLight && l.distance > 0;
     if (reach.visible) { l.getWorldPosition(reach.position); reach.scale.setScalar(l.distance); reach.material.color.set(litOff(`light:${sel.i}`) ? GREY : l.color); }
   }
 
@@ -535,10 +663,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     labels.push({ d, at });
   }
   const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
-  // 🏢 on the floor being worked on? (no level: the ground floor), and the height of what's on a floor
+  // :building: on the floor being worked on? (no level: the ground floor), and the height of what's on a floor
   const onThisFloor = (x) => (x?.level ?? floor.ground) === (floor.level ?? floor.ground);
   const yOf = (x) => (x?.level == null ? 0 : (current?.json.levels || []).find((l) => l.id === x.level)?.y ?? 0);
-  // 📏 the measurements kept on the plan: a line with a tick at each end, its length in its middle (this floor's)
+  // :ruler: the measurements kept on the plan: a line with a tick at each end, its length in its middle (this floor's)
   const dimLines = new THREE.Group();
   dimLines.userData.overlay = true;
   world.add(dimLines);
@@ -552,14 +680,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: "#3A3F4A", depthTest: false }));
       line.renderOrder = 7;
       dimLines.add(line);
-      label(`📏 ${l.toFixed(2)} m`, new THREE.Vector3((ax + bx) / 2, y, (az + bz) / 2));
+      label(`${iconSvg("ruler", 11)} ${l.toFixed(2)} m`, new THREE.Vector3((ax + bx) / 2, y, (az + bz) / 2));
     }
   }
-  // 👁 the layers (Architecture's eye bar): the furniture, the walls, outdoors, the measurements, each shown or not
+  // :eye: the layers (Architecture's eye bar): the furniture, the walls, outdoors, the measurements, each shown or not
   function layerOf(o) {
     const u = o.userData;
     if (u.wall !== undefined) return "walls";
-    if (u.arch || u.fence !== undefined || u.road !== undefined) return "outdoor";
+    if (u.arch) return "outdoor";
+    if (u.owned) return ownedKind(u.owned.kind)?.layer || null;   // (a plugin's thing: its layer)
     if (u.item !== undefined || u.layoutItem !== undefined || u.part !== undefined || u.local !== undefined) return "furniture";
     return null;
   }
@@ -611,29 +740,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     draftLabel.style.left = `${((v.x + 1) / 2) * w}px`; draftLabel.style.top = `${((1 - v.y) / 2) * h}px`;
   }
 
-  // 🧭 a walk: a thick orange line along it, an arrow at its end; the points it can't reach, red rings
-  const walkLine = new THREE.Group();
-  walkLine.userData.overlay = true;
-  world.add(walkLine);
-  function drawWalk(points, bad = []) {
-    for (const o of [...walkLine.children]) { walkLine.remove(o); o.geometry.dispose(); o.material.dispose(); }
-    if (points?.length >= 2) {
-      const curve = new THREE.CatmullRomCurve3(points.map(([x, z, y = 0]) => new THREE.Vector3(x, y + 0.12, z)), false, "catmullrom", 0);
-      const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, points.length * 6, 0.05, 6), new THREE.MeshBasicMaterial({ color: "#F08A00", depthTest: false, transparent: true, opacity: 0.9 }));
-      tube.renderOrder = 13;
-      walkLine.add(tube);
-      const [x, z, y = 0] = points.at(-1), end = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), new THREE.MeshBasicMaterial({ color: "#F08A00", depthTest: false }));
-      end.position.set(x, y + 0.12, z);
-      end.renderOrder = 13;
-      walkLine.add(end);
-    }
-    for (const [x, z, y = 0] of bad) {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.16, 0.24, 20).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: RED, depthTest: false, transparent: true }));
-      ring.position.set(x, y + 0.1, z);
-      ring.renderOrder = 13;
-      walkLine.add(ring);
-    }
-  }
+  // :compass: a walk: a thick orange line along it, an arrow at its end; the points it can't reach, red rings
   // a picked terrace, pool or bed: a handle on each corner of its outline
   function drawOutlinePoints() {
     const t = current.json[{ terrace: "terraces", pool: "pools", bed: "beds" }[sel.kind]]?.[sel.i];
@@ -646,27 +753,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       marks.add(m);
     });
   }
-  // a picked fence: a handle on each of its points
-  function drawFencePoints() {
-    const f = current.json.fences?.[sel.i];
-    if (!f) return;
+  // a picked thing of a plugin's with points (a fence): a handle on each of its points
+  function drawOwnedPoints(K) {
+    const f = current.json[K.field]?.[sel.i];
+    if (!Array.isArray(f?.points)) return;
     f.points.forEach((p, k) => {
       const m = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 10), flat(sel.k === k ? YELLOW : k === 0 ? GREEN : NAVY));
       m.position.set(p[0], (p[2] ?? groundY(p[0], p[1])) + 0.08, p[1]);
       m.renderOrder = 8;
-      m.userData.pick = { kind: "fencePoint", i: sel.i, k };
-      marks.add(m);
-    });
-  }
-  // a picked road: a handle on each of its points (drag one: the road bends there)
-  function drawRoadPoints() {
-    const r = current.json.roads?.[sel.i];
-    if (!r) return;
-    r.points.forEach((p, k) => {
-      const m = new THREE.Mesh(new THREE.SphereGeometry(0.16, 16, 12), flat(sel.k === k ? YELLOW : k === 0 ? GREEN : NAVY));
-      m.position.set(p[0], (p[2] ?? groundY(p[0], p[1])) + 0.08, p[1]);
-      m.renderOrder = 8;
-      m.userData.pick = { kind: "roadPoint", i: sel.i, k };
+      m.userData.pick = { kind: "ownedPoint", of: K.kind, i: sel.i, k };
       marks.add(m);
     });
   }
@@ -693,12 +788,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       marks.add(m);
     }
   }
-  // the axes in the corner: click one to look along it, drag them to turn round; under them, how you look (click: flat ↔ perspective)
+  // the axes in the corner: click one to look along it, drag them to turn round; under them, how you look (click: flat :arrow-left-right: perspective)
   const NAV = 96, NAV_H = 112;
   const nav = document.createElement("canvas");
   nav.width = NAV * devicePixelRatio; nav.height = NAV_H * devicePixelRatio;
   Object.assign(nav.style, { position: "absolute", top: "56px", right: "10px", width: `${NAV}px`, height: `${NAV_H}px`, cursor: "pointer", touchAction: "none" });
-  nav.title = "Click an axis: look along it · drag: turn round · click the words: flat ↔ in perspective";
+  nav.title = "Click an axis: look along it · drag: turn round · click the words: flat or in perspective";
   el.appendChild(nav);
   const navCtx = nav.getContext("2d");
   const NAV_AXES = [
@@ -728,7 +823,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (d.label) { c.fillStyle = "#FFF"; c.font = "bold 10px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(d.label, d.x, d.y + 0.5); }
     }
     c.fillStyle = "#6B5E4B"; c.font = "600 10px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle";
-    c.fillText(`${axisView ? `${VIEW_NAMES[axisView]} · ` : ""}${camera === ortho ? "Flat" : "Perspective"}`, cx, NAV_H - 7);
+    c.fillText(`${axisView ? `${VIEW_NAMES[axisView]} · ` : ""}${camera === ortho || persp.fov < 2 ? "Flat" : "Perspective"}`, cx, NAV_H - 7);   // (through an iso camera: flat too)
   }
   const navAt = (e) => {
     const r = nav.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -754,7 +849,20 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   });
   nav.addEventListener("pointerleave", () => { navHover = null; });
 
-  // ── overlays: the walking network (navy), the spots (green arrows), the places (yellow); spots and places can be picked ──
+  /** What a plugin's viewport entry gets (docs/plugins.md: viewport): to draw over the view, its things picked by
+   *  userData.pick; where its handle goes. */
+  function viewApi() {
+    return {
+      THREE, data: current?.data, scene: current?.json, mode, picked: sel,
+      add: (o) => overlay.add(o),
+      /** a kind of overlay shown (the view's eye menu: paths, spots, places…; their workspace's mode: all) */
+      shows: (k) => mode !== "lights" && mode !== "cameras" && (show[k] || mode === "paths"),
+      hidden: (kind, name) => hiddenKeys.includes(`${kind}:${name}`),
+      onFloor: (y = 0) => onShownFloor(y),
+      placer, colors: { NAVY, GREEN, YELLOW, RED },
+    };
+  }
+  // ── overlays: the routes, and what plugins draw over the view (the walking network, spots, places); picked by userData.pick ──
   const flat = (color) => new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, opacity: 0.9 });
   function drawOverlay() {
     for (const o of [...overlay.children]) { overlay.remove(o); o.traverse((x) => { x.geometry?.dispose(); x.material?.dispose?.(); }); }
@@ -769,9 +877,6 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       l.renderOrder = 5;
       overlay.add(l);
     };
-    if (on("paths") && on("spots")) {   // each spot to its walking point: dotted
-      for (const s of Object.values(data.spots)) { const n = data.nodes[s.node]; if (n && onShownFloor(s.y || 0)) dashed([[n[0], n[1], n[2] ?? 0], [s.x, s.z, s.y || 0]], GREEN, Y, 0.03); }
-    }
     if (mode === "paths") {   // every route, as it's walked (the picked one also gets its steps' dots)
       const routes = [...["steps", "steps2", "solo"].map((k) => [k, current.json[k], ROUTE_COLORS[k]]), ...(current.json.locals || []).map((l) => ["local", l.steps, ROUTE_COLORS.local])];
       routes.forEach(([, list], n) => {
@@ -784,78 +889,11 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
         if (pts.length > 1) dashed([...pts, pts[0]], routes[n][2], Y + 0.02 + n * 0.004, 0.1);
       });
     }
-    if (on("paths")) {
-      for (const [a, b, meta] of data.edges) {
-        const A = data.nodes[a], B = data.nodes[b];
-        if (A && B && !onShownFloor(A[2] ?? 0) && !onShownFloor(B[2] ?? 0)) continue;   // (🏢 another floor's: a stair down from here still shows)
-        if (!A || !B) continue;
-        const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(A[0], Y + (A[2] ?? 0), A[1]), new THREE.Vector3(B[0], Y + (B[2] ?? 0), B[1])]);   // (at their heights: 🏢 a floor, a stair)
-        const color = meta?.crossing ? YELLOW : meta?.use?.includes("drive") ? RED : meta?.use && !meta.use.includes("walk") ? GREEN : NAVY;   // (🛣 who uses it)
-        const picked = sel?.kind === "link" && ((sel.a === a && sel.b === b) || (sel.a === b && sel.b === a));
-        const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: picked ? YELLOW : color, depthTest: false }));
-        l.renderOrder = picked ? 7 : 5;
-        if (mode === "paths") l.userData.pick = { kind: "link", a, b };   // (🔗 click it)
-        if (meta?.oneWay) {   // (one way: an arrow in its middle, from a to b)
-          const hA = A[2] ?? 0, hB = B[2] ?? 0, len = Math.hypot(B[0] - A[0], B[1] - A[1]);
-          const tip = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 10), flat(color));
-          tip.position.set((A[0] + B[0]) / 2, Y + (hA + hB) / 2 + 0.02, (A[1] + B[1]) / 2);
-          tip.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(B[0] - A[0], hB - hA, B[1] - A[1]).normalize());
-          tip.renderOrder = 6;
-          tip.material.depthTest = false;
-          if (len > 0.3) overlay.add(tip);
-        }
-        overlay.add(l);
-      }
-      for (const [name, [x, z, h = 0]] of Object.entries(data.nodes)) {
-        if (!onShownFloor(h)) continue;
-        if (off(data.placeNodes?.includes(name) ? "place" : "node", name)) continue;
-        const m = new THREE.Mesh(new THREE.CircleGeometry(0.07, 16), flat(NAVY));
-        m.rotation.x = -Math.PI / 2; m.position.set(x, Y + h, z); m.renderOrder = 6;
-        m.userData.pick = data.placeNodes?.includes(name) ? { kind: "place", name } : { kind: "node", name };
-        overlay.add(m);
-      }
-    }
-    if (on("spots")) {
-      for (const [name, s] of Object.entries(data.spots)) {
-        if (!onShownFloor(s.y || 0)) continue;   // (🏢 another floor's)
-        if (off("spot", name)) continue;
-        const m = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.26, 3), flat(GREEN));
-        m.rotation.set(Math.PI / 2, 0, 0);
-        m.renderOrder = 6;
-        m.userData.pick = { kind: "spot", name };
-        const holder = new THREE.Group();
-        holder.position.set(s.x, (s.y || 0) + Y + 0.01, s.z);
-        holder.rotation.y = s.rot || 0;
-        holder.add(m);
-        overlay.add(holder);
-      }
-    }
-    if (on("places")) {
-      // (each point by who has it: the same name can be on several things)
-      const owners = [[null, current.json.places || {}], ...(current.json.layout || []).map((it, i) => [i, it.places || {}])];
-      for (const [owner, places] of owners) for (const [name, v] of Object.entries(places)) {
-        if (off("place", name)) continue;
-        const pts = v?.points?.length ? v.points.map((_, k) => ({ k, ...placePoint({ name, owner, k }) })) : [{ ...data.places[name], k: undefined }];
-        for (const q of pts) {
-          const m = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), flat(YELLOW));
-          m.position.set(q.x, q.y, q.z); m.renderOrder = 6;
-          m.userData.pick = q.k === undefined ? { kind: "place", name } : { kind: "place", name, owner, k: q.k };
-          overlay.add(m);
-        }
-      }
-    }
+    // the plugins' (:footprints: the walking network, the spots, the places: packages/walking/editor/view.js)
+    const V = viewApi();
+    for (const x of slotEntries("viewport")) x.entry.draw?.(V);
   }
 
-  /** Where a place's point is, in the scene's numbers ({ name, owner, k }: owner = a layout index or null). */
-  function placePoint({ name, owner, k }) {
-    const it = owner === null || owner === undefined ? null : current.json.layout?.[owner];
-    const v = (it ? it.places : current.json.places)?.[name]?.points?.[k];
-    if (v === undefined) return null;
-    const P = it ? placer(it) : { lift: 0, at: (x, z) => [x, z] };
-    const at = Array.isArray(v) ? v : v.at || [0, 0];
-    const [x, z] = P.at(at[0], at[at.length - 1]);
-    return { x, y: (at.length === 3 ? at[1] : 0) + P.lift, z };
-  }
 
   // ── a route: its steps in order, back to the first (it loops) ──
   // where a step is: [x, z, y, face] (a stay: at its spot)
@@ -910,8 +948,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   }
   function drawMarks() {
     if (current && sel?.kind === "room") return drawRoomEdges();
-    if (current && sel?.kind === "road") return drawRoadPoints();
-    if (current && sel?.kind === "fence") return drawFencePoints();
+    if (current && ownedKind(sel?.kind)?.points) return drawOwnedPoints(ownedKind(sel.kind));
     if (current && ["terrace", "pool", "bed"].includes(sel?.kind)) return drawOutlinePoints();
     if (!current || sel?.kind !== "wall") return;
     const w = current.json.walls?.[sel.i];
@@ -937,7 +974,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     }
   }
   // drawing: a dot where the next point goes, and a line (a wall) or an outline (a room) from the first one
-  const draftLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: RED, depthTest: false }));
+  const draftLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: RED, depthTest: false }));
   draftLine.renderOrder = 9;
   const cursor = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), flat(RED));
   cursor.renderOrder = 9;
@@ -947,13 +984,13 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   drawing.visible = false;
   world.add(drawing);
   /** Where a point goes: on a wall's end within 15 cm, else on the 5 cm grid. */
-  // 🧲 Snapping the plan: what's on the floor worked on (walls' ends, rooms' and landings' corners: points; walls and
+  // :magnet: Snapping the plan: what's on the floor worked on (walls' ends, rooms' and landings' corners: points; walls and
   // rooms' edges: lines), how near counts (some pixels on the screen, whatever the zoom), and where it snapped last (shown)
   let lastSnap = null;   // { at: [x, z], kind: "point" | "line" | "aligned" | null, guides: [[[x, z], [x, z]]] }
   const SNAP_PX = 14;
   function snapReach() {
     const h = Math.max(1, renderer.domElement.clientHeight);
-    const half = camera === ortho ? ortho.top / ortho.zoom : camera.position.distanceTo(controls.target) * Math.tan(HALF);
+    const half = camera === ortho ? ortho.top / ortho.zoom : (camera.position.distanceTo(controls.target) * Math.tan(lensHalf())) / (camera.zoom || 1);
     return Math.min(1.2, Math.max(0.04, ((2 * half) / h) * SNAP_PX));
   }
   /** What can be snapped onto (skip: points not to use, a wall not to use, i: the one being moved). */
@@ -1006,7 +1043,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   function snap(x, z) { lastSnap = snapPoint(x, z); return lastSnap.at; }
   // a link drawn by hand (in the file's paths), not one a road, the stairs or a placed thing make
   const ownLink = ({ a, b }) => (current?.json.paths?.edges || []).some(([p, q]) => (p === a && q === b) || (p === b && q === a));
-  // 🧲 dragging a wall's end or a room's corner: it snaps as drawing does (not onto itself, nor what moves with it)
+  // :magnet: dragging a wall's end or a room's corner: it snaps as drawing does (not onto itself, nor what moves with it)
   function planDrag(o) {
     if (mode !== "walls" || !current || !sel || mouse.shift) return;
     let opts = null;
@@ -1026,7 +1063,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const snapRing = new THREE.Mesh(new THREE.RingGeometry(0.1, 0.14, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: YELLOW, depthTest: false, transparent: true }));
   snapRing.renderOrder = 12;
   snapRing.userData.overlay = true;
-  const snapGuides = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: "#2FA6C9", dashSize: 0.12, gapSize: 0.08, depthTest: false }));
+  const nowhere = () => new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);   // (a line with no points yet: WebGPU wants its attributes there)
+  const snapGuides = new THREE.LineSegments(nowhere(), new THREE.LineDashedMaterial({ color: "#2FA6C9", dashSize: 0.12, gapSize: 0.08, depthTest: false }));
+  snapGuides.computeLineDistances();
+  snapGuides.visible = false;
   snapGuides.renderOrder = 11;
   snapGuides.userData.overlay = true;
   world.add(snapRing, snapGuides);
@@ -1036,7 +1076,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (snapRing.visible) { snapRing.position.set(info.at[0], y, info.at[1]); snapRing.scale.setScalar(Math.max(0.6, s)); snapRing.material.color.set(info.kind === "point" ? "#F08A00" : "#1E88C9"); }
     const pts = on ? info.guides.flatMap(([a, b]) => [new THREE.Vector3(a[0], y, a[1]), new THREE.Vector3(b[0], y, b[1])]) : [];
     snapGuides.geometry.dispose();
-    snapGuides.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+    snapGuides.geometry = pts.length ? new THREE.BufferGeometry().setFromPoints(pts) : nowhere();
     snapGuides.computeLineDistances();
     snapGuides.visible = pts.length > 0;
   }
@@ -1045,21 +1085,21 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     cursor.position.set(p[0], y, p[1]);
     brushRing.position.set(p[0], groundY(p[0], p[1]) + 0.03, p[1]);
     // (the ground's outline or a painted area: its points so far, on to where the mouse is, and back to the first)
-    const poly = (tool === "outline" || tool === "paint" || tool === "road" || tool === "fence" || tool === "roomPoly" || tool === "roofPoly" || tool === "terrace" || tool === "pool" || tool === "bed") && Array.isArray(draft?.[0]);
-    const pts = !draft ? [] : poly ? [...draft, p, ...(draft.length >= 2 && tool !== "road" && tool !== "fence" ? [draft[0]] : [])] : tool === "room" || tool === "roof" || tool === "slab"
+    const poly = (tool === "outline" || tool === "paint" || !!toolEntry(tool) || tool === "roomPoly" || tool === "roofPoly" || tool === "terrace" || tool === "pool" || tool === "bed") && Array.isArray(draft?.[0]);
+    const pts = !draft ? [] : poly ? [...draft, p, ...(draft.length >= 2 && !toolEntry(tool) ? [draft[0]] : [])] : tool === "room" || tool === "roof" || tool === "slab"
       ? [[draft[0], draft[1]], [p[0], draft[1]], [p[0], p[1]], [draft[0], p[1]], [draft[0], draft[1]]]
       : [[draft[0], draft[1]], [p[0], p[1]]];
     draftLine.geometry.dispose();
     draftLine.geometry = new THREE.BufferGeometry().setFromPoints(pts.map(([x, z]) => new THREE.Vector3(x, (poly ? groundY(x, z) : floor.y) + 0.06, z)));
   }
-  // ── 🌍 ground mode: the brush (⛰ sculpt: drag on the ground), its ring; the ground's height under a point ──
+  // ── :earth: ground mode: the brush (:mountain: sculpt: drag on the ground), its ring; the ground's height under a point ──
   let brush = { kind: "raise", radius: 0.8, strength: 0.5 }, stroke = null;
   const brushRing = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(Array.from({ length: 48 }, (_, k) => new THREE.Vector3(Math.cos((k / 48) * Math.PI * 2), 0, Math.sin((k / 48) * Math.PI * 2)))),
     new THREE.LineBasicMaterial({ color: YELLOW, depthTest: false }));
   brushRing.renderOrder = 9;
   brushRing.visible = false;
   drawing.add(brushRing);
-  const groundY = (x, z) => (current?.json.ground ? groundHeight(stroke ? { relief: stroke.relief } : groundOf(current.json), x, z) : floor.y);   // (🌄 flattened under what's built)
+  const groundY = (x, z) => (current?.json.ground ? groundHeight(stroke ? { relief: stroke.relief } : groundOf(current.json), x, z) : floor.y);   // (:sunrise: flattened under what's built)
   // one dab of the brush at x, z: the heights near it (within its radius, softer to its edge) go up, down, even out, or level
   function dab(x, z) {
     const r = stroke.relief, step = r.step, R = brush.radius, h = r.h, key = (i, j) => `${i},${j}`;
@@ -1129,12 +1169,12 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   };
   let drawAt = null;   // (where the drawing tool is: its length is written there)
   renderer.domElement.addEventListener("pointermove", (e) => {
-    if (!tool || tool === "door" || tool === "window" || tool === "arch" || tool === "link") return;
+    if (!tool || tool === "door" || tool === "window" || tool === "arch" || toolEntry(tool)?.pick) return;
     const p = tool === "sculpt" ? floorPoint(e, false) : floorPoint(e);
     if (p) { drawPreview(p); drawAt = p; }
     if (stroke && p) dab(p[0], p[1]);
   });
-  // ⛰ sculpting: a stroke from the press to the release (the ground's heights then saved, one step)
+  // :mountain: sculpting: a stroke from the press to the release (the ground's heights then saved, one step)
   renderer.domElement.addEventListener("pointerdown", (e) => {
     if (tool !== "sculpt" || e.button !== 0 || e.altKey || !current?.json.ground) return;
     const p = floorPoint(e, false);
@@ -1167,10 +1207,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (s.kind === "item") return itemGroup(s.i);
     if (s.kind === "wall") return current.root.children.find((c) => c.userData.wall === s.i) || null;
     if (s.kind === "room") return current.root.children.find((c) => c.userData.room === s.id) || null;
-    if (s.kind === "stairs") return current.root.children.find((c) => c.userData.stairs === s.i) || null;
     if (s.kind === "slab") return current.root.children.find((c) => c.userData.slab === s.i) || null;
-    if (s.kind === "road") return current.root.children.find((c) => c.userData.road === s.i) || null;
-    if (s.kind === "fence") return current.root.children.find((c) => c.userData.fence === s.i) || null;
+    if (ownedKind(s.kind)) return current.root.children.find((c) => c.userData.owned?.kind === s.kind && c.userData.owned.i === s.i) || null;
     if (ARCH_KINDS.includes(s.kind)) return current.root.children.find((c) => c.userData.arch?.kind === s.kind && c.userData.arch.i === s.i) || null;
     if (s.kind === "camera") return (s.look ? marks3.cams[s.i ?? 0]?.look : marks3.cams[s.i ?? 0]?.g) || null;
     if (s.kind === "sun") return marks3.sun || null;
@@ -1192,14 +1230,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (mode === "walls") {   // the plan: walls, floors, roofs, stairs only
       const roof = chain.find((o) => o.userData.roof !== undefined);
       if (roof) return { kind: "roof", i: roof.userData.roof };
-      const road = chain.find((o) => o.userData.road !== undefined);
-      if (road) return { kind: "road", i: road.userData.road };
-      const fence = chain.find((o) => o.userData.fence !== undefined);
-      if (fence) return { kind: "fence", i: fence.userData.fence };
+      const owned = chain.find((o) => ownedKind(o.userData.owned?.kind)?.plan);   // (a plugin's thing, picked in the plan)
+      if (owned) return { kind: owned.userData.owned.kind, i: owned.userData.owned.i };
       const arch = chain.find((o) => o.userData.arch);
       if (arch) return { ...arch.userData.arch };
-      const stairs = chain.find((o) => o.userData.stairs !== undefined);
-      if (stairs) return { kind: "stairs", i: stairs.userData.stairs };
       const wall = chain.find((o) => o.userData.wall !== undefined);
       if (wall) return { kind: "wall", i: wall.userData.wall };
       const slab = chain.find((o) => o.userData.slab !== undefined);
@@ -1217,7 +1251,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   }
   // ── hidden in the view (H): their objects not shown (nor picked: shown() leaves them out) ──
   let hiddenKeys = [], hiddenObjs = [], lockedKeys = [];
-  // 🔒 locked: a click goes through it, a box leaves it out
+  // :lock: locked: a click goes through it, a box leaves it out
   const locked = (s) => !!s && lockedKeys.includes(`${s.kind}:${s.i ?? s.name}`);
   function applyHidden() {
     for (const o of hiddenObjs) o.visible = true;
@@ -1236,7 +1270,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const partBase = (s, o) => { if (s.kind === "part") bases.set(o, { scale: o.scale.clone(), size: current.json.parts?.[s.i]?.size || [0.3, 0.3, 0.3] }); };
   /** Pick sel (the active one: its gizmo) and others (things) with it. */
   function select(next, others = more) {
-    const relink = sel?.kind === "link" || next?.kind === "link";   // (🔗 the picked link drawn yellow)
+    const relink = sel?.kind === "link" || next?.kind === "link";   // (:link: the picked link drawn yellow)
     more = others || [];
     for (const p of proxies.splice(0)) world.remove(p);
     selectOne(next);
@@ -1320,6 +1354,16 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       mover.attach(handle, { move: true, lift: false, turn: true });
       return;
     }
+    const VE = viewEntryFor(sel.kind);
+    if (VE?.handle) {   // (a plugin's thing drawn over the view: where its handle is: :footprints: a spot, a point…)
+      const h = VE.handle(sel, viewApi());
+      if (!h) return;
+      handle.position.set(...h.at);
+      handle.rotation.set(0, h.turn || 0, 0);
+      handle.visible = true;
+      if (h.move !== false) mover.attach(handle, { move: true, lift: h.lift !== false, turn: !!h.turnable });
+      return;
+    }
     if (sel.kind === "camera" || sel.kind === "sun" || sel.kind === "light") {
       const p = stagePoint(sel);
       if (!p) return;
@@ -1327,34 +1371,6 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       handle.rotation.set(0, 0, 0);
       handle.visible = true;
       mover.attach(handle, { move: true, lift: true, turn: false });
-      return;
-    }
-    if (sel.kind === "node") {
-      const n = current.data.nodes[sel.name];
-      if (!n) return;
-      handle.position.set(n[0], n[2] ?? 0, n[1]);   // (where it is: 🏢 on its floor, up a stair)
-      handle.rotation.set(0, 0, 0);
-      handle.visible = true;
-      mover.attach(handle, { move: true, lift: true, turn: false });
-      return;
-    }
-    if (sel.kind === "place" && sel.k !== undefined) {
-      const q = placePoint(sel);
-      if (!q) return;
-      handle.position.set(q.x, q.y, q.z);
-      handle.rotation.set(0, 0, 0);
-      handle.visible = true;
-      mover.attach(handle, { move: true, lift: true, turn: false });
-      return;
-    }
-    if (sel.kind === "place" || sel.kind === "spot") {
-      const p = sel.kind === "place" ? current.data.places[sel.name] : current.data.spots[sel.name];
-      if (!p) return;
-      handle.position.set(p.x, p.y || 0, p.z);
-      handle.rotation.set(0, p.turn ?? p.rot ?? 0, 0);
-      handle.visible = true;
-      // (a place made of several points: its points are picked one by one)
-      if (!(sel.kind === "place" && p.points.length)) mover.attach(handle, { move: true, lift: true, turn: true });
       return;
     }
     drawMarks();
@@ -1375,15 +1391,9 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       box.setFromObject(o); box.visible = true;
       return;
     }
-    if (sel.kind === "fence") {   // (a point's handle, or the whole fence)
+    if (ownedKind(sel.kind)?.points) {   // (a plugin's thing: a point's handle, or all of it)
       const h = sel.k !== undefined && marks.children.find((m) => m.userData.pick?.k === sel.k);
-      mover.attach(h || o, { move: true, lift: false, turn: false });
-      box.setFromObject(o); box.visible = true;
-      return;
-    }
-    if (sel.kind === "road") {   // (a point's handle, or the whole road)
-      const h = sel.k !== undefined && marks.children.find((m) => m.userData.pick?.k === sel.k);
-      mover.attach(h || o, { move: true, lift: !!h, turn: false });   // (a point: up and down too, a road can climb)
+      mover.attach(h || o, { move: true, lift: !!h && !!ownedKind(sel.kind).lift, turn: false });   // (lift: a point up and down too, a road can climb)
       box.setFromObject(o); box.visible = true;
       return;
     }
@@ -1408,8 +1418,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       box.setFromObject(o); box.visible = true;
       return;
     }
-    if (sel.kind === "stairs") {
-      mover.attach(o, { move: true, lift: false, turn: true });
+    if (ownedKind(sel.kind)?.at) {   // (a plugin's placed thing: stairs…; turned if its kind says turn)
+      mover.attach(o, { move: true, lift: false, turn: !!ownedKind(sel.kind).turn });
       box.setFromObject(o); box.visible = true;
       return;
     }
@@ -1432,7 +1442,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   }
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   const shown = (o) => { for (let x = o; x; x = x.parent) if (!x.visible || x.userData.overlay) return false; return true; };
-  // 🏢 the floor being worked on: drawing is on it (the ground plane at its height), and what's above it is cut away,
+  // :building: the floor being worked on: drawing is on it (the ground plane at its height), and what's above it is cut away,
   // like a plan: you see into it from above. A ray goes through what's cut away.
   const worldY = (y) => (current ? current.root.localToWorld(new THREE.Vector3(0, y, 0)).y : y);
   const notCut = (h) => !h.object.userData.faint;   // (a floor below, faint: seen through, not picked)
@@ -1443,7 +1453,8 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     renderer.clippingPlanes = [];   // (no section: what isn't on the floor is hidden, showFloors)
     showFloors();
   }
-  // 🏢 Only the floor worked on: what's above it hidden, what's below it faint. A wall, a room, a landing, stairs, a roof
+  // :building: Only the floor worked on: what's above it hidden, what's below it faint (unless the outliner says how a
+  // floor is shown: on, ghosted or off). A wall, a room, a landing, stairs, a roof
   // say their floor; anything else (furniture, its own parts) is on the highest floor at or under it.
   const faints = new Map();   // a material → its faint copy
   const floorIndexAt = (y) => { let k = 0; floor.levels.forEach((l, i) => { if (l.y - 0.1 <= y) k = i; }); return k; };
@@ -1460,6 +1471,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     ghost(false); ghost();   // (the walls or paths mode's see-through furniture, again)
     const L = floor.levels;
     if (L.length < 2) return;
+    if (followCam) return;   // (through a camera: the scene as the film has it, every floor; the floor view again after)
     const idx = (id) => L.findIndex((l) => l.id === (id ?? floor.ground));
     const here = idx(floor.level);
     const faint = (o) => o.traverse((m) => {
@@ -1472,10 +1484,24 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (!Array.isArray(m.userData.faint)) m.material = m.material[0];
     });
     const decide = (o) => {
-      if (o === current.catcher || o.isLight) return;
+      if (o === current.catcher || o.userData.blockers) return;   // (what stops lamps' light: never seen, always there)
+      // (a light: off with its floor hidden, else its light would come through the floors and walls hidden with it;
+      // faint or not, it shines)
+      if (o.isLight) {
+        const k = o.userData.level !== undefined ? idx(o.userData.level) : floorIndexAt(o.position.y);
+        if ((floor.show?.[L[k]?.id] ?? (k > here ? "off" : "on")) === "off" && o.visible) { o.visible = false; o.userData.floorHid = true; }
+        return;
+      }
+      // (a thing whose parts say their own floor, each as its floor says: stairs' landing at the top is on the floor up there)
+      if (o.userData.owned && o.children.some((c) => c.userData.level !== undefined)) {
+        for (const c of o.children) { if (c.userData.level === undefined) c.userData.level = o.userData.level; decide(c); }
+        return;
+      }
       const k = o.userData.level !== undefined ? idx(o.userData.level) : floorIndexAt(o.position.y);
-      if (k > here) { if (o.visible) { o.visible = false; o.userData.floorHid = true; } }
-      else if (k < here) faint(o);
+      const own = floor.show?.[L[k]?.id];   // (the outliner's: "on", "ghost", "off", or as usual)
+      const how = own ?? (k > here ? "off" : k < here ? "ghost" : "on");
+      if (how === "off") { if (o.visible) { o.visible = false; o.userData.floorHid = true; } }
+      else if (how === "ghost") faint(o);
     };
     for (const c of current.root.children) if (c.name === "roofs") c.children.forEach(decide); else decide(c);
   }
@@ -1501,7 +1527,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       return onOpening?.(i, tool, ((p.x - w.a[0]) * (w.b[0] - w.a[0]) + (p.z - w.a[1]) * (w.b[1] - w.a[1])) / len);
     }
     if (tool === "sculpt") return;   // (its strokes: above)
-    if (tool && tool !== "link") { const p = floorPoint(e); if (p) onDraw?.(p); return; }   // (drawing: before the gizmo has a say)
+    if (tool && !toolEntry(tool)?.pick) { const p = floorPoint(e); if (p) onDraw?.(p); return; }   // (drawing: before the gizmo has a say)
     if (mover.busy()) return;
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
@@ -1511,8 +1537,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       const end = ray.intersectObject(marks, true).find((h) => h.object.userData.pick);
       if (end?.object.userData.pick.kind === "roomPoint") { const { id, k } = end.object.userData.pick; return onPick({ kind: "room", id, k }); }
       if (end?.object.userData.pick.kind === "archPoint") { const { of, i, k } = end.object.userData.pick; return onPick({ kind: of, i, k }); }
-      if (end?.object.userData.pick.kind === "fencePoint") { const { i, k } = end.object.userData.pick; return onPick({ kind: "fence", i, k }); }
-      if (end?.object.userData.pick.kind === "roadPoint") { const { i, k } = end.object.userData.pick; return onPick({ kind: "road", i, k }); }
+      if (end?.object.userData.pick.kind === "ownedPoint") { const { of, i, k } = end.object.userData.pick; return onPick({ kind: of, i, k }); }
       if (end?.object.userData.pick.kind === "roomEdge") { const { id, edge } = end.object.userData.pick; return onPick({ kind: "room", id, edge }); }
       if (end) { const { i, end: e, opening } = end.object.userData.pick; return onPick(e ? { kind: "wall", i, end: e } : { kind: "wall", i, opening }); }
       const step = ray.intersectObject(route, true).find((h) => h.object.userData.pick);
@@ -1537,7 +1562,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (!p) return;
       current.root.worldToLocal(p);
       const r2 = (v) => Math.round(v * 100) / 100;
-      onPlace({ x: r2(p.x), y: Math.abs(p.y - floor.y) > 0.05 ? r2(p.y) : floor.y, z: r2(p.z) });   // (🏢 on the floor worked on: at its height)
+      onPlace({ x: r2(p.x), y: Math.abs(p.y - floor.y) > 0.05 ? r2(p.y) : floor.y, z: r2(p.z) });   // (:building: on the floor worked on: at its height)
       return;
     }
     if (mode === "walls") {   // (through the furniture: the first wall or floor)
@@ -1629,11 +1654,11 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   // (always as big on the screen, facing you)
   function drawCursor() {
     cursor3d.quaternion.copy(camera.quaternion);
-    const across = camera === ortho ? ortho.top / ortho.zoom : camera.position.distanceTo(cursor3d.position) * Math.tan(HALF);
+    const across = camera === ortho ? ortho.top / ortho.zoom : (camera.position.distanceTo(cursor3d.position) * Math.tan(lensHalf())) / (camera.zoom || 1);
     cursor3d.scale.setScalar(across * 0.022);
   }
 
-  // ── 🧲 snapping: { on, to: "increment" | "grid" | "surface" | "corner" } (Shift: free, Ctrl: the other way) ──
+  // ── :magnet: snapping: { on, to: "increment" | "grid" | "surface" | "corner" } (Shift: free, Ctrl: the other way) ──
   let snapCfg = { on: true, to: "increment" }, dragStart = null;
   const GRID = 0.05;
   const snapping = (shift, ctrl) => snapCfg.on !== !!ctrl && !shift;
@@ -1667,7 +1692,34 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
    * that one; lift: may it go up and down; o: the active one (on a surface it's set down on its bottom); moving: it and
    * what goes with it (not snapped to).
    */
-  function snapMove(d, A, { axis, lift, move = true, o, moving, m = mouse }) {
+  // :building: a spot, a place or a walking point stays on its floor: snapped onto what's under the mouse, it takes that
+  // height only if it's on the same floor (a table, a bed there), else it keeps its own (another floor's wall, the
+  // ground past the building: not where it goes)
+  const MARK_KINDS = new Set(["spot", "place", "node"]);
+  const notStoodOn = (o) => { for (let x = o; x; x = x.parent) if (["wall", "roof"].some((k) => x.userData[k] !== undefined) || (x.userData.owned && ownedKind(x.userData.owned.kind)?.standOn === false)) return true; return false; };
+  function keepOnFloor(d, A) {
+    if (!sel || !MARK_KINDS.has(sel.kind) || floor.levels.length < 2) return d;
+    const k = floorIndexAt(A.y), lo = floor.levels[k].y, hi = floor.levels[k + 1]?.y ?? Infinity, y = A.y + d.y;
+    if (y < lo - 0.05 || y > hi - 0.2) d.y = 0;
+    else if (Math.abs(y - lo) < 0.05) d.y = lo - A.y;   // (a hair off the floor, its slab: on the floor)
+    return d;
+  }
+  function snapMove(d, A, opts) { return keepOnFloor(snapOnto(d, A, opts), A); }
+  // a plugin's placed thing, moved: its kind's snap says where it goes onto (stairs: their top step's edge onto the
+  // edge of the floor they go up to); Alt held: not
+  function ownedSnap(d, A, o) {
+    const K = ownedKind(sel?.kind);
+    if (!K?.snap || !current || mouse.alt) return d;
+    const json = current.json, it = json[K.field]?.[sel.i];
+    if (!it || !Array.isArray(it.at)) return d;
+    const P = current.root.worldToLocal(A.clone().add(d)), t = o ? o.rotation.y : it.turn || 0;
+    const shift = K.snap(json, { ...it, at: [P.x, P.z], turn: t });
+    if (!shift) return d;
+    const W = current.root.localToWorld(new THREE.Vector3(P.x + shift[0], P.y, P.z + shift[1]));
+    d.x = W.x - A.x; d.z = W.z - A.z;
+    return d;
+  }
+  function snapOnto(d, A, { axis, lift, move = true, o, moving, m = mouse }) {
     const to = snapCfg.to;
     if (to === "grid") {
       const t = A.clone().add(d);
@@ -1686,15 +1738,24 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (axis) { const v = t[axis]; d.set(0, 0, 0); d[axis] = v; return d; }
     d.copy(t);
     if (!lift) d.y = 0;
+    // (a spot, a place, a walking point: only onto what's stood on, facing up, and not a wall's, a fence's or a roof's top
+    // (seen cut or not): there, its height as it was)
+    if (sel && MARK_KINDS.has(sel.kind) && ((to === "surface" && !hit.up) || notStoodOn(hit.object))) d.y = 0;
     if (!move) { d.x = 0; d.z = 0; }
     return d;
   }
   // the gizmo's arrows: onto the grid, a surface, a corner (by steps: the gizmo does that itself)
   function snapDrag(o) {
+    if (dragStart && ownedKind(sel?.kind)?.snap && mover.mode === "translate" && (snapCfg.to === "increment" || !snapping(mouse.shift, mouse.ctrl))) {
+      const d = ownedSnap(o.getWorldPosition(new THREE.Vector3()).sub(dragStart), dragStart, o);
+      o.position.copy(o.parent.worldToLocal(dragStart.clone().add(d)));
+      o.updateMatrixWorld(true);
+      return;
+    }
     if (!dragStart || snapCfg.to === "increment" || mover.mode !== "translate" || !snapping(mouse.shift, mouse.ctrl)) return;
     const ax = mover.axis, axis = ax && ax.length === 1 ? ax.toLowerCase() : null, can = mover.allow;
     const moving = new Set([o, ...group.map((g) => g.o)]);
-    const d = snapMove(o.getWorldPosition(new THREE.Vector3()).sub(dragStart), dragStart, { axis, lift: can.lift && (!ax || ax.includes("Y")), move: can.move, o, moving });
+    const d = ownedSnap(snapMove(o.getWorldPosition(new THREE.Vector3()).sub(dragStart), dragStart, { axis, lift: can.lift && (!ax || ax.includes("Y")), move: can.move, o, moving }), dragStart, o);
     o.position.copy(o.parent.worldToLocal(dragStart.clone().add(d)));
     o.updateMatrixWorld(true);
   }
@@ -1704,7 +1765,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const AXES = { x: new THREE.Vector3(1, 0, 0), y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) };
   const OPS = { g: "Move", r: "Turn", s: "Size" };
   let modal = null, swallowUp = false, modalEnded = 0;
-  const mouse = { x: 0, y: 0, shift: false, ctrl: false };
+  const mouse = { x: 0, y: 0, shift: false, ctrl: false, alt: false };
   const toScreen = (v) => { const p = v.clone().project(camera), r = rect(); return new THREE.Vector2(r.left + ((p.x + 1) / 2) * r.width, r.top + ((1 - p.y) / 2) * r.height); };
   const angleAt = (m, P) => { const p = toScreen(P); return Math.atan2(-(m.y - p.y), m.x - p.x); };
   /** The axes it may go along: move x z (lift: y), turn y (tilt: x z), size all. */
@@ -1753,6 +1814,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       if (!M.can.move) { d.x = 0; d.z = 0; }
       if (snapOn && !typed && snapCfg.to === "increment") d.set(snapTo(d.x, GRID), snapTo(d.y, GRID), snapTo(d.z, GRID));
       else if (snapOn && !typed) snapMove(d, M.A, { axis: M.axis, lift: M.can.lift, move: M.can.move, o: M.active, moving: M.moving });
+      if (!typed && !M.axis) ownedSnap(d, M.A, M.active);
       D = new THREE.Matrix4().makeTranslation(d.x, d.y, d.z);
       text = M.axis ? `${M.axis.toUpperCase()} ${d.getComponent("xyz".indexOf(M.axis)).toFixed(2)} m` : ["x", "y", "z"].filter((k) => Math.abs(d[k]) > 1e-4).map((k) => `${k} ${d[k].toFixed(2)}`).join(" · ") || "0 m";
     } else if (M.op === "r") {
@@ -1820,7 +1882,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (modal && (e.key === "Control" || e.key === "Meta")) { modal.flip = false; updateModal(); }
   };
   function trackMouse(e) {
-    mouse.x = e.clientX; mouse.y = e.clientY; mouse.shift = e.shiftKey; mouse.ctrl = e.ctrlKey || e.metaKey;
+    mouse.x = e.clientX; mouse.y = e.clientY; mouse.shift = e.shiftKey; mouse.ctrl = e.ctrlKey || e.metaKey; mouse.alt = e.altKey;
     if (modal) { modal.free = mouse.shift; modal.flip = mouse.ctrl; updateModal(); }
   }
   // (while it goes on, clicks are its: left done, right back; not a pick, not the camera)
@@ -1840,7 +1902,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   addEventListener("contextmenu", noMenu, { capture: true });
 
   // the timeline's camera, at time t (the world's numbers are the scene's: its root is at 0)
-  let followCam = false;
+  // (followCam: declared up top, with mode)
   function lookThrough(at) {
     const j = current?.json;
     if (!j || isAsset) return;
@@ -1849,12 +1911,21 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     if (!cam) return;
     setOrtho(false);
     axisView = null;
-    camera.position.set(...cam.at);
-    controls.target.set(...cam.look);
-    camera.lookAt(controls.target);
-    const fov = cam.fov ?? CAMERA_FOV;
-    if (persp.fov !== fov) { persp.fov = fov; persp.updateProjectionMatrix(); }
+    // (on another screen than the view: the screen is as big as fits in the middle of it. A wider one than the view is
+    // less tall than it, so the lens opens up by as much; the shift is a part of the screen, not of the view)
+    const a = camAspect ?? persp.aspect, tall = Math.min(1, persp.aspect / a), wide = Math.min(1, a / persp.aspect);
+    applyCamera(persp, { ...cam, zoom: (cam.zoom ?? 1) * tall, shiftX: (cam.shiftX ?? 0) * wide, shiftY: (cam.shiftY ?? 0) * tall }, { t: at, renderer, target: controls.target });   // (its zoom, roll, shift, exposure, shake…: engine/scene/lighting.js)
   }
+
+  // the filters seen in the Look view: the camera looked through (or the one live), else the main one, as at the view's time
+  function filtersNow() {
+    const j = current?.json;
+    if (!j) return [];
+    const name = typeof followCam === "string" ? followCam : (followCam && cameraAt(j, t)?.name) || mainCamera(j)?.name;
+    const cam = camerasOf(j).find((c) => c.name === name);
+    return cam?.filters ? filtersAt(j, cam, t) : [];
+  }
+  const thingAt = (name) => current?.find(name)?.getWorldPosition(new THREE.Vector3()) ?? null;   // (for a filter that follows a thing)
 
   // ── every frame ──
   const timer = new THREE.Timer();
@@ -1875,13 +1946,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     drawCursor();
     updateStage();
     updateHelpers();
-    renderer.render(scene, camera);
+    env.update(camera, { t, dt, night: isAsset ? 0 : lit.night, sun: lighting.sun });
+    post.render(camera, show.look && !isAsset ? filtersNow() : [], { where: thingAt });
     placeLabels();
     drawNav();
   });
   const resize = () => {
     fitAspect();
     renderer.setSize(el.clientWidth || 1, el.clientHeight || 1, false);
+    if (followCam) lookThrough(t);
   };
   const ro = new ResizeObserver(resize);
   ro.observe(el);
@@ -1890,7 +1963,13 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
   const pickedObjects = () => [targetOf(sel) || (handle.visible ? handle : null), ...more.map(targetOf)].filter(Boolean);
 
   return {
+    /** :cloud-sun: the scene's look, drawn (engine/scene/environment.js) */
+    env, scene,
+    /** The view's renderer (WebGPU or WebGL: what it can draw) and its filters (engine/core/post.js). */
+    renderer, post,
     show: showScene,
+    /** An edit (the scene's file as it is now) done in place when it can be → true; false: show() it. */
+    edit: editScene,
     /** Pick sel (the active one) and others with it (things). */
     select,
     frame: () => frame(meshView.focus() || (pickedObjects().length ? pickedObjects() : current?.root)),
@@ -1906,7 +1985,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     },
     /** Look along an axis: "front" | "back" | "right" | "left" | "top" | "bottom" (flat, till you turn away). */
     view: setView,
-    /** Flat ↔ in perspective (the numpad's 5). */
+    /** Flat :arrow-left-right: in perspective (the numpad's 5). */
     toggleOrtho() { autoOrtho = false; setOrtho(camera !== ortho); },
     /** Turn round by steps (the numpad's 4 6 8 2): degrees round the up axis, up / down. */
     orbit: (round, up) => orbitBy(THREE.MathUtils.degToRad(round), THREE.MathUtils.degToRad(up)),
@@ -1916,7 +1995,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     everything: () => things().map((t) => t.sel),
     /** Hidden in the view: ["item:3", "group:legs"…]. */
     setHidden(keys) { hiddenKeys = [...keys]; applyHidden(); drawOverlay(); select(sel); },
-    /** 🔒 Not picked in the view: ["item:3", "spot:sofa0"…]. */
+    /** :lock: Not picked in the view: ["item:3", "spot:sofa0"…]. */
     setLocked(keys) { lockedKeys = [...keys]; },
     /** The 3D cursor, in the scene's numbers: { x, y, z }. */
     get cursor() {
@@ -1932,7 +2011,7 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       for (const o of objs) b.expandByObject(o);
       if (!b.isEmpty()) cursor3d.position.set(...b.getCenter(new THREE.Vector3()).setY(b.min.y).toArray().map((v) => Math.round(v * 100) / 100));
     },
-    /** ✏️ Editing a mesh part's shape: { part, emode, sel, sym, xray } (or null: not). */
+    /** :pencil: Editing a mesh part's shape: { part, emode, sel, sym, xray } (or null: not). */
     setMeshEdit(cfg) {
       const same = meshView.active && meshCfg?.part === cfg?.part;
       meshCfg = cfg;
@@ -1940,9 +2019,15 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     },
     /** A mesh being edited shown with this shape, not saved yet (its outline while it's drawn). */
     liveMesh: (md) => meshView.live(md),
-    setShow(s) { show = { ...show, ...s }; grid.visible = show.grid; current?.showRoofs?.(show.roofs !== false); applyLayers(); drawOverlay(); drawLabels(); },
-    /** 🧭 A walk to show: its points ([x, z, y]), ok (found: orange; else nothing), or null: none. */
-    setWalk(points, bad = []) { drawWalk(points, bad); },
+    setShow(s) {
+      show = { ...show, ...s };
+      const lookOn = !!show.look && !isAsset;
+      env.show({ sky: lookOn, fog: lookOn, night: lookOn });
+      if (!env.drawsBackground) applyLit();
+      grid.visible = show.grid; current?.showRoofs?.(show.roofs !== false); applyLayers(); drawOverlay(); drawLabels(); },
+    /** :compass: A walk to show: its points ([x, z, y]), ok (found: orange; else nothing), or null: none. */
+    /** what the plugins draw over the view, drawn again (their own state changed: the editor api's redraw) */
+    redraw() { drawOverlay(); select(sel); },
     /** Placing: true (on what is clicked), "floor" (on the floor, through what stands there), or false. */
     setPlacing(on) { placing = on; renderer.domElement.style.cursor = on ? "crosshair" : ""; },
     /** Run the scene (locals, what moves on its own), or hold it still (show() it again for its first pose). from: its time now (seek's). */
@@ -1958,18 +2043,32 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
     },
     /** Through the camera that's live (true: the main one, or the cuts'), one by its name, or the free one (false). */
     setFollowCamera(on) {
+      const was = !!followCam;
       followCam = on; controls.enabled = !on;
+      if (was !== !!on) showFloors();   // (every floor through a camera; the floor view without)
       if (on) return lookThrough(t);
-      if (persp.fov !== CAMERA_FOV) { persp.fov = CAMERA_FOV; persp.updateProjectionMatrix(); }   // (the view's own again)
+      releaseCamera(persp, { renderer });   // (the view's own again: straight, no zoom or shift, its exposure)
     },
+    /** The screen the cameras are seen on: its width / height (null: the view's own). */
+    setCamAspect(a) { camAspect = a; if (followCam) lookThrough(t); },
     /** Camera i (an index or a name; none: the live one) now, at the playhead as keyed: { name, at, look, fov }, or null. */
     cameraNow,
     /** Is the named thing a light (its keys: where it is and its power)? */
     isLight: (target) => !!current?.find(target)?.isLight,
     /** The camera now, as a timeline key's value: { at, look }. */
     cameraPose: () => ({ at: controls.target.clone().addScaledVector(eyeDir(), eyeDist()).toArray().map(r3), look: controls.target.toArray().map(r3) }),
+    /** The view's camera put back where cameraPose() had it ({ at, look }): a tab in front again. */
+    setCameraPose({ at, look }) {
+      const target = new THREE.Vector3(...look), off = new THREE.Vector3(...at).sub(target), dist = off.length();
+      if (dist > 1e-6) placeEye(target, off.normalize(), dist);
+    },
     /** A named thing's setting now (a timeline key's value): x, y, z, turnX…, scale, show. */
     readProp(target, prop) {
+      if (target === "look") return lookValue(env.look, prop) ?? 0;   // (:cloud-sun: the look as it is now, keys and all)
+      if (FILTER_PROPS[prop]) {   // (a camera's filter's number, keys and all)
+        const cam = current?.json && camerasOf(current.json).find((c) => c.name === target), P = FILTER_PROPS[prop];
+        return (cam && filtersAt(current.json, cam, t).find((f) => f.kind === P.kind)?.[P.key]) ?? P.value;
+      }
       const o = current?.find(target), P = TIMELINE_PROPS[prop];
       if (!o || !P) return 0;
       if (prop === "scale") return r3(o.scale.x / (restOf(o).scale.x || 1));   // (times its own size)
@@ -1980,10 +2079,10 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       const v = plain ? e[P.path[1]] : o[P.path[0]][P.path[1]];
       return P.deg ? Math.round(v * D * 10) / 10 : r3(v);
     },
-    /** The scene's time (▶, or where it was sought). */
+    /** The scene's time (:play:, or where it was sought). */
     get time() { return t; },
     setGizmo: (m) => mover.setMode(m),
-    /** 🧲 Snapping: { on, to: "increment" | "grid" | "surface" | "corner" }. */
+    /** :magnet: Snapping: { on, to: "increment" | "grid" | "surface" | "corner" }. */
     setSnap(cfg) { snapCfg = { ...snapCfg, ...cfg }; mover.setSnap(snapCfg.on, { move: snapCfg.to === "increment" }); },
     /** "things" (what's in the scene), "walls" (its plan), "paths", "lights" or "cameras". */
     setMode(m) {
@@ -1997,21 +2096,30 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       }
       mode = m; showFloors(); drawOverlay(); drawLabels(); drawHelpers(); select(sel);
     },
-    /** 🧲 Drawing the plan: { grid (m), angle (degrees) }. */
+    /** :magnet: Drawing the plan: { grid (m), angle (degrees) }. */
     setPlanSnap(s) { Object.assign(planSnap, s); },
-    /** 🧱 The walls: "up" (all full height), "cutaway" (each as it says) or "down" (all cut). */
+    /** :brick-wall: The walls: "up" (all full height), "cutaway" (each as it says) or "down" (all cut). */
     setWalls(m) { wallsShown = m; current?.showWalls?.(m); },
-    /** 🏢 The floor being worked on: { y: its height, cut: where what's above it is cut away (null: nothing is) }. */
-    setFloor({ y = 0, cut = null, level = null, ground = null, levels = [] } = {}) {
-      Object.assign(floor, { y, cut, level, ground, levels });
+    /** :building: The floor being worked on: { y: its height, cut: where what's above it is cut away (null: nothing is) }. */
+    setFloor({ y = 0, cut = null, level = null, ground = null, levels = [], show = {} } = {}) {
+      Object.assign(floor, { y, cut, level, ground, levels, show: { ...show } });
       applyFloor();
       drawLabels();
       drawOverlay();   // (the walking network, the spots: this floor's)
     },
-    /** ⛰ The ground brush: { kind: "raise" | "lower" | "smooth" | "flatten", radius (m), strength (0 … 1) }. */
+    /** :mountain: The ground brush: { kind: "raise" | "lower" | "smooth" | "flatten", radius (m), strength (0 … 1) }. */
     setBrush(b) { brush = { ...brush, ...b }; brushRing.scale.setScalar(brush.radius); },
-    /** 💡 The lights, previewed (not saved): { night: 0 … 1, off: ["sun", "sky", "light:2", "item:3", "part:5"] }. */
+    /** :lightbulb: The lights, previewed (not saved): { night: 0 … 1, off: ["sun", "sky", "light:2", "item:3", "part:5"] }. */
     setLit(l) { lit = { night: l.night || 0, off: [...(l.off || [])] }; applyLit(); },
+    /** A material's preview under another HDRI's light (one of the engine's: HDRIS). */
+    setPreviewLight(id) {
+      previewLight = id;
+      if (current?.json?.look?.environment) { current.json.look.environment.hdri = id; env.set(current.json); }
+    },
+    /** The bounce light (lights of type "probe") baked again: the room as it is now. */
+    bakeProbes() { env.bake(); },
+    /** How many probes are still to bake (0: done). */
+    get baking() { return env.baking; },
     /** Drawing: tool null | "wall" | "room", draft = the first point ([x, z]) or null. */
     setTool(t, d) { if (!t) showSnap(null); tool = t; draft = d; drawing.visible = !!t; brushRing.visible = t === "sculpt"; cursor.visible = t !== "sculpt"; brushRing.scale.setScalar(brush.radius); renderer.domElement.style.cursor = t ? "crosshair" : placing ? "crosshair" : ""; if (!d) drawPreview(cursor.position ? [cursor.position.x, cursor.position.z] : [0, 0]); },
     get three() { return { renderer, scene, camera, controls, current }; },
@@ -2020,6 +2128,6 @@ export function createViewport(el, { onPick, onMoved, onPlace, onDraw, onMeshPic
       removeEventListener("keydown", modalKey, { capture: true }); removeEventListener("keyup", modalKeyUp, { capture: true });
       removeEventListener("pointermove", trackMouse, { capture: true }); removeEventListener("pointerdown", modalDown, { capture: true });
       removeEventListener("pointerup", modalUp, { capture: true }); removeEventListener("contextmenu", noMenu, { capture: true });
-      renderer.setAnimationLoop(null); ro.disconnect(); mover.dispose(); controls.dispose(); current?.dispose(); renderer.dispose(); renderer.domElement.remove(); },
+      renderer.setAnimationLoop(null); ro.disconnect(); themeWatch.disconnect(); mover.dispose(); controls.dispose(); current?.dispose(); env.dispose(); post.dispose(); renderer.dispose(); renderer.domElement.remove(); },
   };
 }

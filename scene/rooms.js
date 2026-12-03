@@ -4,12 +4,14 @@
 // interior walls ("int") are cut low. Exterior walls go round the plan clockwise seen from above, so their outside is
 // on the left of a → b. A room's floor and the walls can be made of a material (a room's material: "@oak", its floor
 // colour tints it; wallStyle.material: the walls'), from the scene's own materials or the library's. Roofs (gable, hip,
-// flat: on the outside walls' tops; showRoofs(false) to look in) and straight stairs, solid steps from the floor up.
+// flat: on the outside walls' tops; showRoofs(false) to look in). (Stairs: the Stairs plugin's; their wells keep floors open.)
 import * as THREE from "three";
 import { box, mat, floorTexture, FLOOR_PATTERNS } from "../core/kit.js";
-import { findMaterial, standardMaterial, hasPattern, metreUVs } from "../core/materials.js";
-import { levelOf, levelsOf, floorHeight, wallHeight, stairsRise, stairsSteps, wallJoins, wallThickness, roomPoints, insidePolygon, stairsLayout } from "./data.js";
-import { railingAlong } from "./fences.js";
+import { ClippingGroup } from "../core/renderer.js";
+import { findMaterial, standardMaterial, needsUVs, metreUVs } from "../core/materials.js";
+import { LID_LAYER } from "./lighting.js";
+import { levelOf, levelsOf, floorHeight, wallHeight, wallJoins, wallThickness, roomPoints, insidePolygon, fitRoomToWalls, floorOutlines } from "./data.js";
+import { pluginList, usesPlugin } from "../core/plugins.js";
 import { buildRoof, roofGeometry, roofLevel } from "./roofs.js";
 
 /** A wall's piece, its faces sorted by which way they look (in the wall's own numbers): group 0 its top, bottom, ends;
@@ -51,21 +53,75 @@ function prism(quad, y0, y1) {
   g.computeVertexNormals();
   return g;
 }
-/** An outline ([[x, z]…]) made into a flat solid, thick, its top at y: a room's floor, a slab. Its uvs in metres. */
-function slabOf(pts, y, thick) {
-  const shape = new THREE.Shape(pts.map(([x, z]) => new THREE.Vector2(x, -z)));
-  const g = new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false });
+/**
+ * An outline ([[x, z]…]) made into a flat solid, thick, its top at y: a room's floor, a slab. Its uvs in metres.
+ * wells (convex outlines, the plugins' wells hook: the stairs'): left open, where stairs go up through it.
+ */
+function slabOf(pts, y, thick, wells = []) {
+  const pieces = cutWells(pts, wells);
+  const shapes = pieces.map((o) => new THREE.Shape(o.map(([x, z]) => new THREE.Vector2(x, -z))));
+  const g = new THREE.ExtrudeGeometry(shapes, { depth: thick, bevelEnabled: false });
   g.rotateX(-Math.PI / 2);   // (its outline lies flat, its depth goes up)
   g.translate(0, y - thick, 0);
   return g;
 }
 
+/**
+ * An outline with the stairwells taken out of it → its pieces (just itself, if none is in it): it in triangles, each
+ * clipped round each well (a well's outside, a side at a time).
+ */
+function cutWells(pts, wells) {
+  const box = (o) => o.reduce((b, [x, z]) => [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)], [Infinity, Infinity, -Infinity, -Infinity]);
+  const B = box(pts), hit = wells.filter((w) => { const b = box(w); return b[0] < B[2] && b[2] > B[0] && b[1] < B[3] && b[3] > B[1]; });
+  if (!hit.length) return [pts];
+  const area = (o) => { let a = 0; for (let k = 0; k < o.length; k++) { const p = o[k], q = o[(k + 1) % o.length]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
+  // (a convex piece kept on one side of a line: Sutherland–Hodgman)
+  const clip = (o, a, b, keepLeft) => {
+    const side = (p) => ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) * (keepLeft ? 1 : -1);
+    const out = [];
+    for (let k = 0; k < o.length; k++) {
+      const p = o[k], q = o[(k + 1) % o.length], sp = side(p), sq = side(q);
+      if (sp >= 0) out.push(p);
+      if ((sp >= 0) !== (sq >= 0)) { const t = sp / (sp - sq); out.push([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t]); }
+    }
+    return out.length >= 3 && Math.abs(area(out)) > 1e-6 ? out : null;
+  };
+  const tris = THREE.ShapeUtils.triangulateShape(pts.map(([x, z]) => new THREE.Vector2(x, z)), []).map((t) => t.map((i) => pts[i]));
+  let pieces = tris;
+  for (const w of hit) {
+    const ccw = area(w) > 0, next = [];
+    for (let rest of pieces) {
+      for (let k = 0; k < w.length && rest; k++) {
+        const a = w[k], b = w[(k + 1) % w.length];
+        const outside = clip(rest, a, b, !ccw);
+        if (outside) next.push(outside);
+        rest = clip(rest, a, b, ccw);
+      }
+    }
+    pieces = next;
+  }
+  return pieces.map((o) => (area(o) < 0 ? o : [...o].reverse()));
+}
+
+/**
+ * :eye-off: A wall, a roof or a slab that says invisible: true isn't drawn, but its shadows stay (the sun's and the
+ * lamps') and nothing clicks it: a roof hidden over a house still shades it. Its meshes say unseen (the renderer leaves
+ * them out of what the camera draws: core/renderer.js).
+ */
+const noRay = () => {};
+function unseen(o) {
+  o.traverse((m) => { if (!m.isMesh) return; m.raycast = noRay; m.userData.unseen = true; });
+  o.userData.unseen = true;
+}
+
 /** How a wall is shown (w.show, wallStyle.show): see buildRooms. */
 export const WALL_SHOWS = ["auto", "full", "cutaway", "cut"];
+// a floor's slab: its top 2 cm under the floor's y, 30 cm thick: its underside this far under it
+const SLAB_UNDER = 0.32;
 export const WALL_STYLE = { color: "#F3EEE6", cap: "#4A4440", extH: 2.6, intH: 1.15, rimH: 0.28, doorH: 2.1, slab: "#D2C6B6" };
 
 /** Build the interior in root (scene metres). rooms: resolveScene's. → { floors: { id: { mat, glow } }, catcher, glass, faceCamera(dir, dt) } */
-export function buildRooms(root, json, rooms, center) {
+export function buildRooms(root, json, rooms, center, reuse = null) {
   const S = { ...WALL_STYLE, ...json.wallStyle };
   const materialOf = (v) => (typeof v === "string" && v ? findMaterial(v.replace(/^@/, ""), json.materials) : null);
   // the walls' material (in their colour, unless they have none of their own); the caps stay plain
@@ -81,14 +137,26 @@ export function buildRooms(root, json, rooms, center) {
   catcher.position.set(center.x, Math.min(0, levelsOf(json)[0].y ?? 0) - 0.31, center.z);
   catcher.receiveShadow = true;
   root.add(catcher);
-  const slabs = [...Object.values(rooms), ...(json.slabs || []).map((s, i) => ({ x: s.rect[0], z: s.rect[1], w: s.rect[2], d: s.rect[3], color: s.color, level: s.level, slab: i }))];
+  // each room fitted to its walls (data.js fitRoomToWalls): its floor flush with them, its slab out to their outer faces
+  const outlineOf = (r) => r.points || [[r.x, r.z], [r.x + r.w, r.z], [r.x + r.w, r.z + r.d], [r.x, r.z + r.d]];
+  const fits = {};
+  for (const [id, r] of Object.entries(rooms)) fits[id] = fitRoomToWalls(outlineOf(r), json.walls || [], r.level ?? null);
+  const slabs = [...Object.entries(rooms).map(([id, r]) => ({ ...r, fit: fits[id] })), ...(json.slabs || []).map((s, i) => ({ x: s.rect[0], z: s.rect[1], w: s.rect[2], d: s.rect[3], color: s.color, level: s.level, slab: i, invisible: s.invisible }))];
+  // (where stairs come up through a floor: left open; the plugins' wells hook, 🪜 the stairs')
+  const wellsAt = {}, wellsOf = (y) => (wellsAt[y.toFixed(3)] ??= pluginList().filter((p) => p.wells && usesPlugin(json, p)).flatMap((p) => p.wells(json, y) || []));
+  const grown = (r, g) => [[r.x - g, r.z - g], [r.x + r.w + g, r.z - g], [r.x + r.w + g, r.z + r.d + g], [r.x - g, r.z + r.d + g]];
   for (const r of slabs) {
     // (a room of any shape: its slab is its outline; else a box a little bigger than it)
-    const m = r.points
-      ? tag(new THREE.Mesh(slabOf(r.points, lv(r.level).y - 0.02, 0.3), mat(r.color || S.slab)), r.level)
-      : tag(box(root, r.w + 0.3, 0.3, r.d + 0.3, r.color || S.slab, r.x + r.w / 2, lv(r.level).y - 0.32, r.z + r.d / 2, { r: 0.02 }), r.level);
-    if (r.points) { m.castShadow = m.receiveShadow = true; root.add(m); }
-    if (r.slab !== undefined) m.userData.slab = r.slab;   // (a floor with no room: the landing… the editor picks it by it)
+    const y = lv(r.level).y, wells = wellsOf(y), opened = !r.points && !r.fit?.fitted && cutWells(grown(r, 0.15), wells).length > 1;
+    const m = r.fit?.fitted
+      ? tag(new THREE.Mesh(slabOf(r.fit.slab, y - 0.02, 0.3, wells), mat(r.color || S.slab)), r.level)
+      : r.points || opened
+      ? tag(new THREE.Mesh(slabOf(r.points || grown(r, 0.15), y - 0.02, 0.3, wells), mat(r.color || S.slab)), r.level)
+      : tag(box(root, r.w + 0.3, 0.3, r.d + 0.3, r.color || S.slab, r.x + r.w / 2, y - 0.32, r.z + r.d / 2, { r: 0.02 }), r.level);
+    if (r.points || r.fit?.fitted || opened) { m.castShadow = m.receiveShadow = true; root.add(m); }
+    m.userData.blocks = true;
+    if (r.slab !== undefined) m.userData.slab = r.slab;
+    if (r.invisible === true) unseen(m);   // (a floor with no room: the landing… the editor picks it by it)
   }
 
   const floors = {};
@@ -106,15 +174,17 @@ export function buildRooms(root, json, rooms, center) {
     }
     const fy = lv(r.level).y - 0.02;
     let f;
-    if (r.points) {   // (any shape: its outline, its middle where its box's middle is, so it moves like a rect one)
+    const fit = fits[id], wells = wellsOf(lv(r.level).y);
+    const outline = fit?.fitted ? fit.pts : r.points || (cutWells(grown(r, 0), wells).length > 1 ? grown(r, 0) : null);
+    if (outline) {   // (any shape, or fitted to its walls: its outline, its middle where its box's middle is, so it moves like a rect one)
       const cx = r.x + r.w / 2, cz = r.z + r.d / 2;
-      f = new THREE.Mesh(slabOf(r.points.map(([x, z]) => [x - cx, z - cz]), 0.02, 0.04), m);
+      f = new THREE.Mesh(slabOf(outline.map(([x, z]) => [x - cx, z - cz]), 0.02, 0.04, wells.map((w) => w.map(([x, z]) => [x - cx, z - cz]))), m);
       if (!fm) { const k = m.map.userData?.perMetre ?? 1; m.map.repeat.set(k, k); }   // (its uvs are metres)
-      else if (hasPattern(fm)) metreUVs(f.geometry, [1, 1, 1], [cx, fy, cz]);
+      else if (needsUVs(fm)) metreUVs(f.geometry, [1, 1, 1], [cx, fy, cz]);
       f.position.set(cx, fy, cz);
     } else {
       f = new THREE.Mesh(new THREE.BoxGeometry(r.w, 0.04, r.d), m);
-      if (fm && hasPattern(fm)) metreUVs(f.geometry, [1, 1, 1], [r.x + r.w / 2, fy, r.z + r.d / 2]);
+      if (fm && needsUVs(fm)) metreUVs(f.geometry, [1, 1, 1], [r.x + r.w / 2, fy, r.z + r.d / 2]);
       f.position.set(r.x + r.w / 2, fy, r.z + r.d / 2);
     }
     tag(f, r.level);
@@ -131,7 +201,9 @@ export function buildRooms(root, json, rooms, center) {
   // wallStyle.show): "full" (always up), "cutaway" (lowers to its cut when it stands between the camera and what you
   // look at), "cut" (always cut), "auto" (an outside wall: cutaway, down to the rim; an inside one: cut at intH).
   // showWalls("up" | "cutaway" | "down") is the viewer's: every wall up, each as it says, or every wall cut.
-  const capMat = mat(S.cap);
+  // the caps: the cut through the wall, in its own colour a good deal darker (a section, as on a plan), unless the
+  // style says its own (wallStyle.cap)
+  const capMat = mat(json.wallStyle?.cap || "#" + new THREE.Color(S.color).multiplyScalar(0.62).getHexString());
   const walls = [], joins = wallJoins(json);
   // 🚪 the doors that move (and the windows' shutters): { name, kind, at (where, in the scene's numbers), auto, rest,
   // want, cur, apply(v) }: v 0 shut … 1 open
@@ -145,6 +217,20 @@ export function buildRooms(root, json, rooms, center) {
     if (own?.color) return mat(own.color);
     return wallM || mat(S.color);
   };
+  // (a wall that goes up to a floor stops under it, at its slab's underside, where that floor is over it: else its
+  // top would come through the floor above, seen from up there. The ground floor at y 0 too: over a cellar, it's a
+  // floor like any other, its rooms have their slab. Only a floor some floor is under can be "above": the lowest isn't)
+  const lowest = levelsOf(json)[0];
+  const floorAt = (y) => levelsOf(json).find((l) => l !== lowest && Math.abs((l.y ?? 0) - y) < 0.05) || null;
+  const outlinesAt = {}, coveredAt = (lvl, x, z) => (outlinesAt[lvl.id] ??= floorOutlines(json, lvl.id)).some((o) => insidePolygon(o, x, z));
+  const underFloor = (w, y0, H) => {
+    const above = floorAt(y0 + H);
+    // (its middle, a little to each side: a wall along a room's edge is under that room's slab too)
+    const mx = (w.a[0] + w.b[0]) / 2, mz = (w.a[1] + w.b[1]) / 2, len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) || 1;
+    const nx = -(w.b[1] - w.a[1]) / len * 0.05, nz = (w.b[0] - w.a[0]) / len * 0.05;
+    if (!above || ![[mx, mz], [mx + nx, mz + nz], [mx - nx, mz - nz]].some(([x, z]) => coveredAt(above, x, z))) return H;
+    return Math.max(0.3, (above.y ?? 0) - SLAB_UNDER - y0);
+  };
   const ceilings = new THREE.Group();
   ceilings.name = "ceilings";
   ceilings.visible = false;   // (only with the walls up: showWalls("up"))
@@ -152,13 +238,13 @@ export function buildRooms(root, json, rooms, center) {
   (json.walls || []).forEach((w, index) => {
     const a = new THREE.Vector2(...w.a), b = new THREE.Vector2(...w.b);
     const len = a.distanceTo(b), dir = b.clone().sub(a).normalize();
-    const ext = w.kind === "ext", t = wallThickness(w), L = lv(w.level), H = wallHeight(json, w);   // (its own, up to a floor, or its floor's)
+    const ext = w.kind === "ext", t = wallThickness(w), L = lv(w.level), H = underFloor(w, L.y, wallHeight(json, w));   // (its own, up to a floor, or its floor's)
     // (where each side of it starts and ends, along it: past its ends, or short of them, where it meets the others)
     const J = joins[index], ends = { l0: -J.a.l, r0: -J.a.r, l1: len + J.b.l, r1: len + J.b.r };
     const show = WALL_SHOWS.includes(w.show) ? w.show : WALL_SHOWS.includes(S.show) ? S.show : "auto";
     const mode = show === "auto" ? (ext ? "cutaway" : "cut") : show;
     const cutH = Math.min(H, w.cutH ?? S.cutH ?? (show === "auto" && ext ? S.rimH : L.intH));
-    const g = tag(new THREE.Group(), w.level);
+    const g = tag(reuse?.take("ClippingGroup", () => new ClippingGroup()) ?? new ClippingGroup(), w.level);   // (WebGPU cuts it by the group's plane, WebGL by its materials')
     g.position.set(a.x, L.y, a.y);
     g.rotation.y = -Math.atan2(dir.y, dir.x);
     g.userData.wall = index;   // (which wall: the editor picks walls by it)
@@ -166,11 +252,13 @@ export function buildRooms(root, json, rooms, center) {
     // its own materials (its own cut): the wall's, the window frames', the glass (kept like the scene's glass)
     const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
     const own = (m) => { const c = m.clone(); c.clippingPlanes = [plane]; c.clipShadows = true; return c; };
+    g.clippingPlanes = [plane];
+    g.clipShadows = true;
     // each side: the room it looks into (just past its middle that side), its wall's colour or material
     const mid = [(a.x + b.x) / 2, (a.y + b.y) / 2], nl = [-dir.y, dir.x], hw0 = t / 2 + 0.25;
     const leftRoom = roomBeside(w, [mid[0] + nl[0] * hw0, mid[1] + nl[1] * hw0]), rightRoom = roomBeside(w, [mid[0] - nl[0] * hw0, mid[1] - nl[1] * hw0]);
     const sides = [own(wallM || mat(S.color)), own(sideMaterial(leftRoom)), own(sideMaterial(rightRoom))];
-    const patterned = sides.some((m) => m.map);
+    const patterned = sides.some((m) => m.map || m.normalMap || m.roughnessMap);
     const wallMine = sides[0], frameMine = own(mat("#FFFFFF")), glassMine = own(glass);
     const START = -Infinity, END = Infinity, hw = t / 2;
     // the outline of a stretch of it, from s to e along it (START, END: its ends, each side where it meets the others)
@@ -184,6 +272,7 @@ export function buildRooms(root, json, rooms, center) {
       if (patterned) geo = metreUVs(geo, [1, 1, 1], [0, 0, 0]);   // (along the wall: bricks, wallpaper line up)
       const mesh = new THREE.Mesh(sideGroups(geo), sides);
       mesh.castShadow = mesh.receiveShadow = true;
+      mesh.userData.blocks = true;   // (the wall itself: a lamp's light stops at it, cut or not)
       g.add(mesh);
       return mesh;
     };
@@ -203,6 +292,7 @@ export function buildRooms(root, json, rooms, center) {
       if (patterned) geo = metreUVs(geo, [1, 1, 1], [0, 0, 0]);
       const mesh = new THREE.Mesh(sideGroups(geo), sides);
       mesh.castShadow = mesh.receiveShadow = true;
+      mesh.userData.blocks = true;   // (the wall itself: a lamp's light stops at it, cut or not)
       g.add(mesh);
     };
     // where it is in the scene (its middle, at a height), for a door that opens when someone comes by
@@ -322,17 +412,22 @@ export function buildRooms(root, json, rooms, center) {
       const segs = h < H - 0.001 ? solidAt(h) : [], key = JSON.stringify(segs);
       if (key !== capKey) {   // (where it's solid changed: its caps made again, each the outline of that stretch)
         for (const c of caps) { g.remove(c); c.geometry.dispose(); }
-        caps = segs.map(([p, q]) => { const c = new THREE.Mesh(prism(quad(p, q).map(([u, v]) => [u, v * ((t + 0.012) / t)]), 0, 0.02), capMat); g.add(c); return c; });
+        // (as wide as the wall, a hair over, so it doesn't flicker with its sides; no lip)
+        caps = segs.map(([p, q]) => { const c = new THREE.Mesh(prism(quad(p, q).map(([u, v]) => [u, v * ((t + 0.002) / t)]), 0, 0.012), capMat); c.receiveShadow = true; if (w.invisible === true) unseen(c); g.add(c); return c; });
         capKey = key;
       }
-      for (const c of caps) c.position.y = h;
+      // (just under the cut, its top a millimetre below it: the group's plane keeps what's under h, and with WebGPU it
+      // cuts its caps too, so a cap on the cut lost its top and only its underside was left, unseen from above)
+      for (const c of caps) c.position.y = h - 0.013;
     };
+    if (w.invisible === true) unseen(g);
     walls.push({ g, mode, autoExt: show === "auto" && ext, H, cutH, h: mode === "cut" ? cutH : H, plane, glassMine, normal: new THREE.Vector2(dir.y, -dir.x), mid: a.clone().add(b).multiplyScalar(0.5), capAt, shownH: -1 });
   });
   // ceilings: a room's (true, or its colour), at its walls' top; seen with the walls up
   for (const { r, pts, level } of roomList) {
     if (!r.ceiling) continue;
-    const L = lv(level), c = new THREE.Mesh(slabOf(pts, L.y + L.extH, 0.03), mat(typeof r.ceiling === "string" ? r.ceiling : "#F7F5F0"));
+    const L = lv(level), top = L.y + L.extH - (floorAt(L.y + L.extH) ? SLAB_UNDER : 0);   // (under the floor above, if there's one)
+    const c = new THREE.Mesh(slabOf(pts, top, 0.03, wellsOf(L.y + L.extH)), mat(typeof r.ceiling === "string" ? r.ceiling : "#F7F5F0"));
     c.material.side = THREE.DoubleSide;
     c.receiveShadow = true;
     ceilings.add(tag(c, level));
@@ -349,43 +444,41 @@ export function buildRooms(root, json, rooms, center) {
   root.updateMatrixWorld(true);
   cutWalls();
 
-  // the roofs (a gable, a hip or a flat one over a rectangle, on top of the outside walls) and the stairs
+  // the roofs (a gable, a hip or a flat one over a rectangle, on top of the outside walls)
   const roofs = new THREE.Group();
   roofs.name = "roofs";
   root.add(roofs);
+  const isRoofPart = (o) => { for (let x = o; x && x !== root; x = x.parent) if (x === roofs) return true; return false; };
   (json.roofs || []).forEach((r, index) => {   // (🏠 scene/roofs.js: any outline, auto, what's on it)
     const g = tag(buildRoof(json, r, materialOf, standardMaterial), roofLevel(json, r));
     g.userData.roof = index;   // (the editor picks it by it)
+    if (r.invisible === true) unseen(g);
     roofs.add(g);
   });
-  (json.stairs || []).forEach((st, index) => {
-    const g = tag(new THREE.Group(), st.level);
-    g.position.set(st.at[0], lv(st.level).y, st.at[1]);
-    g.rotation.y = st.turn || 0;
-    g.userData.stairs = index;
-    root.add(g);
-    const sm = materialOf(st.material) && standardMaterial(materialOf(st.material), { tint: st.color });
-    const S2 = stairsLayout(json, st), color = st.color || STAIRS_COLOR;
-    // each step (and landing) a block from the floor up: a solid flight; a spiral's, wedges round a pole
-    for (const tr of S2.treads) box(g, tr.x1 - tr.x0, tr.top, tr.z1 - tr.z0, color, (tr.x0 + tr.x1) / 2, 0, (tr.z0 + tr.z1) / 2, { r: 0.008, m: sm || undefined });
-    for (const wd of S2.wedges) {
-      const shape = new THREE.Shape(), sg = st.side === "left" ? 1 : -1;
-      const pt = (a, r) => new THREE.Vector2(Math.sin(sg * a) * r, -Math.cos(sg * a) * r);   // (in the shape's plane: x, −z)
-      const steps = 6, p0 = pt(wd.a0, wd.r0);
-      shape.moveTo(p0.x, p0.y);
-      for (let q = 0; q <= steps; q++) { const p = pt(wd.a0 + ((wd.a1 - wd.a0) * q) / steps, wd.r1); shape.lineTo(p.x, p.y); }
-      const p1 = pt(wd.a1, wd.r0);
-      shape.lineTo(p1.x, p1.y);
-      const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.07, bevelEnabled: false }).rotateX(-Math.PI / 2).translate(0, wd.top - 0.07, 0);
-      const m = new THREE.Mesh(geo, sm || mat(color));
-      m.castShadow = m.receiveShadow = true;
-      g.add(m);
-    }
-    if (S2.pole) { const pole = new THREE.Mesh(new THREE.CylinderGeometry(S2.pole.r, S2.pole.r, S2.pole.h, 16), mat("#8A8F98")); pole.position.y = S2.pole.h / 2; g.add(pole); }
-    // its railings: along both sides, the outside only (the first edge: outside the turn), or none
-    const which = st.railing ?? "both";
-    if (which !== "none") (which === "outside" ? S2.edges.slice(0, 1) : S2.edges).forEach((e) => railingAlong(g, e.map(([x, z, y]) => new THREE.Vector3(x, y, z)), { height: 0.9, color: st.railingColor || "#5C5F66" }));
-  });
+
+
+  // :lamp: what stops lamps' light, whatever's shown: an invisible copy (only lamps' shadows see it: LID_LAYER) of each
+  // wall whole (not its doors, its glass: their light goes through an open door, a window), each slab and each roof, at
+  // full height even when the view cuts the walls, hides a floor or the roofs; the sun's shadows don't see them (a
+  // house looked into from above stays lit by the sun). Only what's there: a room with no roof (or floor) over it is
+  // open above, a lamp up there lights it (there were invisible ceilings, a lid per room, till 2026-12-01: a lamp
+  // above the walls' top lit its room only from the sides)
+  const blockers = new THREE.Group();
+  blockers.name = "lightBlockers";
+  blockers.userData.blockers = true;
+  const lidMat = new THREE.MeshBasicMaterial();   // (never drawn by a camera: LID_LAYER; writing depth, so a shadow's picture has it)
+  root.updateMatrixWorld(true);
+  const toRoot = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const copyOf = (m) => {
+    const c = new THREE.Mesh(m.geometry, lidMat);
+    c.matrixAutoUpdate = false;
+    c.matrix.multiplyMatrices(toRoot, m.matrixWorld);
+    c.layers.set(LID_LAYER);
+    c.castShadow = true;
+    blockers.add(c);
+  };
+  root.traverse((o) => { if (o.isMesh && (o.userData.blocks || o.userData.blocks === undefined && o.castShadow && isRoofPart(o))) copyOf(o); });
+  root.add(blockers);
 
   // what's looked at, when no one says: the middle of the rooms
   const rs = Object.values(rooms), middle = rs.length
@@ -450,5 +543,4 @@ export function doorControl(d) {
   }
 }
 
-const STAIRS_COLOR = "#C9A27A";
 export { roofGeometry };
