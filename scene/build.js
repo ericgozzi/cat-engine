@@ -7,21 +7,20 @@ import { LIBRARY_BY_ID } from "../registry.js";
 import { KIT, buildGround, buildScene, buildAsset, paramsOf, tickLocals } from "./kit.js";
 import { timelinePlayer } from "./timeline.js";
 import { buildRooms } from "./rooms.js";
-import { buildRoads } from "./roads.js";
 import { doorControl } from "./rooms.js";
 import { buildOutdoor, groundOf } from "./outdoor.js";
 import { buildLights, poolPointLight } from "./lighting.js";
 import { lampsOf } from "./look.js";
 import { resolveScene, walkGraph, roomAt, upgradeScene, levelY } from "./data.js";
 import { pluginList, usesPlugin } from "../core/plugins.js";
-import { box, mat, railingAlong } from "../core/kit.js";
+import { box, mat, railingAlong, floorTexture } from "../core/kit.js";
 import { groundHeight } from "./ground.js";
 import "../plugins.js";   // (the plugins the engine comes with: registered)
 
 /** What a plugin's build gets of the engine (core/plugins.js: the only thing it may use). */
 function buildApi(json) {
   const ground = json.ground ? groundOf(json) : null;
-  return Object.freeze({ THREE, kit: Object.freeze({ box, mat, railingAlong }), floorY: (level) => levelY(json, level), groundAt: (x, z) => (ground ? groundHeight(ground, x, z) : null),
+  return Object.freeze({ THREE, kit: Object.freeze({ box, mat, railingAlong, floorTexture }), floorY: (level) => levelY(json, level), groundAt: (x, z) => (ground ? groundHeight(ground, x, z) : null),
     own: (g, kind, i) => { g.userData.owned = { kind, i }; return g; } });
 }
 
@@ -60,8 +59,7 @@ export function loadScene(input, { lights: mode = "night", assets = {}, reuse = 
   // what's there: the ground or the rooms, its own code (a code island), its own things, then the layout
   if (json.ground) buildGround(root, groundOf(json), json.materials);   // (🌄 flattened under what's built on it)
   const interior = json.rooms || json.walls || json.roofs || json.stairs ? buildRooms(root, json, data.rooms, data.center, reuse) : null;
-  buildRoads(root, json);   // (🛣 its roads, on the ground or their floor)
-  // the plugins' parts (🚧 fences…: core/plugins.js), each only if the file has one of its fields
+  // the plugins' parts (🛣 roads, 🚧 fences…: core/plugins.js), each only if the file has one of its fields
   const api = buildApi(json);
   const parts = pluginList().filter((p) => p.build && usesPlugin(json, p)).map((p) => p.build(root, json, api) || {});
   buildOutdoor(root, json);   // (🏗 columns, beams, terraces, pools, garden beds)

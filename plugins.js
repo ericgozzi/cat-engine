@@ -5,9 +5,11 @@
 import "./plugin-api.js";   // (first: the plugins' files get the engine's api before they load)
 import { definePlugin, registerPlugin, registerLater } from "./core/plugins.js";
 import fences from "./packages/fences/index.js";
+import roads from "./packages/roads/index.js";
 
 export const BUILTIN = [
   registerPlugin(definePlugin(fences)),
+  registerPlugin(definePlugin(roads)),
   // (Characters: the rig, poses, walking… loaded when a scene has people, or when asked: readyFor, loadPlugins)
   registerLater({ id: "character", label: "Characters", provides: ["people"], load: () => import("./packages/character/index.js") }),
 ];

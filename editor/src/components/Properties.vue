@@ -461,7 +461,7 @@ onBeforeUnmount(() => unfold?.());
     <NodeProps v-else-if="sel?.kind === 'node'" />
 
     <!-- a wall or a room (walls mode) -->
-    <PlanProps v-else-if="['wall', 'room', 'roof', 'stairs', 'slab', 'road'].includes(sel?.kind)" />
+    <PlanProps v-else-if="['wall', 'room', 'roof', 'stairs', 'slab'].includes(sel?.kind)" />
     <ArchProps v-else-if="['column', 'beam', 'terrace', 'pool', 'bed'].includes(sel?.kind)" />
     <LinkProps v-else-if="sel?.kind === 'link'" />
     <StageProps v-else-if="['camera', 'sun', 'light'].includes(sel?.kind)" />

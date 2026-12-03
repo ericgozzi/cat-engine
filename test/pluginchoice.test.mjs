@@ -20,7 +20,7 @@ test("a plugin off: known, not asked; its fields said and kept, not built", () =
     setPluginsOn(["somebody-else"]);
     assert.equal(isPluginOn("fences"), false);
     assert.deepEqual(pluginList().map((p) => p.id), []);
-    assert.deepEqual(knownPlugins().map((p) => p.id), ["fences", "character"]);
+    assert.deepEqual(knownPlugins().map((p) => p.id), ["fences", "roads", "character"]);
     assert.equal(fieldOwner("fences"), null);
     assert.equal(knownOwner("fences").id, "fences");
     assert.deepEqual(ownedKinds(), []);

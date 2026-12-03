@@ -33,7 +33,7 @@ test("the engine's main entry: Characters known, not loaded; a scene without peo
     const before = { known: P.knownPlugins().map((p) => p.id), people: !!P.service("people"), label: P.providerOf("people")?.label };
     await E.readyFor({ format: 1, parts: [] });
     console.log(JSON.stringify({ ...before, after: !!P.service("people"), buildCharacter: "buildCharacter" in E }));`);
-  assert.deepEqual(r, { known: ["fences", "character"], people: false, label: "Characters", after: false, buildCharacter: false });
+  assert.deepEqual(r, { known: ["fences", "roads", "character"], people: false, label: "Characters", after: false, buildCharacter: false });
 });
 
 test("a scene with people: readyFor loads the plugin; its service is there", () => {

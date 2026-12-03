@@ -16,8 +16,13 @@ already asks and gives.
    terraces) is a building block of the core's (`kit.railingAlong`), not one plugin's.
 4. **A field is one plugin's.** Two plugins can't both have `fences`.
 5. **Scene files don't change.** A feature moved into a plugin reads the same file as before.
+6. **A plugin is a package that could be a repository of its own** (decided 2026-12-03): its own npm name
+   (`@cat-engine/…`), `package.json`, README and tests; nothing in it reaches out of its folder (no `../../`: not in
+   its code, nor in its README's links); what it uses that isn't its own (`three`, `vue`, `@cat-engine/editor-api`) is
+   a peer dependency. Its own tests run without the engine (`npm test` in the package: its checks, its lines, its
+   part of the walking network); the engine's tests build it in scenes.
 
-[test/plugins.test.mjs](../test/plugins.test.mjs) holds rules 1, 2 and 4.
+[test/plugins.test.mjs](../test/plugins.test.mjs) holds rules 1, 2, 4 and 6.
 
 ## A plugin's package
 
@@ -80,6 +85,7 @@ export default {
 | `id` | its name: lowercase letters, numbers and `-` |
 | `fields` | its part of a scene file: each key, and `check(value, json, helpers)` reporting problems with `helpers.err(path, message)` (it doesn't work) or `helpers.warn` (it works, but). `helpers`: `isNum`, `isPt(v, [2, 3])`, `onLevel(path, x)` (a `level` that's one of the file's floors). A file key a plugin has is a scene setting (no "left over?" warning). `items` (optional): the field is a list of **things in the scene** (below) |
 | `build(root, json, api)` | its part of the 3D, called only when the file has one of its fields. Returns `{ doors, tickDoors(dt) }` (optional): its doors are the scene's (`world.door(name)`, the auto ones open when someone comes) |
+| `paths(json)` | its part of the **walking network**, called only when the file has one of its fields (below) |
 
 ### The api a build gets
 
@@ -87,12 +93,29 @@ export default {
 |---|---|
 | `THREE` | three.js (the engine's: one copy) |
 | `kit.box`, `kit.mat` | a rounded box, a material (core/kit.js) |
+| `kit.floorTexture(color, tiles)` | a paving's texture (a walkway's) |
 | `kit.railingAlong(group, points, { height, color })` | a railing along a line of points |
 | `floorY(level)` | a floor's height (no level: 0) |
 | `groundAt(x, z)` | the ground's height there (an island's hills), or `null` (no ground) |
 | `own(group, kind, i)` | says a group is item `i` of that kind: the editor picks it by that |
 
 The api is frozen: a plugin can't change what the next one gets.
+
+### Its part of the walking network
+
+A plugin whose things people (or cars) go along adds to the scene's walking network with `paths(json)` (the 🛣 Roads
+plugin: a walking line a lane):
+
+```js
+paths(json) { return { nodes: { road0_0: [x, z], road0_1: [x, z, y] }, edges: [["road0_0", "road0_1", { use: ["drive"], oneWay: true }]],
+                       uses: { road0_0: ["drive"] }, ends: [{ n: "road0_0", skip: (name) => name.startsWith("road0") }] }; }
+```
+
+| | |
+|---|---|
+| `nodes`, `edges` | its points and lines, joined to the file's own (`paths`); an edge's meta says who goes along it (`use`: walk, run, cycle, drive; none: people), `oneWay`, `crossing`, `turn` |
+| `uses` | who goes to each of its points (none: people) |
+| `ends` | its **loose ends**: once everything's in (the file's paths, the stairs, every plugin's), the core joins each to the nearest point within 1.2 m that someone who goes there can use too, but not one `skip(name)` says is its own. `resolveScene(json).ends` lists them (`[{ n, use }]`): a world joins a plugin's scene's to the scenes round it |
 
 ### Services: what the core asks a plugin for
 
@@ -162,7 +185,18 @@ fields: { fences: { check, items: { kind: "fence", points: true, level: true, pl
 | `plan` | picked in the Plan (the view's walls mode) |
 | `layer` | the view's layer it's shown with (`outdoor`) |
 | `standOn: false` | spots and places aren't put on top of it |
+| `lift` | a point's handle goes up and down too: its height (`[x, z, y]`; a road climbs) |
+| `mirror(item)` | what else changes when it's mirrored (its points are, by the editor): a road's lanes change sides |
+| `world` | a **world file** can have the field too (below) |
 | `doors(item, i)` | the names of its doors (the script's door list) |
+
+### In world files: things between the scenes
+
+A field whose items say `world: true` can be in a world file too, each item with a `name`, and so can the plugin's
+other fields (🛣 `roads` and `driveOn`). They're **a scene of their own**, named after the plugin (`"roads"`), loaded
+once the scenes are in; its loose ends (above) that people can use are joined to the scenes' walking points near them.
+`validateWorld` checks the names, then the plugin's own checks. The editor's World page shows the plugin's section
+there (its `world` slot) and draws its things' points as dots, moved with the arrows; a new one is drawn point by point.
 
 ### Registering
 
@@ -215,6 +249,7 @@ export default { id: "screenshot", contributes: { menu: [{ in: "top-bar", label:
 | `tool` | a key in the view's tools, point by point (Enter, or the last point again, finishes) | `id`, `label`, `icon`, `mode` (the view's: `walls`…), `done(ed, points)`; `hint` (a component in the hint line), `min` (points, 2) | in the Plan's tools |
 | `menu` | a button in a menu: `top-bar` (by Rehearse, Export), `add` (Shift A), `context` (right-click), `search` (F3), `file`, `view-header` | `in`, `label`, `icon`, `run(ed)`; `tip`, `keys`, `group`, `mode` (`add`: the view's mode it's for) | `top-bar`, `add` (Shift A); every button in F3 too |
 | `status` | something in the status line | `component` | yes |
+| `world` | its section of the World page, for its things between the scenes (its field's items say `world: true`) | `field`, `title`, `icon`, `component`: it gets `def` (the world file), `items`, `drawing` (the points of the one being drawn, or null), `set(target, key, value)` (empty takes it out; saved), `remove(name)`, `draw(item)` (a new one: what it is; drawn in the view), `finish()`, `drop()` | yes |
 | `viewport` | what it draws and lets you pick in the 3D view (handles, marks) | `draw(view)` or `component` | to come |
 | `settings`, `help` | a section of Settings; help pages | `title`, `component` (`help`: `id`) | to come |
 
@@ -269,6 +304,7 @@ panels and workspaces join the editor's own tables, the rest is read where each 
 |---|---|---|---|
 | Scene stats | [packages/scene-stats](../packages/scene-stats) | none | one button by Rehearse: what the scene holds (the smallest plugin: an example to start one from) |
 | Characters | [packages/character](../packages/character) | the `people` service (people living in scenes, the cast, `world.character`) | [editor/](../packages/character/editor): the **Character** kind of file (them in a pose in the editor's 3D view, their look, the poses, the wardrobe) and the **Animation** kind (its own view, keys and curves, inspector, outliner and library parts). People in scenes are core data: the editor's controls for them show only when a plugin provides `people` (`hasPeople()`) |
+| Roads | [packages/roads](../packages/roads) | `roads`, `driveOn` (its items: `road`, lifted, mirrored, in world files too); its part of the walking network (a line a lane) | [editor/](../packages/roads/editor): the road tool (its hint: the kind), Shift A, its rows in the outliner, its part of the inspector (its plan, its lanes across, width and height at a point, lanes, crossings, which side cars keep to), its section of the World page |
 | Fences | [packages/fences](../packages/fences) | `fences` (its items: `fence`) | [editor/](../packages/fences/editor): the fence tool (its hint: the kind), Shift A, its rows in the outliner (the Plan's), its part of the inspector |
 
 ## To come
@@ -281,9 +317,9 @@ As features move out, the contract gets what they need, one at a time (the roadm
 3. ~~Which plugins a project uses~~ (done: `engine.config.json` "plugins", Settings → Plugins, Scene stats).
 4. Then the editor's own features, one at a time: the slots proved by moving them. **Characters** (2026-12-02):
    ~~its engine part~~ (`packages/character`: the rig, poses, walking, models, the wardrobe; the `people` service);
-   next its frontend (the Character and Animation kinds of file: the `doc` slot; the Moves view, the curve editor,
-   poses, people's rows and properties), then loading it only when a scene has people. Then the Timeline, Look,
-   Architecture, Lights.
+   ~~its frontend~~ (the Character and Animation kinds of file: the `doc` slot), ~~loading it only when a scene has
+   people~~. **Roads** (2026-12-03): ~~all of it~~ (its part of the walking network, `lift`, `mirror`, world files, the
+   `world` slot). Then outdoor, the look, lights, filters, node materials, architecture.
 
 Later: a plugin's **upgrade steps**, its **keyable numbers**, its part of the **world API**, the services it adds to
 (light blockers, picking); **publishing** (a scope first: `@cat-engine/…` is what the packages say now).

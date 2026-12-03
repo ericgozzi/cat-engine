@@ -10,9 +10,16 @@
 //                      items: the field is a list of things in the scene the editor can pick ({ kind: "fence", points:
 //                      true (each has points: [[x, z, y?]…]), level: true (each on a floor), plan: true (picked in the
 //                      Plan), layer: "outdoor", standOn: false, doors(item, i) → the names of its doors }): the editor
-//                      moves, drags the points of, deletes, mirrors and copies them to another floor by that alone
+//                      moves, drags the points of, deletes, mirrors and copies them to another floor by that alone.
+//                      lift: true: a point's handle goes up and down too (its y). mirror(item): what else changes when
+//                      it's mirrored (its points are, by the editor). world: true: a world file can have the field too,
+//                      its items named, between the scenes (scene/worldfile.js: a scene of their own, the plugin's id)
 //   build(root, json, api)  its part of the 3D: adds to root, → { doors?, tickDoors?(dt), tick?(t, dt) } (all optional);
 //                      called only when the file has one of its fields
+//   paths(json)        its part of the walking network, called only when the file has one of its fields: → { nodes:
+//                      { name: [x, z, y?] }, edges: [[a, b, meta?]], uses: { name: ["walk"…] } (who goes there; none:
+//                      people), ends: [{ n, skip(name) }] (loose ends: the core joins each to the nearest point within
+//                      1.2 m someone who goes there can use too, not one skip says is its own) }
 //   provides           { people: { buildCharacter, … } }: services the core asks for by name (service("people")) where
 //                      it needs what the plugin does (the scene builder's people, the cast, world.character); none: the
 //                      core goes without (people in a file stay there, not drawn)
@@ -20,7 +27,7 @@
 //   (to come, as plugins need them: upgrade steps, keyable numbers, its part of the world API. Its frontend, the
 //   editor's slots: its package's editor/index.js, docs/plugins.md)
 //
-// The api a build gets (createBuildApi): THREE; kit: { box, mat, railingAlong } (core/kit.js); floorY(level): a floor's
+// The api a build gets (createBuildApi): THREE; kit: { box, mat, railingAlong, floorTexture } (core/kit.js); floorY(level): a floor's
 // height; groundAt(x, z): the ground's height there, or null (no ground); own(group, kind, i): says a group is that
 // item (the editor picks it by that).
 
@@ -36,6 +43,8 @@ export function definePlugin(p) {
     if (f.items !== undefined && !(typeof f.items?.kind === "string" && /^[a-z][a-zA-Z0-9]*$/.test(f.items.kind))) throw new Error(`plugin ${p.id}: field "${k}" items need a kind (a word: "fence")`);
   }
   if (p.build !== undefined && typeof p.build !== "function") throw new Error(`plugin ${p.id}: build should be a function`);
+  if (p.paths !== undefined && typeof p.paths !== "function") throw new Error(`plugin ${p.id}: paths should be a function`);
+  for (const [k, f] of Object.entries(p.fields || {})) if (f.items?.mirror !== undefined && typeof f.items.mirror !== "function") throw new Error(`plugin ${p.id}: field "${k}" items' mirror should be a function`);
   return Object.freeze({ fields: {}, ...p });
 }
 /** Registers a plugin (again: nothing). A field another plugin has: an error. (One known so far by registerLater: it, now.) */
@@ -98,6 +107,9 @@ export const fieldOwner = (key) => { const p = owners.get(key); return p && isPl
 export const knownOwner = (key) => owners.get(key) || null;
 /** The kinds of things plugins put in scenes (their fields' items): [{ kind, field, plugin, points, level, plan, layer, standOn, doors }]. */
 export const ownedKinds = () => pluginList().flatMap((p) => Object.entries(p.fields).filter(([, f]) => f.items).map(([field, f]) => ({ ...f.items, field, plugin: p.id })));
+/** The plugins in use whose things can be in a world file too (an items' world: true): [{ plugin, fields: [its file
+ *  keys], field: the items' key }]. A world file's are a scene of their own, named after the plugin. */
+export const worldPlugins = () => pluginList().flatMap((p) => Object.entries(p.fields).filter(([, f]) => f.items?.world).map(([field]) => ({ plugin: p, fields: Object.keys(p.fields), field })));
 /** One of them by its kind ("fence"), or null. */
 export const ownedKind = (kind) => ownedKinds().find((k) => k.kind === kind) || null;
 /** A service a plugin in use provides ("people"), or null (none: the core goes without). */

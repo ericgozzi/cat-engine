@@ -10,6 +10,21 @@
     "about": "One button by Rehearse: what the scene holds (walls, rooms, things, people, lights…), said in the status line. The smallest plugin there is: an example to start one from.",
     "editor": "./editor/index.js"
   },
-  "files": ["editor", "README.md"],
-  "sideEffects": false
+  "files": [
+    "editor",
+    "README.md"
+  ],
+  "sideEffects": false,
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "@cat-engine/editor-api": "^0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    },
+    "@cat-engine/editor-api": {
+      "optional": true
+    }
+  }
 }

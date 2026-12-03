@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { E } from "./project.mjs";
-import { roadLine, resolveScene } from "../scene/data.js";
+import { resolveScene } from "../scene/data.js";
+import { roadLine } from "../packages/roads/index.js";
 
 const island = {
   format: 1, id: "roadsTest", ground: { shape: "disc", color: "#9BC48A", size: [20, 20] },

@@ -23,6 +23,16 @@
   ],
   "sideEffects": false,
   "peerDependencies": {
-    "three": ">=0.180.0"
+    "three": ">=0.180.0",
+    "vue": "^3.5.0",
+    "@cat-engine/editor-api": "^0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    },
+    "@cat-engine/editor-api": {
+      "optional": true
+    }
   }
 }

@@ -7,7 +7,7 @@ import { SLOTS, MENUS, contributionProblems, entriesOf, placeAmong, isFor } from
 const lazy = () => Promise.resolve({});
 
 test("the slots there are, and the menus", () => {
-  assert.deepEqual(Object.keys(SLOTS), ["doc", "workspace", "panel", "inspector", "outliner", "tool", "menu", "status", "viewport", "settings", "help"]);
+  assert.deepEqual(Object.keys(SLOTS), ["doc", "workspace", "panel", "inspector", "outliner", "tool", "menu", "status", "world", "viewport", "settings", "help"]);
   assert.deepEqual(MENUS, ["top-bar", "add", "context", "search", "file", "view-header"]);
 });
 
@@ -42,7 +42,7 @@ test("what's missing is said, slot by slot", () => {
     inspector: [{ component: lazy }],
     workspace: [{ id: "w", label: "W", icon: "w" }],
   } }), [
-    "gizmo: not a slot (doc, workspace, panel, inspector, outliner, tool, menu, status, viewport, settings, help)",
+    "gizmo: not a slot (doc, workspace, panel, inspector, outliner, tool, menu, status, world, viewport, settings, help)",
     "menu[0]: needs in: top-bar, add, context, search, file, view-header",
     "menu[1]: needs run(editor)",
     "panel[0]: needs home: left, right or bottom",

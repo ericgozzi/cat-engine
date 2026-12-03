@@ -1,6 +1,6 @@
 <script setup>
-// The architecture's screen (the picked wall, room, roof, stairs, floor, column, beam, terrace, pool, garden bed
-// or road): lines on black, as the other screens. Each element is drawn the way it's best understood, from above (the
+// The architecture's screen (the picked wall, room, roof, stairs, floor, column, beam, terrace, pool or garden
+// bed): lines on black, as the other screens. Each element is drawn the way it's best understood, from above (the
 // plan, with the walls round it faint) and/or from the side (an elevation, a section), with its numbers, and handles
 // (orange) on what you'd want to change by hand:
 //   a wall: its elevation, its doors, windows and arches; drag its end (length), its top (height, its own), an opening's
@@ -11,19 +11,18 @@
 //   high: their own), the end (how long);
 //   a column: plan and side (drag its top: how high; its side: how thick); a beam: plan and section (its depth);
 //   a terrace, a garden bed: plan and side (drag the top: how high); a pool: the plan;
-//   a road: its line and how wide, and across it, its lanes.
 // One drag, one undo step (the sends in between join it).
 import { ref, computed } from "vue";
 import { state, select } from "../store.js";
 import * as A from "../actions.js";
-import { wallHeight, wallThickness, stairsRise, stairsSteps, stairsLayout, floorHeight, roomPoints, polygonArea, roadKind, roadLanes, ROAD_KINDS } from "@engine/scene/data.js";
+import { wallHeight, wallThickness, stairsRise, stairsSteps, stairsLayout, floorHeight, roomPoints, polygonArea } from "@engine/scene/data.js";
 import { roofOutline } from "@engine/scene/roofs.js";
 import { sender, drag } from "catuix";
 
 const props = defineProps({ sel: { type: Object, required: true } });
 const S = computed(() => (state.version, state.scene));
 const r2 = (v) => Math.round(v * 100) / 100;
-const KEY = { wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", column: "columns", beam: "beams", terrace: "terraces", pool: "pools", bed: "beds", road: "roads" };
+const KEY = { wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", column: "columns", beam: "beams", terrace: "terraces", pool: "pools", bed: "beds" };
 const el = computed(() => (props.sel.kind === "room" ? S.value?.rooms?.[props.sel.id] : S.value?.[KEY[props.sel.kind]]?.[props.sel.i]) || null);
 const kind = computed(() => props.sel.kind);
 const level = computed(() => el.value?.level ?? null);
@@ -40,7 +39,6 @@ const plan = computed(() => {
   if (k === "slab") { const [x, z, w, d] = e.rect; return { poly: [[x, z], [x + w, z], [x + w, z + d], [x, z + d]], closed: true, fill: e.color || "#D2C6B6" }; }
   if (k === "roof") { const pts = roofOutline(S.value, e); return pts ? { poly: pts, closed: true, fill: e.color || "#A9483B" } : null; }
   if (["terrace", "pool", "bed"].includes(k)) return { poly: e.points, closed: true, fill: k === "pool" ? e.color || "#3FA7D6" : e.color || "#B98A5E" };
-  if (k === "road") return { poly: e.points.map((p) => [p[0], p[1]]), closed: false, width: e.width ?? roadKind(e).width };
   if (k === "column") { const s = e.size ?? 0.3; return { dot: { at: e.at, r: s / 2, square: e.shape === "square" } }; }
   if (k === "beam") return { poly: [e.a, e.b], closed: false, width: (e.size || [0.2, 0.25])[0] };
   if (k === "stairs") {
@@ -105,7 +103,6 @@ const side = computed(() => {
   if (k === "column") { const h = e.h ?? levelH.value; return { w: 1.6, h: h + 0.3, col: { h, s: e.size ?? 0.3 } }; }
   if (k === "beam") { const [bw, bd] = e.size || [0.2, 0.25], top = e.y ?? levelH.value; return { w: 1.6, h: top + 0.3, beam: { bw, bd, top } }; }
   if (k === "terrace" || k === "bed") { const h = e.height ?? (k === "bed" ? 0.4 : 0.6); return { w: 2.4, h: Math.max(1.2, h + 0.6), block: { h, color: e.color || (k === "bed" ? "#8A6A4A" : "#B98A5E"), plants: k === "bed" && e.plants !== false, railing: k === "terrace" && e.railing !== false } }; }
-  if (k === "road") { const lanes = roadLanes(e, S.value.driveOn), wid = e.width ?? roadKind(e).width; return { w: wid + 2.4, h: 1.2, road: { wid, lanes } }; }
   return null;
 });
 const ST = computed(() => {
@@ -130,7 +127,6 @@ const readout = computed(() => {
   if (k === "column") return `COLUMN · ${e.shape === "square" ? "SQUARE" : "ROUND"} · ${r2((e.size ?? 0.3) * 100)} CM · ${r2(sd.col.h)} M`;
   if (k === "beam") return `BEAM · ${r2(Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1]))} M · ${Math.round(sd.beam.bw * 100)} × ${Math.round(sd.beam.bd * 100)} CM`;
   if (k === "terrace" || k === "bed" || k === "pool") return `${k.toUpperCase()} · ${r2(polygonArea(e.points))} M²${sd?.block ? ` · ${r2(sd.block.h)} M HIGH` : ""}`;
-  if (k === "road") return `${(roadKind(e).label || "ROAD").toUpperCase()} · ${r2(sd.road.wid)} M WIDE · ${sd.road.lanes.length} LANES`;
   return k.toUpperCase();
 });
 // a stair's comfort: two risers and a tread make about 63 cm (60 … 65), a riser 15 … 19 cm
@@ -237,7 +233,7 @@ const openingShape = (o) => {
           <rect v-if="panels.plan" :x="panels.plan[0] + 2" :y="panels.plan[1] + 2" :width="panels.plan[2] - 4" :height="panels.plan[3] - 4" rx="6" fill="none" stroke="#141416" />
           <path v-for="(w, k) in ctxPaths" :key="`c${k}`" :d="w.d" fill="none" stroke="#3A3A3E" :stroke-width="w.ext ? 3 : 2" stroke-linecap="round" />
           <template v-if="plan.poly">
-            <path v-if="plan.width" :d="path(plan.poly, false)" fill="none" :stroke="kind === 'road' ? '#3A3A3E' : '#5A5A5E'" :stroke-width="Math.max(2, plan.width * PT.s)" stroke-linejoin="round" stroke-linecap="round" />
+            <path v-if="plan.width" :d="path(plan.poly, false)" fill="none" :stroke="'#5A5A5E'" :stroke-width="Math.max(2, plan.width * PT.s)" stroke-linejoin="round" stroke-linecap="round" />
             <path :d="path(plan.poly, plan.closed)" :fill="plan.closed ? plan.fill : 'none'" :fill-opacity="plan.closed ? 0.16 : 0" stroke="#FF7A45" stroke-width="1.6" stroke-linejoin="round" />
             <circle v-for="(p, k) in plan.poly" :key="`v${k}`" :cx="px(p)[0]" :cy="px(p)[1]" r="2.2" fill="#FF7A45" />
           </template>
@@ -304,16 +300,7 @@ const openingShape = (o) => {
             <g v-if="side.block.plants" fill="#2BE38B"><circle v-for="k in 5" :key="k" :cx="sx(0.4 + (k * (side.w - 0.8)) / 6)" :cy="sy(side.block.h + 0.12)" r="4" /></g>
             <text :x="sx(side.w - 0.4) + 4" :y="sy(side.block.h / 2)" class="t" fill="#ECECEE">{{ r2(side.block.h) }} m</text>
           </template>
-          <!-- a road, across: its lanes -->
-          <template v-if="side.road">
-            <rect :x="sx(1.2)" :y="sy(0.12)" :width="side.road.wid * ST.s" :height="0.12 * ST.s" fill="#3A3A3E" stroke="#FF7A45" stroke-width="1.2" />
-            <g v-for="(l, k) in side.road.lanes" :key="`l${k}`">
-              <line :x1="sx(1.2 + side.road.wid / 2 + ((l.at ?? 0) * side.road.wid) / 2 + (l.kerb ? Math.sign(l.at || 1) * 0.6 : 0))" :y1="sy(0.12)" :x2="sx(1.2 + side.road.wid / 2 + ((l.at ?? 0) * side.road.wid) / 2 + (l.kerb ? Math.sign(l.at || 1) * 0.6 : 0))" :y2="sy(0.8)" :stroke="(l.use || []).includes('drive') ? '#FFD23F' : '#2BE38B'" stroke-width="1.6" />
-              <path v-if="l.way" :transform="`translate(${sx(1.2 + side.road.wid / 2 + ((l.at ?? 0) * side.road.wid) / 2)} ${sy(0.9)}) rotate(${l.way === 'on' ? -90 : 90})`" d="M-3 -3 L3 0 L-3 3" fill="none" stroke="#ECECEE" stroke-width="1.2" />
-            </g>
-            <text :x="sx(1.2 + side.road.wid / 2)" :y="ST.gy + 12" class="t mid" fill="#ECECEE">{{ r2(side.road.wid) }} m</text>
-          </template>
-          <text v-if="layout === 'split'" :x="panels.side[0] + panels.side[2] - 8" :y="panels.side[3] - 8" class="t end dim">{{ kind === "wall" ? "FRONT" : kind === "road" ? "ACROSS" : "SIDE" }}</text>
+          <text v-if="layout === 'split'" :x="panels.side[0] + panels.side[2] - 8" :y="panels.side[3] - 8" class="t end dim">{{ kind === "wall" ? "FRONT" : "SIDE" }}</text>
         </template>
 
         <!-- ── handles ── -->

@@ -7,7 +7,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { badgeOf, badgeText, badgeFrom, upgradeBadge, SHAPES, WEAR, LOOK_COLORS, PATTERNS, MATERIAL_GROUPS, SCRIPT_NODES, scriptToJs } from "../index.js";
-import { ROAD_KINDS } from "../scene/data.js";
+import { ROAD_KINDS } from "../packages/roads/index.js";
 import { FENCE_KINDS } from "../packages/fences/index.js";
 import { HOLDS } from "../characters.js";
 

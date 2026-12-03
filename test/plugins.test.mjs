@@ -21,8 +21,8 @@ const files = (dir, out = []) => {
 };
 const imports = (file) => [...readFileSync(file, "utf8").matchAll(/^\s*(?:import|export)\s[^;]*?from\s+["']([^"']+)["']|^\s*import\s+["']([^"']+)["']/gm)].map((m) => m[1] || m[2]);
 
-test("the engine comes with its plugins registered: fences, characters", () => {
-  assert.deepEqual(BUILTIN.map((p) => p.id), ["fences", "character"]);
+test("the engine comes with its plugins registered: fences, roads, characters", () => {
+  assert.deepEqual(BUILTIN.map((p) => p.id), ["fences", "roads", "character"]);
   assert.equal(pluginById("fences"), BUILTIN[0]);
   assert.equal(fieldOwner("fences"), BUILTIN[0]);
   assert.equal(fieldOwner("walls"), null);   // (the core's still)
@@ -33,7 +33,7 @@ test("the engine comes with its plugins registered: fences, characters", () => {
 // (a plugin: a package whose package.json says catEngine: { engine, editor? })
 const pluginDirs = () => readdirSync(join(ENGINE, "packages")).filter((d) => { try { return !!JSON.parse(readFileSync(join(ENGINE, "packages", d, "package.json"), "utf8")).catEngine; } catch { return false; } });
 
-test("a plugin's engine part imports only three.js (and its own files); its frontend only vue, catuix, three.js and the editor's api", () => {
+test("a plugin's engine part imports only three.js (and its own files); its frontend only vue, catuix, three.js and the editor's api; its tests node's too", () => {
   const dirs = pluginDirs();
   assert.ok(dirs.includes("fences"));
   assert.ok(!dirs.includes("catuix") && !dirs.includes("editor-api"), "(the design system and the editor's api: packages, not plugins)");
@@ -41,7 +41,8 @@ test("a plugin's engine part imports only three.js (and its own files); its fron
     const front = /[\\/]editor[\\/]/.test(f);
     const own = (s) => /^\.\.?\//.test(s) && resolve(dirname(f), s).startsWith(join(ENGINE, "packages", pkg) + sep);   // (its own package's files: its engine part too)
     const three = (s) => /^three(\/addons\/.*)?$/.test(s);
-    const bad = imports(f).filter((s) => (front ? !(/^(vue|catuix|@cat-engine\/editor-api)$/.test(s) || three(s) || own(s)) : !(three(s) || own(s))));   // (an engine part: three.js, its own files)
+    const tests = /[\\/]test[\\/]/.test(f);   // (its own tests: node's too)
+    const bad = imports(f).filter((s) => !(tests && /^node:/.test(s)) && (front ?!(/^(vue|catuix|@cat-engine\/editor-api)$/.test(s) || three(s) || own(s)) : !(three(s) || own(s))));   // (an engine part: three.js, its own files)
     assert.deepEqual(bad, [], `${pkg}: ${f} imports`);
   }
 });
@@ -87,7 +88,7 @@ test("a plugin of one's own: its field is a scene setting, its checks run, its b
   const s = loadScene(scene);
   assert.equal(s.root.children.filter((c) => c.name === "flag").length, 2);
   assert.deepEqual(Object.keys(got).sort(), ["THREE", "floorY", "groundAt", "kit", "own"]);
-  assert.deepEqual(Object.keys(got.kit).sort(), ["box", "mat", "railingAlong"]);
+  assert.deepEqual(Object.keys(got.kit).sort(), ["box", "floorTexture", "mat", "railingAlong"]);
   assert.ok(Object.isFrozen(got), "the api can't be changed by a plugin");
   assert.ok(s.doors.some((d) => d.name === "flagdoor"), "its doors are the scene's");
   s.tickDoors(0.1);
@@ -96,4 +97,17 @@ test("a plugin of one's own: its field is a scene setting, its checks run, its b
   got = null;
   loadScene({ format: 1, id: "none", ground: { w: 4, d: 4 } });
   assert.equal(got, null);
+});
+
+test("a plugin's package could be a repository of its own: nothing in it reaches out of its folder; it names its peers", () => {
+  for (const pkg of pluginDirs()) {
+    const dir = join(ENGINE, "packages", pkg), meta = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
+    assert.match(meta.name, /^@cat-engine\//, `${pkg}: its npm name`);
+    for (const f of [...files(dir), ...readdirSync(dir).filter((x) => x.endsWith(".md")).map((x) => join(dir, x))]) {
+      const text = readFileSync(f, "utf8");
+      for (const m of text.matchAll(/["'(]((?:\.\.\/)+[^"')\s]*)/g)) assert.ok(resolve(dirname(f), m[1]).startsWith(dir + sep), `${pkg}: ${f} reaches out: ${m[1]}`);
+    }
+    const uses = new Set(files(dir).flatMap(imports).filter((s) => !/^(\.|node:)/.test(s)).map((s) => (s.startsWith("@") ? s.split("/").slice(0, 2).join("/") : s.split("/")[0])));
+    for (const u of uses) assert.ok(meta.peerDependencies?.[u] || meta.dependencies?.[u], `${pkg}: uses ${u}: a peer dependency`);
+  }
 });

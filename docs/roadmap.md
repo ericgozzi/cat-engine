@@ -775,8 +775,27 @@ features are completely apart: **the core's API is the only contract** between t
           start, frontends too (`loadPluginsInUse`), an off one never (checked live: off, only its package.json).
           Tests: test/lazy.test.mjs, each case in a fresh Node (`CAT_LAZY=1`); the other tests load every plugin.
           `plugin-api.js` was missing from the CLI's build list since step 1 (fixed with `characters.js`).
-- [ ] Then the others, one at a time: roads, outdoor, the look, lights, filters, node materials, architecture (the
-      order to decide as each starts).
+- **Each plugin a package that could be a repository of its own** (the user's call, 2026-12-03): its npm name, its
+  `package.json` with its peers (`three`, `vue`, `@cat-engine/editor-api`), its README and its own tests (no engine
+  needed), nothing reaching out of its folder. Rule 6 of [docs/plugins.md](plugins.md), held by `test/plugins.test.mjs`.
+- [x] **Roads** (2026-12-03): `packages/roads` (`@cat-engine/roads`): `roads` and `driveOn`, its build, its checks,
+      its lanes. With these differences: the contract grew what roads need: a plugin's **part of the walking network**
+      (`paths(json)`: its points and lines, who uses them, its loose ends, which the core joins to what they meet,
+      as roads' were), items that are **lifted** (`lift`: a point's height) and **mirrored** (`mirror`: a road's lanes
+      change sides), fields in **world files** (`world`: a scene of their own named after the plugin, `"roads"`, its
+      loose ends joined to the scenes; `validateWorld` runs the plugin's checks) and the editor's **`world` slot** (the
+      World page's Roads section is the plugin's; the page draws the points and new ones). `kit.floorTexture` joined
+      the build api. The editor names no road any more (the tool, its hint, Shift A, the outliner rows, the inspector,
+      the World page: the plugin's; picking, moving, points up and down: its items'). Not kept: the road's part of the
+      architecture screen (ArchScope): its inspector draws its own plan and its lanes across. Checked live: a street
+      drawn, its inspector, a point lifted 1 m, the World page's Roads. 279 tests, and the package's own 6.
+- [ ] **The walking network a plugin** (the user's call, 2026-12-03: the paths, spots and places), which this phase
+      first kept in the core. Others build on it (roads add their lanes, people walk it), so it comes with:
+- [ ] **Plugins that need others** (2026-12-03): a plugin says which it needs (`catEngine.needs`); one whose need is
+      off is off too; and **a graph of them**: each plugin with its icon and name, read top to bottom, the core at the
+      top (Settings → Plugins, and the docs).
+- [ ] Then the others, one at a time: outdoor, the look, lights, filters, node materials, architecture (the order to
+      decide as each starts).
 
 ## Open questions (decide when the phase starts)
 - **Phase 2:** can a file be open in two tabs at once (two views of one scene)? Proposed: no, the tab is focused instead.

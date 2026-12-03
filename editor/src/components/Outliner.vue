@@ -12,7 +12,7 @@
 const ARCH_LIST = [["columns", "column", "landmark", "column"], ["beams", "beam", "minus", "beam"], ["terraces", "terrace", "rectangle", "terrace"], ["pools", "pool", "pool", "pool"], ["beds", "bed", "flower", "garden bed"]];
 import { slotEntries, docEntry, componentOf, hasPeople } from "../plugins.js";
 import { removeDim } from "../actions.js";
-import { stairsRise, stairsSteps, roadKind, roomPoints, polygonArea } from "@engine/scene/data.js";
+import { stairsRise, stairsSteps, roomPoints, polygonArea } from "@engine/scene/data.js";
 import { computed, ref } from "vue";
 import { state, select, pickFrom, picked, isHidden, isLocked, isPicked, isLitOff, toggleLit, open as openFile } from "../store.js";
 import { view } from "../viewapi.js";
@@ -437,14 +437,6 @@ function openAsset(it) { const a = state.assets.find((x) => x.id === it.asset &&
               <template v-if="isOpen(x.entry.id)">
                 <button v-for="(r, j) in x.rows" :key="`${x.entry.id}${j}`" class="row in" :class="{ on: state.sel?.kind === r.sel.kind && state.sel.i === r.sel.i }" @click="pickPlan({ ...r.sel })">
                   <span class="ic"><Icon :name="r.icon || x.entry.icon" /></span> {{ r.label }} <small v-if="r.note">{{ r.note }}</small>
-                </button>
-              </template>
-            </template>
-            <template v-if="(s.roads || []).length">
-              <div class="sub" @click="toggle('roads')"><span class="chev"><Icon :name="chev('roads')" :size="12" /></span> Roads <small>{{ s.roads.length }}</small></div>
-              <template v-if="isOpen('roads')">
-                <button v-for="(r, i) in s.roads" :key="`rd${i}`" class="row in" :class="{ on: state.sel?.kind === 'road' && state.sel.i === i }" @click="pickPlan({ kind: 'road', i })">
-                  <span class="ic"><Icon :name="roadKind(r).icon" /></span> road {{ i + 1 }} <small>{{ roadKind(r).label.toLowerCase() }} · {{ r.points.length }} points</small>
                 </button>
               </template>
             </template>

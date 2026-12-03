@@ -18,6 +18,7 @@ export const SLOTS = {
   tool: { shown: true, need: (e) => (!id(e.id) ? "id" : !str(e.label) ? "label" : !str(e.icon) ? "icon" : !str(e.mode) ? "mode (the view's: walls, things, ground…)" : !fn(e.done) ? "done(editor, points)" : e.hint !== undefined && !fn(e.hint) ? "hint: () => import(…)" : null) },
   menu: { shown: true, need: (e) => (!MENUS.includes(e.in) ? `in: ${MENUS.join(", ")}` : !str(e.label) ? "label" : !str(e.icon) ? "icon" : !fn(e.run) ? "run(editor)" : null) },
   status: { shown: true, need: (e) => (!fn(e.component) ? "component: () => import(…)" : null) },
+  world: { shown: true, need: (e) => (!str(e.field) ? "field (its engine part's field whose items say world: true)" : !str(e.title) ? "title" : !str(e.icon) ? "icon" : !fn(e.component) ? "component: () => import(…)" : null) },
   viewport: { shown: false, need: (e) => (!fn(e.component) && !fn(e.draw) ? "draw(view) or component" : null) },
   settings: { shown: false, need: (e) => (!str(e.title) ? "title" : !fn(e.component) ? "component: () => import(…)" : null) },
   help: { shown: false, need: (e) => (!id(e.id) ? "id" : !str(e.title) ? "title" : !fn(e.component) ? "component: () => import(…)" : null) },

@@ -7,7 +7,7 @@ import { computed } from "vue";
 import { state, select } from "../store.js";
 import * as A from "../actions.js";
 import { MATERIALS } from "@engine/index.js";
-import { wallHeight, stairsRise, stairsSteps, levelY, ROAD_KINDS, roadKind, roadLanes, roadCrossings, roadLength as lengthOf, LANE_USES, polygonArea, wallThickness } from "@engine/scene/data.js";
+import { wallHeight, stairsRise, stairsSteps, levelY, polygonArea, wallThickness } from "@engine/scene/data.js";
 import MaterialPick from "./MaterialPick.vue";
 import ArchScope from "./ArchScope.vue";
 import { roofOutline } from "@engine/scene/roofs.js";
@@ -35,31 +35,6 @@ const wall = computed(() => (sel.value?.kind === "wall" ? state.scene?.walls?.[s
 const room = computed(() => (sel.value?.kind === "room" ? state.scene?.rooms?.[sel.value.id] : null));
 const roof = computed(() => (sel.value?.kind === "roof" ? state.scene?.roofs?.[sel.value.i] : null));
 const stairs = computed(() => (sel.value?.kind === "stairs" ? state.scene?.stairs?.[sel.value.i] : null));
-// :road: a road: its kind, how wide (everywhere, or at the point picked), its points
-const road = computed(() => (sel.value?.kind === "road" ? state.scene?.roads?.[sel.value.i] : null));
-const roadWidthAt = (r, k) => r.widths?.[k] ?? r.width ?? roadKind(r).width;
-// the steepest stretch between two points (%)
-const roadSlope = computed(() => {
-  const P = road.value?.points || [];
-  let best = 0;
-  for (let k = 1; k < P.length; k++) { const run = Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); if (run > 0.05 && P[k][2] != null && P[k - 1][2] != null) best = Math.max(best, Math.abs(P[k][2] - P[k - 1][2]) / run); }
-  return best ? Math.round(best * 100) : 0;
-});
-const roadLength = computed(() => { const P = road.value?.points || []; let n = 0; for (let k = 1; k < P.length; k++) n += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]); return n; });
-// :road: its lanes (its own, or its kind's usual ones) and where people cross it
-const USE_ICON = { walk: "footprints", run: "rabbit", cycle: "bike", drive: "car" };
-const lanesNow = computed(() => (road.value ? roadLanes(road.value, state.scene.driveOn) : []));
-const crossingsNow = computed(() => (road.value ? roadCrossings(road.value, state.scene.driveOn) : []));
-const setLane = (j, patch) => {
-  const lanes = lanesNow.value.map((l) => ({ ...l, use: [...(l.use || ["walk", "run", "cycle"])] }));
-  Object.assign(lanes[j], patch);
-  for (const l of lanes) { if (!l.way) delete l.way; if (!l.kerb) delete l.kerb; }
-  A.setRoadLanes(sel.value.i, lanes);
-};
-const toggleUse = (j, u) => { const now = lanesNow.value[j].use || ["walk", "run", "cycle"], next = now.includes(u) ? now.filter((x) => x !== u) : [...now, u]; if (next.length) setLane(j, { use: LANE_USES.filter((x) => next.includes(x)) }); };
-const addLane = () => A.setRoadLanes(sel.value.i, [...lanesNow.value.map((l) => ({ ...l })), { at: 0, use: ["walk", "run", "cycle"] }]);
-const dropLane = (j) => { const lanes = lanesNow.value.filter((_, q) => q !== j).map((l) => ({ ...l })); if (lanes.length) A.setRoadLanes(sel.value.i, lanes); };
-const addCrossing = (e) => { const v = num(e); e.target.value = ""; if (v === undefined) return; A.setRoadCrossings(sel.value.i, [...crossingsNow.value, Math.min(Math.max(0, v), lengthOf(road.value))]); };
 // :house: what's on a roof, and where its middle is (a new one goes there)
 const ON_ROOF = [["windows", "app-window", "Roof window"], ["dormers", "house-plus", "Dormer"], ["chimneys", "brick-wall", "Chimney"]];
 const roofMiddle = computed(() => { const pts = (roof.value && roofOutline(state.scene, roof.value)) || [[0, 0]], xs = pts.map((p) => p[0]), zs = pts.map((p) => p[1]); return [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...zs) + Math.max(...zs)) / 2]; });
@@ -136,9 +111,7 @@ const RIDGES = [{ id: "", label: "Long side", tip: "Along the longer side" }, { 
 const STAIR_SHAPES = [{ id: "straight", icon: "move-up", label: "Straight" }, { id: "L", icon: "corner-up-right", label: "L", tip: "L: a landing and a turn" }, { id: "U", icon: "undo-2", label: "U", tip: "U: a landing and back beside it" }, { id: "spiral", icon: "rotate-cw", label: "Spiral", tip: "Spiral: round a pole (x, z: its middle)" }];
 const SIDES = [{ id: "left", icon: "corner-up-left", label: "Left" }, { id: "right", icon: "corner-up-right", label: "Right" }];
 const RAILINGS = [{ id: "both", label: "Both" }, { id: "outside", label: "Outside" }, { id: "none", label: "None" }];
-const ROAD_OPTS = Object.entries(ROAD_KINDS).map(([id, k]) => ({ id, icon: k.icon, label: k.label }));
 const PATTERN_OPTS = [{ id: "planks", icon: "rows-3", tip: "Planks" }, { id: "herringbone", icon: "chevrons-right", tip: "Herringbone" }, { id: "tiles", icon: "grid-3x3", tip: "Small tiles" }, { id: "bigTiles", icon: "grid-2x2", tip: "Big tiles" }, { id: "carpet", icon: "square", tip: "Carpet" }];
-const DRIVE = [{ id: "right", icon: "arrow-right", label: "Right" }, { id: "left", icon: "arrow-left", label: "Left" }];
 const P = {
   paint: ["#F3EEE6", "#FFFFFF", "#E9DCC6", "#D7E3E8", "#E8D5D5", "#C9D6C3", "#B9B4AA"],
   roof: ["#A9483B", "#7A3B2E", "#5A5E66", "#3E4148", "#8B6B4A", "#B7A78C"],
@@ -302,45 +275,6 @@ const setOpeningRange = (j, [from, to]) => A.setOpening(sel.value.i, j, { from, 
       <label>z</label><input type="number" step="0.05" :value="stairs.at[1]" @change="A.setStairs(sel.i, { at: [stairs.at[0], num($event) ?? stairs.at[1]] })">
     </div>
     <div class="keys pad"><span class="sp" /><button class="btn small danger" title="Delete the stairs (Del)" aria-label="Delete the stairs" @click="A.removeStairs(sel.i)"><Icon name="trash" /></button></div>
-  </template>
-
-  <!-- ── a road ── -->
-  <template v-else-if="road">
-    <h2><Icon :name="roadKind(road).icon" /> Road {{ sel.i + 1 }} <small class="kind">{{ roadKind(road).label.toLowerCase() }} · {{ roadLength.toFixed(1) }} m · {{ road.points.length }} points</small></h2>
-    <ArchScope :sel="sel" />
-    <div class="ctl">
-      <div v-if="floors.length > 1" class="r"><span class="l">Floor</span><Seg :value="floorOf(road)" :options="floorOpts" label="Floor" @change="(id) => A.moveToFloor(sel, id)" /></div>
-      <div class="r col"><span class="l">Kind</span><Seg :value="road.kind || 'walkway'" :options="ROAD_OPTS" label="Kind" @change="(v) => A.setRoad(sel.i, { kind: v }, 'a road: what it is')" /></div>
-      <div class="r"><span class="l" title="How wide it is everywhere (its points' own widths go)">Wide</span><Fader :value="roadWidthAt(road, 0)" :min="0.3" :max="12" :step="0.1" unit="m" label="Wide" @change="(v) => A.setRoadWidth(sel.i, null, v)" /></div>
-      <template v-if="sel.k !== undefined">
-        <div class="r"><span class="l" :title="`How wide it is at point ${sel.k + 1}`">Here wide</span><Fader :value="roadWidthAt(road, sel.k)" :min="0.3" :max="12" :step="0.1" unit="m" color="#FFD23F" label="Wide here" @change="(v) => A.setRoadWidth(sel.i, sel.k, v)" /></div>
-        <div class="r"><span class="l" title="How high the road is at this point: it slopes from one point to the next">Here up</span><Fader :value="road.points[sel.k][2] ?? 0" :min="-5" :max="10" :step="0.05" unit="m" color="#B98CFF" label="Height here" @change="(v) => A.moveRoadPoint(sel.i, sel.k, { x: road.points[sel.k][0], z: road.points[sel.k][1], y: v })" /><button v-if="road.points[sel.k][2] != null" class="mini" title="On the ground again" @click="A.moveRoadPoint(sel.i, sel.k, { x: road.points[sel.k][0], z: road.points[sel.k][1], y: null })"><Icon name="rotate-ccw" :size="12" /></button></div>
-      </template>
-      <div class="r"><span class="l" title="The whole scene: which side cars keep to">Cars keep</span><Seg :value="state.scene.driveOn || 'right'" :options="DRIVE" label="Cars keep" @change="(v) => A.setDriveOn(v)" /></div>
-    </div>
-    <h2>Lanes <small class="kind">{{ road.lanes ? "its own" : `the usual for a ${roadKind(road).label.toLowerCase()}` }}</small></h2>
-    <div v-for="(l, j) in lanesNow" :key="j" class="card">
-      <div class="r"><span class="l" title="Where across it: its left edge … the middle … its right edge (going the way its points go)">Across</span><Fader :value="l.at ?? 0" :min="-1" :max="1" :step="0.05" label="Across" @change="(v) => setLane(j, { at: v })" /><button class="x" title="Take it away" aria-label="Take it away" :disabled="lanesNow.length < 2" @click="dropLane(j)"><Icon name="x" :size="13" /></button></div>
-      <div class="r">
-        <span class="keys"><button v-for="u in LANE_USES" :key="u" class="mini" :class="{ on: (l.use || ['walk', 'run', 'cycle']).includes(u) }" :aria-pressed="(l.use || ['walk', 'run', 'cycle']).includes(u)" :title="u" @click="toggleUse(j, u)"><Icon :name="USE_ICON[u]" :size="13" /></button></span>
-        <Seg compact :value="l.way || ''" :options="[{ id: '', icon: 'arrow-left-right', tip: 'Both ways' }, { id: 'on', icon: 'arrow-right', tip: 'One way: on' }, { id: 'back', icon: 'arrow-left', tip: 'One way: back' }]" label="Which way" @change="(v) => setLane(j, { way: v || undefined })" />
-        <Toggle :value="!!l.kerb" label="Kerb" tip="On the kerb: a sidewalk, just past its edge" @change="(v) => setLane(j, { kerb: v })" />
-      </div>
-    </div>
-    <div class="keys pad"><button class="btn small" @click="addLane"><Icon name="plus" /> Lane</button><button v-if="road.lanes" class="btn small" @click="A.setRoadLanes(sel.i, null)"><Icon name="rotate-ccw" /> The usual lanes</button></div>
-    <h2>Crossings <small class="kind">{{ road.crossings ? "its own" : crossingsNow.length ? "one at each end" : "none" }}</small></h2>
-    <div class="ctl">
-      <div v-for="(d, j) in crossingsNow" :key="j" class="r"><span class="l"><Icon name="footprints" /> {{ d }} m</span><button class="mini" title="No crossing here" @click="A.setRoadCrossings(sel.i, crossingsNow.filter((_, q) => q !== j))"><Icon name="x" :size="12" /> Take it away</button></div>
-      <div class="r"><span class="l"><Icon name="plus" /> One at</span><input type="number" step="0.5" min="0" :placeholder="`m along it (0 … ${lengthOf(road).toFixed(1)})`" @change="addCrossing"></div>
-    </div>
-    <div class="keys pad">
-      <button v-if="road.crossings" class="btn small" @click="A.setRoadCrossings(sel.i, null)"><Icon name="rotate-ccw" /> One at each end</button>
-      <button class="btn small" @click="A.addRoadPoint(sel.i)"><Icon name="plus" /> Point at the end</button>
-      <button v-if="sel.k !== undefined && sel.k < road.points.length - 1" class="btn small" @click="A.addRoadPoint(sel.i, sel.k)"><Icon name="plus" /> One after this</button>
-      <button v-if="sel.k !== undefined" class="btn small danger" @click="A.removeRoadPoint(sel.i, sel.k)"><Icon name="x" /> This point</button>
-      <span class="sp" /><button class="btn small danger" title="Delete the road (Del)" aria-label="Delete the road" @click="A.removeRoad(sel.i)"><Icon name="trash" /></button>
-    </div>
-    <p v-if="roadSlope" class="hint pad">Steepest: {{ roadSlope }} %.</p>
   </template>
 
   <!-- ── a floor with no room ── -->

@@ -17,4 +17,4 @@ a leaf that opens like a door (`world.door(name)`; `auto`: by itself when someon
 | `height`, `color`, `level` | how high (m), its colour, its floor |
 | `gates` | `[{ at (m along it), width (1), name, open (0 … 1), auto, swing: "right", color }]` |
 
-It imports nothing of the engine: the core hands it what it uses (see [docs/plugins.md](../../docs/plugins.md)).
+It imports nothing of the engine: the core hands it what it uses (see the Cat engine's `docs/plugins.md`).

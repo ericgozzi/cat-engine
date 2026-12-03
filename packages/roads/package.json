@@ -1,0 +1,35 @@
+{
+  "name": "@cat-engine/roads",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Roads for the Cat engine: walkways, paths, small roads and streets along a rounded line, their lanes in the walking network (who uses each, which way, where people cross), between the scenes of a world too. A plugin: it imports nothing of the engine, the core hands it what it uses.",
+  "type": "module",
+  "catEngine": {
+    "label": "Roads",
+    "icon": "road",
+    "about": "Walkways, paths, small roads and streets: their tool in the Plan, their lanes (cars, bikes, people, crossings) in the walking network, their part of the inspector, roads between the scenes on the World page.",
+    "engine": "./index.js",
+    "editor": "./editor/index.js"
+  },
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "editor",
+    "test",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "sideEffects": false,
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "@cat-engine/editor-api": "^0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "vue": { "optional": true },
+    "@cat-engine/editor-api": { "optional": true }
+  }
+}

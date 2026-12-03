@@ -16,7 +16,8 @@ import * as api from "../api.js";
 import { cameraShape } from "../cameramark.js";
 import { open, applyWorld, validateWorld, worldFiles, playStory, seededRandom } from "@engine/api/index.js";
 import { SCRIPT_NODES, endingsOf } from "@engine/index.js";
-import { ROAD_KINDS } from "@engine/scene/data.js";
+import { worldPlugins, ownedKind } from "@engine/core/plugins.js";
+import { slotEntries, componentOf } from "../plugins.js";
 import * as S from "../script.js";
 import ScriptGraph from "./ScriptGraph.vue";
 import { badgeText } from "@engine/core/badge.js";
@@ -51,6 +52,9 @@ const trouble = (l) => problems.value.find((p) => p.link.a === l.a && p.link.b =
 const listOf = (kind) => (kind === "scene" ? def.value?.scenes : kind === "slot" ? def.value?.slots : def.value?.cameraSpots);
 const entry = (p) => listOf(p?.kind)?.find((x) => x.name === p?.name);
 const isOn = (kind, name) => picked.value?.name === name && (picked.value.kind === kind || (kind === "camera" && picked.value.kind === "look"));
+// A plugin's things between the scenes (its world slot: :road: roads…): its section of the page, its items' points as dots
+const between = computed(() => (def.value, slotEntries("world").map((x) => x.entry)));
+const worldKeys = () => worldPlugins().flatMap((w) => w.fields);
 const uniqueIn = (list, base) => { let name = base; for (let i = 2; list.some((x) => x.name === name); i++) name = `${base}${i}`; return name; };
 
 // ── Building it ──
@@ -78,7 +82,7 @@ async function build() {
     for (const slot of def.value.slots || []) await fillSlot(slot);
     if (mine !== epoch) return;
     for (const c of def.value.cameraSpots || []) cameraMarker(c);
-    for (const r of def.value.roads || []) roadMarkers(r);
+    for (const w of between.value) for (const x of def.value[w.field] || []) pointMarkers(w.field, x);
     drawDraft();
     makeGizmo();
     listenForPicks();
@@ -138,42 +142,44 @@ function cameraMarker(c) {
   else { body.position.set(...c.at); markers.set(`camera:${c.name}`, body); markers.set(`look:${c.name}`, dot); }
   aim(c.name);
 }
-// :road: A road's points: a dot each (green: where it starts), moved with the arrows; the road being drawn: a red line
-const ROAD_DOT = new THREE.SphereGeometry(0.28, 14, 10);
-function roadMarkers(r) {
-  r.points.forEach((pt, k) => {
-    const dot = new THREE.Mesh(ROAD_DOT, new THREE.MeshBasicMaterial({ color: k === 0 ? "#2D9A5F" : "#24459A", depthTest: false, transparent: true }));
+// A plugin's thing between the scenes (:road: a road…): a dot on each of its points (green: where it starts), moved with the
+// arrows; the one being drawn: a red line
+const POINT_DOT = new THREE.SphereGeometry(0.28, 14, 10);
+function pointMarkers(field, x) {
+  (x.points || []).forEach((pt, k) => {
+    const dot = new THREE.Mesh(POINT_DOT, new THREE.MeshBasicMaterial({ color: k === 0 ? "#2D9A5F" : "#24459A", depthTest: false, transparent: true }));
     dot.renderOrder = 21;
     dot.position.set(pt[0], (pt[2] ?? 0) + 0.15, pt[1]);
-    dot.userData.pick = { kind: "roadPoint", name: `${r.name}/${k}` };
+    dot.userData.pick = { kind: "point", name: `${field}/${x.name}/${k}` };
     dot.visible = shown.paths;
     world.root.add(dot);
-    markers.set(`roadPoint:${r.name}/${k}`, dot);
+    markers.set(`point:${field}/${x.name}/${k}`, dot);
   });
 }
-const drawing = ref(null);   // the road being drawn: its points so far ([x, z, y]), or null
+const drawing = ref(null);   // the one being drawn: { field, item (what it is: its kind…), points so far ([x, z, y]) }, or null
 let draftLine = null;
 function drawDraft() {
   if (draftLine) { world?.root.remove(draftLine); draftLine.geometry.dispose(); draftLine = null; }
-  if (!world || !drawing.value?.length) return;
-  draftLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(drawing.value.map(([x, z, y]) => new THREE.Vector3(x, y + 0.2, z))), new THREE.LineBasicMaterial({ color: "#D33A2C", depthTest: false }));
+  if (!world || !drawing.value?.points.length) return;
+  draftLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints(drawing.value.points.map(([x, z, y]) => new THREE.Vector3(x, y + 0.2, z))), new THREE.LineBasicMaterial({ color: "#D33A2C", depthTest: false }));
   draftLine.renderOrder = 22;
   world.root.add(draftLine);
 }
-const roadKindOf = (r) => ROAD_KINDS[r.kind] || ROAD_KINDS.walkway;
-function startRoad() { drawing.value = []; picked.value = null; gizmo?.detach(); status("Click where the road starts, then the next points: Enter (or ✓ Done) finishes it"); }
-function finishRoad() {
-  const pts = drawing.value;
+// what a plugin's section gets: draw one (point by point in the view), finish or drop it; change one or the file
+// (set(target, key, value): empty takes it out), take one away
+function startDrawing(field, item = {}) { drawing.value = { field, item, points: [] }; picked.value = null; gizmo?.detach(); status("Click where it starts, then the next points: Enter (or ✓ Done) finishes it"); }
+function finishDrawing() {
+  const d = drawing.value;
   drawing.value = null;
   drawDraft();
-  if (!pts || pts.length < 2) return;
-  const name = uniqueIn(def.value.roads, "road");
-  def.value.roads.push({ name, kind: newRoadKind.value, points: pts });
+  if (!d || d.points.length < 2) return;
+  const list = (def.value[d.field] ??= []);
+  list.push({ name: uniqueIn(list, d.field.replace(/s$/, "")), ...d.item, points: d.points });
   save();
 }
-const newRoadKind = ref("walkway");
-function setRoad(r, key, value) { if (value === "" || value == null) delete r[key]; else r[key] = value; if (key === "width") delete r.widths; save(); }
-function removeRoad(name) { def.value.roads = def.value.roads.filter((r) => r.name !== name); if (picked.value?.name?.startsWith(`${name}/`)) picked.value = null; save(); }
+function dropDrawing() { drawing.value = null; drawDraft(); }
+function setIn(target, key, value) { if (value === "" || value == null) delete target[key]; else target[key] = value; save(); }
+function removeItem(field, name) { def.value[field] = (def.value[field] || []).filter((x) => x.name !== name); if (picked.value?.name?.startsWith(`${field}/${name}/`)) picked.value = null; save(); }
 // Where a view's camera stands and points, from where its handles are now (while dragging too).
 function aim(name) {
   const m = aims.get(name);
@@ -195,17 +201,17 @@ function listenForPicks() {
     const r = el.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), world.three.camera);
     if (drawing.value) {
-      // (on what one walks on: a room's floor, a landing, the ground, another road; not the furniture. Else at the height of
-      // the point before, or 0)
-      const walked = (o) => { for (let x = o; x; x = x.parent) if (x.name?.startsWith("floor:") || ["slab", "ground", "road"].some((k) => x.userData[k] !== undefined)) return true; return false; };
+      // (on what one walks on: a room's floor, a landing, the ground, a link's road, a plugin's thing one stands on (a
+      // road); not the furniture. Else at the height of the point before, or 0)
+      const walked = (o) => { for (let x = o; x; x = x.parent) if (x.name?.startsWith("floor:") || ["slab", "ground", "road"].some((k) => x.userData[k] !== undefined) || (x.userData.owned && ownedKind(x.userData.owned.kind)?.standOn !== false)) return true; return false; };
       const solid = ray.intersectObjects(world.root.children.filter((o) => !o.userData.pick && o !== draftLine && o !== lines), true).find((h) => h.object.isMesh && h.object.visible && walked(h.object));
-      const y0 = (drawing.value.at(-1)?.[2] ?? 0) + world.root.getWorldPosition(new THREE.Vector3()).y;
+      const y0 = (drawing.value.points.at(-1)?.[2] ?? 0) + world.root.getWorldPosition(new THREE.Vector3()).y;
       const p = solid ? world.root.worldToLocal(solid.point.clone()) : ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y0), new THREE.Vector3());
       if (!p) return;
       if (!solid) world.root.worldToLocal(p);
-      const pt = [ROUND(p.x), ROUND(p.z), ROUND(p.y)], last = drawing.value.at(-1);
-      if (last && drawing.value.length >= 2 && Math.hypot(last[0] - pt[0], last[1] - pt[1]) < 0.4) return finishRoad();   // (the last one again: done)
-      drawing.value = [...drawing.value, pt];
+      const pt = [ROUND(p.x), ROUND(p.z), ROUND(p.y)], last = drawing.value.points.at(-1);
+      if (last && drawing.value.points.length >= 2 && Math.hypot(last[0] - pt[0], last[1] - pt[1]) < 0.4) return finishDrawing();   // (the last one again: done)
+      drawing.value = { ...drawing.value, points: [...drawing.value.points, pt] };
       return drawDraft();
     }
     // (the cameras' solid parts and dots, the slots' rings; never the lines, which a ray hits from far away)
@@ -278,7 +284,7 @@ const perspective = (c) => (c?.projection ?? (c?.at ? "perspective" : "iso")) ==
 const turns = (p) => p?.kind === "scene" || (p?.kind === "camera" && !perspective(entry(p)));
 function pick(p) {
   if (p?.kind === "look") picked.value = p && def.value.cameraSpots.some((c) => c.name === p.name) ? p : null;
-  else picked.value = p && (entry(p) || (p.kind === "roadPoint" && markers.has(`roadPoint:${p.name}`))) ? p : null;
+  else picked.value = p && (entry(p) || (p.kind === "point" && markers.has(`point:${p.name}`))) ? p : null;
   setMode(turns(picked.value) ? mode.value : "translate");
   const o = targetOf(picked.value);
   if (o) gizmo?.attach(o); else gizmo?.detach();
@@ -293,8 +299,8 @@ function moved() {
   const p = picked.value, o = targetOf(p);
   if (!p || !o) return;
   const e = p.kind === "look" ? def.value.cameraSpots.find((c) => c.name === p.name) : entry(p), { x, y, z } = o.position;
-  if (p.kind === "roadPoint") {   // (:road: a road's point: where it is now, a little under its dot)
-    const [name, k] = p.name.split("/"), r = def.value.roads.find((x) => x.name === name);
+  if (p.kind === "point") {   // (a plugin's thing's point (a road's): where it is now, a little under its dot)
+    const [field, name, k] = p.name.split("/"), r = (def.value[field] || []).find((q) => q.name === name);
     if (r) r.points[Number(k)] = [ROUND(x), ROUND(z), ROUND(y - 0.15)];
     return save();
   }
@@ -313,17 +319,19 @@ function keys(e) {
     else if (mod && (k === "y" || (k === "z" && e.shiftKey))) { e.preventDefault(); stepStory(storyRedo, storyUndo); }
     return;
   }
-  if (e.key === "Enter" && drawing.value) { e.preventDefault(); return finishRoad(); }
-  if (e.key === "Escape" && drawing.value) { drawing.value = null; return drawDraft(); }
+  if (e.key === "Enter" && drawing.value) { e.preventDefault(); return finishDrawing(); }
+  if (e.key === "Escape" && drawing.value) return dropDrawing();
   if (e.key === "r" || e.key === "R") { if (turns(picked.value)) setMode("rotate"); }
   else if (e.key === "w" || e.key === "W") setMode("translate");
 }
 
 // ── Saving: into the file, then built again ──
 async function saveFile() {
-  const { scenes, links, slots, cameraSpots, roads, driveOn } = def.value;
+  const { scenes, links, slots, cameraSpots } = def.value;
+  // (a plugin's keys (roads, driveOn…): what's there, or null: taken out)
+  const theirs = Object.fromEntries(worldKeys().map((k) => [k, def.value[k] ?? null]));
   try {
-    await api.save(file.value, clone({ scenes, links, slots, cameraSpots, roads, driveOn: driveOn ?? null }));
+    await api.save(file.value, clone({ scenes, links, slots, cameraSpots, ...theirs }));
     status("Saved");
     return true;
   } catch (e) { error.value = e.message; return false; }
@@ -431,7 +439,7 @@ function toggleShown(id) {
   try { localStorage.setItem("world-shown", JSON.stringify(shown)); } catch {}
   drawPaths();
   for (const [k, o] of markers) if (k.startsWith("slot:")) o.visible = shown.slots;
-  for (const [k, o] of markers) if (k.startsWith("roadPoint:")) o.visible = shown.paths;
+  for (const [k, o] of markers) if (k.startsWith("point:")) o.visible = shown.paths;
   showLooking();
 }
 // the arrows: on what's picked, if it's shown (not the camera you're looking through, nor a hidden one)
@@ -656,7 +664,7 @@ async function openWorld(f) {
   picked.value = null;
   takeDown();
   const d = await api.readFile(f);
-  d.scenes ??= []; d.links ??= []; d.slots ??= []; d.cameraSpots ??= []; d.roads ??= [];
+  d.scenes ??= []; d.links ??= []; d.slots ??= []; d.cameraSpots ??= [];
   def.value = d;
   await build();
 }
@@ -777,25 +785,10 @@ const close = () => { state.page = null; };
           <p class="hint">A place for a scene that comes and goes. The road runs from "Road from" to "Dock". Trying a scene is only a preview: it isn't saved.</p>
         </div>
 
-        <div class="block">
-          <h2><Icon name="road" /> Roads</h2>
-          <div v-for="r in def.roads" :key="r.name" class="item">
-            <div class="top"><b><Icon :name="roadKindOf(r).icon" /> {{ r.name }}</b> <small>{{ r.points.length }} points</small>
-              <span class="acts"><button class="x" title="Take it away" @click="removeRoad(r.name)"><Icon name="x" /></button></span></div>
-            <label class="line">Kind<select :value="r.kind || 'walkway'" @change="setRoad(r, 'kind', $event.target.value)"><option v-for="(k, id) in ROAD_KINDS" :key="id" :value="id">{{ k.emoji }} {{ k.label }}</option></select></label>
-            <label class="line">Wide (m)<input type="number" step="0.1" min="0.3" :value="r.widths ? '' : r.width ?? roadKindOf(r).width" :placeholder="r.widths ? 'its points say' : ''" @change="setRoad(r, 'width', Number($event.target.value) || undefined)"></label>
-          </div>
-          <p v-if="!def.roads.length && !drawing" class="hint">No roads yet: a walkway, a path, a small road or a street between the scenes.</p>
-          <template v-if="drawing">
-            <p class="hint">{{ drawing.length ? `${drawing.length} point${drawing.length === 1 ? "" : "s"}: click the next one, the last one again (or Enter) to finish` : "Click where it starts" }} · Esc drops it</p>
-            <div class="row"><button class="btn" :disabled="drawing.length < 2" @click="finishRoad"><Icon name="check" /> Done</button><button class="btn" @click="drawing = null; drawDraft()"><Icon name="x" /> Drop it</button></div>
-          </template>
-          <div v-else class="row">
-            <select v-model="newRoadKind" title="What it is"><option v-for="(k, id) in ROAD_KINDS" :key="id" :value="id">{{ k.emoji }} {{ k.label }}</option></select>
-            <button class="btn" @click="startRoad"><Icon name="plus" /> Draw a road</button>
-          </div>
-          <label class="line">Cars keep<select :value="def.driveOn || 'right'" @change="def.driveOn = $event.target.value === 'left' ? 'left' : undefined; save()"><option value="right">to the right</option><option value="left">to the left</option></select></label>
-          <p class="hint">Its lanes' ends join the walking points near them (within 1.2 m): a road between two scenes joins their paths. Click a dot to move a point.</p>
+        <div v-for="w in between" :key="w.field" class="block theirs">
+          <h2><Icon :name="w.icon" /> {{ w.title }}</h2>
+          <component :is="componentOf(w)" :def="def" :items="def[w.field] || []" :drawing="drawing?.field === w.field ? drawing.points : null"
+            :set="setIn" :remove="(name) => removeItem(w.field, name)" :draw="(item) => startDrawing(w.field, item)" :finish="finishDrawing" :drop="dropDrawing" />
         </div>
 
         <div class="block">
@@ -900,5 +893,15 @@ aside { border-left: 1px solid var(--line); display: flex; flex-direction: colum
 .x { border: 0; background: none; color: var(--red); cursor: pointer; }
 .btn.go { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .bad-text { color: var(--red); font-size: 11.5px; margin: 0; }
+/* a plugin's section (its own component: the page's look handed down) */
+.theirs :deep(.row) { display: flex; gap: 4px; align-items: center; }
+.theirs :deep(.row select) { flex: 1; min-width: 0; }
+.theirs :deep(.hint) { color: var(--ink-3); font-size: 11px; margin: 0; }
+.theirs :deep(.item) { border: 1px solid var(--line-2); border-radius: 5px; padding: 6px; display: grid; gap: 4px; font-size: 12px; }
+.theirs :deep(.line) { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 5px; align-items: center; color: var(--ink-3); font-size: 11px; }
+.theirs :deep(.line input), .theirs :deep(.line select) { min-width: 0; width: 100%; }
+.theirs :deep(.acts) { display: flex; gap: 2px; align-items: center; }
+.theirs :deep(.top) { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.theirs :deep(.x) { border: 0; background: none; color: var(--red); cursor: pointer; }
 .good-text { color: var(--ink-2); font-size: 11.5px; margin: 0; overflow-wrap: anywhere; }
 </style>

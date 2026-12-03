@@ -8,4 +8,4 @@ editor's view, `world.character`. Off in a project (`engine.config.json` "plugin
 its file and aren't drawn; `world.character` says it needs this plugin.
 
 Its files import `three` and each other; what they use of the engine comes in its api (`lib/engine.js`), handed
-over by the engine before they load. See [docs/plugins.md](../../docs/plugins.md).
+over by the engine before they load. See the Cat engine's `docs/plugins.md`.

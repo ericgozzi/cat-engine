@@ -1131,7 +1131,7 @@ export function removeFloor(id) {
 export function moveToFloor(sel, id) {
   const ground = levelOf(state.scene, null).id, to = id === ground ? null : id;
   change(`moved to another floor`, (s) => {
-    const x = sel.kind === "room" ? s.rooms[sel.id] : s[{ wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", road: "roads", ...ARCH, ...Object.fromEntries(ownedWith("level").map((K) => [K.kind, K.field])) }[sel.kind]]?.[sel.i];
+    const x = sel.kind === "room" ? s.rooms[sel.id] : s[{ wall: "walls", roof: "roofs", stairs: "stairs", slab: "slabs", ...ARCH, ...Object.fromEntries(ownedWith("level").map((K) => [K.kind, K.field])) }[sel.kind]]?.[sel.i];
     if (!x) return;
     if (to == null) delete x.level; else x.level = to;
   });
@@ -1273,71 +1273,6 @@ export function splitWall(i, at) {
 
 // ── Roofs (a rectangle: gable, hip or flat, on the outside walls' tops) and stairs (a straight flight from its foot) ──
 /** A roof over the rectangle from two opposite corners. */
-// ── :road: Roads: a line of points (engine/scene/roads.js), of a kind, as wide as it says at each point ──
-export function addRoad(points, kind = state.roadKind || "walkway") {
-  const y = floorView().y;
-  let i;
-  change(`a road`, (s) => { i = (s.roads ??= []).push(onFloor({ kind, points: points.map((p) => (Math.abs(y) > 0.005 && !s.ground ? [r2(p[0]), r2(p[1]), r2(y)] : [r2(p[0]), r2(p[1])])) })) - 1; });
-  select({ kind: "road", i });
-}
-export function setRoad(i, patch, what = "changed a road") {
-  change(what, (s) => { const r = s.roads[i]; for (const [k, v] of Object.entries(patch)) { if (v === undefined || v === "") delete r[k]; else r[k] = v; } });
-}
-/** The whole road moved by dx, dz. */
-export function moveRoad(i, dx, dz) {
-  change(`moved a road`, (s) => { s.roads[i].points = s.roads[i].points.map(([x, z, ...y]) => [r2(x + dx), r2(z + dz), ...y]); });
-}
-/** One of its points moved to { x, z } and, if it says, y: how high it is there (a road climbs or goes down: it slopes
- *  from one point to the next). y: null: on the ground again (an island's hills, or its floor). */
-export function moveRoadPoint(i, k, { x, y, z }) {
-  change(`moved a road's point`, (s) => {
-    const p = s.roads[i].points[k], h = y === null ? undefined : y ?? p[2];
-    s.roads[i].points[k] = h === undefined ? [r2(x), r2(z)] : [r2(x), r2(z), r2(h)];
-  });
-}
-/** How wide it is at one point (k), or everywhere (k null: one width, the points' own ones gone). */
-export function setRoadWidth(i, k, w) {
-  if (!(w > 0)) return;
-  change(`a road's width`, (s) => {
-    const r = s.roads[i];
-    if (k == null) { r.width = r2(w); delete r.widths; return; }
-    const base = r.width ?? roadKindWidth(r.kind);
-    r.widths = r.points.map((_, j) => (j === k ? r2(w) : r.widths?.[j] ?? base));
-  });
-}
-const roadKindWidth = (kind) => ({ walkway: 1, path: 1.3, road: 3.2, street: 5 })[kind] ?? 1;
-/** A point more at its end, 2 m on the way it goes (or, k: a point in the middle of k → k + 1). */
-export function addRoadPoint(i, k = null) {
-  change(`a point on a road`, (s) => {
-    const r = s.roads[i], P = r.points;
-    if (k == null) { const a = P.at(-2), b = P.at(-1), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; P.push([r2(b[0] + ((b[0] - a[0]) / l) * 2), r2(b[1] + ((b[1] - a[1]) / l) * 2), ...b.slice(2)]); if (r.widths) r.widths.push(r.widths.at(-1)); }
-    else { const a = P[k], b = P[k + 1]; P.splice(k + 1, 0, [r2((a[0] + b[0]) / 2), r2((a[1] + b[1]) / 2), ...a.slice(2)]); if (r.widths) r.widths.splice(k + 1, 0, (r.widths[k] + r.widths[k + 1]) / 2); }
-  });
-}
-export function removeRoadPoint(i, k) {
-  if (state.scene.roads[i].points.length <= 2) return status("A road has two points at least", false);
-  select({ kind: "road", i });
-  change(`took a point off a road`, (s) => { const r = s.roads[i]; r.points.splice(k, 1); r.widths?.splice(k, 1); });
-}
-/** :road: A road's lanes: its own (a list of { at, kerb, use, way }), or null: its kind's usual ones again. */
-export function setRoadLanes(i, lanes) {
-  change(lanes ? "a road's lanes" : "a road: the usual lanes", (s) => { if (lanes) s.roads[i].lanes = lanes; else delete s.roads[i].lanes; });
-}
-/** Where people cross it (m along it), or null: one at each end again (with sidewalks either side). */
-export function setRoadCrossings(i, list) {
-  change(list ? "a road's crossings" : "a road: a crossing at each end", (s) => {
-    if (list) s.roads[i].crossings = [...list].map((d) => Math.round(d * 100) / 100).sort((a, b) => a - b); else delete s.roads[i].crossings;
-  });
-}
-/** Which side cars keep to in this scene: "right" (the usual) or "left". */
-export function setDriveOn(side) {
-  change(`cars keep to the ${side}`, (s) => { if (side === "left") s.driveOn = "left"; else delete s.driveOn; });
-}
-export function removeRoad(i) {
-  select(null);
-  change(`deleted a road`, (s) => { s.roads.splice(i, 1); if (!s.roads.length) delete s.roads; });
-}
-
 // ── things plugins put in scenes (core/plugins.js: a field's items, as fences): what their kind says is enough to add
 // one on the floor in view, move it, drag its points, take it out; the plugin's own frontend does the rest (its inspector)
 const ownedOf = (s, sel) => { const K = ownedKind(sel?.kind); return K ? { K, list: s[K.field], x: s[K.field]?.[sel.i] } : null; };
@@ -1359,9 +1294,15 @@ export function addOwned(kind, item, what = `a ${kind}`) {
 export function moveOwned(sel, dx, dz) {
   change(`moved a ${sel.kind}`, (s) => { const o = ownedOf(s, sel); if (o?.x?.points) o.x.points = o.x.points.map(([x, z, ...y]) => [r2(x + dx), r2(z + dz), ...y]); });
 }
-/** One of its points, to x, z (its height kept). */
-export function moveOwnedPoint(sel, { x, z }) {
-  change(`moved a ${sel.kind}'s point`, (s) => { const o = ownedOf(s, sel), p = o?.x?.points?.[sel.k]; if (p) o.x.points[sel.k] = [r2(x), r2(z), ...p.slice(2)]; });
+/** One of its points, to x, z, its height kept; y (a kind that says lift): how high it is there, null: on the ground
+ *  again (an island's hills, or its floor). */
+export function moveOwnedPoint(sel, { x, y, z }) {
+  change(`moved a ${sel.kind}'s point`, (s) => {
+    const o = ownedOf(s, sel), p = o?.x?.points?.[sel.k];
+    if (!p) return;
+    const h = !o.K.lift || y === undefined ? p[2] : y === null ? undefined : y;
+    o.x.points[sel.k] = h === undefined ? [r2(x), r2(z)] : [r2(x), r2(z), r2(h)];
+  });
 }
 export function removeOwned(sel) {
   select(null);
@@ -1573,8 +1514,7 @@ export function mirrorScene(axis) {
       if (r.dir != null) r.dir = deg(r.dir);
     }
     for (const st of s.stairs || []) { st.at = pt(st.at); st.turn = turn(st.turn); }
-    for (const rd of s.roads || []) { rd.points = rd.points.map(pt); for (const l of rd.lanes || []) l.at = -(l.at ?? 0); }
-    for (const K of ownedWith("points")) for (const f of s[K.field] || []) if (Array.isArray(f.points)) f.points = f.points.map(pt);   // (a plugin's: fences…)
+    for (const K of ownedWith("points")) for (const f of s[K.field] || []) { if (Array.isArray(f.points)) f.points = f.points.map(pt); K.mirror?.(f); }   // (a plugin's: fences, roads (their lanes change sides)…)
     for (const c of s.columns || []) c.at = pt(c.at);
     for (const b of s.beams || []) { b.a = pt(b.a); b.b = pt(b.b); }
     for (const k of ["terraces", "pools", "beds"]) for (const t of s[k] || []) t.points = t.points.map(pt).reverse();
@@ -2554,12 +2494,6 @@ export function finishShape() {
     if (!Array.isArray(pts?.[0]) || pts.length < (T.min ?? 2)) return false;
     state.draft = null;
     T.done(editorApi, pts.map((p) => [r2(p[0]), r2(p[1])]));
-    return true;
-  }
-  if (state.tool === "road") {   // (:road: a road: two points are enough)
-    if (!Array.isArray(pts?.[0]) || pts.length < 2) return false;
-    addRoad(pts);
-    state.draft = null;
     return true;
   }
   if (!Array.isArray(pts?.[0]) || pts.length < 3) return false;

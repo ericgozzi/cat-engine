@@ -52,7 +52,6 @@ export const state = reactive({
   walkCheck: { from: null, to: null, by: "walk" },   // :compass: the walk being checked (paths mode's :compass:)
   linkOneWay: false,   // :link: links drawn (• and :link: tools): one way (from the point before to the next)
   linkUse: null,       //    who goes along them: [walk, run, cycle, drive] (null: people)
-  roadKind: "walkway", // :road: what the road tool draws: walkway | path | road | street
   walls: "cutaway",    // :brick-wall: the walls in the view: "up" (all full height), "cutaway" (each as it says) or "down" (all cut); only here, not in the file
   floorShow: {},       // :building: how a floor is shown in the view, by its id: "on" (all of it), "ghost" (faint), "off" (hidden) (not saved); not there: as usual (above the one worked on hidden, below it ghosted)
   level: null,         // :building: the floor being worked on (its id in the scene's levels; null: the ground floor): drawn on, and what's above it cut away
@@ -470,7 +469,6 @@ function stillThere(sel, s) {
   if (sel.kind === "link") return (s.paths?.edges || []).some(([p, q]) => (p === sel.a && q === sel.b) || (p === sel.b && q === sel.a));
   const K = ownedKind(sel.kind);   // (a plugin's thing: core/plugins.js)
   if (K) { const x = s[K.field]?.[sel.i]; return !!x && (sel.k === undefined || !!x.points?.[sel.k]); }
-  if (sel.kind === "road") return !!s.roads?.[sel.i] && (sel.k === undefined || !!s.roads[sel.i].points[sel.k]);
   if (sel.kind === "camera") return !!camerasOf(s)[sel.i ?? 0];
   if (sel.kind === "light") return !!s.lights?.[sel.i];
   if (sel.kind === "stairs") return !!s.stairs?.[sel.i];

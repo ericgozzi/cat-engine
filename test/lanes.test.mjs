@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createWorld } from "../api/index.js";
-import { roadLanes, resolveScene, walkGraph, roadCrossings, validateScene } from "../scene/data.js";
+import { resolveScene, walkGraph, validateScene } from "../scene/data.js";
+import { roadLanes, roadCrossings } from "../packages/roads/index.js";
 const validateSceneOf = (j) => validateScene(j).filter((p) => !p.warn);
 
 // a straight street going north (+z) from z 0 to z 20, and a small road going east from its far end
