@@ -12,8 +12,9 @@ already asks and gives.
    frontend's `vue`; decided 2026-12-02) and its own files, and gets what it may use of the engine handed to it; its
    frontend imports only `vue`, `catuix`, `three` and `@cat-engine/editor-api` (and its own package's files). So a plugin
    can't reach into the core's insides (nor the editor's), nor into another plugin's.
-3. **Plugins don't know about each other.** Something two features share (a railing: the fences, the stairs, the
-   terraces) is a building block of the core's (`kit.railingAlong`), not one plugin's.
+3. **Plugins don't reach into each other.** Something two features share (a railing: the fences, the stairs, the
+   terraces) is a building block of the core's (`kit.railingAlong`), not one plugin's. A plugin can **need** another
+   (below): then it builds on what that one gives (its hooks, its services), never on its files.
 4. **A field is one plugin's.** Two plugins can't both have `fences`.
 5. **Scene files don't change.** A feature moved into a plugin reads the same file as before.
 6. **A plugin is a package that could be a repository of its own** (decided 2026-12-03): its own npm name
@@ -42,6 +43,31 @@ missing (a plugin that's only a button has no engine part). Pages only ever load
 ```
 
 `label`, `icon` and `about` are what Settings → Plugins shows.
+
+## Plugins that need others
+
+A plugin can build on another (decided 2026-12-03: roads and people build on the walking network). It says so in its
+`package.json` and its engine part, the same ids in both (a test holds it):
+
+```json
+"catEngine": { "label": "Roads", "icon": "road", "needs": ["walking"], … }
+```
+
+- A plugin whose need is off (or isn't there) **is off too** (`isPluginOn`); a loop is never on.
+- In Settings → Plugins, switching one **on** switches on what it needs; switching one **off** switches off what needs it.
+- **The graph** (Settings → Plugins, `PluginGraph.vue`): read top to bottom, the core at the top, each plugin with its
+  icon and its name under what it needs (none: under the core); an off one faint, its lines dashed. The engine's own:
+  `pluginGraph()` → `{ nodes: [{ id, label, needs, depth }], problems }` (depth 1: the core alone).
+
+Now:
+
+```mermaid
+graph TD
+  core["The core"] --> character["Characters"]
+  core --> fences["Fences"]
+  core --> roads["Roads"]
+  core --> stats["Scene stats"]
+```
 
 ## Which plugins a project uses
 

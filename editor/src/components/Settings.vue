@@ -4,6 +4,7 @@
 import { ref } from "vue";
 import { state } from "../store.js";
 import { CATALOG, isOn, setPluginOn, reg } from "../plugins.js";
+import PluginGraph from "./PluginGraph.vue";
 
 const THEMES = [
   { id: "dark", label: "Graphite", hint: "a graphite device: hardware keys, black screens for the fields, a light cap for what's picked" },
@@ -15,6 +16,7 @@ const emit = defineEmits(["reset-panels"]);
 // the plugins (docs/plugins.md): the project's choice, in its engine.config.json; a switch starts the editor again with it
 const busy = ref("");
 const partsOf = (p) => { const n = reg.entries.filter((x) => x.plugin === p.id).length; return [p.engine && "its part of scenes", p.editor && (n ? `${n} thing${n > 1 ? "s" : ""} in the editor` : "the editor")].filter(Boolean).join(" · "); };
+const labelOf = (id) => CATALOG.find((x) => x.id === id)?.label || id;
 async function flip(p, yes) { busy.value = p.id; if (!(await setPluginOn(p.id, yes))) busy.value = ""; }
 </script>
 
@@ -46,12 +48,13 @@ async function flip(p, yes) { busy.value = p.id; if (!(await setPluginOn(p.id, y
       </div>
 
       <h2>Plugins</h2>
-      <p class="hint">What this project uses, in its <code>engine.config.json</code> ("plugins"). One that's off leaves nothing in the editor (no tool, panel or button) and isn't built in scenes; a scene that has some of it keeps it as it is, and says so. A switch starts the editor again, your tabs as they were.</p>
+      <p class="hint">What this project uses, in its <code>engine.config.json</code> ("plugins"). Each sits under what it needs, the core at the top. One that's off (or whose need is off) leaves nothing in the editor (no tool, panel or button) and isn't built in scenes; a scene that has some of it keeps it as it is, and says so. A switch starts the editor again, your tabs as they were.</p>
       <p v-if="state.config?.solo" class="hint">The engine on its own uses all its plugins: open a project to choose.</p>
+      <PluginGraph :on="reg.on" />
       <div class="plugs">
         <div v-for="p in CATALOG" :key="p.id" class="plug" :class="{ off: !isOn(p.id) }">
           <span class="pi"><Icon :name="p.icon" :size="18" /></span>
-          <span class="pt"><b>{{ p.label }}</b> <small>{{ partsOf(p) }}</small><span class="pa">{{ p.about }}</span></span>
+          <span class="pt"><b>{{ p.label }}</b> <small>{{ partsOf(p) }}</small><span class="pa">{{ p.about }}</span><span v-if="p.needs.length" class="pa needs">Needs {{ p.needs.map(labelOf).join(", ") }}<template v-if="p.needs.some((n) => !isOn(n))">: off till it's on</template></span></span>
           <Toggle :value="isOn(p.id)" :label="busy === p.id ? '…' : isOn(p.id) ? 'On' : 'Off'" :tip="`${p.label}: ${isOn(p.id) ? 'on' : 'off'} in this project`" :class="{ dis: state.config?.solo || !!busy }" @change="(v) => !state.config?.solo && !busy && flip(p, v)" />
         </div>
       </div>
@@ -92,6 +95,7 @@ h2 { margin: 20px 0 10px; }
 .pt { display: grid; gap: 2px; min-width: 0; }
 .pt small { color: var(--ink-3); font-weight: 500; }
 .pa { font-size: 11.5px; color: var(--ink-2); }
+.pa.needs { color: var(--ink-3); }
 .dis { pointer-events: none; opacity: .5; }
 .line { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
 .line small { color: var(--ink-2); }

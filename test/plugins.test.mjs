@@ -111,3 +111,28 @@ test("a plugin's package could be a repository of its own: nothing in it reaches
     for (const u of uses) assert.ok(meta.peerDependencies?.[u] || meta.dependencies?.[u], `${pkg}: uses ${u}: a peer dependency`);
   }
 });
+
+test("a plugin can need others: off with them; the graph from the core down; package and engine part say the same", async () => {
+  const { setPluginsOn, isPluginOn, pluginGraph, knownPlugins } = await import("../core/plugins.js");
+  const base = registerPlugin(definePlugin({ id: "test-base", fields: { testBase: { check() {} } } }));
+  const top = registerPlugin(definePlugin({ id: "test-top", needs: ["test-base"], fields: { testTop: { check() {} } } }));
+  assert.throws(() => definePlugin({ id: "x", needs: ["x"] }), /needs should be/);
+  assert.ok(isPluginOn("test-top"));
+  setPluginsOn(["test-top"]);                         // (its need not chosen: off too)
+  assert.ok(!isPluginOn("test-top") && !isPluginOn("test-base"));
+  setPluginsOn(["test-top", "test-base"]);
+  assert.ok(isPluginOn("test-top"));
+  setPluginsOn(null);
+  const g = pluginGraph(), at = (id) => g.nodes.find((n) => n.id === id);
+  assert.equal(at("test-base").depth, 1);
+  assert.equal(at("test-top").depth, 2);
+  assert.deepEqual(g.problems, []);
+  assert.ok(top && base);
+  // (each package's catEngine.needs is its engine part's needs)
+  for (const pkg of pluginDirs()) {
+    const meta = JSON.parse(readFileSync(join(ENGINE, "packages", pkg, "package.json"), "utf8")).catEngine;
+    const p = knownPlugins().find((x) => x.id === pkg);
+    if (p) assert.deepEqual([...(p.needs || [])].sort(), [...(meta.needs || [])].sort(), `${pkg}: needs`);
+    for (const n of meta.needs || []) assert.ok(pluginDirs().includes(n), `${pkg} needs ${n}: a plugin there is`);
+  }
+});

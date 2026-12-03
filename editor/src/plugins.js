@@ -61,12 +61,21 @@ setEditorOf(() => editorApi);   // (the kinds of file's hooks get the api too)
 export const reg = reactive({ plugins: [], entries: [], problems: [], on: null });   // (on: the ids in use; null: all)
 
 // ── which plugins the project uses (engine.config.json "plugins"; Settings → Plugins) ──
-/** Every plugin package there is (packages/<id>/package.json saying catEngine): { id, label, icon, about, engine, editor }. */
+/** Every plugin package there is (packages/<id>/package.json saying catEngine): { id, label, icon, about, needs, engine, editor }. */
 export const CATALOG = Object.entries(import.meta.glob("../../packages/*/package.json", { eager: true, import: "default" }))
   .map(([path, pkg]) => ({ path, pkg })).filter((x) => x.pkg?.catEngine)
-  .map(({ path, pkg }) => { const c = pkg.catEngine, id = path.split("/").at(-2); return { id, label: c.label || id, icon: c.icon || "puzzle", about: c.about || pkg.description || "", engine: !!c.engine, editor: !!c.editor }; })
+  .map(({ path, pkg }) => { const c = pkg.catEngine, id = path.split("/").at(-2); return { id, label: c.label || id, icon: c.icon || "puzzle", about: c.about || pkg.description || "", needs: Array.isArray(c.needs) ? c.needs : [], engine: !!c.engine, editor: !!c.editor }; })
   .sort((a, b) => a.label.localeCompare(b.label));
-export const isOn = (id) => !reg.on || reg.on.includes(id);
+/** Is a plugin in use: chosen (or all are), and what it needs too (catEngine.needs)? */
+export const isOn = (id, seen = new Set()) => {
+  if (seen.has(id)) return false;
+  seen.add(id);
+  const p = CATALOG.find((x) => x.id === id);
+  return (!reg.on || reg.on.includes(id)) && (p?.needs || []).every((n) => CATALOG.some((x) => x.id === n) && isOn(n, seen));
+};
+/** What a plugin needs, all the way down; and every plugin that needs it, all the way up. */
+export function needsOf(id, out = new Set()) { for (const n of CATALOG.find((x) => x.id === id)?.needs || []) if (!out.has(n)) { out.add(n); needsOf(n, out); } return out; }
+export function neededBy(id, out = new Set()) { for (const p of CATALOG) if (p.needs.includes(id) && !out.has(p.id)) { out.add(p.id); neededBy(p.id, out); } return out; }
 /** Is there someone to draw people (the people service: the Characters plugin, on)? The core's people controls (the
  *  People in the outliner, a local in the library, people's tracks, the cat by an asset, Rehearse's examples) show only
  *  then; the people in a file stay there either way. */
@@ -81,7 +90,8 @@ export function applyPluginChoice(list) {
 /** A plugin on or off for this project: saved in its engine.config.json, then the editor starts again with it (its tabs back). */
 export async function setPluginOn(id, yes) {
   const all = CATALOG.map((p) => p.id), now = reg.on || all;
-  const next = yes ? [...new Set([...now, id])] : now.filter((x) => x !== id);
+  // (on: what it needs comes on too; off: what needs it goes off too)
+  const next = yes ? [...new Set([...now, id, ...needsOf(id)])] : now.filter((x) => x !== id && !neededBy(id).has(x));
   const list = all.every((x) => next.includes(x)) ? null : all.filter((x) => next.includes(x));   // (all of them: the setting goes, so a new plugin is on)
   const r = await fetch("/__plugins", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ plugins: list }) }).then((x) => x.json());
   if (r.error) { status(r.error, false); return false; }

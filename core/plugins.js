@@ -5,6 +5,8 @@
 //
 // A plugin (definePlugin({ … })):
 //   id                 "fences": its name, once
+//   needs              ["walking"]: the plugins it builds on (their ids; its package.json's catEngine.needs says the
+//                      same). One whose need is off, or not there, is off too (pluginNeeds, pluginGraph)
 //   fields             { fences: { check(value, json, helpers), items? } }: its part of a scene file. Each key is the
 //                      plugin's alone (two plugins can't both have one); check reports problems with helpers.err / warn.
 //                      items: the field is a list of things in the scene the editor can pick ({ kind: "fence", points:
@@ -43,9 +45,10 @@ export function definePlugin(p) {
     if (f.items !== undefined && !(typeof f.items?.kind === "string" && /^[a-z][a-zA-Z0-9]*$/.test(f.items.kind))) throw new Error(`plugin ${p.id}: field "${k}" items need a kind (a word: "fence")`);
   }
   if (p.build !== undefined && typeof p.build !== "function") throw new Error(`plugin ${p.id}: build should be a function`);
+  if (p.needs !== undefined && !(Array.isArray(p.needs) && p.needs.every((n) => typeof n === "string" && n !== p.id))) throw new Error(`plugin ${p.id}: needs should be a list of other plugins' ids`);
   if (p.paths !== undefined && typeof p.paths !== "function") throw new Error(`plugin ${p.id}: paths should be a function`);
   for (const [k, f] of Object.entries(p.fields || {})) if (f.items?.mirror !== undefined && typeof f.items.mirror !== "function") throw new Error(`plugin ${p.id}: field "${k}" items' mirror should be a function`);
-  return Object.freeze({ fields: {}, ...p });
+  return Object.freeze({ fields: {}, needs: [], ...p });
 }
 /** Registers a plugin (again: nothing). A field another plugin has: an error. (One known so far by registerLater: it, now.) */
 export function registerPlugin(p) {
@@ -60,15 +63,38 @@ export function registerPlugin(p) {
 /** Which plugins a project uses (engine.config.json "plugins": their ids; null: all). One that's off stays known (its
  *  fields aren't "left over?") but isn't asked: its fields aren't built nor checked, its things aren't the editor's. */
 export function setPluginsOn(ids) { on = Array.isArray(ids) ? new Set(ids) : null; }
-export const isPluginOn = (id) => !on || on.has(id);
+/** Is a plugin in use: chosen (or all are), there, and what it needs too? */
+export const isPluginOn = (id, seen = new Set()) => {
+  if (seen.has(id)) return false;   // (needing itself, round a loop: never)
+  seen.add(id);
+  const p = plugins.get(id);
+  return !!p && (!on || on.has(id)) && (p.needs || []).every((n) => isPluginOn(n, seen));
+};
+/** What a plugin needs, and every plugin that needs it (to switch them together). */
+export const pluginNeeds = (id) => plugins.get(id)?.needs || [];
+/** The plugins as a graph, top to bottom from the core: [{ id, label, needs, depth }] (depth 1: it needs only the core;
+ *  one more than the deepest it needs). A loop or a need that isn't there: said in problems. */
+export function pluginGraph() {
+  const list = [...plugins.values()], depth = new Map(), problems = [];
+  const deep = (p, path = []) => {
+    if (depth.has(p.id)) return depth.get(p.id);
+    if (path.includes(p.id)) { problems.push(`${[...path, p.id].join(" → ")}: a loop`); return 1; }
+    let d = 1;
+    for (const n of p.needs || []) { const q = plugins.get(n); if (!q) { problems.push(`${p.id} needs ${n}: there's no such plugin`); continue; } d = Math.max(d, deep(q, [...path, p.id]) + 1); }
+    depth.set(p.id, d);
+    return d;
+  };
+  const nodes = list.map((p) => ({ id: p.id, label: p.label || p.id, needs: [...(p.needs || [])], depth: deep(p) }));
+  return { nodes, problems: [...new Set(problems)] };
+}
 /**
  * A plugin known now, loaded when it's needed (roadmap phase 18, step 3: a page without people never downloads the rig):
  * { id, label, provides: ["people"] (what it will provide), load: () => import(…) (its module: { default: plugin }) }.
  * Until it's loaded, its services are null; loadPlugin / needService / readyFor load it.
  */
-export function registerLater({ id, label, provides = [], load }) {
+export function registerLater({ id, label, needs = [], provides = [], load }) {
   if (plugins.has(id)) return plugins.get(id);
-  const p = Object.freeze({ id, label, fields: {}, provides: Object.fromEntries(provides.map((n) => [n, null])), later: true, load });
+  const p = Object.freeze({ id, label, needs, fields: {}, provides: Object.fromEntries(provides.map((n) => [n, null])), later: true, load });
   plugins.set(id, p);
   return p;
 }

@@ -791,9 +791,11 @@ features are completely apart: **the core's API is the only contract** between t
       drawn, its inspector, a point lifted 1 m, the World page's Roads. 279 tests, and the package's own 6.
 - [ ] **The walking network a plugin** (the user's call, 2026-12-03: the paths, spots and places), which this phase
       first kept in the core. Others build on it (roads add their lanes, people walk it), so it comes with:
-- [ ] **Plugins that need others** (2026-12-03): a plugin says which it needs (`catEngine.needs`); one whose need is
-      off is off too; and **a graph of them**: each plugin with its icon and name, read top to bottom, the core at the
-      top (Settings → Plugins, and the docs).
+- [x] **Plugins that need others** (2026-12-03): a plugin says which it needs (`catEngine.needs`, and `needs` in its
+      engine part: a test holds them the same); one whose need is off is off too; Settings' switches carry them along;
+      and **a graph of them** (Settings → Plugins, `PluginGraph.vue`; `pluginGraph()` in the core; docs/plugins.md):
+      each plugin with its icon and name, read top to bottom, the core at the top. Checked live, both themes. Flat
+      till the walking network is a plugin (nothing needs another yet).
 - [ ] Then the others, one at a time: outdoor, the look, lights, filters, node materials, architecture (the order to
       decide as each starts).
 
