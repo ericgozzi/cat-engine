@@ -154,7 +154,7 @@ const ICONS = ["layers", "tree-pine", "cake", "gift", "heart", "flower-2", "sun"
 </template>
 
 <style scoped>
-.setups { display: grid; gap: 4px; padding: 8px 0; }
+.setups { display: grid; align-content: start; gap: 4px; padding: 8px 0; flex: 1; min-height: 0; overflow-y: auto; }
 .hint { margin: 2px 12px 6px; color: var(--ink-2); font-size: 11px; line-height: 1.45; }
 .row { display: flex; align-items: center; gap: 5px; margin: 0 8px; padding: 2px 4px; border-radius: 9px; }
 .row .del { opacity: 0; }

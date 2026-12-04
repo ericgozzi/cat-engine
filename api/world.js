@@ -417,7 +417,7 @@ export function createWorld(json, { latitude, sun, sky, loaded, lighting, camera
       sun.intensity = light.sun * (1 - clouds * 0.6);
       sky.intensity = light.sky * (1 - clouds * 0.12);
       if (!loaded) s.tick(clock.now, dt, { dark: night > 0.5 });
-      else s.tickParts?.(clock.now, dt);   // (a scene the page ticks itself: its plugins' parts still go on: setups popping in)
+      else s.tickParts?.(clock.now, dt, { dark: night > 0.5 });   // (a scene the page ticks itself: its plugins' parts still go on: setups popping in)
       for (const { scene, cast } of scenes.values()) {
         scene.light(night);
         scene.tick(clock.now, dt, { dark: night > 0.5, who: cast.tick(clock.now, dt) });
