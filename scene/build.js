@@ -43,7 +43,7 @@ export function loadScene(input, { lights: mode = "night", assets = {}, reuse = 
   let data = resolveScene(json);
   const root = new THREE.Group();
   root.name = json.id || "";
-  const lamps = [], glows = [], ticks = [];
+  const lamps = [], glows = [], ticks = [], placedTicks = [];   // (placedTicks: what moves on the things plugins place: tickParts)
   // (the look's lamps: every lamp's power times it, its colour halfway to it)
   const LP = lampsOf(json), tint = LP.color ? new THREE.Color(LP.color) : null;
   const tinted = (c) => (tint ? new THREE.Color(c).lerp(tint, 0.5) : c);
@@ -100,12 +100,12 @@ export function loadScene(input, { lights: mode = "night", assets = {}, reuse = 
           a.add(l);
           return l;
         },
-        glow: () => {}, tick: ctx.tick, on: () => {}, materials: ctx.materials,
+        glow: () => {}, tick: i === null ? (fn) => placedTicks.push(fn) : ctx.tick, on: () => {}, materials: ctx.materials,
       };
     } else {
       // lights go in the scene's group (switched with the evening): where the thing is
       const at = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(a.matrix);
-      actx = { ...ctx, light: (x, y, z, ...rest) => { const v = at(x, y, z), l = ctx.light(v.x, v.y, v.z, ...rest); l.userData.lampOf = i; l.userData.lampIn = a; return l; } };   // (lampIn: shown and hidden with it)
+      actx = { ...ctx, ...(i === null ? { tick: (fn) => placedTicks.push(fn) } : {}), light: (x, y, z, ...rest) => { const v = at(x, y, z), l = ctx.light(v.x, v.y, v.z, ...rest); l.userData.lampOf = i; l.userData.lampIn = a; return l; } };   // (lampIn: shown and hidden with it)
     }
     buildAsset(a, actx, asset, paramsOf(asset, item), { anim: item.anim });
     return a;
@@ -146,7 +146,7 @@ export function loadScene(input, { lights: mode = "night", assets = {}, reuse = 
     tick(t, dt, { dark = false, who = {} } = {}) {
       tickLocals(root, t, dt);
       for (const fn of ticks) fn(t, dark, who);
-      out.tickParts(t, dt);
+      out.tickParts(t, dt, { dark, who });
       timeline?.tick(dt);   // (last: an authored key wins over what moves on its own)
     },
     faceCamera: interior ? interior.faceCamera : () => {},
@@ -169,7 +169,10 @@ export function loadScene(input, { lights: mode = "night", assets = {}, reuse = 
     dispose() { root.parent?.remove(root); disposeTree(root); },
     /** Every frame, the plugins' parts (🎄 setups popping in): tick does it; a world given a scene it didn't build
      *  (createWorld's loaded) ticks only this. */
-    tickParts(t, dt) { for (const x of parts) x.tick?.(t, dt); },
+    tickParts(t, dt, { dark = false, who = {} } = {}) {
+      for (const fn of placedTicks) fn(t, dark, who);   // (what moves on the things they placed: a setup's twinkling lights)
+      for (const x of parts) x.tick?.(t, dt);
+    },
     /** What a plugin hands the page for this scene (its build's api: 🎄 setups' on / off), or null. */
     plugin: (id) => built.find((b) => b.id === id)?.out.api || null,
   };
