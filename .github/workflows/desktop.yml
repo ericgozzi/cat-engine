@@ -33,6 +33,16 @@ jobs:
         run: |
           base=$(node -p "require('./package.json').version.split('.').slice(0, 2).join('.')")
           npm version --no-git-tag-version --allow-same-version "$base.${{ github.run_number }}"
+      # (made here first: electron-builder uploads the installer and its blockmap at once, and when the release isn't
+      # there yet both try to make it; the second fails, "Published releases must have a valid tag", and latest.yml,
+      # what the installed apps read to update themselves, never goes up)
+      - name: Its release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v=$(node -p "require('./desktop/package.json').version")
+          gh release view "v$v" > /dev/null 2>&1 || gh release create "v$v" --target "$GITHUB_SHA" --title "$v" --notes "The Cat engine $v for Windows: Cat-engine-Setup-$v.exe. An installed one updates itself."
       - name: The installer, on its release
         working-directory: desktop
         env:
