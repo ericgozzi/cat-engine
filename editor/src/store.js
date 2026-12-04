@@ -16,6 +16,7 @@ import { defaultWorkspace, applyWorkspace } from "./workspaces.js";
 
 export const state = reactive({
   config: null,
+  lens: null,          // a plugin's other way of showing the file (the scene with setups on): { id, label, …its info }, or null
   scenes: [],
   // (each file: layer "starter" (the engine's starter pack: changing it makes your copy) | "yours" (the project's))
   assets: [],          // the asset library's files: [{ id, file, layer, data }] (data: editable here)
@@ -182,7 +183,7 @@ export async function deleteScene(file) {
   await refreshScenes();
   if (state.file === file) {
     const next = state.scenes[0];
-    if (next) await open(next.file); else { state.file = null; state.scene = null; state.version++; }
+    if (next) await open(next.file); else { dropLens(); state.file = null; state.scene = null; state.version++; }
   }
   say(`Deleted the scene ${file}`);
 }
@@ -220,6 +221,7 @@ function tabFor(file) {
 function putAway() {
   const t = state.tabs[state.tab];
   if (!t || t.file !== state.file) return;
+  if (lens) setLens(null);   // (a tab keeps the file as it is: the lens is put down)
   const fields = {};
   for (const k of PER_TAB) fields[k] = state[k];
   t.label = state.scene?.label || state.scene?.id || t.label;
@@ -311,6 +313,7 @@ function remember(file) {
 async function load(file) {
   const script = inFolder("scripts", file), code = script && file.endsWith(".js");
   const json = code ? { id: file.split("/").pop().replace(/\.js$/, ""), code: await api.readText(file) } : await api.readFile(file);
+  dropLens();
   state.file = file;
   state.doc = script ? "script" : inFolder("assets", file) ? "asset" : inFolder("materials", file) ? "material" : docKindAt(file) || "scene";
   state.scene = json;
@@ -340,6 +343,35 @@ async function load(file) {
   say(`Opened ${shownPath(file)}`);
 }
 
+// ── a lens: the file shown another way by a plugin (setups: the scene with some on, the one being edited), what's
+// done to it written back into the file by the plugin (put). Undo, redo and saving go by the file itself. ──
+let lens = null, base = null;   // (base: the file, while a lens shows it)
+/** The file as it is (with a lens: underneath what's shown). */
+export const fileNow = () => (lens ? base : state.scene);
+const viewOf = (file) => (lens && file ? lens.get(clone(file)) : file);
+function dropLens() { lens = null; base = null; state.lens = null; }
+/**
+ * Shows the file through a lens ({ id, label, info, get(file) → shown, put(shown, file) → file }), or as it is (null).
+ * What's picked is let go (the lists aren't the same).
+ */
+export function setLens(l) {
+  const file = fileNow();
+  lens = l || null;
+  base = lens ? file : null;
+  state.lens = lens ? { id: lens.id, label: lens.label || lens.id, ...(lens.info || {}) } : null;
+  state.scene = viewOf(file);
+  state.sel = null; state.multi = [];
+  toLibrary();
+  state.version++;
+}
+/** After an edit of what's shown: the file it makes (the lens's put), shown again → the file. */
+function settle() {
+  if (!lens) return state.scene;
+  base = lens.put(clone(state.scene), clone(base));
+  state.scene = viewOf(base);
+  return base;
+}
+
 /**
  * Change the scene: fn(scene) changes the working copy; what = for the status line and the undo list.
  * → the save's promise.
@@ -348,50 +380,52 @@ async function load(file) {
 export const scrub = { on: false, stepped: false };
 export function change(what, fn) {
   if (batching) { fn(state.scene); return Promise.resolve(); }   // (inside batch(): one step for all of them)
-  const before = clone(state.scene);
+  const before = clone(fileNow());
   fn(state.scene);
-  if (JSON.stringify(before) === JSON.stringify(state.scene)) return Promise.resolve();
   upgradeBadge(state.scene);   // (an older file's emoji: its badge from now on, saved with this change)
-  if (scrub.on && scrub.stepped) { toLibrary(); state.version++; return write(before, state.scene, what); }   // (the drag's step is there)
+  const after = settle();
+  if (JSON.stringify(before) === JSON.stringify(after)) return Promise.resolve();
+  if (scrub.on && scrub.stepped) { toLibrary(); state.version++; return write(before, after, what); }   // (the drag's step is there)
   scrub.stepped = scrub.on;
   U.push(before); state.undo.push(what);
   toLibrary();
   if (U.length > MAX_UNDO) { U.shift(); state.undo.shift(); }
   R.length = 0; state.redo = [];
   state.version++;
-  return write(before, state.scene, what);
+  return write(before, after, what);
 }
 /** Several changes as one step (one undo, one save): fn() calls change() as often as it likes; what: or () => what (after). */
 let batching = false;
 export function batch(what, fn) {
   if (batching) return void fn();
-  const before = clone(state.scene);
+  const before = clone(fileNow());
   batching = true;
   try { fn(); } finally { batching = false; }
-  if (JSON.stringify(before) === JSON.stringify(state.scene)) return Promise.resolve();
+  const after = settle();
+  if (JSON.stringify(before) === JSON.stringify(after)) return Promise.resolve();
   if (typeof what === "function") what = what();
-  if (scrub.on && scrub.stepped) { toLibrary(); state.version++; return write(before, state.scene, what); }   // (a drag: its one step)
+  if (scrub.on && scrub.stepped) { toLibrary(); state.version++; return write(before, after, what); }   // (a drag: its one step)
   scrub.stepped = scrub.on;
   U.push(before); state.undo.push(what);
   toLibrary();
   if (U.length > MAX_UNDO) { U.shift(); state.undo.shift(); }
   R.length = 0; state.redo = [];
   state.version++;
-  return write(before, state.scene, what);
+  return write(before, after, what);
 }
 export function undo() { return step([U, state.undo], [R, state.redo], "Undone"); }
 export function redo() { return step([R, state.redo], [U, state.undo], "Redone"); }
 function step([fromScenes, fromWhat], [toScenes, toWhat], word) {
   const scene = fromScenes.pop(), what = fromWhat.pop();
   if (!scene) return Promise.resolve();
-  toScenes.push(clone(state.scene)); toWhat.push(what);
-  const before = clone(state.scene);
-  state.scene = scene;
+  toScenes.push(clone(fileNow())); toWhat.push(what);
+  const before = clone(fileNow());
+  if (lens) { base = scene; state.scene = viewOf(scene); } else state.scene = scene;
   if (!stillThere(state.sel, state.scene)) state.sel = null;
   state.multi = state.multi.filter((m) => stillThere(m, state.scene));
   toLibrary();
   state.version++;
-  return write(before, clone(state.scene), `${word}: ${what}`);
+  return write(before, clone(fileNow()), `${word}: ${what}`);
 }
 
 // save the top-level settings that differ between a and b (taken out: null)
@@ -434,9 +468,9 @@ async function onFileChanged({ file, error }) {
     state.error = null;
     if (JSON.stringify(json) === lastSaved) return;   // our own save, coming back
     lastSaved = JSON.stringify(json);
-    state.scene = json;
-    if (!stillThere(state.sel, json)) state.sel = null;
-    state.multi = state.multi.filter((m) => stillThere(m, json));
+    if (lens) { base = json; state.scene = viewOf(json); } else state.scene = json;
+    if (!stillThere(state.sel, state.scene)) state.sel = null;
+    state.multi = state.multi.filter((m) => stillThere(m, state.scene));
     toLibrary();
     state.version++;
     say(`Reloaded: ${file} changed`);

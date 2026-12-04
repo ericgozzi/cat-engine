@@ -3,12 +3,12 @@
 // (slots.js) and its entries kept here; the editor's frame shows them in their slots. Its components load only when
 // their slot first shows (a project that never opens a panel never downloads it).
 import { reactive, markRaw, defineAsyncComponent } from "vue";
-import { state, change, batch, select, picked, status, open, docKinds, moveFile, deleteMove, setEditorOf } from "./store.js";
+import { state, change, batch, select, picked, status, open, docKinds, moveFile, deleteMove, setEditorOf, setLens, fileNow } from "./store.js";
 import { createRenderer } from "@engine/core/renderer.js";
 import { createMover } from "@engine/workshops/edit3d.js";
 import { badgeText } from "@engine/core/badge.js";
 import { view } from "./viewapi.js";
-import { PANELS } from "./panels.js";
+import { PANELS, showPanel } from "./panels.js";
 import { WORKSPACES } from "./workspaces.js";
 import { contributionProblems, entriesOf, placeAmong, isFor } from "./slots.js";
 import * as A from "./actions.js";   // (only called, never at load: the plugins' api reaches the editor's edits through here)
@@ -20,7 +20,16 @@ export const editorApi = Object.freeze({
   get doc() { return state.doc; },
   get file() { return state.file; },
   get scene() { return state.scene; },
+  /** the file as it is on disk (with a lens: underneath what's shown; none: ed.scene) */
+  get file0() { return fileNow(); },
   change: (what, fn) => change(what, fn),
+  /** the file shown another way, its edits written back by you (setups): { id, label, …info } as it's shown now, or
+   *  null; set it to { id, label, info, get(file) → shown, put(shown, file) → file } (null: as it is). What's picked is
+   *  let go; undo, redo and saving go by the file itself. Opening another file or tab puts it down. */
+  get lens() { return state.lens; },
+  set lens(l) { setLens(l); },
+  /** a panel shown (in front where it is, else in its dock): a plugin's own by its id */
+  showPanel: (id) => showPanel(id),
   /** several edits as one undo step: what (or a function giving it), fn() makes them */
   batch: (what, fn) => batch(what, fn),
   /** a scene file's resolved data (engine/scene/data.js resolveScene: spots, places, the network with every plugin's lines) */

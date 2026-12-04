@@ -20,8 +20,10 @@
 //                      lift: true: a point's handle goes up and down too (its y). mirror(item): what else changes when
 //                      it's mirrored (its points are, by the editor). world: true: a world file can have the field too,
 //                      its items named, between the scenes (scene/worldfile.js: a scene of their own, the plugin's id)
-//   build(root, json, api)  its part of the 3D: adds to root, → { doors?, tickDoors?(dt), tick?(t, dt) } (all optional);
-//                      called only when the file has one of its fields
+//   build(root, json, api)  its part of the 3D: adds to root, → { doors?, tickDoors?(dt), tick?(t, dt), ready?(scene),
+//                      api? } (all optional); called only when the file has one of its fields. ready(scene): once the
+//                      scene is all built (loadScene's result: its find, places, restate…); api: what the page gets
+//                      for this scene (scene.plugin(id), world.plugin(id): 🎄 setups' on / off)
 //   paths(json)        its part of the walking network, called only when the file has one of its fields: → { nodes:
 //                      { name: [x, z, y?] }, edges: [[a, b, meta?]], uses: { name: ["walk"…] } (who goes there; none:
 //                      people), ends: [{ n, skip(name) }] (loose ends: the core joins each to the nearest point within
@@ -39,7 +41,8 @@
 // The api a build gets (createBuildApi): THREE; kit: { box, mat, railingAlong, floorTexture, material(name, tint) } (core/kit.js;
 // material: a scene's or the library's, by name, or null); floorY(level): a floor's
 // height; groundAt(x, z): the ground's height there, or null (no ground); own(group, kind, i): says a group is that
-// item (the editor picks it by that).
+// item (the editor picks it by that); place(item): a thing of the library built as a layout item is, into the root, not
+// one of the layout's (→ its group; its lamps say lampIn: it).
 
 // ── the floors, for plugins (plugin-api.js's floors area): scene/data.js hands them over as it loads ──
 const FLOOR_FNS = ["levelsOf", "levelOf", "levelY", "floorHeight", "floorOutlines", "insidePolygon"];
