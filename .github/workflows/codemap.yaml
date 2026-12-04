@@ -1,0 +1,25 @@
+name: Generate Codemap
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  codemap:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0          # the history: churn, co-change, hotspots
+
+      - uses: gramaziokohler/codemap@main
+        with:
+          config: .github/codemap.toml
+          out: codemap
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: codemap
+          path: codemap/
