@@ -304,6 +304,9 @@ export function createWorld(json, { latitude, sun, sky, loaded, lighting, camera
 
     /** A loaded scene by its name, or null. */
     scene(name) { return scenes.get(name) || null; },
+    /** What a plugin hands the page for the base scene (its build's api): world.plugin("setups").on("xmas"); null: none
+     *  (not there, off, or the file doesn't use it). */
+    plugin(id) { return s.plugin?.(id) || null; },
 
     /** Take a loaded scene away, and its paths and links. It waits until nobody's there, or on the way there.
      *  → true when it's gone (false: nothing by that name, or it was loaded again meanwhile) */
@@ -414,6 +417,7 @@ export function createWorld(json, { latitude, sun, sky, loaded, lighting, camera
       sun.intensity = light.sun * (1 - clouds * 0.6);
       sky.intensity = light.sky * (1 - clouds * 0.12);
       if (!loaded) s.tick(clock.now, dt, { dark: night > 0.5 });
+      else s.tickParts?.(clock.now, dt);   // (a scene the page ticks itself: its plugins' parts still go on: setups popping in)
       for (const { scene, cast } of scenes.values()) {
         scene.light(night);
         scene.tick(clock.now, dt, { dark: night > 0.5, who: cast.tick(clock.now, dt) });

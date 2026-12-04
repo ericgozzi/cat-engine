@@ -67,6 +67,7 @@ graph TD
   core["The core"] --> character["Characters"]
   core --> fences["Fences"]
   core --> stats["Scene stats"]
+  core --> setups["Setups"]
   core --> walking["Walking network"]
   walking --> roads["Roads"]
   walking --> stairs["Stairs"]
@@ -113,7 +114,7 @@ export default {
 |---|---|
 | `id` | its name: lowercase letters, numbers and `-` |
 | `fields` | its part of a scene file: each key, and `check(value, json, helpers)` reporting problems with `helpers.err(path, message)` (it doesn't work) or `helpers.warn` (it works, but). `helpers`: `isNum`, `isPt(v, [2, 3])`, `onLevel(path, x)` (a `level` that's one of the file's floors). A file key a plugin has is a scene setting (no "left over?" warning). `items` (optional): the field is a list of **things in the scene** (below) |
-| `build(root, json, api)` | its part of the 3D, called only when the file has one of its fields. Returns `{ doors, tickDoors(dt) }` (optional): its doors are the scene's (`world.door(name)`, the auto ones open when someone comes) |
+| `build(root, json, api)` | its part of the 3D, called only when the file has one of its fields. Returns (all optional) `{ doors, tickDoors(dt), tick(t, dt), ready(scene), api }`: its doors are the scene's (`world.door(name)`, the auto ones open when someone comes); `tick` every frame the scene's ticked (a world given a scene it didn't build, `createWorld(json, { loaded })`, ticks only these: `tickParts`); `ready(scene)` once the scene is all built (loadScene's result: its things, `places`, `restate`); `api`, what a page gets for this scene: `scene.plugin(id)`, `world.plugin(id)` (🎄 setups: `on("xmas")`) |
 | `paths(json)` | its part of the **walking network**, called only when the file has one of its fields (below) |
 | `wells(json, y)` | where its things go up **through a floor** at height `y`: convex outlines `[[x, z]…]` the floors, their slabs and the ceilings under them leave open (🪜 the stairs'), called only when the file has one of its fields |
 | `check(json, helpers)` | its look at the **whole scene** when it's on, after the fields' checks: `helpers` as the fields', and `data` (`resolveScene`'s: the rooms, the spots, the network) |
@@ -130,6 +131,7 @@ export default {
 | `floorY(level)` | a floor's height (no level: 0) |
 | `groundAt(x, z)` | the ground's height there (an island's hills), or `null` (no ground) |
 | `own(group, kind, i)` | says a group is item `i` of that kind: the editor picks it by that |
+| `place(item)` | a thing of the library built as a layout item is (`asset`, `x`, `y`, `z`, `turn`, `size`, `p`), into the scene's root but not one of its layout's (the editor doesn't pick it) → its group; its lamps say `lampIn` (🎄 what a setup adds, built when it's first on) |
 
 The api is frozen: a plugin can't change what the next one gets.
 
@@ -303,7 +305,9 @@ The one thing of the editor a plugin's component imports. `useEditor()` in a com
 | | |
 |---|---|
 | `ed.doc`, `ed.file` | the kind of file in front, its path |
-| `ed.scene` | the file's data: read it; change it only through `ed.change` |
+| `ed.scene` | the file's data: read it; change it only through `ed.change` (with a lens: the file as the lens shows it) |
+| `ed.lens`, `ed.file0` | **a lens**: the file shown another way by a plugin, what's done to it written back by it (🎄 setups: the scene with some on, the one being edited). Set `{ id, label, info, get(file) → shown, put(shown, file) → file }` (null: as it is); read: `{ id, label, …info }` or null. What's picked is let go; undo, redo and saving go by the file itself; another file or tab puts it down. `ed.file0`: the file as it is, underneath |
+| `ed.showPanel(id)` | a panel shown (in front where it is, else in its dock): a plugin's own by its id |
 | `ed.change(what, fn)` | an edit: `fn(scene)` changes it, one undo step, saved; `what` is how Undo says it |
 | `ed.picked`, `ed.select(s)` | what's picked; pick something (`null`: nothing) |
 | `ed.playhead` | the timeline's moment (seconds): read and set |
@@ -347,6 +351,7 @@ panels and workspaces join the editor's own tables, the rest is read where each 
 | Roads | [packages/roads](../packages/roads) | `roads`, `driveOn` (its items: `road`, lifted, mirrored, in world files too); its part of the walking network (a line a lane) | [editor/](../packages/roads/editor): the road tool (its hint: the kind), Shift A, its rows in the outliner, its part of the inspector (its plan, its lanes across, width and height at a point, lanes, crossings, which side cars keep to), its section of the World page |
 | Walking network | [packages/walking](../packages/walking) | `paths`, `spots`, `places`; the `walking` service (the scene's network with what the others' `paths` add, their loose ends joined; routes); its look at the whole scene (`check`) | none yet: the editor's own Paths workspace, mode and outliner section show only when it's on (`hasWalking()`) |
 | Stairs | [packages/stairs](../packages/stairs) (needs Walking network) | `stairs` (its items: `stairs`, placed and turned, snapped onto the floor's edge up there); its build, its walking line (`paths`), the stairwells (`wells`) | [editor/](../packages/stairs/editor): the stairs tool (one click: their foot), Shift A, its rows in the outliner, its part of the inspector (their plan and side step by step, how comfortable, the top and the end to drag; everything they say) |
+| Setups | [packages/setups](../packages/setups) | `setups` (a scene in several versions: what each adds, changes, hides, its people); its build: the switch a page gets (`scene.plugin("setups")`); the whole scene's check | [editor/](../packages/setups/editor): the Setups panel (an eye each, the Edit key; what it adds, changes and hides; its people), a word in the status line, the Setups key by Rehearse; it edits through the **lens** |
 | Fences | [packages/fences](../packages/fences) | `fences` (its items: `fence`) | [editor/](../packages/fences/editor): the fence tool (its hint: the kind), Shift A, its rows in the outliner (the Plan's), its part of the inspector |
 
 ## To come

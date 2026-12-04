@@ -1,0 +1,37 @@
+{
+  "name": "@cat-engine/setups",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Setups for the Cat engine: a scene in several versions (Christmas, yoga, a dinner for six). Each is a layer of changes kept in the scene's file: the things it adds, moves, changes and hides, and the people in it. A page switches them on and off; the editor previews them and records what you do into the one being edited. A plugin: it imports nothing of the engine, the core hands it what it uses.",
+  "type": "module",
+  "catEngine": {
+    "label": "Setups",
+    "icon": "layers",
+    "about": "A scene in several versions (Christmas, yoga, a party): what each adds, moves, changes and hides, and who's there doing what. Previewed and edited in the editor, switched on and off by the page. Off: the setups in a file stay there, the scene is shown as it is underneath.",
+    "engine": "./index.js",
+    "editor": "./editor/index.js"
+  },
+  "exports": {
+    ".": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "editor",
+    "test",
+    "README.md"
+  ],
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "sideEffects": false,
+  "peerDependencies": {
+    "vue": "^3.5.0",
+    "catuix": "^0.1.0",
+    "@cat-engine/editor-api": "^0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "vue": { "optional": true },
+    "catuix": { "optional": true },
+    "@cat-engine/editor-api": { "optional": true }
+  }
+}

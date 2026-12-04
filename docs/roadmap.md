@@ -838,6 +838,17 @@ features are completely apart: **the core's API is the only contract** between t
       engine part: a test holds them the same); one whose need is off is off too; Settings' switches carry them along;
       and **a graph of them** (Settings → Plugins, `PluginGraph.vue`; `pluginGraph()` in the core; docs/plugins.md):
       each plugin with its icon and name, read top to bottom, the core at the top. Checked live, both themes.
+- [x] **Setups, a new plugin** (2026-12-04, the user's idea: the house for yoga, for Christmas…): `packages/setups`.
+      A setup is a named layer of changes in the scene's file (`setups`: what it adds, at a place or not, changes by a
+      thing's name, hides, and its people); a page switches them (`scene.plugin("setups")`, `world.plugin`), several at
+      once, the later winning. The user's calls: **the amount** (a little, some, lots) is the app's, not the engine's:
+      a setup is on or off, so the house has one setup per amount (`xmas`, `xmasSome`, `xmasLots`). **People** are in
+      setups too (drawn in the editor; data for the page). The contract grew for it: build's api `place(item)` (a
+      thing of the library built as a layout item is), build's `ready(scene)`, `tick`, `api` (what the page gets:
+      `scene.plugin(id)`, `world.plugin(id)`), layout items' `size`; in the editor, **the lens** (`ed.lens`: the file
+      shown another way, its edits written back by the plugin; undo and saving by the file), `ed.file0`,
+      `ed.showPanel(id)`. Its frontend: the Setups panel (an eye each, the Edit key pressed in while it's edited, what
+      it adds / changes / hides, its people), the status line's word, the Setups key by Rehearse.
 - [ ] Then the others, one at a time: outdoor, the look, lights, filters, node materials, architecture (the order to
       decide as each starts).
 

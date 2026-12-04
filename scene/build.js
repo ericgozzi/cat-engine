@@ -18,13 +18,15 @@ import { groundHeight } from "./ground.js";
 import { findMaterial, standardMaterial } from "../core/materials.js";
 import "../plugins.js";   // (the plugins the engine comes with: registered)
 
-/** What a plugin's build gets of the engine (core/plugins.js: the only thing it may use). */
-function buildApi(json) {
+/** What a plugin's build gets of the engine (core/plugins.js: the only thing it may use). place(item): a thing of the
+ *  library built as a layout item is (its asset, x, y, z, turn, size, p), into the scene's root, but not one of its
+ *  layout's: → its group (🎄 setups: the things a setup adds, built when it's first on). */
+function buildApi(json, place = () => null) {
   const ground = json.ground ? groundOf(json) : null;
   // (material(name, tint): the scene's or the library's material by its name ("@oak" or "oak"), ready to draw; none: null)
   const material = (v, tint) => { const m = typeof v === "string" && v ? findMaterial(v.replace(/^@/, ""), json.materials) : null; return m ? standardMaterial(m, { tint: tint || m.color }) : null; };
   return Object.freeze({ THREE, kit: Object.freeze({ box, mat, railingAlong, floorTexture, material }), floorY: (level) => levelY(json, level), groundAt: (x, z) => (ground ? groundHeight(ground, x, z) : null),
-    own: (g, kind, i) => { g.userData.owned = { kind, i }; return g; } });
+    own: (g, kind, i) => { g.userData.owned = { kind, i }; return g; }, place: (item) => place(item) });
 }
 
 /**
@@ -63,21 +65,26 @@ export function loadScene(input, { lights: mode = "night", assets = {}, reuse = 
   if (json.ground) buildGround(root, groundOf(json), json.materials);   // (🌄 flattened under what's built on it)
   const interior = json.rooms || json.walls || json.roofs ? buildRooms(root, json, data.rooms, data.center, reuse) : null;
   // the plugins' parts (🛣 roads, 🚧 fences…: core/plugins.js), each only if the file has one of its fields
-  const api = buildApi(json);
-  const parts = pluginList().filter((p) => p.build && usesPlugin(json, p)).map((p) => p.build(root, json, api) || {});
+  let placeItem = () => null;   // (set below, once the layout's builder is there: a plugin's api.place)
+  const api = buildApi(json, (item) => placeItem(item, null));
+  const built = pluginList().filter((p) => p.build && usesPlugin(json, p)).map((p) => ({ id: p.id, out: p.build(root, json, api) || {} }));
+  const parts = built.map((b) => b.out);
   buildOutdoor(root, json);   // (🏗 columns, beams, terraces, pools, garden beds)
   const allDoors = [...(interior?.doors || []), ...parts.flatMap((x) => x.doors || [])];
   const stageLights = buildLights(root, json.lights, LP, reuse);   // (its own lights: on, by their names)
   json.build?.({ g: root, ctx }, KIT);
   buildScene(root, ctx, json);
   const assetOf = (id) => assets[id] || json.assets?.[id] || LIBRARY_BY_ID[id];
-  (json.layout || []).forEach((item, i) => {
+  // a thing of the layout (i: its line), or one a plugin places (i: null: not the layout's, the editor doesn't pick it)
+  placeItem = (item, i) => {
     const asset = assetOf(item.asset);
-    if (!asset || asset.wear) return console.warn(`${json.id}: no such asset: ${item.asset}`);
+    if (!asset || asset.wear) { console.warn(`${json.id}: no such asset: ${item.asset}`); return null; }
     const a = group(root, item.x || 0, item.y || 0, item.z || 0);
     a.rotation.y = item.turn || 0;
+    if (item.size && item.size !== 1) a.scale.setScalar(item.size);   // (bigger or smaller than it's made)
     a.name = item.name || "";
-    a.userData.item = a.userData.layoutItem = i;
+    if (i !== null) a.userData.item = a.userData.layoutItem = i;
+    else a.userData.placed = true;
     a.userData.localsIn = root;
     a.updateMatrix();
     let actx;
@@ -98,10 +105,12 @@ export function loadScene(input, { lights: mode = "night", assets = {}, reuse = 
     } else {
       // lights go in the scene's group (switched with the evening): where the thing is
       const at = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(a.matrix);
-      actx = { ...ctx, light: (x, y, z, ...rest) => { const v = at(x, y, z), l = ctx.light(v.x, v.y, v.z, ...rest); l.userData.lampOf = i; return l; } };
+      actx = { ...ctx, light: (x, y, z, ...rest) => { const v = at(x, y, z), l = ctx.light(v.x, v.y, v.z, ...rest); l.userData.lampOf = i; l.userData.lampIn = a; return l; } };   // (lampIn: shown and hidden with it)
     }
     buildAsset(a, actx, asset, paramsOf(asset, item), { anim: item.anim });
-  });
+    return a;
+  };
+  (json.layout || []).forEach((item, i) => placeItem(item, i));
 
   let graph = walkGraph(data.nodes, data.edges);
   /** A thing by name: "sofa" (a layout item, else anything called that), "tv/screen" (the part screen of the item tv). */
@@ -137,6 +146,7 @@ export function loadScene(input, { lights: mode = "night", assets = {}, reuse = 
     tick(t, dt, { dark = false, who = {} } = {}) {
       tickLocals(root, t, dt);
       for (const fn of ticks) fn(t, dark, who);
+      out.tickParts(t, dt);
       timeline?.tick(dt);   // (last: an authored key wins over what moves on its own)
     },
     faceCamera: interior ? interior.faceCamera : () => {},
@@ -157,6 +167,12 @@ export function loadScene(input, { lights: mode = "night", assets = {}, reuse = 
       Object.assign(out, { data, graph, rooms: data.rooms, spots: data.spots, places: data.places, nodes: data.nodes });
     },
     dispose() { root.parent?.remove(root); disposeTree(root); },
+    /** Every frame, the plugins' parts (🎄 setups popping in): tick does it; a world given a scene it didn't build
+     *  (createWorld's loaded) ticks only this. */
+    tickParts(t, dt) { for (const x of parts) x.tick?.(t, dt); },
+    /** What a plugin hands the page for this scene (its build's api: 🎄 setups' on / off), or null. */
+    plugin: (id) => built.find((b) => b.id === id)?.out.api || null,
   };
+  for (const x of parts) x.ready?.(out);   // (a plugin's part, once the scene is all there: its things, its places)
   return out;
 }
