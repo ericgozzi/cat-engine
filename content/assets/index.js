@@ -67,7 +67,6 @@ import bats from "./bats.json" with { type: "json" };
 import ghost from "./ghost.json" with { type: "json" };
 import flowerBox from "./flowerBox.json" with { type: "json" };
 import butterfly from "./butterfly.json" with { type: "json" };
-import eggBasket from "./eggBasket.json" with { type: "json" };
 import lounger from "./lounger.json" with { type: "json" };
 import lemonade from "./lemonade.json" with { type: "json" };
 import beachBall from "./beachBall.json" with { type: "json" };
@@ -102,7 +101,6 @@ import laundryPile from "./laundryPile.json" with { type: "json" };
 import bucket from "./bucket.json" with { type: "json" };
 import soapBubbles from "./soapBubbles.json" with { type: "json" };
 import vacuum from "./vacuum.json" with { type: "json" };
-import envelope from "./envelope.json" with { type: "json" };
 import coat from "./coat.json" with { type: "json" };
 // the party (js/apartment/party3d.js), the laundry room and our stops (scenes/laundryroom.json, scenes/stops.json)
 import partyTable from "./partyTable.json" with { type: "json" };
@@ -133,7 +131,6 @@ import tram from "./tram.json" with { type: "json" };
 import stopShelter from "./stopShelter.json" with { type: "json" };
 import roundTree from "./roundTree.json" with { type: "json" };
 import streetLamp from "./streetLamp.json" with { type: "json" };
-import dyvlinge from "./dyvlinge.json" with { type: "json" };
 
 export const LIBRARY = [
   tree,
@@ -199,7 +196,6 @@ export const LIBRARY = [
   ghost,
   flowerBox,
   butterfly,
-  eggBasket,
   lounger,
   lemonade,
   beachBall,
@@ -234,7 +230,6 @@ export const LIBRARY = [
   bucket,
   soapBubbles,
   vacuum,
-  envelope,
   coat,
   partyTable,
   partyChair,
@@ -264,6 +259,5 @@ export const LIBRARY = [
   stopShelter,
   roundTree,
   streetLamp,
-  dyvlinge,
 ];
 export const LIBRARY_BY_ID = Object.fromEntries(LIBRARY.map((a) => [a.id, a]));
