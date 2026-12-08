@@ -11,7 +11,7 @@ import { validateScene } from "../scene/data.js";
 import { lookProblems } from "../scene/look.js";
 import { badgeOf, badgeFrom, badgeText } from "../core/badge.js";
 import { isWorld, validateWorld } from "../scene/worldfile.js";
-import { validateScript } from "../scene/script.js";
+import { validateScript, scriptsIndexText } from "../scene/script.js";
 import { engineDir, NAME } from "./three.mjs";
 
 // the project (the folder you run this in, or ENGINE_PROJECT) and where the engine is in it
@@ -90,6 +90,16 @@ function writeProjectIndex() {
   writeFileSync(file, text);
 }
 writeProjectIndex();
+/** The project's scripts/index.js (SCRIPTS by name, for its pages), as the folder is now: written when it changes. */
+function writeScriptsIndex() {
+  const dir = CONFIG.content.scripts;
+  if (SOLO || !dir || inPackage(dir) || !existsSync(join(ROOT, dir))) return;   // (the engine on its own: its pages play their scripts by file)
+  const text = scriptsIndexText(readdirSync(join(ROOT, dir))), file = join(ROOT, dir, "index.js");
+  let now = null;
+  try { now = readFileSync(file, "utf8"); } catch { /* not there yet */ }
+  if (now !== text) { writeFileSync(file, text); console.log(`📜 ${dir}/index.js`); }
+}
+writeScriptsIndex();
 /** A kind's folder in the project, with its index.js (an empty list), registered in content/index.js. */
 async function ensureFolder(kind) {
   const dir = CONFIG.content[kind], index = join(ROOT, dir, "index.js");
@@ -748,6 +758,7 @@ function changed(dir, name) {
   // (a rehearsal isn't a module: `world` is given, await at the top; the editor's Play runs and says what's wrong)
   if (!name || !/\.(m?js|json|html|css)$/.test(name) || /(^|[\\/])(node_modules|\.vite|[^\\/]+\.play)[\\/]/.test(name)) return;
   const full = join(ROOT, dir, name), rel = relative(ROOT, full).split(sep).join("/");
+  if (CONFIG.content.scripts && rel.startsWith(`${CONFIG.content.scripts}/`) && !rel.endsWith("/index.js")) writeScriptsIndex();   // (a script added, renamed, gone)
   clearTimeout(timers.get(rel));
   timers.set(rel, setTimeout(() => {
     timers.delete(rel);

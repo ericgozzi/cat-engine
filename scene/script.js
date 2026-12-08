@@ -22,6 +22,7 @@
 // inputs: what the one who plays it says (a world's story, in its 📜 box), each with a default:
 //   "inputs": [{ "name": "friend", "kind": "who", "default": "cat" }, { "name": "greeting", "kind": "text", "default": "Hi" }]
 // A box's setting uses one with $: "who": "$friend" (the input itself), "text": "$greeting, $friend!" (in the text).
+// scene: the scene it's made for ("scenes/house.json"): the editor tries it there.
 
 import { badgeText } from "../core/badge.js";
 
@@ -52,13 +53,15 @@ export const SCRIPT_NODES = {
   // ── someone ──
   appear: {
     group: "someone", only: "script", icon: "sparkles", label: "Someone comes in",
-    fields: [F("who", "Who", "who"), F("at", "Where (empty: by the door)", "where", { optional: true }), F("animal", "As (an animal)", "animal", { optional: true, more: true }),
+    fields: [F("who", "Who", "who"), F("where", "Where (empty: by the door)", "where", { optional: true }), F("animal", "As (an animal)", "animal", { optional: true, more: true }),
       F("model", "As a model (content/models/….glb)", "model", { optional: true, more: true })],
   },
   walk: {
     group: "someone", only: "script", icon: "footprints", label: "Walk to",
     fields: [F("who", "Who", "who"), F("to", "Where", "where"), F("run", "Run", "bool", { default: false }),
-      F("by", "Going by", "choice", { options: ["walk", "run", "cycle", "drive"], optional: true, more: true })],   // (by: the paths and lanes for it; empty: as Run says)
+      F("by", "Going by", "choice", { options: ["walk", "run", "cycle", "drive"], optional: true, more: true }),   // (by: the paths and lanes for it; empty: as Run says)
+      F("speed", "Speed (m/s; empty: as they go by)", "number", { optional: true, more: true }),
+      F("do", "Doing there (empty: what the spot says)", "move", { optional: true })],
     outs: [{ id: "next", label: "there" }, { id: "off", label: "setting off" }],
   },
   wear: {
@@ -68,9 +71,12 @@ export const SCRIPT_NODES = {
   leave: { group: "someone", only: "script", icon: "hand", label: "Leaves", fields: [F("who", "Who", "who"), F("to", "Walking to (empty: just goes)", "where", { optional: true })] },
   do: {
     group: "someone", only: "script", icon: "music", label: "Do a move",
-    fields: [F("who", "Who", "who"), F("move", "Move", "move", { default: "wave" }), F("for", "For (s; empty: keeps at it)", "number", { default: 2, optional: true })],
+    fields: [F("who", "Who", "who"), F("move", "Move (several, \"disco, groove\": one of them)", "move", { default: "wave" }), F("for", "For (s; empty: keeps at it)", "number", { default: 2, optional: true })],
   },
-  say: { group: "someone", only: "script", icon: "message-circle", label: "Say", fields: [F("who", "Who", "who"), F("text", "What", "text", { default: "Hello!", optional: true })] },
+  say: {
+    group: "someone", only: "script", icon: "message-circle", label: "Say",
+    fields: [F("who", "Who", "who"), F("text", "What", "text", { default: "Hello!", optional: true }), F("for", "For (s; empty: long enough to read it)", "number", { optional: true, more: true })],
+  },
   face: { group: "someone", only: "script", icon: "rotate-cw", label: "Turn to face", fields: [F("who", "Who", "who"), F("to", "Towards", "where")] },
   // (phase 10: looking, reaching, holding)
   look: {
@@ -115,7 +121,7 @@ export const SCRIPT_NODES = {
     fields: [F("thing", "Thing", "thing"), F("to", "Who or what (empty: stop)", "where", { optional: true }), F("distance", "No farther than (m)", "number", { default: 1.5, more: true })],
   },
   weather: { group: "world", icon: "cloud", label: "Weather", fields: [F("clouds", "Clouds (0 clear … 1 overcast)", "number", { default: 0.8 }), F("over", "Over (s)", "number", { default: 3, more: true })] },
-  time: { group: "world", icon: "clock", label: "Time of day", fields: [F("at", "Time", "text", { default: "21:30" }), F("over", "Over (s)", "number", { default: 3, more: true })] },
+  time: { group: "world", icon: "clock", label: "Time of day", fields: [F("time", "Time", "text", { default: "21:30" }), F("over", "Over (s)", "number", { default: 3, more: true })] },
 
   // ── the camera ──
   camera: {
@@ -136,6 +142,12 @@ export const SCRIPT_NODES = {
   wait: { group: "flow", icon: "hourglass", label: "Wait", fields: [F("seconds", "Seconds", "number", { default: 1 })] },
   chance: { group: "flow", icon: "dices", label: "By chance", fields: [F("percent", "Yes, % of the time", "number", { default: 50 })], outs: [{ id: "yes", label: "yes" }, { id: "no", label: "no" }] },
   night: { group: "flow", icon: "moon", label: "If it's night", fields: [], outs: [{ id: "yes", label: "yes" }, { id: "no", label: "no" }] },
+  // (an input as it was given: "If $guestHome is yes")
+  if: {
+    group: "flow", icon: "split", label: "If…",
+    fields: [F("value", "This ($an input)", "text"), F("is", "Is", "text", { default: "yes", optional: true })],
+    outs: [{ id: "yes", label: "yes" }, { id: "no", label: "no" }],
+  },
   all: { group: "flow", icon: "pause", label: "Wait for all", fields: [F("count", "Ways in", "number", { default: 2 })], ins: "count" },
   end: { group: "flow", icon: "flag", label: "End", fields: [F("as", "How it ended (empty: done)", "text", { optional: true })], outs: [] },
 };
@@ -146,9 +158,16 @@ export const boxesFor = (kind) => Object.keys(SCRIPT_NODES).filter((t) => !SCRIP
 /** A box's settings as they'll be used: its own, else its fields' defaults; with values: its $inputs, filled in. */
 export function nodeSettings(node, values = null) {
   const out = {};
-  for (const f of SCRIPT_NODES[node.type]?.fields || []) out[f.key] = values ? fill(node[f.key] ?? f.default, values) : node[f.key] ?? f.default;
+  for (const f of SCRIPT_NODES[node.type]?.fields || []) {
+    const v = node[f.key] ?? older(node, f.key) ?? f.default;
+    out[f.key] = values ? fill(v, values) : v;
+  }
   return out;
 }
+// (Someone comes in's where and Time of day's time were "at" once, which is also where the editor draws a box: a file
+// that says one in words, "at": "bench", still reads)
+const OLDER = { appear: "where", time: "time" };
+const older = (node, key) => (OLDER[node.type] === key && typeof node.at === "string" ? node.at : undefined);
 const REF = /\$([A-Za-z_]\w*)/g;
 /** A setting with $inputs in it, filled in: "$friend" → the input itself (a number stays one); "Hi $friend!" → text. */
 export function fill(v, values) {
@@ -206,6 +225,7 @@ export function validateScript(script) {
     if (!SCRIPT_NODES[n.type]) err(`${p}.type`, `one of ${Object.keys(SCRIPT_NODES).join(", ")}`);
   });
   if (script.links !== undefined && !Array.isArray(script.links)) err("links", "should be a list");
+  if (script.scene !== undefined && typeof script.scene !== "string") err("scene", "the scene it plays in: its file, \"scenes/house.json\"");
   // its inputs, and the $inputs the boxes use
   if (script.inputs !== undefined && !Array.isArray(script.inputs)) err("inputs", "should be a list: [{ name, kind, default }]");
   const inputs = new Set();
@@ -216,7 +236,7 @@ export function validateScript(script) {
     if (i.kind !== undefined && !INPUT_KINDS.includes(i.kind)) err(`inputs[${k}].kind`, `one of ${INPUT_KINDS.join(", ")}`);
   });
   nodes.forEach((n, i) => {
-    for (const f of SCRIPT_NODES[n?.type]?.fields || []) for (const r of refsOf(n[f.key])) if (!inputs.has(r)) err(`nodes[${i}].${f.key}`, `no input called ${r} (the script's inputs: ${[...inputs].join(", ") || "none"})`);
+    for (const f of SCRIPT_NODES[n?.type]?.fields || []) for (const r of refsOf(n[f.key] ?? older(n, f.key))) if (!inputs.has(r)) err(`nodes[${i}].${f.key}`, `no input called ${r} (the script's inputs: ${[...inputs].join(", ") || "none"})`);
   });
   (Array.isArray(script.links) ? script.links : []).forEach((l, i) => {
     const p = `links[${i}]`;
@@ -257,9 +277,13 @@ export function runScript(world, script, { onStep = () => {}, scripts = null, on
   const done = new Promise((resolve) => { finish = resolve; });
   const offs = [], arrived = new Map();   // (wait for all: id → the ways in something's come by)
   const ctx = { scripts, onInner, random, children: new Set() };   // (▶ a script: the ones playing now, stopped with this one)
+  // (the frames gone by: a loop that waits for something, a wait, a walk, goes on for ever; one that doesn't, stops)
+  let frames = 0;
+  const counting = world.every(() => { frames++; });
   const end = (how) => {
     if (stopped) return;
     stopped = true;
+    counting?.();
     for (const off of offs) off();
     offs.length = 0;
     for (const c of ctx.children) c.stop();
@@ -270,7 +294,7 @@ export function runScript(world, script, { onStep = () => {}, scripts = null, on
   const go = (id, out, depth) => { for (const w of after.get(id)?.[out] || []) run(w.to, w.in, depth + 1); };
   async function run(id, way, depth = 0) {
     const node = nodes.get(id);
-    if (stopped || !node || depth > 500) return;   // (a loop of boxes with nothing to wait on: stops)
+    if (stopped || !node || depth > 500) return;   // (a loop of boxes with nothing to wait on: stops; depth: boxes since a frame went by)
     if (node.type === "all") {
       const got = arrived.get(id) || new Set();
       got.add(way);
@@ -282,10 +306,11 @@ export function runScript(world, script, { onStep = () => {}, scripts = null, on
     onStep({ node, state: "start" });
     try {
       if (node.type === "end") { onStep({ node, state: "done" }); return end(node.as || "done"); }
+      const before = frames;
       const out = await act(world, node, nodeSettings(node, values), (early) => go(id, early, depth), ctx);
       if (stopped) return;
       onStep({ node, state: "done" });
-      go(id, out ?? outsOf(node)[0]?.id, depth);
+      go(id, out ?? outsOf(node)[0]?.id, frames > before ? 0 : depth);
     } catch (error) {
       if (!stopped && error?.name !== "Interrupted") { onStep({ node, state: "error", error }); console.warn(`script: ${node.type} (${node.id}): ${error.message}`); }
     } finally { running--; queueMicrotask(settle); }
@@ -315,15 +340,19 @@ async function act(world, node, s, early, ctx) {
   const who = () => world.character(need(s.who, "who"));
   switch (node.type) {
     case "appear": {
-      const p = world.character(need(s.who, "who"), { ...(s.animal ? { animal: s.animal } : {}), ...(s.model ? { model: s.model } : {}), ...(s.at ? { at: where(s.at) } : {}) });
-      if (s.at) p.teleport(where(s.at));
+      const p = world.character(need(s.who, "who"), { ...(s.animal ? { animal: s.animal } : {}), ...(s.model ? { model: s.model } : {}), ...(s.where ? { at: where(s.where) } : {}) });
+      if (s.where) p.teleport(where(s.where));
       return void (await p.show());
     }
-    case "walk": { const w = who().walkTo(where(need(s.to, "where")), { by: s.by || (s.run ? "run" : "walk") }); early("off"); return void (await w); }
+    case "walk": {
+      const w = who().walkTo(where(need(s.to, "where")), { by: s.by || (s.run ? "run" : "walk"), ...(Number(s.speed) > 0 ? { speed: Number(s.speed) } : {}), ...(s.do ? { do: s.do } : {}) });
+      early("off");
+      return void (await w);
+    }
     case "wear": { const look = clothesOf(s.clothes); if (s.animal) look.animal = s.animal; return void who().wear(look); }
     case "leave": { const p = who(); if (s.to) await p.walkTo(where(s.to)); return void (await p.hide()); }
-    case "do": return void (await who().do(need(s.move, "which move"), Number(s.for) > 0 ? { for: Number(s.for) } : {}));
-    case "say": return void (await who().say(s.text ?? ""));
+    case "do": return void (await who().do(oneOf(need(s.move, "which move"), ctx.random), Number(s.for) > 0 ? { for: Number(s.for) } : {}));
+    case "say": return void (await who().say(s.text ?? "", Number(s.for) > 0 ? { for: Number(s.for) } : {}));
     case "face": return void (await who().face(where(need(s.to, "at what"))));
     case "look": return void who().lookAt(s.to ? where(s.to) : null);
     case "reach": return void (await who().reach(where(need(s.to, "what")), { hand: s.hand || undefined }));
@@ -340,7 +369,7 @@ async function act(world, node, s, early, ctx) {
       if (s.color) await l.set({ color: s.color, over: 0 });
       return void (await l.on());
     }
-    case "time": return void (await world.time(need(s.at, "what time"), { over: Number(s.over) || 0 }));
+    case "time": return void (await world.time(need(s.time, "what time"), { over: Number(s.over) || 0 }));
     case "door": { const d = world.door(need(s.door, "which door")); return void (s.act === "close" ? d.close() : s.act === "toggle" ? d.toggle() : d.open()); }
     case "move": {
       const t = world.thing(need(s.thing, "which thing")), over = Math.max(0, Number(s.over) || 0), all = [];
@@ -363,6 +392,7 @@ async function act(world, node, s, early, ctx) {
     case "wait": return void (await world.wait(Math.max(0, Number(s.seconds) || 0)));
     case "chance": return ctx.random() * 100 < (Number.isFinite(Number(s.percent)) ? Number(s.percent) : 50) ? "yes" : "no";
     case "night": return world.night > 0.5 ? "yes" : "no";
+    case "if": return same(s.value, s.is) ? "yes" : "no";
     case "all": return;
     case "script": {
       const file = need(s.script, "which script");
@@ -383,11 +413,85 @@ async function act(world, node, s, early, ctx) {
     default: throw new Error(`no box called ${node.type}`);
   }
 }
+/**
+ * Where a script leaves everyone, worked out from its boxes without playing it (a page that puts people straight where
+ * a script would have walked them: a house opened in the middle of dinner, a cut in a film) → { [who]: { at, act,
+ * shown } }. at: where they are (a spot's name, [x, z], or as the input gave it; none: where they were); act: what
+ * they keep doing (null: what the spot says; "idle" after a move that lasts so long); shown: false once they've left.
+ * It follows the arrows from the When it starts boxes with these inputs: If… as they say, By chance the likelier way
+ * (yes at 50 %), If it's night by `night`; walking, what they do as they set off comes before where they end up. Taps
+ * and every… are left out (they happen later, if ever), and so are the scripts a ▶ box plays.
+ */
+export function restsOf(script, inputs = {}, { night = false } = {}) {
+  const values = inputValues(script, inputs), { nodes, after } = wiring(script), out = {}, seen = new Set();
+  const put = (who, bits) => { if (who) out[who] = { at: null, act: null, shown: true, ...out[who], ...bits }; };
+  const visit = (id) => {
+    const n = nodes.get(id);
+    if (!n || seen.has(id)) return;
+    seen.add(id);
+    const s = nodeSettings(n, values);
+    let ways = outsOf(n).map((o) => o.id);
+    switch (n.type) {
+      case "appear": put(s.who, { shown: true, ...(s.where ? { at: where(s.where) } : {}) }); break;
+      case "walk": ways = ["off", "next"]; put(s.who, { at: where(s.to), act: s.do || null, shown: true }); break;
+      case "leave": put(s.who, { ...(s.to ? { at: where(s.to) } : {}), shown: false }); break;
+      case "do": put(s.who, { act: Number(s.for) > 0 ? "idle" : oneOf(s.move, () => 0) }); break;
+      case "if": ways = [same(s.value, s.is) ? "yes" : "no"]; break;
+      case "chance": ways = [(Number.isFinite(Number(s.percent)) ? Number(s.percent) : 50) >= 50 ? "yes" : "no"]; break;
+      case "night": ways = [night ? "yes" : "no"]; break;
+      case "end": return;
+    }
+    for (const w of ways) for (const l of after.get(id)?.[w] || []) visit(l.to);
+  };
+  for (const n of nodes.values()) if (n.type === "start") for (const l of after.get(n.id)?.next || []) visit(l.to);
+  return out;
+}
+/**
+ * Play a script, boxes or code (a script's file as a page imports it: the .json's object, or the .js's function) →
+ * { done, stop() }, as runScript. Code can't be stopped half way: stop() only says it's done.
+ */
+export function playScript(world, script, opts = {}) {
+  if (typeof script !== "function") return runScript(world, script, opts);
+  let finish;
+  const done = new Promise((resolve) => { finish = resolve; });
+  Promise.resolve().then(() => script(world, inputValues({ inputs: Object.keys(opts.inputs || {}).map((name) => ({ name })) }, opts.inputs || {})))
+    .then((how) => finish(how ?? "done"), (e) => { if (e?.name !== "Interrupted") console.warn(`script: ${e?.message || e}`); finish("failed"); });
+  return { done, stop: () => finish("stopped") };
+}
+/**
+ * A project's scripts/index.js, from the files in the folder (["dinner.json", "raid.js"]): each one imported, and
+ * SCRIPTS by name, for its pages (playScript(world, SCRIPTS.dinner)). A name with both: the boxes (.json). The engine's
+ * server writes it again when the folder changes; `cat-engine test` checks it's as it should be.
+ */
+export function scriptsIndexText(files) {
+  const byId = new Map();
+  for (const f of [...files].sort()) {
+    const m = /^([A-Za-z_$][\w$]*)\.(json|js)$/.exec(f);
+    if (!m || f === "index.js") continue;
+    if (!byId.has(m[1]) || m[2] === "json") byId.set(m[1], m[2]);
+  }
+  const ids = [...byId.keys()].sort(), local = (id) => `${id}_`;
+  return [
+    "// The project's scripts (this folder), by name: what its pages play, playScript(world, SCRIPTS.dinner, { inputs }).",
+    "// Written by the engine's server whenever a script is added, renamed or deleted: don't change it by hand.",
+    ...ids.map((id) => `import ${local(id)} from "./${id}.${byId.get(id)}"${byId.get(id) === "json" ? ' with { type: "json" }' : ""};`),
+    "",
+    `export const SCRIPTS = { ${ids.map((id) => `${id}: ${local(id)}`).join(", ")} };`,
+    "",
+  ].join("\n");
+}
 /** A random() that's the same every time for a seed (🎲 by chance, in a video: it plays the same way each time). */
 export function seededRandom(seed = 1) {
   let a = (Number(seed) >>> 0) || 1;
   return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
+/** A move, or one of several ("disco, groove, twist": one of them, by random()). */
+export function oneOf(moves, random = Math.random) {
+  const list = String(moves).split(",").map((m) => m.trim()).filter(Boolean);
+  return list.length > 1 ? list[Math.min(list.length - 1, Math.floor(random() * list.length))] : list[0] ?? moves;
+}
+/** If…: the same, as text ("yes" and " yes", 2 and "2"; nothing and ""). */
+export const same = (a, b) => String(a ?? "").trim() === String(b ?? "").trim();
 const need = (v, what) => { if (v === undefined || v === null || v === "") throw new Error(`${what}? (nothing's said)`); return v; };
 // ("1.5, 2": a point [x, z]; else a name)
 const where = (v) => (typeof v === "string" && /^\s*-?[\d.]+\s*,\s*-?[\d.]+\s*$/.test(v) ? v.split(",").map(Number) : v);
@@ -416,6 +520,11 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
   };
   const lines = [], defs = [];
   const v = (n) => nodeSettings(n);
+  // walkTo's options: { by } or { run }, and { do }
+  const walkOpts = (s) => {
+    const o = [...(s.by && s.by !== "walk" ? [`by: ${S(s.by)}`] : s.run ? ["run: true"] : []), ...(Number(s.speed) > 0 ? [`speed: ${Number(s.speed)}`] : []), ...(s.do ? [`do: ${S(s.do)}`] : [])];
+    return o.length ? `, { ${o.join(", ")} }` : "";
+  };
 
   // what one box does, as lines (ind: its indent)
   function action(n, ind) {
@@ -425,9 +534,9 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
       case "appear":
         if (s.model) say(`world.character(${S(n.who ?? "")}, { model: ${S(s.model)} });`);
         say(`${who}${s.animal ? ".wear({ animal: " + S(s.animal) + " })" : ""};`);
-        if (s.at) say(`${who}.teleport(${at(s.at)});`);
+        if (s.where) say(`${who}.teleport(${at(s.where)});`);
         return say(`await ${who}.show();`);
-      case "walk": return say(`await ${who}.walkTo(${at(s.to)}${s.by && s.by !== "walk" ? `, { by: ${S(s.by)} }` : s.run ? ", { run: true }" : ""});`);
+      case "walk": return say(`await ${who}.walkTo(${at(s.to)}${walkOpts(s)});`);
       case "wear": { const look = { ...clothesOf(s.clothes), ...(s.animal ? { animal: s.animal } : {}) }; return say(`${who}.wear(${JSON.stringify(look)});`); }
       case "leave": if (s.to) say(`await ${who}.walkTo(${at(s.to)});`); return say(`await ${who}.hide();`);
       case "door": return say(`world.door(${S(s.door)}).${s.act === "close" ? "close" : s.act === "toggle" ? "toggle" : "open"}();`);
@@ -441,8 +550,11 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
       }
       case "weather": return say(`await world.clouds(${Number(s.clouds) || 0}, { over: ${Number(s.over) || 0} });`);
       case "signal": return say(`world.emit("signal", { name: ${S(s.signal || "go")} });`);
-      case "do": return say(`await ${who}.do(${S(s.move)}${Number(s.for) > 0 ? `, { for: ${Number(s.for)} }` : ""});`);
-      case "say": return say(`await ${who}.say(${S(s.text ?? "")});`);
+      case "do": {
+        const move = refsOf(s.move).length || String(s.move).includes(",") ? `oneOf(${S(s.move)})` : S(s.move);   // (one of several: an input may be a list)
+        return say(`await ${who}.do(${move}${Number(s.for) > 0 ? `, { for: ${Number(s.for)} }` : ""});`);
+      }
+      case "say": return say(`await ${who}.say(${S(s.text ?? "")}${Number(s.for) > 0 ? `, { for: ${Number(s.for)} }` : ""});`);
       case "face": return say(`await ${who}.face(${at(s.to)});`);
       case "look": return say(`${who}.lookAt(${s.to ? at(s.to) : "null"});`);
       case "reach": return say(`await ${who}.reach(${at(s.to)}${s.hand ? `, { hand: ${S(s.hand)} }` : ""});`);
@@ -457,7 +569,7 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
         if (s.on === false) return say(`await world.lamp(${S(s.lamp)}).off();`);
         if (s.color) say(`await world.lamp(${S(s.lamp)}).set({ color: ${S(s.color)}, over: 0 });`);
         return say(`await world.lamp(${S(s.lamp)}).on();`);
-      case "time": return say(`await world.time(${S(s.at)}, { over: ${Number(s.over) || 0} });`);
+      case "time": return say(`await world.time(${S(s.time)}, { over: ${Number(s.over) || 0} });`);
       case "camera":
         if (s.shot) return say(`await world.camera?.goTo(${S(s.shot)});`);
         if (s.on) return say(`await world.camera?.focus(who(${S(s.on)}), { shot: ${S(s.frame || "portrait")} });`);
@@ -478,8 +590,11 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
     seen = new Set(seen).add(id);
     lines.push(`${ind}// ${SCRIPT_NODES[n.type]?.label || n.type}`);
     const outs = after.get(id) || {};
-    if (n.type === "chance" || n.type === "night") {
-      lines.push(`${ind}if (${n.type === "night" ? "world.night > 0.5" : `Math.random() * 100 < ${refsOf(v(n).percent).length ? `Number(${S(v(n).percent)})` : Number(v(n).percent)}`}) {`);
+    if (n.type === "chance" || n.type === "night" || n.type === "if") {
+      const test = n.type === "night" ? "world.night > 0.5"
+        : n.type === "if" ? `String(${S(v(n).value ?? "")}).trim() === String(${S(v(n).is ?? "")}).trim()`
+        : `Math.random() * 100 < ${refsOf(v(n).percent).length ? `Number(${S(v(n).percent)})` : Number(v(n).percent)}`;
+      lines.push(`${ind}if (${test}) {`);
       next(outs.yes, ind + "  ", seen);
       lines.push(`${ind}} else {`);
       next(outs.no, ind + "  ", seen);
@@ -487,7 +602,7 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
     }
     if (n.type === "walk" && outs.off?.length) {   // (as they set off, and once they're there)
       const s = v(n);
-      lines.push(`${ind}const ${fn(id)}_walk = who(${S(n.who ?? "")}).walkTo(${refsOf(s.to).length ? S(s.to) : S(where(s.to))}${s.by && s.by !== "walk" ? `, { by: ${S(s.by)} }` : s.run ? ", { run: true }" : ""});`);
+      lines.push(`${ind}const ${fn(id)}_walk = who(${S(n.who ?? "")}).walkTo(${refsOf(s.to).length ? S(s.to) : S(where(s.to))}${walkOpts(s)});`);
       lines.push(`${ind}await Promise.all([`, `${ind}  ${fn(id)}_walk,`, `${ind}  (async () => {`);
       next(outs.off, ind + "    ", seen);
       lines.push(`${ind}  })(),`, `${ind}]);`);
@@ -546,6 +661,7 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
     "  const end = (how) => { ended ??= how; for (const off of offs.splice(0)) off(); return ended; };",
     "  const fail = (e) => { if (e?.name !== \"Interrupted\") console.warn(e); };",
     "  const who = (name) => world.character(name);   // (someone: they come in the first time)",
+    ...([...nodes.values()].some((n) => n.type === "do") ? ["  // (a move, or one of several: \"disco, groove\")", "  const oneOf = (moves) => { const l = String(moves).split(\",\").map((m) => m.trim()).filter(Boolean); return l[Math.floor(Math.random() * l.length)] ?? moves; };"] : []),
     ...defs,
     ...listen,
     ...(main.length ? ["  // ▶ When it's played", "  await (async () => {", ...main, "  })().catch(fail);"] : []),
@@ -558,6 +674,6 @@ export function scriptToJs(script, { name = script?.id || "script" } = {}) {
 // a name JavaScript allows, from someone's or a script's ("Mr. Fox" → mrFox)
 function jsName(s, i = 0) {
   const n = String(s).replace(/[^A-Za-z0-9]+(.)?/g, (_, c) => (c ? c.toUpperCase() : "")).replace(/^[^A-Za-z_$]+/, "");
-  const RESERVED = /^(do|if|in|for|new|try|var|case|else|this|void|with|break|catch|class|const|super|throw|while|yield|delete|export|import|return|switch|typeof|default|extends|finally|continue|debugger|function|world|end|offs|fail|ended|who)$/;
+  const RESERVED = /^(do|if|in|for|new|try|var|case|else|this|void|with|break|catch|class|const|super|throw|while|yield|delete|export|import|return|switch|typeof|default|extends|finally|continue|debugger|function|world|end|offs|fail|ended|who|oneOf)$/;
   return !n ? `someone${i + 1}` : RESERVED.test(n) ? `${n}_` : n[0].toLowerCase() + n.slice(1);
 }

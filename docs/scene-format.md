@@ -256,13 +256,15 @@ arrows, read top to bottom:
 
 - **When** boxes start a chain: `start` (when it's played), `tap` (`on`: a thing's or someone's name; none: any
   tap), `every` (`seconds`).
-- **Someone**: `appear` (`model`: a glTF character, phase 10), `walk` (ways out: `next` once they're there, `off` as
-  they set off), `do`, `say`, `face` (turn to face); phase 10: `look` (keep looking at `to`; none: ahead again), `reach`
+- **Someone**: `appear` (`where`; `model`: a glTF character, phase 10), `walk` (ways out: `next` once they're there,
+  `off` as they set off; `do`: the move they do once there, else what the spot says; `speed`: m/s), `do` (`move`:
+  one, or several, `"disco, groove"`: one of them by chance), `say` (`for`: seconds), `face` (turn to face); phase 10: `look` (keep looking at `to`; none: ahead again), `reach`
   (`to`, `hand`), `hold` (pick up a `thing`), `letgo`.
-  **The world**: `show`, `play`, `lamp`, `time`; phase 10: `attach` (a `thing` `to` someone's `bone`; no `to`: off),
+  **The world**: `show`, `play`, `lamp`, `time` (`time`: `"21:30"`); phase 10: `attach` (a `thing` `to` someone's `bone`; no `to`: off),
   `aim` (a `thing` keeps facing `to`), `near` (a `thing` keeps near `to`, no farther than `distance`).
   **The camera**: `camera`.
-- **Wait / choose**: `wait`; `chance` (`percent`) and `night`, ways out `yes` / `no`; `all` (wait for all: `count`
+- **Wait / choose**: `wait`; `chance` (`percent`), `night` and `if` (`value`, usually an input, `"$guestHome"`, is
+  `is`, compared as text: `"yes"` by default), ways out `yes` / `no`; `all` (wait for all: `count`
   ways in, `in1`, `in2`…: on once something's come in by each); `end` (`as`: how it ended).
 - A link: `out` (which way out; else the box's first), `in` (which way in; else its first). A box starts once the
   one before it is done; several arrows out start them all. A box that fails stops its chain and says why
@@ -277,6 +279,18 @@ arrows, read top to bottom:
   boxes; none: one way, `next`). Someone's boxes are a script's; `script` boxes a story's (`boxesFor("script" |
   "world")`). `playStory(world, worldFile, { scripts })`: `scripts(file)` gives the script.
 - `validateScript(script)`; `SCRIPT_NODES`: what each box is and its settings (the editor builds its boxes from it).
+- A box's `at` is where the editor draws it. Someone comes in's place and Time of day's time were `at` once too (and
+  clashed with it): they're `where` and `time` now; an older file's `"at": "bench"` (words) still reads as them.
+- `scene` (optional): the scene it's made for, `"scenes/house.json"`; the editor's Try plays it there (picking another
+  one there writes it). Try has a key for each signal its When a signal comes boxes wait for, to send it as a page does.
+- A loop of boxes goes round for ever as long as something in it takes time (a wait, a walk, a move for so long); one
+  where nothing does stops after 500 boxes.
+- **A page plays them**: `playScript(world, script, { inputs })` → `{ done, stop() }` (boxes or code, a .json's object
+  or a .js's function). A project's `scripts/index.js` lists them by name, `SCRIPTS` (written by the engine's server
+  whenever the folder changes: `scriptsIndexText(files)`): `playScript(world, SCRIPTS.dinner, { inputs })`.
+- `restsOf(script, inputs)` → `{ [who]: { at, act, shown } }`: where it leaves everyone, from its boxes (If… by the
+  inputs, By chance the likelier way; taps and every… left out), without playing it: a page puts people straight there
+  (opened in the middle of something, a cut in a film).
 
 ## The look
 
