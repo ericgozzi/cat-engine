@@ -2,7 +2,7 @@
 import { frames } from "./glasses.js";
 
 export default {
-  id: "sunnies", emoji: "🕶️", label: "Sunglasses",
+  id: "sunnies", emoji: "🕶️", label: "Sunglasses", slot: "eyes",
   build(at, kit) {
     frames(at, kit, true); // the glasses' frames, with dark lenses
   },

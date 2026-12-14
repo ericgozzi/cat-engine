@@ -1,4 +1,5 @@
-// What a character looks like: { animal, fur, top, topColor, pants, pantsColor, hat, acc, hatColor? }, each an id of the
+// What a character looks like: { animal, fur, top, topColor, pants, pantsColor, hat, acc, hatColor?, accs?, accColors? },
+// each an id of the
 // wardrobe (engine/registry.js; the starter pack's items are in engine/content/wardrobe/, guide: its README.md).
 // This file makes any look valid. No three.js here: the items' build code only runs when
 // engine/characters/character.js calls it, so a look editor can use this before the 3D has loaded.
@@ -12,6 +13,27 @@ export const PANTS = TROUSERS;
 export const ACCS = EXTRAS;
 
 export const hatOf = (id) => HATS.find((h) => h.id === id) || HATS[0];
+export const accOf = (id) => ACCS.find((x) => x.id === id) || ACCS[0];
+
+// ── Extras: several at once. look.acc is the first (what older looks have), look.accs the others. An extra with a
+// `slot` ("eyes", "nose", "mouth", "back", "hand", "hands", "scarf", "tie") is the only one there: two pairs of glasses
+// don't go on one face. Without one (a necklace, tinsel, fairy lights…) it layers with anything. ──
+export const MAX_EXTRAS = 4;
+/** The extras a look wears, in order (none: []). */
+export const wornExtras = (l) => [l?.acc, ...(Array.isArray(l?.accs) ? l.accs : [])].filter((id) => id && id !== "none");
+/** The extras, with this one put on (what's in its slot comes off; past MAX_EXTRAS the oldest goes) or taken off. */
+export function toggleExtra(l, id) {
+  let list = wornExtras(l);
+  if (list.includes(id)) list = list.filter((x) => x !== id);
+  else if (id !== "none") {
+    const slot = accOf(id).slot;
+    list = [...list.filter((x) => !slot || accOf(x).slot !== slot), id].slice(-MAX_EXTRAS);
+  } else list = [];
+  return { acc: list[0] || "none", accs: list.slice(1) };
+}
+/** An item's colour: the one chosen if it's one of its own `colors` (or any colour), else its first (as it was made). */
+export const itemColor = (item, chosen) => (item?.colors ? (hexOk(chosen) ? chosen : item.colors[0]) : null);
+const hexOk = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c);
 export const animalOf = (id) => ANIMALS.find((a) => a.id === id) || ANIMALS[0];
 
 // the look a kind starts from: its own (the cast's), over everyone's default, over the first of everything
@@ -38,12 +60,25 @@ export function normalizeLook(look, kind) {
   if (!TOPS.some((t) => t.id === l.top)) l.top = base.top;
   if (!PANTS.some((t) => t.id === l.pants)) l.pants = base.pants;
   if (!HATS.some((t) => t.id === l.hat)) l.hat = "none";
-  if (!ACCS.some((t) => t.id === l.acc)) l.acc = "none";
-  // (hatColor: a hat in that colour, for a costume; most looks have none, and then there's no such field)
-  return { animal: l.animal, fur: l.fur, top: l.top, topColor: l.topColor, pants: l.pants, pantsColor: l.pantsColor, hat: l.hat, acc: l.acc, ...(hex(l.hatColor) ? { hatColor: l.hatColor } : {}) };
+  // the extras: known ones, once each, one per slot (the first wins), at most MAX_EXTRAS
+  const worn = [], slots = new Set();
+  for (const id of wornExtras(l)) {
+    const it = ACCS.find((t) => t.id === id);
+    if (!it || worn.includes(id) || (it.slot && slots.has(it.slot)) || worn.length >= MAX_EXTRAS) continue;
+    worn.push(id);
+    if (it.slot) slots.add(it.slot);
+  }
+  // their colours: only for what's worn and has colours to choose from
+  const accColors = {};
+  for (const id of worn) if (accOf(id).colors && hexOk(l.accColors?.[id])) accColors[id] = l.accColors[id];
+  // (hatColor: a hat in that colour, a costume's or one of the hat's own colours; most looks have none, and then there's
+  // no such field. Same for accs and accColors: a look with one extra and no colours is as it always was)
+  return { animal: l.animal, fur: l.fur, top: l.top, topColor: l.topColor, pants: l.pants, pantsColor: l.pantsColor, hat: l.hat, acc: worn[0] || "none",
+    ...(hex(l.hatColor) && l.hat !== "none" ? { hatColor: l.hatColor } : {}), ...(worn.length > 1 ? { accs: worn.slice(1) } : {}), ...(Object.keys(accColors).length ? { accColors } : {}) };
 }
 export const defaultLook = (kind) => normalizeLook(null, kind);
-export const lookKey = (l) => [l.animal, l.fur, l.top, l.topColor, l.pants, l.pantsColor, l.hat, l.acc, l.hatColor || ""].join("|");
+export const lookKey = (l) => [l.animal, l.fur, l.top, l.topColor, l.pants, l.pantsColor, l.hat, l.acc, l.hatColor || "",
+  (l.accs || []).join(","), Object.entries(l.accColors || {}).sort().map((x) => x.join(":")).join(",")].join("|");
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 /** A random outfit (the 🎲 button). Keeps the animal when one is given. */

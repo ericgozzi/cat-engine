@@ -1,6 +1,6 @@
 // 👔 Tie: an extra. How to edit: engine/content/wardrobe/README.md
 export default {
-  id: "necktie", emoji: "👔", label: "Tie",
+  id: "necktie", emoji: "👔", label: "Tie", slot: "tie",
   build({ c, L, eye }, kit) {
     const { PI, box, group, shade, spring } = kit;
     const z0 = L.top === "hoodie" ? 0.125 : 0.115; // just in front of the top

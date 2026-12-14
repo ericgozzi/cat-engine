@@ -1,6 +1,6 @@
 // 😍 Heart glasses: an extra. How to edit: engine/content/wardrobe/README.md
 export default {
-  id: "heartglasses", emoji: "😍", label: "Heart glasses", fun: true,
+  id: "heartglasses", emoji: "😍", label: "Heart glasses", fun: true, slot: "eyes",
   build({ c, L, eye }, kit) {
     const { THREE, rod, mat } = kit;
     const [ex, ey, ez] = eye;

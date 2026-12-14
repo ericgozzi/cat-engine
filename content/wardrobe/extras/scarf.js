@@ -1,6 +1,6 @@
 // 🧣 Scarf: an extra. How to edit: engine/content/wardrobe/README.md
 export default {
-  id: "scarf", emoji: "🧣", label: "Scarf",
+  id: "scarf", emoji: "🧣", label: "Scarf", slot: "scarf",
   build({ c, L, eye }, kit) {
     const { THREE, PI, box, group, mat, shade, spring } = kit;
     const col = L.topColor === "#E8B04B" ? "#5DAA68" : "#E8B04B";

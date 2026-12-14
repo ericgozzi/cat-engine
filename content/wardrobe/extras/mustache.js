@@ -1,6 +1,6 @@
 // 🥸 Moustache: an extra. How to edit: engine/content/wardrobe/README.md
 export default {
-  id: "mustache", emoji: "🥸", label: "Moustache",
+  id: "mustache", emoji: "🥸", label: "Moustache", slot: "mouth",
   build({ c, L, eye }, kit) {
     const { chain, snoutTip, lum } = kit;
     const [ex, ey, ez] = eye;

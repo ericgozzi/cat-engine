@@ -43,6 +43,16 @@ import top_cape from "./tops/cape.js";
 import top_xmasjumper from "./tops/xmasjumper.js";
 import top_santacoat from "./tops/santacoat.js";
 import top_elftunic from "./tops/elftunic.js";
+import top_fairisle from "./tops/fairisle.js";
+import top_reindeerjumper from "./tops/reindeerjumper.js";
+import top_giftbox from "./tops/giftbox.js";
+import top_gingerbread from "./tops/gingerbread.js";
+import top_treecostume from "./tops/treecostume.js";
+import top_mrsclaus from "./tops/mrsclaus.js";
+import top_angeldress from "./tops/angeldress.js";
+import top_startop from "./tops/startop.js";
+import top_gnometunic from "./tops/gnometunic.js";
+import top_nutcrackerjacket from "./tops/nutcrackerjacket.js";
 
 // trousers
 import pants_straight from "./trousers/straight.js";
@@ -56,6 +66,10 @@ import pants_skirt from "./trousers/skirt.js";
 import pants_kilt from "./trousers/kilt.js";
 import pants_tutu from "./trousers/tutu.js";
 import pants_elftights from "./trousers/elftights.js";
+import pants_candystripes from "./trousers/candystripes.js";
+import pants_santatrousers from "./trousers/santatrousers.js";
+import pants_pyjamas from "./trousers/pyjamas.js";
+import pants_nutcrackertrousers from "./trousers/nutcrackertrousers.js";
 
 // hats
 import hat_party from "./hats/party.js";
@@ -86,6 +100,18 @@ import hat_elf from "./hats/elf.js";
 import hat_mistletoe from "./hats/mistletoe.js";
 import hat_treestar from "./hats/treestar.js";
 import hat_earmuffs from "./hats/earmuffs.js";
+import hat_bobble from "./hats/bobble.js";
+import hat_crackercrown from "./hats/crackercrown.js";
+import hat_holly from "./hats/holly.js";
+import hat_giftbow from "./hats/giftbow.js";
+import hat_snowflake from "./hats/snowflake.js";
+import hat_pudding from "./hats/pudding.js";
+import hat_snowmanhat from "./hats/snowmanhat.js";
+import hat_nightcap from "./hats/nightcap.js";
+import hat_angelhalo from "./hats/angelhalo.js";
+import hat_starhat from "./hats/starhat.js";
+import hat_gnomehat from "./hats/gnomehat.js";
+import hat_nutcrackerhat from "./hats/nutcrackerhat.js";
 
 // extras
 import acc_glasses from "./extras/glasses.js";
@@ -109,6 +135,19 @@ import acc_jinglebells from "./extras/jinglebells.js";
 import acc_rudolph from "./extras/rudolph.js";
 import acc_tinsel from "./extras/tinsel.js";
 import acc_xmasscarf from "./extras/xmasscarf.js";
+import acc_santabeard from "./extras/santabeard.js";
+import acc_mittens from "./extras/mittens.js";
+import acc_candycane from "./extras/candycane.js";
+import acc_present from "./extras/present.js";
+import acc_cocoa from "./extras/cocoa.js";
+import acc_snowglobe from "./extras/snowglobe.js";
+import acc_santasack from "./extras/santasack.js";
+import acc_baubles from "./extras/baubles.js";
+import acc_starglasses from "./extras/starglasses.js";
+import acc_angelwings from "./extras/angelwings.js";
+import acc_starwand from "./extras/starwand.js";
+import acc_gnomebeard from "./extras/gnomebeard.js";
+import acc_lantern from "./extras/lantern.js";
 
 export const ANIMALS = [
   cat, bunny, fox, bear, frog, panda, mouse, dog, lion, tiger, crocodile, otter, elephant, pig, cow, sheep, koala,
@@ -117,21 +156,24 @@ export const ANIMALS = [
 export const TOPS = [
   top_hoodie, top_sweater, top_tee, top_shirt, top_stripes, top_tank, top_hawaiian, top_suit, top_dress, top_cape,
   top_xmasjumper, top_santacoat, top_elftunic,
+  top_fairisle, top_reindeerjumper, top_giftbox, top_gingerbread, top_treecostume, top_mrsclaus, top_angeldress, top_startop, top_gnometunic, top_nutcrackerjacket,
 ];
 export const TROUSERS = [
   pants_straight, pants_balloon, pants_shorts, pants_flares, pants_skinny, pants_cuffed, pants_overalls, pants_skirt,
-  pants_kilt, pants_tutu, pants_elftights,
+  pants_kilt, pants_tutu, pants_elftights, pants_candystripes, pants_santatrousers, pants_pyjamas, pants_nutcrackertrousers,
 ];
 export const HATS = [
   { id: "none", emoji: "🚫", label: "No hat" }, hat_party, hat_beanie, hat_cap, hat_tophat, hat_crown, hat_flowers,
   hat_bow, hat_beret, hat_bucket, hat_cowboy, hat_chef, hat_headphones, hat_tiara, hat_graduate, hat_wizard,
   hat_pirate, hat_viking, hat_helmet, hat_santa, hat_propeller, hat_antlers, hat_halo, hat_mushroom, hat_duck,
   hat_elf, hat_mistletoe, hat_treestar, hat_earmuffs,
+  hat_bobble, hat_crackercrown, hat_holly, hat_giftbow, hat_snowflake, hat_pudding, hat_snowmanhat, hat_nightcap, hat_angelhalo, hat_starhat, hat_gnomehat, hat_nutcrackerhat,
 ];
 export const EXTRAS = [
   { id: "none", emoji: "🚫", label: "Nothing" }, acc_glasses, acc_sunnies, acc_bowtie, acc_scarf, acc_necktie,
   acc_pearls, acc_monocle, acc_mustache, acc_backpack, acc_lei, acc_medal, acc_chain, acc_heartglasses,
   acc_clownnose, acc_wings, acc_balloon, acc_fairylights, acc_jinglebells, acc_rudolph, acc_tinsel, acc_xmasscarf,
+  acc_santabeard, acc_mittens, acc_candycane, acc_present, acc_cocoa, acc_snowglobe, acc_santasack, acc_baubles, acc_starglasses, acc_angelwings, acc_starwand, acc_gnomebeard, acc_lantern,
 ];
 
 // the colours the look editor offers (and the islands' locals pick from); EXTRA_FURS: more furs anyone may pick

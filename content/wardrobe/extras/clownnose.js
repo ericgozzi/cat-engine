@@ -1,6 +1,6 @@
 // 🤡 Clown nose: an extra. How to edit: engine/content/wardrobe/README.md
 export default {
-  id: "clownnose", emoji: "🤡", label: "Clown nose", fun: true,
+  id: "clownnose", emoji: "🤡", label: "Clown nose", fun: true, slot: "nose",
   build({ c, L, eye }, kit) {
     const { mat, ball, snoutTip } = kit;
     const [ex, ey, ez] = eye;

@@ -1,6 +1,6 @@
 // 🎀 Bow tie: an extra. How to edit: engine/content/wardrobe/README.md
 export default {
-  id: "bowtie", emoji: "🎀", label: "Bow tie",
+  id: "bowtie", emoji: "🎀", label: "Bow tie", slot: "tie",
   build({ c, L, eye }, kit) {
     const { PI, cyl, group, ball, shade } = kit;
     const col = L.topColor === "#D2453A" ? "#2F3A40" : "#D2453A";
