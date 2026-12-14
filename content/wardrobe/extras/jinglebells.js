@@ -1,9 +1,10 @@
 // 🔔 Jingle bells: an extra. A red ribbon with three gold bells that swing. How to edit: engine/content/wardrobe/README.md
 export default {
   id: "jinglebells", emoji: "🔔", label: "Jingle bells", fun: true, set: "xmas",
-  build({ c, L, eye }, kit) {
+  colors: ["#D2453A", "#A3242F", "#2F8F4E", "#1F6B4A", "#E8B931", "#C9CED6", "#F4F1E8", "#9FC6E8", "#3D6FC4", "#F08DB0", "#7E4FA6", "#2F3A40"],
+  build({ c, L, eye, color }, kit) {
     const { THREE, PI, ball, cyl, group, mat, gold, spring, INK } = kit;
-    const ribbon = L.topColor === "#D2453A" ? "#2F8F4E" : "#D2453A";
+    const ribbon = color;
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.016, 8, 24), mat(ribbon));
     ring.rotation.x = PI / 2 - 0.15; ring.position.set(0, 0.425, 0.01); ring.castShadow = true;
     c.torso.add(ring);

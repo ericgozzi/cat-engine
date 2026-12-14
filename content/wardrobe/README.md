@@ -129,6 +129,8 @@ Only for some kinds:
 | Kind | Setting | Meaning |
 |---|---|---|
 | all | `fun: true` | a costume: we and party guests can wear it, the strangers on the islands never do |
+| hat, extra | `colors: ["#…", …]` | the colours an editor offers for it (the first: as it's made). `build` then gets the chosen one as `color` (in its first argument) and uses it where it likes: the Santa hat's red, the mittens, the sack. `"multi"` as the first: every colour at once (the fairy lights, the bauble necklace). A hat without `colors` in `look.hatColor` is tinted all over instead (a game night costume) |
+| extra | `slot` | where it goes: `"eyes"`, `"nose"`, `"mouth"`, `"back"`, `"hand"` (held in their right paw), `"hands"`, `"scarf"` or `"tie"`. A look wears up to 4 extras at once (`look.acc`, then `look.accs`), but only one per slot: put on a second pair of glasses and the first comes off. Without a slot (a necklace, tinsel, fairy lights) it layers with anything |
 | all | `set: "xmas"` | belongs to a collection that an editor can show as a tab of its own (🎄 Christmas: the Santa hat, the elf's things, fairy lights…). Still in its own tab too |
 | animal | `furs: [...]` | the fur colours on offer (the first one is used when you switch to this animal) |
 | animal | `skull: [x, y, z]` | stretch the round skull (the frog's is wide and flat) |

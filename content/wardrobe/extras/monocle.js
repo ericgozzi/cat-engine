@@ -1,6 +1,6 @@
 // 🧐 Monocle: an extra. How to edit: engine/content/wardrobe/README.md
 export default {
-  id: "monocle", emoji: "🧐", label: "Monocle",
+  id: "monocle", emoji: "🧐", label: "Monocle", slot: "eyes",
   build({ c, L, eye }, kit) {
     const { THREE, PI, cyl, rod, mat, gold } = kit;
     const [ex, ey, ez] = eye;

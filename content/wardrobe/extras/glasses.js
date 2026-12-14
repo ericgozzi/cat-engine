@@ -20,7 +20,7 @@ export function frames({ c, eye }, kit, dark) {
 }
 
 export default {
-  id: "glasses", emoji: "👓", label: "Glasses",
+  id: "glasses", emoji: "👓", label: "Glasses", slot: "eyes",
   build(at, kit) {
     frames(at, kit, false);
   },

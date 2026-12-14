@@ -1,7 +1,8 @@
 // ⭐ Tree-top star: a hat. A gold star that glows, on a headband: you're the top of the tree. How to edit: engine/content/wardrobe/README.md
 export default {
   id: "treestar", emoji: "⭐", label: "Tree-top star", tall: true, fun: true, set: "xmas",
-  build({ g, L, y }, kit) {
+  colors: ["#FFD54A", "#E9EEF2", "#9FC6E8", "#F08DB0", "#D2453A", "#B79CFF"],
+  build({ g, L, y, color }, kit) {
     const { THREE, PI, cyl, mat, gold } = kit;
     const band = new THREE.Mesh(new THREE.TorusGeometry(0.178, 0.012, 8, 32, PI), mat("#2F8F4E"));
     band.position.y = -0.15; band.scale.z = 0.9;
@@ -15,7 +16,7 @@ export default {
     }
     const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.022, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.006, bevelSegments: 2 });
     geo.translate(0, 0, -0.011);
-    const star = new THREE.Mesh(geo, mat("#FFD54A", { roughness: 0.3, metalness: 0.4, emissive: "#FFB21E", emissiveIntensity: 0.55 }));
+    const star = new THREE.Mesh(geo, mat(color, { roughness: 0.3, metalness: 0.4, emissive: color, emissiveIntensity: 0.5 }));
     star.position.y = 0.17; star.castShadow = true;
     g.add(star);
   },

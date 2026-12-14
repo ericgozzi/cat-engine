@@ -1,6 +1,6 @@
 // 🔴 Rudolph's nose: an extra. A big red nose that glows (go with the antlers). How to edit: engine/content/wardrobe/README.md
 export default {
-  id: "rudolph", emoji: "🔴", label: "Rudolph's nose", fun: true, set: "xmas",
+  id: "rudolph", emoji: "🔴", label: "Rudolph's nose", fun: true, set: "xmas", slot: "nose",
   build({ c, L, eye }, kit) {
     const { mat, ball, snoutTip } = kit;
     const tip = snoutTip(c.head, eye[1]);

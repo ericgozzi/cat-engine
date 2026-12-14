@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import { box, cyl, sphere, rod, group, mat, disposeTree, sharedGeometry } from "./engine.js";
 import { KIT, headTools, topTools, hatTools, PI, INK, THIGH, SHIN, capsule, ball, shade, lum } from "./wardrobe-kit.js";
-import { normalizeLook, lookKey, animalOf, TOPS, PANTS, HATS, ACCS } from "./engine.js";
+import { normalizeLook, lookKey, animalOf, TOPS, PANTS, HATS, ACCS, wornExtras, itemColor } from "./engine.js";
 import { MOVES, CAST, SKELETONS, CHANNELS } from "./engine.js";
 import { restPose, toward, wrapAngle } from "./engine.js";
 import { markSpring, springsOf, stepSprings } from "./rig.js";
@@ -137,19 +137,25 @@ export function buildCharacter(parent, kind, lookIn) {
   tagParts(root, "props", seen);
 
   const c = { kind, look: L, key: lookKey(L), root, bones, body, torso, head, eyes, ears, earMotion: face.earMotion, tail, arms, legs, props, skirt, hatY: face.hatY, eyeAt: face.eyes };
-  // ── hat (wardrobe/hats): on top of the skull; build() may return something that spins (the propeller) ──
+  // ── hat (wardrobe/hats): on top of the skull; build() may return something that spins (the propeller). A hat with
+  // its own `colors` gets the one chosen (color); any other hat in look.hatColor is tinted all over (a costume's) ──
   const hat = find(HATS, L.hat);
   c.spin = null;
   if (hat.build) {
     const g = group(head, 0, face.hatY, 0);
-    c.spin = hat.build({ g, L, y: face.hatY }, { ...KIT, ...hatTools(g) }) || null;
-    if (L.hatColor) tintHat(g, L.hatColor);
+    c.spin = hat.build({ g, L, y: face.hatY, color: itemColor(hat, L.hatColor) }, { ...KIT, ...hatTools(g) }) || null;
+    if (L.hatColor && !hat.colors) tintHat(g, L.hatColor);
   }
   tagParts(root, `hat:${L.hat}`, seen);
-  // ── extra (wardrobe/extras): build() may return what flaps (the wings) ──
-  const acc = find(ACCS, L.acc);
-  c.flap = acc.build?.({ c, L, eye: face.eyes }, KIT) || null;
-  tagParts(root, `acc:${L.acc}`, seen);
+  // ── extras (wardrobe/extras): as many as the look wears (look.acc, look.accs), each in its colour if it has some
+  // (look.accColors); build() may return what flaps (the wings) ──
+  c.flap = null;
+  for (const id of wornExtras(L)) {
+    const acc = find(ACCS, id);
+    const flap = acc.build?.({ c, L, eye: face.eyes, color: itemColor(acc, L.accColors?.[id]) }, KIT);
+    if (flap?.length) c.flap = [...(c.flap || []), ...flap];
+    tagParts(root, `acc:${id}`, seen);
+  }
   // ── springs (phase 10): the tail and the ears swing, as the skeleton's springs say (the animal's springs: its own);
   // and whatever a wardrobe item marked with kit.spring (a tie, a scarf, a balloon) ──
   const soft = { ...SKELETONS.body?.springs }, own = animal.springs || {};

@@ -1,6 +1,6 @@
 // 🎒 Backpack: an extra. How to edit: engine/content/wardrobe/README.md
 export default {
-  id: "backpack", emoji: "🎒", label: "Backpack",
+  id: "backpack", emoji: "🎒", label: "Backpack", slot: "back",
   build({ c, L, eye }, kit) {
     const { box, strap, shade } = kit;
     const col = L.topColor === "#E8B04B" ? "#5DAA68" : "#E8B04B";
