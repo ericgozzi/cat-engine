@@ -1,6 +1,6 @@
 // 🦌 Antlers: a hat. How to edit: engine/content/wardrobe/README.md
 export default {
-  id: "antlers", emoji: "🦌", label: "Antlers", tall: true, fun: true,
+  id: "antlers", emoji: "🦌", label: "Antlers", tall: true, fun: true, set: "xmas",
   build({ g, L, y }, kit) {
     const { rod, ball } = kit;
     const c = "#8A6A4E";
