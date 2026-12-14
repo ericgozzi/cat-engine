@@ -129,6 +129,7 @@ Only for some kinds:
 | Kind | Setting | Meaning |
 |---|---|---|
 | all | `fun: true` | a costume: we and party guests can wear it, the strangers on the islands never do |
+| all | `set: "xmas"` | belongs to a collection that an editor can show as a tab of its own (🎄 Christmas: the Santa hat, the elf's things, fairy lights…). Still in its own tab too |
 | animal | `furs: [...]` | the fur colours on offer (the first one is used when you switch to this animal) |
 | animal | `skull: [x, y, z]` | stretch the round skull (the frog's is wide and flat) |
 | animal | `shinyEyes: true` | glossy black eyes, for faces where plain ones would disappear |

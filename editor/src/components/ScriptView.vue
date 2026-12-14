@@ -7,7 +7,7 @@
 import { ref, computed, watch, onBeforeUnmount, nextTick } from "vue";
 import { state, batch, open as openFile, askNew, clone, pickBadge } from "../store.js";
 import * as api from "../api.js";
-import { SCRIPT_NODES, endingsOf, validateScript, scriptToJs, runScript } from "@engine/index.js";
+import { SCRIPT_NODES, endingsOf, validateScript, scriptToJs, runScript, nodeSettings, inputValues } from "@engine/index.js";
 import { open as openWorld } from "@engine/api/index.js";
 import * as S from "../script.js";
 import ScriptGraph from "./ScriptGraph.vue";
@@ -21,6 +21,9 @@ const scripts = computed(() => state.scripts);
 // ── where it's tried: a scene (remembered); its names are what the boxes' settings suggest ──
 const tryFile = ref((() => { try { return localStorage.getItem("script-try-scene"); } catch { return null; } })() || state.scenes[0]?.file || "");
 watch(tryFile, (f) => { try { localStorage.setItem("script-try-scene", f); } catch {} });
+// (a script that says its scene, "scene": "scenes/house.json", is tried there; picking another one says so in it)
+watch(() => [state.file, state.scene?.scene], () => { const f = state.scene?.scene; if (f && state.scenes.some((s) => s.file === f)) tryFile.value = f; }, { immediate: true });
+function pickScene() { if (!isCode.value && state.scene?.scene !== tryFile.value) S.setInfo({ scene: tryFile.value }); }
 const tryScene = ref(null);
 watch(tryFile, async (f) => { tryScene.value = f ? await api.readFile(f).catch(() => null) : null; }, { immediate: true });
 const names = computed(() => S.withInputs(S.scriptNames(tryScene.value), doc.value.inputs || []));
@@ -120,6 +123,14 @@ function stopTry() {
   live.value = new Set();
 }
 function closeTry() { stopTry(); trying.value = false; }
+// the signals its When a signal comes boxes wait for (with its inputs' defaults): a key each while trying, to send it as a page would
+const signals = computed(() => isCode.value ? [] : [...new Set((state.scene?.nodes || []).filter((n) => n.type === "heard")
+  .map((n) => String(nodeSettings(n, inputValues(state.scene)).signal || "go")))]);
+function sendSignal(name) {
+  if (!world) return;
+  say(`:radio: ${name}`, "run");
+  world.emit("signal", { name });
+}
 onBeforeUnmount(stopTry);
 </script>
 
@@ -157,6 +168,10 @@ onBeforeUnmount(stopTry);
             <button class="btn" title="From the start again" @click="tryIt"><Icon name="rotate-ccw" /> Again</button>
             <button class="btn" title="Stop, and back to the graph" @click="closeTry"><Icon name="x" /> Close</button>
           </div>
+          <div v-if="signals.length" class="tbar signals">
+            <span class="sub">Send</span>
+            <button v-for="s in signals" :key="s" class="btn" :title="`The signal ${s}, as a page sends it (world.emit('signal', { name: '${s}' }))`" @click="sendSignal(s)"><Icon name="radio" /> {{ s }}</button>
+          </div>
           <div class="out"><div v-for="(l, i) in log" :key="i" :class="l.kind"><Label :text="l.text" :size="12" /></div></div>
         </div>
       </div>
@@ -190,7 +205,7 @@ onBeforeUnmount(stopTry);
       </template>
 
       <h3><Icon name="play" /> Try it</h3>
-      <select v-model="tryFile" title="The scene it plays in (its names are what the boxes suggest)">
+      <select v-model="tryFile" title="The scene it plays in (its names are what the boxes suggest; the script remembers it)" @change="pickScene">
         <option v-for="s in state.scenes" :key="s.file" :value="s.file">{{ badgeText(s) }} {{ s.label }}</option>
       </select>
       <button class="btn go" :disabled="!tryFile" @click="tryIt"><Icon name="play" /> Try it there</button>
@@ -242,6 +257,8 @@ h3 { margin: 8px 0 1px; font-size: 11px; text-transform: uppercase; letter-spaci
 .tlog { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--panel); }
 .tbar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); }
 .tbar b { flex: 1; }
+.tbar.signals { flex-wrap: wrap; }
+.tbar .sub { color: var(--ink-3); font-size: 11px; }
 .out { flex: 1; overflow: auto; padding: 6px 10px; font: 11.5px/1.5 var(--mono); background: var(--panel-2); }
 .out .run { color: var(--ink-3); } .out .bad { color: var(--red); } .out .good { color: var(--accent); }
 .namerow { display: flex; gap: 6px; align-items: center; }

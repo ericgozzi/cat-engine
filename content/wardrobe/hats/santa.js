@@ -1,6 +1,6 @@
 // 🎅 Santa: a hat. How to edit: engine/content/wardrobe/README.md
 export default {
-  id: "santa", emoji: "🎅", label: "Santa", tall: true, fun: true,
+  id: "santa", emoji: "🎅", label: "Santa", tall: true, fun: true, set: "xmas",
   build({ g, L, y }, kit) {
     const { THREE, PI, cyl, group, mat, ball } = kit;
     const red = "#D2453A", w = "#FBF8F2";

@@ -189,7 +189,7 @@ test("inputs: a script says what it needs ($friend), its defaults fill in, what 
   assert.ok(Math.hypot(p.x - 2, p.z - 1) < 0.01, "the cat walked (the default was the fox)");
   assert.equal(w.characters.length, 1, "nobody else came in");
   const { nodeSettings, inputValues } = await import("../index.js");
-  assert.deepEqual(nodeSettings(greet.nodes[2], inputValues(greet, { friend: "cat" })), { who: "cat", text: "Hi, I'm cat!" });
+  assert.deepEqual(nodeSettings(greet.nodes[2], inputValues(greet, { friend: "cat" })), { who: "cat", text: "Hi, I'm cat!", for: undefined });
   assert.deepEqual(nodeSettings({ type: "wait", seconds: "$n" }, { n: 3 }), { seconds: 3 });
 });
 
@@ -249,4 +249,125 @@ test("phase 10's boxes: look at a cup, pick it up, carry it to the bench, let go
     assert.ok(Math.hypot(p.x - 2, p.z - 1) < 0.01, "at the bench");
     assert.ok(Math.hypot(pet.three.position.x - 2, pet.three.position.z - 1) < 1.3, "the pet came near");
   }
+});
+
+test("If…: an input as it was given goes yes or no; walking there doing a move (boxes and as code alike)", async () => {
+  const s = {
+    id: "dinner", inputs: [{ name: "guest", kind: "who", default: "fox" }, { name: "guestHome", kind: "text", default: "yes" }],
+    nodes: [{ id: "s", type: "start" }, { id: "home", type: "if", value: "$guestHome", is: "yes" },
+      { id: "go", type: "walk", who: "$guest", to: "bench", do: "wave" }, { id: "no", type: "say", who: "$guest", text: "Not tonight" }],
+    links: [{ from: "s", to: "home" }, { from: "home", out: "yes", to: "go" }, { from: "home", out: "no", to: "no" }],
+  };
+  assert.deepEqual(validateScript(s), []);
+  assert.deepEqual(outsOf({ type: "if" }).map((o) => o.id), ["yes", "no"]);
+  const code = scriptToJs(s);
+  assert.match(code, /if \(String\(guestHome\)\.trim\(\) === String\("yes"\)\.trim\(\)\) \{/);
+  assert.match(code, /walkTo\("bench", \{ do: "wave" \}\)/);
+  for (const how of ["boxes", "code"]) {
+    for (const [home, there] of [["yes", true], [" yes ", true], ["no", false]]) {
+      const w = world(), log = [];
+      w.character("fox", { at: [-3, -3] });
+      if (how === "boxes") runScript(w, s, { inputs: { guestHome: home }, onStep: (e) => log.push(e) });
+      else (await asCode(s))(w, { guestHome: home });
+      await play(w, 10);
+      const fox = w.character("fox"), p = fox.position;
+      assert.equal(Math.hypot(p.x - 2, p.z - 1) < 0.01, there, `${how}, ${JSON.stringify(home)}: at ${p.x}, ${p.z}`);
+      if (there) assert.equal(fox.doing, "wave", `${how}: waving once there`);
+      if (how === "boxes") assert.equal(steps(log).includes("no:start"), !there);
+    }
+  }
+});
+
+test("restsOf: where a script leaves everyone, from its boxes (If… by the inputs, a walk's set-off first, a move that lasts, leaving)", async () => {
+  const { restsOf } = await import("../index.js");
+  const s = {
+    inputs: [{ name: "first", default: "cat" }, { name: "second", default: "bunny" }, { name: "together", default: "yes" }, { name: "dock", default: "door" }],
+    nodes: [{ id: "s", type: "start" },
+      { id: "a", type: "walk", who: "$first", to: "hob", do: "stir" },
+      { id: "t", type: "if", value: "$together", is: "yes" },
+      { id: "b", type: "walk", who: "$second", to: "board", do: "chop" }, { id: "b2", type: "say", who: "$second", text: "Hi" },
+      { id: "c", type: "walk", who: "$second", to: "1.5, 2" }, { id: "c2", type: "do", who: "$second", move: "wave", for: 2 },
+      { id: "o", type: "walk", who: "fox", to: "bench" }, { id: "o2", type: "walk", who: "fox", to: "gate" }, { id: "o3", type: "leave", who: "fox", to: "$dock" },
+      { id: "tap", type: "tap" }, { id: "x", type: "walk", who: "$first", to: "sofa" }],
+    links: [{ from: "s", to: "a" }, { from: "s", to: "t" }, { from: "t", out: "yes", to: "b" }, { from: "b", to: "b2" }, { from: "t", out: "no", to: "c" }, { from: "c", to: "c2" },
+      { from: "s", to: "o" }, { from: "o", out: "off", to: "o2" }, { from: "o", to: "o3" }, { from: "tap", to: "x" }],
+  };
+  assert.deepEqual(restsOf(s), {
+    cat: { at: "hob", act: "stir", shown: true },
+    bunny: { at: "board", act: "chop", shown: true },
+    fox: { at: "door", act: null, shown: false },
+  });
+  assert.deepEqual(restsOf(s, { together: "no", first: "bunny", second: "cat", dock: "dock2" }), {
+    bunny: { at: "hob", act: "stir", shown: true },
+    cat: { at: [1.5, 2], act: "idle", shown: true },
+    fox: { at: "dock2", act: null, shown: false },
+  });
+});
+
+test("playScript plays boxes or code alike; scriptsIndexText lists a folder's scripts by name (the boxes win)", async () => {
+  const { playScript, scriptsIndexText } = await import("../index.js");
+  const w = world();
+  const boxes = playScript(w, chain({ type: "start" }, { type: "walk", who: "fox", to: "bench" }, { type: "end", as: "there" }));
+  const code = playScript(w, async (world, { who }) => { await world.character(who).walkTo("bench"); return "walked"; }, { inputs: { who: "cat" } });
+  await play(w, 10);
+  assert.equal(await boxes.done, "there");
+  assert.equal(await code.done, "walked");
+  const text = scriptsIndexText(["dinner.json", "raid.js", "dinner.js", "index.js", "notes.txt", "do.json"]);
+  assert.match(text, /import dinner_ from "\.\/dinner\.json" with \{ type: "json" \};/);
+  assert.match(text, /import raid_ from "\.\/raid\.js";/);
+  assert.match(text, /export const SCRIPTS = \{ dinner: dinner_, do: do_, raid: raid_ \};/);
+  assert.doesNotMatch(text, /dinner\.js"|index|notes/);
+});
+
+test("one of several moves (by random), saying for so long, walking at a speed; boxes and as code alike", async () => {
+  const s = {
+    inputs: [{ name: "dances", default: "dance, wave" }],
+    nodes: [{ id: "s", type: "start" }, { id: "go", type: "walk", who: "fox", to: "bench", speed: 0.5 }, { id: "hi", type: "say", who: "fox", text: "Zzz", for: 4 }, { id: "d", type: "do", who: "fox", move: "$dances", for: 0 }],
+    links: [{ from: "s", to: "go" }, { from: "go", to: "hi" }, { from: "hi", to: "d" }],
+  };
+  const code = scriptToJs(s);
+  assert.match(code, /walkTo\("bench", \{ speed: 0\.5 \}\)/);
+  assert.match(code, /say\("Zzz", \{ for: 4 \}\)/);
+  assert.match(code, /\.do\(oneOf\(dances\)\)/);
+  for (const [how, r] of [["boxes", 0.9], ["boxes", 0.1], ["code", null]]) {
+    const w = world(), log = [];
+    w.character("fox", { at: [0, 1] });   // (2 m from the bench: 4 s at 0.5 m/s)
+    if (how === "boxes") runScript(w, s, { random: () => r, onStep: (e) => log.push(e) });
+    else (await asCode(s))(w);
+    await play(w, 3);
+    assert.ok(Math.hypot(w.character("fox").position.x - 2, w.character("fox").position.z - 1) > 0.3, `${how}: still on the way at 0.5 m/s`);
+    await play(w, 2.5);
+    assert.equal(w.character("fox").doing, "idle", `${how}: there, saying it`);
+    await play(w, 3);
+    assert.equal(w.character("fox").doing, how === "code" ? w.character("fox").doing : r > 0.5 ? "wave" : "dance", `${how}: one of the dances after saying it 4 s`);
+    if (how === "code") assert.ok(["dance", "wave"].includes(w.character("fox").doing));
+  }
+});
+
+test("a loop that waits goes round for ever (past the guard for loops that don't); one that doesn't still stops", async () => {
+  const w = world();
+  let rounds = 0;
+  runScript(w, { nodes: [{ id: "s", type: "start" }, { id: "a", type: "wait", seconds: 0.05 }, { id: "b", type: "signal", signal: "x" }, { id: "c", type: "wait", seconds: 0 }],
+    links: [{ from: "s", to: "a" }, { from: "a", to: "b" }, { from: "b", to: "c" }, { from: "c", to: "a" }] });
+  w.on("signal", () => { rounds++; });
+  await play(w, 60);
+  assert.ok(rounds > 300, `${rounds} rounds (the guard stopped it at 166)`);
+  const w2 = world(), stuck = runScript(w2, { nodes: [{ id: "s", type: "start" }, { id: "a", type: "signal" }, { id: "b", type: "signal" }], links: [{ from: "s", to: "a" }, { from: "a", to: "b" }, { from: "b", to: "a" }] });
+  await play(w2, 1);
+  assert.equal(await stuck.done, "done");
+});
+
+test("a box's place in the editor (at) isn't its setting: someone comes in where it says, the time is the one it says (older files' at in words still read)", async () => {
+  const w = world(), times = [];
+  w.time = async (t) => { times.push(t); };
+  runScript(w, { nodes: [{ id: "s", type: "start", at: [0, 0] }, { id: "a", type: "appear", who: "fox", where: "bench", at: [60, 110] },
+    { id: "b", type: "appear", who: "cat", at: "1, 1" }, { id: "t", type: "time", time: "07:15", at: [300, 40] }, { id: "u", type: "time", at: [300, 200] }],
+  links: [{ from: "s", to: "a" }, { from: "s", to: "b" }, { from: "s", to: "t" }, { from: "s", to: "u" }] });
+  await play(w, 1);
+  const fox = w.character("fox").position, cat = w.character("cat").position;
+  assert.ok(Math.hypot(fox.x - 2, fox.z - 1) < 0.01, `the fox at the bench, not at the box's place (${fox.x}, ${fox.z})`);
+  assert.ok(Math.hypot(cat.x - 1, cat.z - 1) < 0.01, `the cat at 1, 1 (an older file's at) (${cat.x}, ${cat.z})`);
+  assert.deepEqual(times.sort(), ["07:15", "21:30"]);
+  const code = scriptToJs({ nodes: [{ id: "s", type: "start", at: [0, 0] }, { id: "a", type: "appear", who: "fox", where: "bench", at: [60, 110] }], links: [{ from: "s", to: "a" }] });
+  assert.match(code, /teleport\("bench"\)/);
 });
